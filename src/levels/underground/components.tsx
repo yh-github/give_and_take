@@ -274,79 +274,129 @@ export interface ContainerPropSVGProps {
   isAlerting?: boolean;
   isSelected?: boolean;
   isAnimating?: boolean;
+  isOpened?: boolean;
   isDefeated?: boolean;
 }
 
 /**
- * Searchable weathered wooden mining supply crate with item peek badge.
+ * Searchable weathered wooden mining supply crate.
+ * Hides contents while sealed (`!isOpened && !isDefeated`), pops out item when opened,
+ * and stays visibly open & empty once looted or found empty.
  */
 export const MineCrateSVG = memo(({
   rewardId,
   rewardEmoji,
   rewardSpriteSrc,
   isAlerting = false,
-  isAnimating = false
-}: ContainerPropSVGProps) => (
-  <div
-    data-testid="mine-crate"
-    className={`relative w-[10cqw] h-[10cqw] flex items-center justify-center select-none ${
-      isAlerting ? 'animate-troll-mad' : ''
-    } ${isAnimating ? 'animate-dog-dig' : ''}`}
-  >
-    <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]">
-      <ellipse cx="32" cy="54" rx="22" ry="6" fill="#140f0b" opacity="0.65" />
-      <rect x="12" y="18" width="40" height="34" rx="3" fill="#6b4423" stroke="#291709" strokeWidth="2.4" />
-      <rect x="14" y="14" width="36" height="9" rx="2" fill="#855830" stroke="#291709" strokeWidth="2.2" />
-      <line x1="14" y1="30" x2="50" y2="30" stroke="#3b2210" strokeWidth="2" />
-      <line x1="14" y1="41" x2="50" y2="41" stroke="#3b2210" strokeWidth="2" />
-      <path d="M 16 20 L 48 50 M 48 20 L 16 50" stroke="#4a2e16" strokeWidth="2.5" opacity="0.7" />
-      <rect x="12" y="18" width="5" height="34" fill="#57534e" opacity="0.85" />
-      <rect x="47" y="18" width="5" height="34" fill="#57534e" opacity="0.85" />
-      <circle cx="14.5" cy="24" r="1.2" fill="#d6d3d1" />
-      <circle cx="49.5" cy="24" r="1.2" fill="#d6d3d1" />
-      <circle cx="14.5" cy="46" r="1.2" fill="#d6d3d1" />
-      <circle cx="49.5" cy="46" r="1.2" fill="#d6d3d1" />
-    </svg>
-    {(rewardEmoji || rewardId) && (
-      <div className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-stone-900/95 border border-amber-400/80 flex items-center justify-center text-sm shadow-md">
-        <SpriteIcon id={rewardId} spriteSrc={rewardSpriteSrc} emoji={rewardEmoji} />
-      </div>
-    )}
-  </div>
-));
+  isAnimating = false,
+  isOpened = false,
+  isDefeated = false
+}: ContainerPropSVGProps) => {
+  const showOpenLid = Boolean(isOpened || isDefeated);
+  const showRevealedReward = Boolean(isOpened && !isDefeated && (rewardEmoji || rewardId));
+  const crateState = isDefeated ? 'empty' : showRevealedReward ? 'revealed' : 'closed';
+
+  return (
+    <div
+      data-testid="mine-crate"
+      data-crate-state={crateState}
+      className={`relative w-[10cqw] h-[10cqw] flex items-center justify-center select-none ${
+        isDefeated ? 'opacity-65' : ''
+      } ${isAlerting ? 'animate-troll-mad' : ''} ${isAnimating ? 'animate-dog-dig' : ''}`}
+    >
+      <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]">
+        <ellipse cx="32" cy="54" rx="22" ry="6" fill="#140f0b" opacity="0.65" />
+        {/* Crate body */}
+        <rect x="12" y="20" width="40" height="32" rx="3" fill="#6b4423" stroke="#291709" strokeWidth="2.4" />
+        <line x1="14" y1="31" x2="50" y2="31" stroke="#3b2210" strokeWidth="2" />
+        <line x1="14" y1="42" x2="50" y2="42" stroke="#3b2210" strokeWidth="2" />
+        <path d="M 16 22 L 48 50 M 48 22 L 16 50" stroke="#4a2e16" strokeWidth="2.5" opacity="0.7" />
+        <rect x="12" y="20" width="5" height="32" fill="#57534e" opacity="0.85" />
+        <rect x="47" y="20" width="5" height="32" fill="#57534e" opacity="0.85" />
+        <circle cx="14.5" cy="25" r="1.2" fill="#d6d3d1" />
+        <circle cx="49.5" cy="25" r="1.2" fill="#d6d3d1" />
+        <circle cx="14.5" cy="46" r="1.2" fill="#d6d3d1" />
+        <circle cx="49.5" cy="46" r="1.2" fill="#d6d3d1" />
+
+        {showOpenLid ? (
+          <>
+            {/* Dark hollow open top & pried-back lid */}
+            <rect x="15" y="18" width="34" height="8" rx="1.5" fill="#140d09" stroke="#291709" strokeWidth="1.6" />
+            <g transform="rotate(-24 14 18)">
+              <rect x="10" y="7" width="36" height="8" rx="2" fill="#7c522c" stroke="#291709" strokeWidth="2.1" />
+            </g>
+          </>
+        ) : (
+          /* Sealed wooden lid */
+          <rect x="14" y="13" width="36" height="9" rx="2" fill="#855830" stroke="#291709" strokeWidth="2.2" />
+        )}
+      </svg>
+      {showRevealedReward && (
+        <div
+          data-testid="crate-revealed-item"
+          className="absolute -top-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-stone-900/95 border-2 border-amber-400 flex items-center justify-center text-base shadow-[0_0_10px_rgba(251,191,36,0.75)] animate-bob"
+        >
+          <SpriteIcon id={rewardId} spriteSrc={rewardSpriteSrc} emoji={rewardEmoji} />
+        </div>
+      )}
+    </div>
+  );
+});
 
 /**
- * Diggable loose earth & gravel mound concealing a buried cave item.
+ * Diggable loose earth & gravel mound. Hides contents while undisturbed,
+ * reveals popped-out item if opened with a full bag, and stays shallow & empty once dug.
  */
 export const DirtMoundSVG = memo(({
   rewardId,
   rewardEmoji,
   rewardSpriteSrc,
   isAlerting = false,
-  isAnimating = false
-}: ContainerPropSVGProps) => (
-  <div
-    data-testid="dirt-mound"
-    className={`relative w-[10.5cqw] h-[9.5cqw] flex items-center justify-center select-none ${
-      isAlerting ? 'animate-troll-mad' : ''
-    } ${isAnimating ? 'animate-dog-dig' : ''}`}
-  >
-    <svg viewBox="0 0 68 56" className="w-full h-full overflow-visible drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]">
-      <ellipse cx="34" cy="46" rx="26" ry="7" fill="#140f0b" opacity="0.7" />
-      <path d="M 8 44 Q 18 16 34 14 Q 50 16 60 44 Z" fill="#5c432d" stroke="#291c12" strokeWidth="2.4" />
-      <path d="M 16 44 Q 25 22 36 22 Q 48 24 54 44 Z" fill="#463221" opacity="0.8" />
-      <circle cx="21" cy="36" r="2.2" fill="#78716c" />
-      <circle cx="46" cy="38" r="2.5" fill="#78716c" />
-      <circle cx="30" cy="41" r="1.8" fill="#a8a29e" />
-      <path d="M 28 20 L 38 18" stroke="#92400e" strokeWidth="1.8" strokeLinecap="round" opacity="0.65" />
-    </svg>
-    {(rewardEmoji || rewardId) && (
-      <div className="absolute -top-2 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-amber-950/90 border border-amber-300/75 flex items-center justify-center text-sm shadow-md">
-        <SpriteIcon id={rewardId} spriteSrc={rewardSpriteSrc} emoji={rewardEmoji} />
-      </div>
-    )}
-  </div>
-));
+  isAnimating = false,
+  isOpened = false,
+  isDefeated = false
+}: ContainerPropSVGProps) => {
+  const showOpenPit = Boolean(isOpened || isDefeated);
+  const showRevealedReward = Boolean(isOpened && !isDefeated && (rewardEmoji || rewardId));
+  const moundState = isDefeated ? 'empty' : showRevealedReward ? 'revealed' : 'closed';
+
+  return (
+    <div
+      data-testid="dirt-mound"
+      data-mound-state={moundState}
+      className={`relative w-[10.5cqw] h-[9.5cqw] flex items-center justify-center select-none ${
+        isDefeated ? 'opacity-60' : ''
+      } ${isAlerting ? 'animate-troll-mad' : ''} ${isAnimating ? 'animate-dog-dig' : ''}`}
+    >
+      <svg viewBox="0 0 68 56" className="w-full h-full overflow-visible drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]">
+        <ellipse cx="34" cy="46" rx="26" ry="7" fill="#140f0b" opacity="0.7" />
+        {showOpenPit ? (
+          <>
+            <path d="M 8 44 Q 16 30 34 32 Q 52 30 60 44 Z" fill="#463221" stroke="#291c12" strokeWidth="2.2" />
+            <ellipse cx="34" cy="36" rx="16" ry="6" fill="#1b120b" stroke="#291c12" strokeWidth="1.5" />
+          </>
+        ) : (
+          <>
+            <path d="M 8 44 Q 18 16 34 14 Q 50 16 60 44 Z" fill="#5c432d" stroke="#291c12" strokeWidth="2.4" />
+            <path d="M 16 44 Q 25 22 36 22 Q 48 24 54 44 Z" fill="#463221" opacity="0.8" />
+            <path d="M 28 20 L 38 18" stroke="#92400e" strokeWidth="1.8" strokeLinecap="round" opacity="0.65" />
+          </>
+        )}
+        <circle cx="21" cy="36" r="2.2" fill="#78716c" />
+        <circle cx="46" cy="38" r="2.5" fill="#78716c" />
+        <circle cx="30" cy="41" r="1.8" fill="#a8a29e" />
+      </svg>
+      {showRevealedReward && (
+        <div
+          data-testid="mound-revealed-item"
+          className="absolute -top-3 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-amber-950/95 border-2 border-amber-300 flex items-center justify-center text-base shadow-[0_0_10px_rgba(251,191,36,0.75)] animate-bob"
+        >
+          <SpriteIcon id={rewardId} spriteSrc={rewardSpriteSrc} emoji={rewardEmoji} />
+        </div>
+      )}
+    </div>
+  );
+});
 
 /**
  * Pickaxe-minable mineral seam / ore vein embedded in cave stone.

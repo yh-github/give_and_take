@@ -64,11 +64,17 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(vault.requires).toEqual(['pickaxe']);
       expect(vault.maxPhases).toBe(expectedVaultPhases);
 
-      // Grounded non-mushroom freebies in crates/mounds only
+      // Grounded non-mushroom freebies in crates/mounds only, with many mostly-empty crates
       const bareNonMushPresets = p.puzzleEntities.filter(
         e => e.isPreset && !e.isExit && e.reward !== 'mushroom' && !e.containerType
       );
       expect(bareNonMushPresets).toEqual([]);
+
+      const crates = p.puzzleEntities.filter(e => e.containerType === 'crate');
+      const emptyCrates = crates.filter(e => !e.reward);
+      const filledCrates = crates.filter(e => Boolean(e.reward));
+      expect(crates.length, `preset ${name} should spawn many crates`).toBeGreaterThanOrEqual(6);
+      expect(emptyCrates.length, `preset ${name} most crates should be empty`).toBeGreaterThan(filledCrates.length);
 
       // Zone 9 ends with deep_cave_exit instead of dead-end treasure
       const exitEnt = p.puzzleEntities.find(e => e.id === 'deep_cave_exit');
@@ -242,5 +248,107 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
     expect(onGenerateNew).toHaveBeenCalledTimes(1);
     expect(onGenerateNew.mock.calls[0][0].levelId).toBe('deep_cave');
+  });
+
+  it('hides closed crate contents, opens empty crates without loot, and pops item out on full bag or pickup', async () => {
+    const level = LEVEL_REGISTRY.underground;
+    const basePuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-crates-ui');
+    expect(basePuzzle).not.toBeNull();
+
+    // Test 1: Zone 1 crates hide their contents when closed, opening empty & filled crates works cleanly
+    const z1Empty = basePuzzle.puzzleEntities.find(e => e.zone === 1 && e.containerType === 'crate' && !e.reward);
+    const z1Pick = basePuzzle.puzzleEntities.find(e => e.zone === 1 && e.containerType === 'crate' && e.reward === 'pickaxe');
+    expect(z1Empty).toBeDefined();
+    expect(z1Pick).toBeDefined();
+
+    const { container } = render(
+      <GameInstance
+        level={level}
+        targetSteps={basePuzzle.settings.targetSteps}
+        numDiggers={basePuzzle.settings.numDiggers}
+        deepCaveSettings={basePuzzle.settings}
+        savedState={{
+          levelId: 'underground',
+          targetSteps: basePuzzle.settings.targetSteps,
+          numDiggers: basePuzzle.settings.numDiggers,
+          settings: basePuzzle.settings,
+          puzzle: basePuzzle,
+          inventory: ['crystal'], // room in bag (1/4)
+          unlockedZones: [1],
+          defeated: [],
+          pathHistory: [{ x: 50, y: 8, zone: 1 }]
+        }}
+        lang="en"
+      />
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+
+    const pickEl = screen.getByTestId(`entity-${z1Pick.id}`);
+    const emptyEl = screen.getByTestId(`entity-${z1Empty.id}`);
+
+    // Both crates are closed and MUST NOT spoil/display any pickaxe or revealed item
+    expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
+    expect(pickEl.textContent).not.toContain('⛏️');
+    expect(pickEl.querySelector('[data-testid="crate-revealed-item"]')).toBeNull();
+    expect(emptyEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
+
+    // Open empty crate: transitions to open empty without adding anything
+    await act(async () => {
+      fireEvent.click(emptyEl);
+      vi.advanceTimersByTime(1200);
+    });
+    expect(emptyEl.querySelector('[data-crate-state="empty"]')).not.toBeNull();
+
+    // Open filled pickaxe crate: transitions to open empty and adds pickaxe to inventory
+    await act(async () => {
+      fireEvent.click(pickEl);
+      vi.advanceTimersByTime(1400);
+    });
+    expect(pickEl.querySelector('[data-crate-state="empty"]')).not.toBeNull();
+    expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent.includes('⛏️'))).toBe(true);
+
+    cleanup();
+
+    // Test 2: Clicking a closed item crate with a FULL backpack (4/4) pops out and reveals the item
+    render(
+      <GameInstance
+        level={level}
+        targetSteps={basePuzzle.settings.targetSteps}
+        numDiggers={basePuzzle.settings.numDiggers}
+        deepCaveSettings={basePuzzle.settings}
+        savedState={{
+          levelId: 'underground',
+          targetSteps: basePuzzle.settings.targetSteps,
+          numDiggers: basePuzzle.settings.numDiggers,
+          settings: basePuzzle.settings,
+          puzzle: basePuzzle,
+          inventory: ['crystal', 'bone', 'gem', 'ring'], // 4/4 unique slots full
+          unlockedZones: [1],
+          defeated: [],
+          pathHistory: [{ x: z1Pick.x, y: z1Pick.y, zone: 1 }]
+        }}
+        lang="en"
+      />
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+
+    const pickElFull = screen.getByTestId(`entity-${z1Pick.id}`);
+    expect(pickElFull.querySelector('[data-crate-state="closed"]')).not.toBeNull();
+
+    await act(async () => {
+      fireEvent.click(pickElFull);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1500);
+    });
+
+    expect(pickElFull.querySelector('[data-crate-state="revealed"]')).not.toBeNull();
+    expect(pickElFull.querySelector('[data-testid="crate-revealed-item"]')).not.toBeNull();
   });
 });

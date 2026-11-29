@@ -176,6 +176,23 @@ function buildPresetEntity(node: MapNode): PuzzleEntity | null {
   return null;
 }
 
+function buildEmptyCrateEntity(slot: MapNode, seq: number): PuzzleEntity {
+  return {
+    id: `empty_crate_${seq}`,
+    name: 'Supply Crate',
+    emoji: '📦',
+    requires: [],
+    reqType: 'AND',
+    reward: null,
+    x: slot.x,
+    y: slot.y,
+    zone: slot.zone,
+    isGatekeeper: false,
+    isPreset: 'empty_crate',
+    containerType: 'crate'
+  };
+}
+
 function buildContainerLootPreset(slot: MapNode, itemId: string, seq: number): PuzzleEntity {
   const meta = ITEM_META[itemId];
   const containerType = getContainerForFreeItem(itemId);
@@ -309,10 +326,20 @@ export function generateUndergroundPuzzle(
     const gateNodes = mapNodes.filter(n => n.isGatekeeper);
     const presetNodes: MapNode[] = [];
     const freeTraderSlotsByZone = new Map<number, MapNode[]>();
+    const emptyCrateSpotsByZone = new Map<number, MapNode[]>();
+    const z1CrateSpots: MapNode[] = [];
+    const z3CrateSpots: MapNode[] = [];
+    const z6CrateSpots: MapNode[] = [];
+
     const addSlot = (n: MapNode) => {
       const list = freeTraderSlotsByZone.get(n.zone) || [];
       list.push(n);
       freeTraderSlotsByZone.set(n.zone, list);
+    };
+    const addCrateSpot = (n: MapNode) => {
+      const list = emptyCrateSpotsByZone.get(n.zone) || [];
+      list.push(n);
+      emptyCrateSpotsByZone.set(n.zone, list);
     };
 
     for (const node of mapNodes) {
@@ -325,13 +352,20 @@ export function generateUndergroundPuzzle(
         presetNodes.push(node);
         continue;
       }
+      if (node.isCrateSpot) {
+        if (node.zone === 1) z1CrateSpots.push(node);
+        else if (node.zone === 3) z3CrateSpots.push(node);
+        else if (node.zone === 6) z6CrateSpots.push(node);
+        else addCrateSpot(node);
+        continue;
+      }
       if (node.isPreset === 'pickaxe') {
         if (node.zone === 1) {
-          presetNodes.push(node);
+          z1CrateSpots.push(node);
         } else if (node.zone === 3 && keepZ3Crate) {
-          presetNodes.push(node);
+          z3CrateSpots.push(node);
         } else if (node.zone === 6 && keepZ6Crate) {
-          presetNodes.push(node);
+          z6CrateSpots.push(node);
         } else {
           addSlot(node);
         }
@@ -340,13 +374,38 @@ export function generateUndergroundPuzzle(
       addSlot(node);
     }
 
+    // Shuffle crate spots per zone so which crate hides the useful item varies by seed
+    const assignCratePool = (pool: MapNode[], hasPickaxeCrate: boolean) => {
+      const shuffled = shuffle(pool, rng);
+      if (hasPickaxeCrate && shuffled.length > 0) {
+        const chosen = shuffled.shift()!;
+        presetNodes.push({ ...chosen, isPreset: 'pickaxe', containerType: 'crate' });
+      }
+      shuffled.forEach(addCrateSpot);
+    };
+    assignCratePool(z1CrateSpots, true);
+    assignCratePool(z3CrateSpots, keepZ3Crate);
+    assignCratePool(z6CrateSpots, keepZ6Crate);
+
     for (const [z, list] of freeTraderSlotsByZone.entries()) {
       freeTraderSlotsByZone.set(z, shuffle(list, rng));
+    }
+    for (const [z, list] of emptyCrateSpotsByZone.entries()) {
+      emptyCrateSpotsByZone.set(z, shuffle(list, rng));
     }
 
     const popSlot = (zones: readonly number[]): MapNode | null => {
       for (const z of zones) {
         const list = freeTraderSlotsByZone.get(z);
+        if (list && list.length > 0) {
+          return list.shift()!;
+        }
+      }
+      return null;
+    };
+    const popCrateSpot = (zones: readonly number[]): MapNode | null => {
+      for (const z of zones) {
+        const list = emptyCrateSpotsByZone.get(z);
         if (list && list.length > 0) {
           return list.shift()!;
         }
@@ -617,12 +676,13 @@ export function generateUndergroundPuzzle(
     }
     if (placementFailed) continue;
 
-    // Materialize extra grounded dirt mounds / crates
+    // Materialize extra grounded crates / dirt mounds (prefer existing crate spots for crate items)
     const extraContainerEntities: PuzzleEntity[] = [];
     let containerFailed = false;
     for (let i = 0; i < extraLootRequests.length; i++) {
       const req = extraLootRequests[i];
-      const slot = popSlot(req.fallbackZones);
+      const preferCrate = getContainerForFreeItem(req.itemId) === 'crate';
+      const slot = (preferCrate ? popCrateSpot(req.fallbackZones) : null) || popSlot(req.fallbackZones);
       if (!slot) {
         containerFailed = true;
         break;
@@ -747,7 +807,8 @@ export function generateUndergroundPuzzle(
       }
     }
 
-    // Fill remaining unused slots with safe red-herring traders (never asking for used chain items, never rewarding mushroom or pickaxe)
+    // Fill remaining unused slots: satisfy remaining diggers, keep a few atmospheric red-herring
+    // traders, and scatter plenty of empty searchable crates so most crates are empty
     const allChainUsed = new Set([
       ...startItems,
       ...coreEntities.flatMap(e => [...(e.requires || []), ...(e.reward ? [e.reward] : [])]),
@@ -757,30 +818,49 @@ export function generateUndergroundPuzzle(
     const fallbackRedRewards = BARTER_ITEMS.filter(id => id !== 'mushroom');
     const redPool = safeRedHerringRewards.length > 0 ? safeRedHerringRewards : fallbackRedRewards;
 
-    const redHerrings: PuzzleEntity[] = [];
+    const leftoverSlots: MapNode[] = [];
     for (const [, list] of freeTraderSlotsByZone.entries()) {
+      for (const slot of list) leftoverSlots.push(slot);
+    }
+    const shuffledLeftovers = shuffle(leftoverSlots, rng);
+    const diggersRemaining = Math.max(0, resolvedDiggers - diggersAssigned);
+    const minTradersToKeep = Math.max(diggersRemaining, Math.min(3, shuffledLeftovers.length));
+
+    const redHerrings: PuzzleEntity[] = [];
+    const emptyCrates: PuzzleEntity[] = [];
+    let emptySeq = 1;
+
+    shuffledLeftovers.forEach((slot, idx) => {
+      const needMole = diggersAssigned < resolvedDiggers;
+      if (!needMole && idx >= minTradersToKeep && idx % 2 === 1) {
+        emptyCrates.push(buildEmptyCrateEntity(slot, emptySeq++));
+        return;
+      }
+      const tpl = needMole ? MOLE_TEMPLATE : shuffledTemplates[(entitySeq + redHerrings.length) % shuffledTemplates.length];
+      const id = needMole ? `mole_${diggersAssigned++}` : `${tpl.id}_rh_${entitySeq++}`;
+      const reward = redPool[redHerrings.length % redPool.length];
+      const safeReqPool = BARTER_ITEMS.filter(
+        item => item !== reward && !allChainUsed.has(item)
+      );
+      const fallbackReqPool = BARTER_ITEMS.filter(
+        item => item !== reward && !(slot.zone === 4 || slot.zone === 6 ? item === 'mushroom' : false)
+      );
+      const activeReqPool = safeReqPool.length > 0 ? safeReqPool : fallbackReqPool;
+      const safeAllowed = (tpl.allowedReqs || []).filter(r => r !== reward && activeReqPool.includes(r));
+      const req = pickValidReplacementReq(reward, safeAllowed.length > 0 ? safeAllowed : activeReqPool, activeReqPool, redHerrings.length);
+      redHerrings.push(
+        makeEntityFromSlot(slot, tpl, id, [req], 'OR', reward, 1, needMole)
+      );
+    });
+
+    for (const [, list] of emptyCrateSpotsByZone.entries()) {
       for (const slot of list) {
-        const needMole = diggersAssigned < resolvedDiggers;
-        const tpl = needMole ? MOLE_TEMPLATE : shuffledTemplates[(entitySeq + redHerrings.length) % shuffledTemplates.length];
-        const id = needMole ? `mole_${diggersAssigned++}` : `${tpl.id}_rh_${entitySeq++}`;
-        const reward = redPool[redHerrings.length % redPool.length];
-        const safeReqPool = BARTER_ITEMS.filter(
-          id => id !== reward && !allChainUsed.has(id)
-        );
-        const fallbackReqPool = BARTER_ITEMS.filter(
-          id => id !== reward && !(slot.zone === 4 || slot.zone === 6 ? id === 'mushroom' : false)
-        );
-        const activeReqPool = safeReqPool.length > 0 ? safeReqPool : fallbackReqPool;
-        const safeAllowed = (tpl.allowedReqs || []).filter(r => r !== reward && activeReqPool.includes(r));
-        const req = pickValidReplacementReq(reward, safeAllowed.length > 0 ? safeAllowed : activeReqPool, activeReqPool, redHerrings.length);
-        redHerrings.push(
-          makeEntityFromSlot(slot, tpl, id, [req], 'OR', reward, 1, needMole)
-        );
+        emptyCrates.push(buildEmptyCrateEntity(slot, emptySeq++));
       }
     }
 
     const allEntities = sanitizePuzzleEntities(
-      [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings],
+      [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates],
       items
     );
 
@@ -800,6 +880,7 @@ export function generateUndergroundPuzzle(
     const visitsBoth = pathVisitsBothWings(sol.path, entMap);
     const doublePickaxeTraders = allEntities.filter(e => e.reward === 'pickaxe' && (e.rewardCount || 1) >= 2).length;
     const peekableRocks = allEntities.filter(e => e.isGatekeeper && e.peekable).length;
+    const totalCrates = allEntities.filter(e => e.containerType === 'crate').length;
 
     const candidate: PuzzleData = {
       startItems,
@@ -825,6 +906,8 @@ export function generateUndergroundPuzzle(
         oreVeinCount,
         doublePickaxeTraders,
         peekableRocks,
+        crateCount: totalCrates,
+        emptyCrateCount: emptyCrates.length,
         difficultyScore: diff.score,
         difficultyTier: diff.tier
       }

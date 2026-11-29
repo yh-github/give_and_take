@@ -135,11 +135,15 @@ describe('Underground Level Movement Suite', () => {
     const heroContainer = heroFace.closest('[class*="transform"]');
     const innerMap = heroContainer.parentElement;
 
-    // Find interactive entity inside the inner map (excluding inventory dock)
+    // Find interactive entity inside the inner map (excluding inventory dock and gatekeeper rocks)
     const entityContainers = innerMap.querySelectorAll('[class*="cursor-pointer"]');
     const targetEntity = Array.from(entityContainers).find(el => {
-      // Must be an entity inside the map, not a gatekeeper rock or map container itself
-      return el !== innerMap && el.getAttribute('data-testid')?.startsWith('entity-') && !el.innerHTML.includes('polygon') && el.textContent && (el.textContent.includes('⛏️') || el.textContent.includes('🦴') || el.textContent.includes('🍄') || el.textContent.includes('🏺') || el.textContent.includes('💎'));
+      return (
+        el !== innerMap &&
+        el.getAttribute('data-testid')?.startsWith('entity-') &&
+        !el.getAttribute('data-testid')?.includes('rock') &&
+        !el.className.includes('invisible')
+      );
     });
 
     expect(targetEntity).toBeDefined();

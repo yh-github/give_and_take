@@ -1,8 +1,20 @@
 [
   {
+    "x": 26,
+    "y": 6,
+    "zone": 1,
+    "isCrateSpot": true
+  },
+  {
     "x": 62,
     "y": 6,
     "zone": 1
+  },
+  {
+    "x": 74,
+    "y": 5,
+    "zone": 1,
+    "isCrateSpot": true
   },
   {
     "x": 50,
@@ -46,6 +58,12 @@
     "x": 28,
     "y": 41,
     "zone": 2
+  },
+  {
+    "x": 41,
+    "y": 42,
+    "zone": 2,
+    "isCrateSpot": true
   },
   {
     "x": 36,
@@ -97,6 +115,12 @@
     ]
   },
   {
+    "x": 75,
+    "y": 28,
+    "zone": 3,
+    "isCrateSpot": true
+  },
+  {
     "x": 65,
     "y": 30,
     "zone": 3
@@ -135,6 +159,12 @@
     "zone": 5
   },
   {
+    "x": 60,
+    "y": 64,
+    "zone": 5,
+    "isCrateSpot": true
+  },
+  {
     "x": 76,
     "y": 68,
     "zone": 5,
@@ -167,6 +197,12 @@
     "y": 76,
     "zone": 6,
     "isPreset": "mushroom"
+  },
+  {
+    "x": 52,
+    "y": 78,
+    "zone": 6,
+    "isCrateSpot": true
   },
   {
     "x": 68,

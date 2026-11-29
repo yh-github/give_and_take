@@ -98,7 +98,9 @@ export function GameEntity({
   yScale = null
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
-  if (ent.isPreset && !ent.isVent && !ent.isExit && isDefeated) return null;
+  const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
+  const isContainerOpened = defeated.includes(`${ent.id}#opened`) || isDefeated;
+  if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
   const rewardItem = ent.reward ? level.items.find(i => i.id === ent.reward) : null;
@@ -357,7 +359,7 @@ export function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated) 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch') 
+              : (!isRock && !isChasm && !isCurrent && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
@@ -462,10 +464,10 @@ export function GameEntity({
                 <div className={`text-[12cqw] animate-spin-slow ${isAlerting ? 'animate-troll-mad text-red-500' : 'text-cyan-400'}`}>🌀</div>
               ) : (
                 <div className={`${ent.filterClass || ''} ${isFlipped ? 'scale-x-[-1]' : ''} ${isAnimating ? 'animate-dog-dig' : ''}`}>
-                  {isAlerting && !ent.isPreset ? (
+                  {isAlerting && !ent.isPreset && !isSearchableContainer ? (
                     alertReason === 'inventory_full' ? '🎒' :
                     (ent.id.startsWith('mermaid') ? '🥺' : '😡')
-                  ) : isAlerting ? (
+                  ) : isAlerting && !isSearchableContainer ? (
                     alertReason === 'inventory_full' ? '🎒' : '🚫'
                   ) : level.id === 'underwater' ? (
                     ent.id === 'sea_witch' ? (
@@ -600,21 +602,25 @@ export function GameEntity({
                     />
                   ) : ent.containerType === 'crate' ? (
                     <MineCrateSVG
-                      rewardId={rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' ? ent.isPreset : undefined)}
-                      rewardEmoji={rewardItem?.emoji || ent.emoji}
+                      rewardId={rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' && ent.isPreset !== 'empty_crate' ? ent.isPreset : undefined)}
+                      rewardEmoji={rewardItem?.emoji || (ent.reward ? ent.emoji : undefined)}
                       rewardSpriteSrc={rewardItem?.spriteSrc || entitySpriteSrc}
                       isAlerting={isAlerting}
                       isSelected={isSelected}
                       isAnimating={isAnimating}
+                      isOpened={isContainerOpened}
+                      isDefeated={isDefeated}
                     />
                   ) : ent.containerType === 'mound' ? (
                     <DirtMoundSVG
                       rewardId={rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' ? ent.isPreset : undefined)}
-                      rewardEmoji={rewardItem?.emoji || ent.emoji}
+                      rewardEmoji={rewardItem?.emoji || (ent.reward ? ent.emoji : undefined)}
                       rewardSpriteSrc={rewardItem?.spriteSrc || entitySpriteSrc}
                       isAlerting={isAlerting}
                       isSelected={isSelected}
                       isAnimating={isAnimating}
+                      isOpened={isContainerOpened}
+                      isDefeated={isDefeated}
                     />
                   ) : ent.containerType === 'ore_vein' ? (
                     <OreVeinSVG

@@ -10,7 +10,7 @@ import type {
 
 export type RequirementType = 'AND' | 'OR';
 export type GateType = 'rock' | 'chasm' | 'guardian' | (string & {});
-export type PresetType = 'pickaxe' | 'mushroom' | 'bubble_vent' | 'treasure' | 'kelp' | 'starfish' | 'doubloon' | 'spyglass' | 'cave_exit';
+export type PresetType = 'pickaxe' | 'mushroom' | 'bubble_vent' | 'treasure' | 'kelp' | 'starfish' | 'doubloon' | 'spyglass' | 'cave_exit' | 'empty_crate';
 export type ContainerType = 'crate' | 'mound' | 'ore_vein';
 
 export interface OrbitConfig {
@@ -56,6 +56,7 @@ export interface MapNode {
   isClamNode?: boolean;
   isVent?: boolean;
   isPreset?: PresetType | boolean | (string & {});
+  isCrateSpot?: boolean;
   containerType?: ContainerType | (string & {});
   peekable?: boolean;
   maxPhases?: number;

@@ -2516,9 +2516,19 @@ export function GameInstance({
     }
 
     if (entity.isPreset && !entity.isGatekeeper) {
+      const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
       const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
       const { fits } = canFitInInventory(inventoryRef.current, [], entity.reward, undefined, rewardCount);
       if (entity.reward && !fits) {
+        if (isSearchableContainer) {
+          saveHistory(historyPathOverride);
+          const openToken = `${entity.id}#opened`;
+          setDefeated(prev => (prev.includes(openToken) ? prev : [...prev, openToken]));
+          setAnimatingEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
+          scheduleTimeout(() => {
+            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+          }, 300);
+        }
         triggerInventoryFullAlert(entity.id);
         return;
       }
@@ -2565,7 +2575,7 @@ export function GameInstance({
         const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
-        const rewardEmoji = entity.emoji || rewardDef?.emoji || '';
+        const rewardEmoji = rewardDef?.emoji || entity.emoji || '';
         setFlyingItem({ itemId: rewardDef?.spriteId || rewardId, spriteSrc: rewardDef?.spriteSrc, emoji: rewardEmoji, x: entityX, y: targetY, zIndex: 60 });
         scheduleTimeout(() => {
           const nextInv = [...inventoryRef.current];
@@ -2581,6 +2591,15 @@ export function GameInstance({
             dropPos: finalPos
           });
         }, ACTION_ANIM_MS);
+      } else if (isSearchableContainer) {
+        const entityX = entity.x;
+        setFlyingItem({ itemId: 'empty_dust', emoji: '💨', x: entityX, y: targetY, zIndex: 60 });
+        scheduleTimeout(() => {
+          setFlyingItem(null);
+          setIsAnimatingLoot(false);
+          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+        }, 450);
       } else {
         setIsAnimatingLoot(false);
         scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
