@@ -10,6 +10,11 @@ import {
 } from '../src/logic/visibility.js';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
 import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
+import {
+  UNDERGROUND_PRESETS,
+  resolveCaveDarknessMode
+} from '../src/levels/cave_shared/presets.ts';
+import { DEEP_CAVE_PRESETS } from '../src/levels/deep_cave/presets.ts';
 
 describe('Visibility & Raycasting Regression Suite', () => {
   it('generates a visibility polygon using boundary obstacle segments', () => {
@@ -207,5 +212,26 @@ describe('Visibility & Raycasting Regression Suite', () => {
 
     const vSegs2 = getProceduralObstacleSegments([vertRock], vertGeometry, ['v_rock#s1', 'v_rock#s2']);
     expect(findGlobalPath({ x: 24, y: 96 }, { x: 44, y: 96 }, vSegs2, { width: 100, height: 192 }, [], 2.5, { radius: 3 }).length).toBeGreaterThan(0);
+  });
+
+  it('resolves unified cave darkness mode strictly by difficulty across both cave levels', () => {
+    // Easy -> permanently revealed after leaving
+    expect(resolveCaveDarknessMode('underground', UNDERGROUND_PRESETS.easy)).toBe('revealed');
+    expect(resolveCaveDarknessMode('deep_cave', DEEP_CAVE_PRESETS.easy)).toBe('revealed');
+
+    // Normal & Hard -> dim fog-of-war after leaving
+    expect(resolveCaveDarknessMode('underground', UNDERGROUND_PRESETS.normal)).toBe('fog');
+    expect(resolveCaveDarknessMode('deep_cave', DEEP_CAVE_PRESETS.normal)).toBe('fog');
+    expect(resolveCaveDarknessMode('underground', UNDERGROUND_PRESETS.hard)).toBe('fog');
+    expect(resolveCaveDarknessMode('deep_cave', DEEP_CAVE_PRESETS.hard)).toBe('fog');
+
+    // Expert -> full darkness returns after leaving
+    expect(resolveCaveDarknessMode('underground', UNDERGROUND_PRESETS.expert)).toBe('darkness');
+    expect(resolveCaveDarknessMode('deep_cave', DEEP_CAVE_PRESETS.expert)).toBe('darkness');
+
+    // Custom fallback by targetSteps + non-cave levels stay full darkness
+    expect(resolveCaveDarknessMode('underground', { ...UNDERGROUND_PRESETS.normal, targetSteps: 5 })).toBe('revealed');
+    expect(resolveCaveDarknessMode('deep_cave', { ...DEEP_CAVE_PRESETS.normal, targetSteps: 14 })).toBe('darkness');
+    expect(resolveCaveDarknessMode('shipwreck', UNDERGROUND_PRESETS.easy)).toBe('darkness');
   });
 });

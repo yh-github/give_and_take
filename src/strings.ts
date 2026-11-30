@@ -70,7 +70,8 @@ const en = {
   ambientOpacity: "Glow Intensity",
   flicker: "Flicker Scale",
   resetDefaults: "Reset Defaults",
-  classicEdition: "Classic Edition (River Crossing)"
+  classicEdition: "Classic Edition (River Crossing)",
+  language: "Language:"
 };
 
 const he: typeof en = {
@@ -143,7 +144,8 @@ const he: typeof en = {
   ambientOpacity: "עוצמת זוהר",
   flicker: "עוצמת הבהוב",
   resetDefaults: "איפוס לברירת מחדל",
-  classicEdition: "גרסה קלאסית (חציית הנהר)"
+  classicEdition: "גרסה קלאסית (חציית הנהר)",
+  language: "שפה:"
 };
 
 const STRINGS: TranslationsMap = { en, he };

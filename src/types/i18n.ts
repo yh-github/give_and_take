@@ -110,6 +110,7 @@ export interface TranslationDictionary {
   flicker: string;
   resetDefaults: string;
   classicEdition: string;
+  language?: string;
 }
 
 export type TranslationsMap = Record<LanguageCode, TranslationDictionary>;

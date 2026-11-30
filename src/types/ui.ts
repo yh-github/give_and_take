@@ -71,6 +71,9 @@ export type GameHistoryEntry = {
   campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers?: string[];
+  exploredPolygons?: string[];
+  exploredEntityIds?: string[];
+  exploredBrazierIds?: string[];
   air: number;
   isTransformed: boolean;
   hasDeepTreasure: boolean;

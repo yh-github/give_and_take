@@ -1,8 +1,11 @@
 import type { DeepCavePresetId } from '../../types/index.ts';
+import { detectDeepCavePresetId } from '../deep_cave/presets.ts';
 
 /**
  * Difficulty Presets & Advanced Knobs for `underground` ("The Cave").
  */
+
+export type CaveDarknessMode = 'revealed' | 'fog' | 'darkness';
 
 export type UndergroundPresetId = DeepCavePresetId;
 
@@ -158,4 +161,37 @@ export function deriveUndergroundSettingsFromSteps(
     overrides.numDiggers = Number(numDiggers);
   }
   return normalizeUndergroundSettings(basePreset, overrides);
+}
+
+/**
+ * Unified cave darkness persistence mode tied strictly to difficulty (not cave level type):
+ * - Easy: darkness permanently cleared (`revealed`)
+ * - Normal & Hard: dim fog-of-war after leaving (`fog`)
+ * - Expert: full darkness returns after leaving (`darkness`)
+ */
+export function resolveCaveDarknessMode(
+  levelId: string,
+  settings?: Record<string, any> | null
+): CaveDarknessMode {
+  if (levelId === 'underground') {
+    const preset = detectUndergroundPresetId(settings);
+    if (preset === 'easy') return 'revealed';
+    if (preset === 'normal' || preset === 'hard') return 'fog';
+    if (preset === 'expert') return 'darkness';
+    const steps = Number(settings?.targetSteps ?? UNDERGROUND_PRESETS.normal.targetSteps);
+    if (steps <= UNDERGROUND_PRESETS.easy.targetSteps) return 'revealed';
+    if (steps >= UNDERGROUND_PRESETS.expert.targetSteps - 1) return 'darkness';
+    return 'fog';
+  }
+  if (levelId === 'deep_cave') {
+    const preset = detectDeepCavePresetId(settings);
+    if (preset === 'easy') return 'revealed';
+    if (preset === 'normal' || preset === 'hard') return 'fog';
+    if (preset === 'expert') return 'darkness';
+    const steps = Number(settings?.targetSteps ?? 8);
+    if (steps <= 6) return 'revealed';
+    if (steps >= 14) return 'darkness';
+    return 'fog';
+  }
+  return 'darkness';
 }

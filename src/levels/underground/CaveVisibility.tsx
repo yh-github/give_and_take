@@ -1,10 +1,13 @@
 import React from 'react';
+import type { CaveDarknessMode } from '../cave_shared/presets.ts';
 import type { ExtraLightPolygon, LightingSettings, Point2D } from '../../types/index.ts';
 
 export interface CaveVisibilityProps {
   heroPos: Point2D;
   polygon: readonly Point2D[] | null;
   extraLightPolygons?: readonly ExtraLightPolygon[];
+  exploredPolygons?: readonly string[];
+  darknessMode?: CaveDarknessMode;
   gameTime: number;
   screens?: number;
   worldWidth?: number | null;
@@ -18,6 +21,8 @@ const CaveVisibility = ({
   heroPos,
   polygon,
   extraLightPolygons = [],
+  exploredPolygons = [],
+  darknessMode = 'darkness',
   gameTime,
   screens = 2.5,
   worldWidth = null,
@@ -95,7 +100,19 @@ const CaveVisibility = ({
         <mask id="caveMask">
           {/* Base: show darkness everywhere */}
           <rect x="0" y="0" width={effectiveWidth} height={totalHeight} fill="white" />
-          
+
+          {/* Explored territory layer: Easy clears darkness, Normal/Hard keeps dim fog-of-war, Expert clears nothing */}
+          {darknessMode !== 'darkness' && exploredPolygons.map((pts, idx) => (
+            pts ? (
+              <polygon
+                key={`explored-mask-${idx}`}
+                data-testid={`explored-mask-${idx}`}
+                points={pts}
+                fill={darknessMode === 'revealed' ? 'black' : '#8f8f8f'}
+              />
+            ) : null
+          ))}
+
           {/* Cut holes where the hero's torch & lit braziers/campfire shine */}
           {extraPaths.map((src, idx) => (
             src.pointsString ? (
@@ -120,6 +137,8 @@ const CaveVisibility = ({
 
       {/* Darkness layer — visible everywhere EXCEPT the lit light pools */}
       <rect 
+        data-testid="cave-darkness-overlay"
+        data-darkness-mode={darknessMode}
         x="0" y="0" 
         width={effectiveWidth} height={totalHeight} 
         fill={darknessColor} 

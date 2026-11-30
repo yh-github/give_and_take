@@ -13,6 +13,7 @@ import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/dat
 import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
 import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
 import CaveVisibility from '../levels/underground/CaveVisibility.tsx';
+import type { CaveDarknessMode } from '../levels/cave_shared/presets.ts';
 import Hero from './Hero.tsx';
 import GameEntity from './GameEntity.tsx';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
@@ -55,6 +56,8 @@ export interface WorldViewportProps {
   debugMode: boolean;
   polyPoints: readonly Point2D[] | null;
   extraLightPolygons?: readonly ExtraLightPolygon[];
+  exploredPolygons?: readonly string[];
+  caveDarknessMode?: CaveDarknessMode;
   litBraziers?: readonly string[];
   visibleBraziersSet?: Set<string> | null;
   onLightBrazier?: (brazier: CaveBrazier, e: MouseEvent) => void;
@@ -306,6 +309,8 @@ export function WorldViewport({
   debugMode,
   polyPoints,
   extraLightPolygons = [],
+  exploredPolygons = [],
+  caveDarknessMode = 'darkness',
   litBraziers = [],
   visibleBraziersSet = null,
   onLightBrazier,
@@ -470,6 +475,8 @@ export function WorldViewport({
           heroPos={displayPlayerPos}
           polygon={polyPoints}
           extraLightPolygons={extraLightPolygons}
+          exploredPolygons={exploredPolygons}
+          darknessMode={caveDarknessMode}
           gameTime={gameTime}
           screens={level.mechanics.screens || 1}
           worldWidth={caveVisibilityWorldWidth}

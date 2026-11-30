@@ -4,6 +4,34 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import fs from 'fs'
 import path from 'path'
+import { execSync } from 'node:child_process'
+
+function resolveAppVersion() {
+  if (process.env.__CACHED_APP_VERSION__) {
+    return process.env.__CACHED_APP_VERSION__
+  }
+  let pkgVersion = '0.0.0'
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'))
+    if (pkg?.version) pkgVersion = String(pkg.version)
+  } catch {
+    // Fallback below if package.json cannot be read
+  }
+  let resolved = `v${pkgVersion}`
+  try {
+    const count = execSync('git rev-list --count HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+    const hash = execSync('git rev-parse --short HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+    if (count && hash) resolved = `v${pkgVersion}-r${count}-${hash}`
+  } catch {
+    // Fallback when git metadata is unavailable
+  }
+  process.env.__CACHED_APP_VERSION__ = resolved
+  return resolved
+}
 
 function levelEditorPlugin() {
   return {
@@ -38,6 +66,9 @@ function levelEditorPlugin() {
 }
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(resolveAppVersion()),
+  },
   plugins: [
     react(),
     tailwindcss(),

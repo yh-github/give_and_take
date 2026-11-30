@@ -7,6 +7,8 @@ import STRINGS from '../src/strings.js';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import InventoryBar from '../src/components/InventoryBar.jsx';
 import GameEntity from '../src/components/GameEntity.jsx';
+import { GAME_VERSION } from '../src/components/GameMenu.tsx';
+import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
 import { SpriteIcon, SvgEmbeddedSprite } from '../src/components/sprites/SpriteIcon.tsx';
 import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
 
@@ -30,12 +32,10 @@ describe('GUI Component & Integration Tests', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Language buttons, settings button, undo button, and 4 inventory slots should be visible
-    const enBtn = screen.getByText('🇺🇸');
-    const heBtn = screen.getByText('🇮🇱');
+    // Language buttons should NOT clutter TopBar on the gameplay HUD; settings button, undo button, and 4 inventory slots should be visible
+    expect(screen.queryByText('🇺🇸')).toBeNull();
+    expect(screen.queryByText('🇮🇱')).toBeNull();
     const gearBtn = screen.getByText('⚙️');
-    expect(heBtn).toBeDefined();
-    expect(enBtn).toBeDefined();
     expect(gearBtn).toBeDefined();
 
     const undoBtn = screen.getByText('↩️');
@@ -55,36 +55,44 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.getByText(STRINGS.he.radius)).toBeDefined();
     expect(screen.getByText(STRINGS.he.blur)).toBeDefined();
 
-    // Open main menu -> navigate into Settings and back
+    // Open settings menu -> language switch and auto-updated GAME_VERSION are inside the menu
     await act(async () => {
       fireEvent.click(gearBtn);
     });
     expect(screen.getByText(STRINGS.he.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.he.restart)).toBeDefined();
+    expect(screen.getByText(GAME_VERSION)).toBeDefined();
+    expect(GAME_VERSION).toMatch(/^v\d+\.\d+\.\d+-r\d+-[0-9a-f]+$/);
 
-    const genMapMenuBtn = screen.getByText(STRINGS.he.generateMap);
-    await act(async () => {
-      fireEvent.click(genMapMenuBtn);
-    });
-    expect(screen.getByText(STRINGS.he.settings)).toBeDefined();
-    expect(screen.getByText(STRINGS.he.minQuestChain)).toBeDefined();
-    expect(screen.getByText(STRINGS.he.diggersMemory)).toBeDefined();
+    const enBtn = screen.getByText('🇺🇸');
+    const heBtn = screen.getByText('🇮🇱');
 
-    const backBtn = screen.getByText(STRINGS.he.back);
-    await act(async () => {
-      fireEvent.click(backBtn);
-    });
-    expect(screen.getByText(STRINGS.he.menu)).toBeDefined();
-
-    // Switch to English and back to Hebrew with menu still showing localized copy
+    // Switch to English and verify both main menu and Settings sub-view keep language switch & update copy
     await act(async () => {
       fireEvent.click(enBtn);
     });
     expect(screen.getByText(STRINGS.en.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.en.restart)).toBeDefined();
 
+    const genMapMenuBtn = screen.getByText(STRINGS.en.generateMap);
     await act(async () => {
-      fireEvent.click(heBtn);
+      fireEvent.click(genMapMenuBtn);
+    });
+    expect(screen.getByText(STRINGS.en.settings)).toBeDefined();
+    expect(screen.getByText(STRINGS.en.minQuestChain)).toBeDefined();
+    expect(screen.getByText(STRINGS.en.diggersMemory)).toBeDefined();
+    expect(screen.getByText('🇺🇸')).toBeDefined();
+    expect(screen.getByText('🇮🇱')).toBeDefined();
+
+    // Switch back to Hebrew inside Settings view, then return to main menu
+    await act(async () => {
+      fireEvent.click(screen.getByText('🇮🇱'));
+    });
+    expect(screen.getByText(STRINGS.he.settings)).toBeDefined();
+
+    const backBtn = screen.getByText(STRINGS.he.back);
+    await act(async () => {
+      fireEvent.click(backBtn);
     });
     expect(screen.getByText(STRINGS.he.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.he.restart)).toBeDefined();
@@ -417,5 +425,27 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.queryByText('🪙')).toBeNull();
 
     localStorage.clear();
+  });
+
+  it('CaveVisibility renders explored mask polygons differently for Easy (revealed), Normal/Hard (fog), and Expert (darkness)', () => {
+    const explored = ['10,10 30,10 30,30 10,30'];
+    const baseProps = {
+      heroPos: { x: 50, y: 50 },
+      polygon: [{ x: 40, y: 40 }, { x: 60, y: 40 }, { x: 60, y: 60 }],
+      exploredPolygons: explored,
+      gameTime: 0
+    };
+
+    const { rerender } = render(<CaveVisibility {...baseProps} darknessMode="revealed" />);
+    expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('revealed');
+    expect(screen.getByTestId('explored-mask-0').getAttribute('fill')).toBe('black');
+
+    rerender(<CaveVisibility {...baseProps} darknessMode="fog" />);
+    expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('fog');
+    expect(screen.getByTestId('explored-mask-0').getAttribute('fill')).toBe('#8f8f8f');
+
+    rerender(<CaveVisibility {...baseProps} darknessMode="darkness" />);
+    expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('darkness');
+    expect(screen.queryByTestId('explored-mask-0')).toBeNull();
   });
 });

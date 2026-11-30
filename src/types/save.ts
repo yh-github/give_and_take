@@ -42,6 +42,9 @@ export interface HistoryEntryInput {
   campItems?: CampItemState[];
   buriedEntities?: string[];
   litBraziers?: string[];
+  exploredPolygons?: string[];
+  exploredEntityIds?: string[];
+  exploredBrazierIds?: string[];
   air?: number;
   isTransformed?: boolean;
   hasDeepTreasure?: boolean;
@@ -60,6 +63,9 @@ export interface SerializedHistoryEntry {
   campItems?: CampItemState[];
   buriedEntities?: string[];
   litBraziers?: string[];
+  exploredPolygons?: string[];
+  exploredEntityIds?: string[];
+  exploredBrazierIds?: string[];
   air?: number;
   isTransformed?: boolean;
   hasDeepTreasure?: boolean;
@@ -102,6 +108,9 @@ export interface CreateSavePayloadInput {
   campItems?: CampItemState[];
   buriedEntities?: string[];
   litBraziers?: string[];
+  exploredPolygons?: string[];
+  exploredEntityIds?: string[];
+  exploredBrazierIds?: string[];
   air?: number;
   isTransformed?: boolean;
   hasDeepTreasure?: boolean;
@@ -132,6 +141,9 @@ export interface SavePayload {
   campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers?: string[];
+  exploredPolygons?: string[];
+  exploredEntityIds?: string[];
+  exploredBrazierIds?: string[];
   air: number;
   isTransformed: boolean;
   hasDeepTreasure: boolean;

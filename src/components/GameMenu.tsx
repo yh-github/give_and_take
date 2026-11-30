@@ -36,7 +36,8 @@ import type {
   TranslationDictionary
 } from '../types/index.ts';
 
-export const GAME_VERSION = 'v1.7.10-secret-passage-sealed';
+export const GAME_VERSION =
+  typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : 'dev';
 
 export const DEFAULT_LIGHTING: LightingSettings = {
   radius: 50,
@@ -102,6 +103,7 @@ export interface GameMenuProps {
   setMenuView: Dispatch<SetStateAction<MenuView>>;
   dict: TranslationDictionary;
   lang: LanguageCode;
+  setLang?: Dispatch<SetStateAction<LanguageCode>>;
   levelDictionary: LevelRegistry;
   menuSettings: ActiveGameSettings;
   setMenuSettings: Dispatch<SetStateAction<ActiveGameSettings>>;
@@ -128,6 +130,7 @@ export function GameMenu({
   setMenuView,
   dict,
   lang,
+  setLang,
   levelDictionary,
   menuSettings,
   setMenuSettings,
@@ -361,6 +364,33 @@ export function GameMenu({
       dir={lang === 'he' ? 'rtl' : 'ltr'}
     >
       <div className="bg-stone-800 border-4 border-stone-600 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl flex flex-col gap-6 text-stone-200">
+        {setLang && (menuView === 'main' || menuView === 'settings') && (
+          <div className="flex items-center justify-between gap-2 -mb-2">
+            <span className="text-xs font-sans font-bold text-stone-400 uppercase tracking-wider">
+              {dict.language || 'Language:'}
+            </span>
+            <div className="flex gap-1.5 items-center">
+              <button
+                type="button"
+                onClick={() => setLang('he')}
+                className={`w-9 h-9 rounded-full border-2 ${lang === 'he' ? 'border-amber-400 scale-105 shadow-lg' : 'border-stone-600 opacity-50'} flex items-center justify-center bg-stone-900 transition-all`}
+                title="עברית"
+                aria-label="עברית"
+              >
+                🇮🇱
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`w-9 h-9 rounded-full border-2 ${lang === 'en' ? 'border-amber-400 scale-105 shadow-lg' : 'border-stone-600 opacity-50'} flex items-center justify-center bg-stone-900 transition-all`}
+                title="English"
+                aria-label="English"
+              >
+                🇺🇸
+              </button>
+            </div>
+          </div>
+        )}
         {menuView === 'main' ? (
           <>
             <h2 className="text-3xl font-black text-amber-500 text-center border-b-2 border-stone-600 pb-4">{dict.menu}</h2>

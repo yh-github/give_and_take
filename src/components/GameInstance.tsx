@@ -32,6 +32,8 @@ import {
   deriveUndergroundSettingsFromSteps,
   detectUndergroundPresetId,
   normalizeUndergroundSettings,
+  resolveCaveDarknessMode,
+  type CaveDarknessMode,
   type UndergroundSettings
 } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
@@ -149,6 +151,9 @@ interface GameStateSnapshotRef {
   campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers: string[];
+  exploredPolygons: string[];
+  exploredEntityIds: string[];
+  exploredBrazierIds: string[];
   air: number;
   isTransformed: boolean;
   hasDeepTreasure: boolean;
@@ -170,6 +175,9 @@ const hydrateHistoryStack = (
     campItems: entry.campItems || [],
     buriedEntities: entry.buriedEntities || [],
     litBraziers: entry.litBraziers || [],
+    exploredPolygons: entry.exploredPolygons || [],
+    exploredEntityIds: entry.exploredEntityIds || [],
+    exploredBrazierIds: entry.exploredBrazierIds || [],
     air: entry.air ?? defaultMaxAir,
     isTransformed: Boolean(entry.isTransformed),
     hasDeepTreasure: Boolean(entry.hasDeepTreasure),
@@ -212,6 +220,10 @@ export function GameInstance({
   const [unlockedZones, setUnlockedZones] = useState<number[]>(() => savedState?.unlockedZones || [1]);
   const [defeated, setDefeated] = useState<string[]>(() => savedState?.defeated || []);
   const [litBraziers, setLitBraziers] = useState<string[]>(() => savedState?.litBraziers || []);
+  const [exploredPolygons, setExploredPolygons] = useState<string[]>(() => savedState?.exploredPolygons || []);
+  const [exploredEntityIds, setExploredEntityIds] = useState<string[]>(() => savedState?.exploredEntityIds || []);
+  const [exploredBrazierIds, setExploredBrazierIds] = useState<string[]>(() => savedState?.exploredBrazierIds || []);
+  const lastExploredSampleRef = useRef<{ x: number; y: number; defLen: number; radius: number } | null>(null);
   const [selectedItemTypes, setSelectedItemTypes] = useState<string[]>([]);
   const [pathHistory, setPathHistory] = useState<PathHistoryPoint[]>(() => savedState?.pathHistory || [{ ...level.campPos, zone: 1 }]);
   const [historyStack, setHistoryStack] = useState<GameHistoryEntry[]>(() => hydrateHistoryStack(savedState?.historyStack, maxAir));
@@ -325,6 +337,9 @@ export function GameInstance({
     campItems,
     buriedEntities,
     litBraziers,
+    exploredPolygons,
+    exploredEntityIds,
+    exploredBrazierIds,
     air,
     isTransformed,
     hasDeepTreasure,
@@ -395,6 +410,16 @@ export function GameInstance({
     }
     return lightingSettings?.radius || lightingSettings?.torchRadius || 50;
   }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id]);
+
+  const caveDarknessMode: CaveDarknessMode = useMemo(() => {
+    if (!level.mechanics.isCaveType || level.mechanics.darknessType !== 'radial') return 'darkness';
+    return resolveCaveDarknessMode(
+      level.id,
+      (puzzle?.settings as Record<string, any> | null) ||
+        (deepCaveSettings as Record<string, any> | null) ||
+        { targetSteps }
+    );
+  }, [level.mechanics.isCaveType, level.mechanics.darknessType, level.id, puzzle?.settings, deepCaveSettings, targetSteps]);
 
   const effectiveLighting = useMemo(() => ({
     ...lightingSettings,
@@ -531,6 +556,101 @@ export function GameInstance({
     });
   }, [polyPoints, puzzle, campItems, tempPlayerPos, pathHistory, obstacleSegments, yScale, activeTorchRadius, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources]);
 
+  useEffect(() => {
+    if (!puzzle || caveDarknessMode === 'darkness' || !polyPoints || polyPoints.length < 3) return;
+    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
+    if (!pPos) return;
+
+    const toPointsStr = (pts: ReadonlyArray<{ x: number; y: number }>) =>
+      pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+
+    // Seed explored polygons along saved pathHistory when hydrating a compact save or starting fresh
+    if (exploredPolygons.length === 0 && pathHistory.length > 1) {
+      const seededPolys: string[] = [];
+      const seededEntities = new Set<string>(visibleEntitiesSet ? Array.from(visibleEntitiesSet) : []);
+      const seededBraziers = new Set<string>(visibleBraziersSet ? Array.from(visibleBraziersSet) : []);
+      let prevPt: Point2D | null = null;
+      for (const wp of pathHistory) {
+        if (prevPt && Math.hypot(wp.x - prevPt.x, (wp.y - prevPt.y) * yScale) < 6) continue;
+        prevPt = wp;
+        const wpPoly = getVisibilityPolygon(wp, obstacleSegments, activeTorchRadius, yScale);
+        if (wpPoly && wpPoly.length >= 3) seededPolys.push(toPointsStr(wpPoly));
+        const wpVis = computeVisibleEntitiesSet({
+          puzzleEntities: puzzle.puzzleEntities,
+          playerPos: wp,
+          obstacleSegments,
+          torchRadius: activeTorchRadius,
+          yScale,
+          levelId: level.id,
+          hasPickaxe: Boolean(level.mechanics.hasPickaxe),
+          caveWallVertices: CAVE_WALL_VERTICES,
+          extraLightSources
+        });
+        wpVis.forEach(id => seededEntities.add(id));
+      }
+      const curStr = toPointsStr(polyPoints);
+      if (seededPolys[seededPolys.length - 1] !== curStr) seededPolys.push(curStr);
+      lastExploredSampleRef.current = { x: pPos.x, y: pPos.y, defLen: defeated.length, radius: activeTorchRadius };
+      setExploredPolygons(seededPolys);
+      setExploredEntityIds(Array.from(seededEntities));
+      setExploredBrazierIds(Array.from(seededBraziers));
+      return;
+    }
+
+    const last = lastExploredSampleRef.current;
+    const shouldSamplePoly =
+      exploredPolygons.length === 0 ||
+      !last ||
+      Math.hypot(pPos.x - last.x, (pPos.y - last.y) * yScale) >= 3.5 ||
+      defeated.length !== last.defLen ||
+      activeTorchRadius !== last.radius;
+
+    if (shouldSamplePoly) {
+      const nextStr = toPointsStr(polyPoints);
+      lastExploredSampleRef.current = { x: pPos.x, y: pPos.y, defLen: defeated.length, radius: activeTorchRadius };
+      setExploredPolygons(prev => (prev[prev.length - 1] === nextStr ? prev : [...prev, nextStr]));
+    }
+
+    if (visibleEntitiesSet && visibleEntitiesSet.size > 0) {
+      setExploredEntityIds(prev => {
+        const missing: string[] = [];
+        visibleEntitiesSet.forEach(id => {
+          if (!prev.includes(id)) missing.push(id);
+        });
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
+
+    if (visibleBraziersSet && visibleBraziersSet.size > 0) {
+      setExploredBrazierIds(prev => {
+        const missing: string[] = [];
+        visibleBraziersSet.forEach(id => {
+          if (!prev.includes(id)) missing.push(id);
+        });
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
+  }, [
+    puzzle, caveDarknessMode, polyPoints, tempPlayerPos, pathHistory, defeated.length,
+    activeTorchRadius, yScale, obstacleSegments, level.id, level.mechanics.hasPickaxe,
+    extraLightSources, visibleEntitiesSet, visibleBraziersSet, exploredPolygons.length
+  ]);
+
+  const effectiveVisibleEntitiesSet = useMemo(() => {
+    if (caveDarknessMode === 'darkness' || !visibleEntitiesSet) return visibleEntitiesSet;
+    return new Set([...visibleEntitiesSet, ...exploredEntityIds]);
+  }, [caveDarknessMode, visibleEntitiesSet, exploredEntityIds]);
+
+  const effectiveVisibleBraziersSet = useMemo(() => {
+    if (caveDarknessMode === 'darkness' || !visibleBraziersSet) return visibleBraziersSet;
+    return new Set([...visibleBraziersSet, ...exploredBrazierIds]);
+  }, [caveDarknessMode, visibleBraziersSet, exploredBrazierIds]);
+
+  const effectiveVisibleCampItemsSet = useMemo(() => {
+    if (caveDarknessMode === 'darkness' || !visibleCampItemsSet) return visibleCampItemsSet;
+    return new Set(campItems.map(ci => String(ci.uid)));
+  }, [caveDarknessMode, visibleCampItemsSet, campItems]);
+
   const debugSegments = useMemo(() => {
     if (!debugMode || !obstacleSegments) return [];
     return obstacleSegments;
@@ -543,10 +663,11 @@ export function GameInstance({
   useEffect(() => {
     stateRefs.current = {
       inventory, defeated, pathHistory, envItemState, unlockedZones,
-      campItems, buriedEntities, litBraziers, air, isTransformed, hasDeepTreasure,
+      campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds,
+      air, isTransformed, hasDeepTreasure,
       inkFogEntities, dolphinState, dolphinYPos
     };
-  }, [inventory, defeated, pathHistory, envItemState, unlockedZones, campItems, buriedEntities, litBraziers, air, isTransformed, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
+  }, [inventory, defeated, pathHistory, envItemState, unlockedZones, campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
 
   useEffect(() => {
     setGenerationFailed(false);
@@ -564,6 +685,10 @@ export function GameInstance({
       setUnlockedZones(saved.unlockedZones || [1]);
       setDefeated(saved.defeated || []);
       setLitBraziers(saved.litBraziers || []);
+      lastExploredSampleRef.current = null;
+      setExploredPolygons(saved.exploredPolygons || []);
+      setExploredEntityIds(saved.exploredEntityIds || []);
+      setExploredBrazierIds(saved.exploredBrazierIds || []);
       setHistoryStack(hydrateHistoryStack(saved.historyStack, maxAir));
       setCampItems(saved.campItems || []);
       setBuriedEntities(saved.buriedEntities || []);
@@ -604,6 +729,10 @@ export function GameInstance({
       setUnlockedZones([1]);
       setDefeated([]);
       setLitBraziers([]);
+      lastExploredSampleRef.current = null;
+      setExploredPolygons([]);
+      setExploredEntityIds([]);
+      setExploredBrazierIds([]);
       setHistoryStack([]);
       setCampItems([]);
       setBuriedEntities([]);
@@ -1101,6 +1230,9 @@ export function GameInstance({
       campItems: [...stateRefs.current.campItems],
       buriedEntities: [...stateRefs.current.buriedEntities],
       litBraziers: [...stateRefs.current.litBraziers],
+      exploredPolygons: [...stateRefs.current.exploredPolygons],
+      exploredEntityIds: [...stateRefs.current.exploredEntityIds],
+      exploredBrazierIds: [...stateRefs.current.exploredBrazierIds],
       air: stateRefs.current.air,
       isTransformed: stateRefs.current.isTransformed,
       hasDeepTreasure: stateRefs.current.hasDeepTreasure,
@@ -1129,7 +1261,12 @@ export function GameInstance({
     setInventory(prevState.inventory); setDefeated(prevState.defeated); setPathHistory(prevState.pathHistory);
     setEnvItemState(prevState.envItemState);
     setUnlockedZones(prevState.unlockedZones); setCampItems(prevState.campItems || []);
-    setBuriedEntities(prevState.buriedEntities || []); setLitBraziers(prevState.litBraziers || []); setAir(restoredAir);
+    setBuriedEntities(prevState.buriedEntities || []); setLitBraziers(prevState.litBraziers || []);
+    lastExploredSampleRef.current = null;
+    setExploredPolygons(prevState.exploredPolygons || []);
+    setExploredEntityIds(prevState.exploredEntityIds || []);
+    setExploredBrazierIds(prevState.exploredBrazierIds || []);
+    setAir(restoredAir);
     setIsTransformed(prevState.isTransformed ?? defaultTransformed);
     setHasDeepTreasure(prevState.hasDeepTreasure || false);
     setInkFogEntities(new Set(prevState.inkFogEntities || []));
@@ -1167,6 +1304,10 @@ export function GameInstance({
     setAir(maxAir);
     setDefeated([]);
     setLitBraziers([]);
+    lastExploredSampleRef.current = null;
+    setExploredPolygons([]);
+    setExploredEntityIds([]);
+    setExploredBrazierIds([]);
     setSelectedItemTypes([]);
     setSelectedEntityId(null);
     setSelectedRockSegment(null);
@@ -1235,6 +1376,9 @@ export function GameInstance({
       campItems,
       buriedEntities,
       litBraziers,
+      exploredPolygons,
+      exploredEntityIds,
+      exploredBrazierIds,
       air,
       isTransformed,
       hasDeepTreasure,
@@ -1248,7 +1392,8 @@ export function GameInstance({
     });
   }, [
     level.id, targetSteps, numDiggers, puzzle, inventory, unlockedZones, defeated,
-    pathHistory, historyStack, campItems, buriedEntities, litBraziers, air, isTransformed,
+    pathHistory, historyStack, campItems, buriedEntities, litBraziers,
+    exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
     hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
     lightingSettings, debugMode, inkFogEntities
   ]);
@@ -3353,8 +3498,10 @@ export function GameInstance({
               debugMode={debugMode}
               polyPoints={polyPoints}
               extraLightPolygons={extraLightPolygons}
+              exploredPolygons={exploredPolygons}
+              caveDarknessMode={caveDarknessMode}
               litBraziers={litBraziers}
-              visibleBraziersSet={visibleBraziersSet}
+              visibleBraziersSet={effectiveVisibleBraziersSet}
               onLightBrazier={handleLightBrazier}
               displayPlayerPos={displayPlayerPos}
               debugSegments={debugSegments}
@@ -3378,7 +3525,7 @@ export function GameInstance({
               tempPlayerPos={tempPlayerPos}
               playerPos={playerPos}
               campItems={campItems}
-              visibleCampItemsSet={visibleCampItemsSet}
+              visibleCampItemsSet={effectiveVisibleCampItemsSet}
               handleCampItemClick={handleCampItemClick}
               handleCampClick={handleCampClick}
               selectedItemTypes={selectedItemTypes}
@@ -3391,7 +3538,7 @@ export function GameInstance({
               animatingEntities={animatingEntities}
               buriedEntities={buriedEntities}
               inkFogEntities={inkFogEntities}
-              visibleEntitiesSet={visibleEntitiesSet}
+              visibleEntitiesSet={effectiveVisibleEntitiesSet}
               wallSegments={wallSegments}
               breakingRockIds={breakingRockIds}
               crackingRockIds={crackingRockIds}
@@ -3440,8 +3587,6 @@ export function GameInstance({
           )}
           
           <TopBar 
-            lang={lang}
-            setLang={setLang}
             levelId={level.id}
             isMenuOpen={isMenuOpen}
             menuView={menuView}
@@ -3568,6 +3713,7 @@ export function GameInstance({
         setMenuView={setMenuView}
         dict={dict}
         lang={lang}
+        setLang={setLang}
         levelDictionary={LEVEL_DICTIONARY}
         menuSettings={menuSettings}
         setMenuSettings={setMenuSettings}
