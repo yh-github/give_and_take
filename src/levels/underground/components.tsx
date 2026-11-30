@@ -6,12 +6,16 @@ import {
   CaveRockSVG,
   CaveSvgDefs,
   ChasmSVG as SharedChasmSVG,
+  STONE_PALETTES,
+  buildCraggyBoulder,
   renderCaveLandmarkSVG,
+  shadeStoneFacet,
+  type CaveBoulder,
   type CaveRockSVGProps,
   type ChasmSVGProps
 } from '../cave_shared/components.tsx';
 import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
-import { hashSeed } from '../../logic/geometry.ts';
+import { calculateFacetLighting, hashSeed } from '../../logic/geometry.ts';
 import type {
   CaveBrazier,
   CaveLandmark,
@@ -162,12 +166,11 @@ const UNDERGROUND_FLOOR_DECOR = buildUndergroundFloorDecor(2.5);
 
 interface DecorativeBottomBoulder {
   key: string;
-  bodyPoints: string;
-  highlightPoints: string;
-  shadowPoints: string;
-  fill: string;
-  highlight: string;
-  shadow: string;
+  boulder: CaveBoulder;
+  polyPtsStr: string;
+  shadowPtsStr: string;
+  baseStone: string;
+  depthIntensityScale: number;
 }
 
 interface DecorativeBottomRow {
@@ -177,54 +180,47 @@ interface DecorativeBottomRow {
 
 function buildEndlessBottomRockRows(): DecorativeBottomRow[] {
   const rowYs = [254.0, 260.4, 266.8, 273.2, 279.8, 286.8];
-  const rowShades = [
-    { fill: '#57463a', highlight: '#735e4f', shadow: '#2d231c' },
-    { fill: '#4c3d32', highlight: '#665346', shadow: '#261d17' },
-    { fill: '#41332a', highlight: '#57463a', shadow: '#1f1813' },
-    { fill: '#352a22', highlight: '#493a2f', shadow: '#19130f' },
-    { fill: '#2a211b', highlight: '#3a2e25', shadow: '#130e0b' },
-    { fill: '#201915', highlight: '#2e241d', shadow: '#0e0a08' }
-  ];
+  const depthScales = [0.85, 0.72, 0.58, 0.44, 0.3, 0.18];
   const xMin = 45.5;
   const xMax = 90.5;
+  const lightOrigin = { x: 68, y: 97.5 };
 
   return rowYs.map((cy, rowIdx) => {
     const cols = rowIdx % 2 === 0 ? 5 : 4;
     const spanW = (xMax - xMin) / cols;
-    const shade = rowShades[Math.min(rowIdx, rowShades.length - 1)];
+    const depthScale = depthScales[Math.min(rowIdx, depthScales.length - 1)];
     const boulders: DecorativeBottomBoulder[] = [];
 
     for (let c = 0; c < cols; c++) {
-      const h = hashSeed(`ug_endless_${rowIdx}_${c}`);
+      const bSeed = `ug_endless_${rowIdx}_${c}`;
+      const h = hashSeed(bSeed);
       const jitterX = ((h % 7) - 3) * 0.25;
       const jitterY = (((h >> 3) % 5) - 2) * 0.25;
       const cx = xMin + (c + 0.5) * spanW + jitterX;
-      const rX = spanW * (0.64 + (h % 5) * 0.03);
-      const rY = 4.4 + ((h >> 5) % 4) * 0.35;
-      const yTop = cy + jitterY - rY;
-      const yBot = cy + jitterY + rY;
-
-      const pts: Array<[number, number]> = [
-        [cx - rX * 0.85, cy + jitterY - rY * 0.25],
-        [cx - rX * 0.42, yTop],
-        [cx + rX * 0.36, yTop + ((h >> 2) % 3) * 0.25],
-        [cx + rX * 0.88, cy + jitterY - rY * 0.15],
-        [cx + rX * 0.78, cy + jitterY + rY * 0.58],
-        [cx + rX * 0.12, yBot],
-        [cx - rX * 0.52, yBot - ((h >> 4) % 3) * 0.25],
-        [cx - rX * 0.92, cy + jitterY + rY * 0.45]
-      ];
-      const hiPts = [pts[0], pts[1], pts[2], pts[3], [cx + rX * 0.15, cy + jitterY]];
-      const loPts = [pts[4], pts[5], pts[6], pts[7], [cx - rX * 0.1, cy + jitterY + 0.6]];
-
+      const rx = spanW * (0.64 + (h % 5) * 0.03);
+      const ry = 4.4 + ((h >> 5) % 4) * 0.35;
+      const boulder = buildCraggyBoulder({
+        id: `eb_${rowIdx}_${c}`,
+        cx,
+        cy: cy + jitterY,
+        rx,
+        ry,
+        seedStr: bSeed,
+        toMapCentroid: (fcx, fcy) => ({ x: fcx, y: fcy / 2.5 })
+      });
+      // Pre-compute facet colors relative to the exit torchlight
+      for (const facet of boulder.facets) {
+        const lighting = calculateFacetLighting(facet, lightOrigin, 2.5);
+        facet.id = shadeStoneFacet(lighting.intensity * depthScale, boulder.paletteIdx ?? c, false);
+      }
+      const pal = STONE_PALETTES[(boulder.paletteIdx ?? c) % STONE_PALETTES.length];
       boulders.push({
         key: `eb-${rowIdx}-${c}`,
-        bodyPoints: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
-        highlightPoints: hiPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
-        shadowPoints: loPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
-        fill: shade.fill,
-        highlight: shade.highlight,
-        shadow: shade.shadow
+        boulder,
+        polyPtsStr: boulder.vertices.map(v => `${v.x.toFixed(1)},${v.y.toFixed(1)}`).join(' '),
+        shadowPtsStr: boulder.vertices.map(v => `${(v.x + 0.45).toFixed(1)},${(v.y + 1.1).toFixed(1)}`).join(' '),
+        baseStone: pal.seam,
+        depthIntensityScale: depthScale
       });
     }
 
@@ -266,6 +262,18 @@ export const CaveBackground = memo(() => (
           <circle cx="7" cy="6.5" r="0.9" fill="#e7e5e4" opacity="0.1" />
           <path d="M 1 8 Q 5 6.5 9 8.2" stroke="#0c0907" strokeWidth="0.4" fill="none" opacity="0.3" />
         </pattern>
+        <radialGradient id="ugBottomStoneAO" cx="48%" cy="42%" r="58%">
+          <stop offset="48%" stopColor="#090706" stopOpacity="0" />
+          <stop offset="86%" stopColor="#090706" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="#050404" stopOpacity="0.52" />
+        </radialGradient>
+        {ENDLESS_BOTTOM_ROCK_ROWS.flatMap(row =>
+          row.boulders.map(b => (
+            <clipPath key={`clip-${b.key}`} id={`ug-eb-clip-${b.key}`}>
+              <polygon points={b.polyPtsStr} />
+            </clipPath>
+          ))
+        )}
       </defs>
       <CaveSvgDefs idPrefix="ug" />
 
@@ -312,17 +320,58 @@ export const CaveBackground = memo(() => (
           <g key={`eb-row-${row.rowIdx}`} data-endless-row={row.rowIdx}>
             {row.boulders.map(b => (
               <g key={b.key}>
+                <polygon points={b.shadowPtsStr} fill="#070504" opacity="0.48" />
+                <polygon points={b.polyPtsStr} fill={b.baseStone} />
+                <g clipPath={`url(#ug-eb-clip-${b.key})`}>
+                  {b.boulder.facets.map((facet, fIdx) => (
+                    <polygon
+                      key={`f-${fIdx}`}
+                      points={facet.pts.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')}
+                      fill={facet.id}
+                      stroke={facet.id}
+                      strokeWidth="0.4"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  <rect x="40" y="245" width="56" height="52" fill="url(#ugBottomStoneGrain)" opacity="0.58" />
+                  {b.boulder.blotches?.map((bl, bIdx) => (
+                    <ellipse
+                      key={`bl-${bIdx}`}
+                      cx={bl.cx}
+                      cy={bl.cy}
+                      rx={bl.rx}
+                      ry={bl.ry}
+                      transform={`rotate(${bl.rot} ${bl.cx} ${bl.cy})`}
+                      fill={bl.dark ? '#120e0b' : '#d6ccc2'}
+                      opacity={bl.dark ? 0.24 : 0.12}
+                    />
+                  ))}
+                  {b.boulder.cracks?.map((d, cIdx) => (
+                    <path
+                      key={`ck-${cIdx}`}
+                      d={d}
+                      fill="none"
+                      stroke="#0c0a09"
+                      strokeWidth="0.8"
+                      strokeLinecap="round"
+                      opacity="0.6"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  {b.boulder.speckles?.map((sp, spIdx) => (
+                    <circle key={`sp-${spIdx}`} cx={sp.x} cy={sp.y} r={sp.r} fill={sp.fill} opacity="0.32" />
+                  ))}
+                  <polygon points={b.polyPtsStr} fill="url(#ugBottomStoneAO)" opacity="0.72" />
+                </g>
                 <polygon
-                  points={b.bodyPoints}
-                  fill={b.fill}
-                  stroke="#0c0908"
-                  strokeWidth="0.7"
+                  points={b.polyPtsStr}
+                  fill="none"
+                  stroke="#0a0807"
+                  strokeWidth="1.2"
                   strokeLinejoin="round"
                   vectorEffect="non-scaling-stroke"
                 />
-                <polygon points={b.bodyPoints} fill="url(#ugBottomStoneGrain)" opacity="0.65" />
-                <polygon points={b.highlightPoints} fill={b.highlight} opacity="0.42" />
-                <polygon points={b.shadowPoints} fill={b.shadow} opacity="0.55" />
               </g>
             ))}
           </g>

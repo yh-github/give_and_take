@@ -871,7 +871,7 @@ interface StonePalette {
   seam: string;
 }
 
-const STONE_PALETTES: readonly StonePalette[] = [
+export const STONE_PALETTES: readonly StonePalette[] = [
   { dark: [44, 38, 33], light: [164, 148, 132], seam: '#16120e' }, // Warm cave granite
   { dark: [50, 41, 32], light: [176, 154, 126], seam: '#1a140f' }, // Sandstone umber
   { dark: [36, 33, 32], light: [134, 124, 118], seam: '#12100f' }, // Dark ironstone
@@ -885,7 +885,7 @@ const VAULT_STONE_PALETTE: StonePalette = {
   seam: '#0b0d14'
 };
 
-function shadeStoneFacet(intensity: number, paletteIdx = 0, isVault = false): string {
+export function shadeStoneFacet(intensity: number, paletteIdx = 0, isVault = false): string {
   const pal = isVault ? VAULT_STONE_PALETTE : STONE_PALETTES[Math.abs(paletteIdx) % STONE_PALETTES.length];
   const r = Math.round(pal.dark[0] + intensity * (pal.light[0] - pal.dark[0]));
   const g = Math.round(pal.dark[1] + intensity * (pal.light[1] - pal.dark[1]));
@@ -893,7 +893,7 @@ function shadeStoneFacet(intensity: number, paletteIdx = 0, isVault = false): st
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-interface CaveBoulder {
+export interface CaveBoulder {
   id: string;
   localX: number;
   vertices: Point2D[];
@@ -903,6 +903,197 @@ interface CaveBoulder {
   cracks?: string[];
   blotches?: Array<{ cx: number; cy: number; rx: number; ry: number; rot: number; dark: boolean }>;
   speckles?: Array<{ x: number; y: number; r: number; fill: string }>;
+}
+
+export interface CraggyBoulderOptions {
+  id: string;
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  seedStr: string;
+  minX?: number;
+  maxX?: number;
+  minY?: number;
+  maxY?: number;
+  isFirst?: boolean;
+  isLast?: boolean;
+  isVerticalCollar?: boolean;
+  depthRank?: number;
+  toMapCentroid?: (fcx: number, fcy: number) => Point2D;
+}
+
+/**
+ * Builds a single craggy, faceted, weathered cave boulder with procedural cracks,
+ * mineral blotches, and grit speckles for shared use across rock barricades and cavern floors.
+ */
+export function buildCraggyBoulder({
+  id,
+  cx,
+  cy,
+  rx,
+  ry,
+  seedStr,
+  minX = -Infinity,
+  maxX = Infinity,
+  minY = -Infinity,
+  maxY = Infinity,
+  isFirst = false,
+  isLast = false,
+  isVerticalCollar = false,
+  depthRank = 0,
+  toMapCentroid
+}: CraggyBoulderOptions): CaveBoulder {
+  const bHash = hashSeed(seedStr);
+  const paletteIdx = hashSeed(`${seedStr}_pal`) % STONE_PALETTES.length;
+  const minR = Math.max(1, Math.min(rx, ry));
+  const detailScale = minR / 26;
+
+  const numPrimary = 6 + (bHash % 2);
+  const baseAngle = ((hashSeed(`${seedStr}_ang`) % 100) / 100) * (Math.PI / numPrimary);
+  const skewY = ((hashSeed(`${seedStr}_sky`) % 100) / 100 - 0.5) * 0.22;
+
+  const clampPt = (vx: number, vy: number, a?: number): Point2D => {
+    let px = vx;
+    let py = vy;
+    if (a !== undefined) {
+      if (isFirst && Math.cos(a) < -0.5) px = Math.min(px, -3);
+      if (isLast && Math.cos(a) > 0.5) px = Math.max(px, 163);
+    }
+    px = Math.max(minX, Math.min(maxX, px));
+    py = Math.max(minY, Math.min(maxY, py));
+    return { x: px, y: py };
+  };
+
+  const primaryPts: Point2D[] = [];
+  for (let p = 0; p < numPrimary; p++) {
+    const a = baseAngle + (p / numPrimary) * Math.PI * 2;
+    const rJ = 0.78 + ((hashSeed(`${seedStr}_pt_${p}`) % 100) / 100) * 0.36;
+    const shear = p % 3 === 1 ? 0.91 : 1.05;
+    const vx = cx + Math.cos(a) * rx * rJ * shear;
+    const vy = cy + Math.sin(a + skewY) * ry * rJ;
+    primaryPts.push(clampPt(vx, vy, a));
+  }
+
+  const vertices: Point2D[] = [];
+  for (let p = 0; p < numPrimary; p++) {
+    const a = primaryPts[p];
+    const b = primaryPts[(p + 1) % numPrimary];
+    vertices.push(a);
+    const midHash = hashSeed(`${seedStr}_sub_${p}`);
+    const nx = -(b.y - a.y);
+    const ny = b.x - a.x;
+    const segLen = Math.hypot(nx, ny) || 1;
+    const offsetMag = (((midHash % 100) / 100) - 0.42) * (3.8 * detailScale);
+    vertices.push(clampPt(
+      (a.x + b.x) * 0.5 + (nx / segLen) * offsetMag,
+      (a.y + b.y) * 0.5 + (ny / segLen) * offsetMag
+    ));
+  }
+  const numOuter = vertices.length;
+
+  const ridgeCenter: Point2D = {
+    x: cx + ((hashSeed(`${seedStr}_pkx`) % 100) / 100 - 0.5) * (rx * 0.32),
+    y: cy - 3 * detailScale + ((hashSeed(`${seedStr}_pky`) % 100) / 100 - 0.5) * (ry * 0.28)
+  };
+  const innerCount = 3 + (hashSeed(`${seedStr}_in`) % 2);
+  const innerPts: Point2D[] = [];
+  for (let k = 0; k < innerCount; k++) {
+    const ia = baseAngle * 0.7 + (k / innerCount) * Math.PI * 2;
+    const ir = 0.36 + ((hashSeed(`${seedStr}_inr_${k}`) % 100) / 100) * 0.16;
+    innerPts.push({
+      x: Math.max(minX + 6 * detailScale, Math.min(maxX - 6 * detailScale, ridgeCenter.x + Math.cos(ia) * rx * ir)),
+      y: Math.max(minY + 7 * detailScale, Math.min(maxY - 9 * detailScale, ridgeCenter.y + Math.sin(ia) * ry * ir))
+    });
+  }
+
+  const mapCentroidFn = toMapCentroid || ((fcx: number, fcy: number): Point2D => ({ x: fcx, y: fcy }));
+
+  const makeNormal = (fcx: number, fcy: number, flatTop = false): Vector3D => {
+    if (flatTop) {
+      return {
+        x: isVerticalCollar ? -0.14 : 0.12,
+        y: isVerticalCollar ? 0.12 : -0.18,
+        z: 0.97
+      };
+    }
+    const du = (fcx - cx) / Math.max(1, rx);
+    const dv = (fcy - cy) / Math.max(1, ry);
+    const nx = isVerticalCollar ? -dv * 0.86 : du * 0.82;
+    const ny = isVerticalCollar ? du * 0.82 : dv * 0.86;
+    const nz = Math.sqrt(Math.max(0.14, 1 - nx * nx - ny * ny));
+    const len = Math.hypot(nx, ny, nz) || 1;
+    return { x: nx / len, y: ny / len, z: nz / len };
+  };
+
+  const facets: OrganicBoulderFacet[] = [];
+  for (let p = 0; p < numOuter; p++) {
+    const p1 = vertices[p];
+    const p2 = vertices[(p + 1) % numOuter];
+    const iIdx1 = Math.floor((p / numOuter) * innerCount) % innerCount;
+    const iIdx2 = Math.floor(((p + 1) / numOuter) * innerCount) % innerCount;
+    const pts: [Point2D, Point2D, Point2D, Point2D] = iIdx1 === iIdx2
+      ? [p1, p2, innerPts[iIdx1], innerPts[iIdx1]]
+      : [p1, p2, innerPts[iIdx2], innerPts[iIdx1]];
+    const fcx = pts.reduce((s, q) => s + q.x, 0) / pts.length;
+    const fcy = pts.reduce((s, q) => s + q.y, 0) / pts.length;
+    facets.push({
+      id: `${id}_f_${p}`,
+      pts,
+      mapCentroid: mapCentroidFn(fcx, fcy),
+      normal: makeNormal(fcx, fcy)
+    });
+  }
+
+  const pCx = innerPts.reduce((s, q) => s + q.x, 0) / innerPts.length;
+  const pCy = innerPts.reduce((s, q) => s + q.y, 0) / innerPts.length;
+  const plateauPts: [Point2D, Point2D, Point2D, Point2D] = [
+    innerPts[0],
+    innerPts[1],
+    innerPts[2],
+    innerPts[innerPts.length - 1]
+  ];
+  facets.push({
+    id: `${id}_top`,
+    pts: plateauPts,
+    mapCentroid: mapCentroidFn(pCx, pCy),
+    normal: makeNormal(pCx, pCy, true)
+  });
+
+  const cracks: string[] = [];
+  const vStart = primaryPts[hashSeed(`${seedStr}_ck1`) % numPrimary];
+  const m1 = innerPts[hashSeed(`${seedStr}_ck2`) % innerCount];
+  const midCrack = {
+    x: (vStart.x + m1.x) * 0.5 + (((hashSeed(`${seedStr}_ck3`) % 7) - 3) * detailScale),
+    y: (vStart.y + m1.y) * 0.5 + (((hashSeed(`${seedStr}_ck4`) % 7) - 3) * detailScale)
+  };
+  cracks.push(`M ${vStart.x.toFixed(1)} ${vStart.y.toFixed(1)} L ${midCrack.x.toFixed(1)} ${midCrack.y.toFixed(1)} L ${m1.x.toFixed(1)} ${m1.y.toFixed(1)}`);
+  const vAlt = primaryPts[(hashSeed(`${seedStr}_ck5`) + 3) % numPrimary];
+  cracks.push(`M ${midCrack.x.toFixed(1)} ${midCrack.y.toFixed(1)} L ${((midCrack.x + vAlt.x) * 0.5).toFixed(1)} ${((midCrack.y + vAlt.y) * 0.5).toFixed(1)}`);
+
+  const blotches = [0, 1].map(bi => {
+    const bh = hashSeed(`${seedStr}_bl_${bi}`);
+    return {
+      cx: Math.round((cx + ((bh % 100) / 100 - 0.5) * rx * 0.9) * 10) / 10,
+      cy: Math.round((cy + (((bh >> 4) % 100) / 100 - 0.5) * ry * 0.85) * 10) / 10,
+      rx: (3 + (bh % 6)) * detailScale,
+      ry: (1.8 + ((bh >> 2) % 4)) * detailScale,
+      rot: (bh % 140) - 70,
+      dark: bi % 2 === 0
+    };
+  });
+
+  const speckles = [0, 1, 2].map(sp => {
+    const sh = hashSeed(`${seedStr}_sp_${sp}`);
+    return {
+      x: Math.round((cx + ((sh % 100) / 100 - 0.5) * rx * 1.05) * 10) / 10,
+      y: Math.round((cy + (((sh >> 3) % 100) / 100 - 0.5) * ry * 0.95) * 10) / 10,
+      r: Math.max(0.25, (0.7 + (sh % 4) * 0.35) * detailScale),
+      fill: sp % 2 === 0 ? '#14110f' : '#e7e5e4'
+    };
+  });
+
+  return { id, localX: cx, vertices, facets, paletteIdx, depthRank, cracks, blotches, speckles };
 }
 
 function buildCaveRockMesh(
@@ -1009,172 +1200,39 @@ function buildSegmentedCaveRocks(
   const heightW = Math.max(1.5, yBottom - yTop);
   const boulders: CaveBoulder[] = [];
 
+  const toMapCentroid = (fcx: number, fcy: number): Point2D =>
+    isVerticalCollar
+      ? { x: xRight - (fcy / 70) * widthW, y: yTop + (fcx / 160) * heightW }
+      : { x: xLeft + (fcx / 160) * widthW, y: yTop + (fcy / 70) * heightW };
+
   for (let i = 0; i < n; i++) {
     const bSeed = `${seedStr}_seg_${i}`;
-    const bHash = hashSeed(bSeed);
-    const paletteIdx = hashSeed(`${bSeed}_pal`) % STONE_PALETTES.length;
     const depthRank = (hashSeed(`${seedStr}_zrank_${i}`) + (i % 2)) % 3;
     const cxJitter = ((hashSeed(`${bSeed}_cx`) % 100) / 100 - 0.5) * 5;
     const cx = i * slotW + slotW * 0.5 + cxJitter;
     const cy = 35 + ((hashSeed(`${bSeed}_cy`) % 100) / 100 - 0.5) * 10;
-    // Broad horizontal & vertical radii so adjacent stones visibly overlap / rest against each other
     const rx = slotW * (0.64 + (hashSeed(`${bSeed}_rx`) % 8) * 0.01);
     const ry = 25 + (hashSeed(`${bSeed}_ry`) % 7);
     const isFirst = i === 0;
     const isLast = i === n - 1;
-    const minX = isFirst ? -5 : i * slotW - 11;
-    const maxX = isLast ? 165 : (i + 1) * slotW + 11;
 
-    const numPrimary = 6 + (bHash % 2); // 6..7 primary stone lobes -> 12..14 craggy vertices after subdivision
-    const baseAngle = ((hashSeed(`${bSeed}_ang`) % 100) / 100) * (Math.PI / numPrimary);
-    const skewY = ((hashSeed(`${bSeed}_sky`) % 100) / 100 - 0.5) * 0.22;
-    const clampPt = (vx: number, vy: number, a: number): Point2D => {
-      let px = vx;
-      let py = vy;
-      if (isFirst && Math.cos(a) < -0.5) px = Math.min(px, -3);
-      if (isLast && Math.cos(a) > 0.5) px = Math.max(px, 163);
-      px = Math.max(minX, Math.min(maxX, px));
-      py = Math.max(3, Math.min(67, py));
-      return { x: px, y: py };
-    };
-
-    const primaryPts: Point2D[] = [];
-    for (let p = 0; p < numPrimary; p++) {
-      const a = baseAngle + (p / numPrimary) * Math.PI * 2;
-      const rJ = 0.78 + ((hashSeed(`${bSeed}_pt_${p}`) % 100) / 100) * 0.36;
-      const shear = p % 3 === 1 ? 0.91 : 1.05;
-      const vx = cx + Math.cos(a) * rx * rJ * shear;
-      const vy = cy + Math.sin(a + skewY) * ry * rJ;
-      primaryPts.push(clampPt(vx, vy, a));
-    }
-
-    // Craggy midpoint subdivision -> 16..20 uneven perimeter points so silhouettes look raw & stony
-    const vertices: Point2D[] = [];
-    for (let p = 0; p < numPrimary; p++) {
-      const a = primaryPts[p];
-      const b = primaryPts[(p + 1) % numPrimary];
-      vertices.push(a);
-      const midHash = hashSeed(`${bSeed}_sub_${p}`);
-      const nx = -(b.y - a.y);
-      const ny = b.x - a.x;
-      const segLen = Math.hypot(nx, ny) || 1;
-      const offsetMag = (((midHash % 100) / 100) - 0.42) * 3.8;
-      const mx = Math.max(minX, Math.min(maxX, (a.x + b.x) * 0.5 + (nx / segLen) * offsetMag));
-      const my = Math.max(3, Math.min(67, (a.y + b.y) * 0.5 + (ny / segLen) * offsetMag));
-      vertices.push({ x: mx, y: my });
-    }
-    const numOuter = vertices.length;
-
-    // Off-center sculpted stone ridge / plateau
-    const ridgeCenter: Point2D = {
-      x: cx + ((hashSeed(`${bSeed}_pkx`) % 100) / 100 - 0.5) * (rx * 0.32),
-      y: cy - 3 + ((hashSeed(`${bSeed}_pky`) % 100) / 100 - 0.5) * (ry * 0.28)
-    };
-    const innerCount = 3 + (hashSeed(`${bSeed}_in`) % 2);
-    const innerPts: Point2D[] = [];
-    for (let k = 0; k < innerCount; k++) {
-      const ia = baseAngle * 0.7 + (k / innerCount) * Math.PI * 2;
-      const ir = 0.36 + ((hashSeed(`${bSeed}_inr_${k}`) % 100) / 100) * 0.16;
-      innerPts.push({
-        x: Math.max(minX + 6, Math.min(maxX - 6, ridgeCenter.x + Math.cos(ia) * rx * ir)),
-        y: Math.max(10, Math.min(58, ridgeCenter.y + Math.sin(ia) * ry * ir))
-      });
-    }
-
-    const toMapCentroid = (fcx: number, fcy: number): Point2D =>
-      isVerticalCollar
-        ? { x: xRight - (fcy / 70) * widthW, y: yTop + (fcx / 160) * heightW }
-        : { x: xLeft + (fcx / 160) * widthW, y: yTop + (fcy / 70) * heightW };
-
-    const makeNormal = (fcx: number, fcy: number, flatTop = false): Vector3D => {
-      if (flatTop) {
-        return {
-          x: isVerticalCollar ? -0.14 : 0.12,
-          y: isVerticalCollar ? 0.12 : -0.18,
-          z: 0.97
-        };
-      }
-      const du = (fcx - cx) / Math.max(4, rx);
-      const dv = (fcy - cy) / Math.max(4, ry);
-      const nx = isVerticalCollar ? -dv * 0.86 : du * 0.82;
-      const ny = isVerticalCollar ? du * 0.82 : dv * 0.86;
-      const nz = Math.sqrt(Math.max(0.14, 1 - nx * nx - ny * ny));
-      const len = Math.hypot(nx, ny, nz) || 1;
-      return { x: nx / len, y: ny / len, z: nz / len };
-    };
-
-    const facets: OrganicBoulderFacet[] = [];
-
-    for (let p = 0; p < numOuter; p++) {
-      const p1 = vertices[p];
-      const p2 = vertices[(p + 1) % numOuter];
-      const iIdx1 = Math.floor((p / numOuter) * innerCount) % innerCount;
-      const iIdx2 = Math.floor(((p + 1) / numOuter) * innerCount) % innerCount;
-      const pts: [Point2D, Point2D, Point2D, Point2D] = iIdx1 === iIdx2
-        ? [p1, p2, innerPts[iIdx1], innerPts[iIdx1]]
-        : [p1, p2, innerPts[iIdx2], innerPts[iIdx1]];
-      const fcx = pts.reduce((s, q) => s + q.x, 0) / pts.length;
-      const fcy = pts.reduce((s, q) => s + q.y, 0) / pts.length;
-      facets.push({
-        id: `seg_f_${i}_${p}`,
-        pts,
-        mapCentroid: toMapCentroid(fcx, fcy),
-        normal: makeNormal(fcx, fcy)
-      });
-    }
-
-    const pCx = innerPts.reduce((s, q) => s + q.x, 0) / innerPts.length;
-    const pCy = innerPts.reduce((s, q) => s + q.y, 0) / innerPts.length;
-    const plateauPts: [Point2D, Point2D, Point2D, Point2D] = [
-      innerPts[0],
-      innerPts[1],
-      innerPts[2],
-      innerPts[innerPts.length - 1]
-    ];
-    facets.push({
-      id: `seg_top_${i}`,
-      pts: plateauPts,
-      mapCentroid: toMapCentroid(pCx, pCy),
-      normal: makeNormal(pCx, pCy, true)
-    });
-
-    // Craggy natural hairline fractures
-    const cracks: string[] = [];
-    const vStart = primaryPts[hashSeed(`${bSeed}_ck1`) % numPrimary];
-    const m1 = innerPts[hashSeed(`${bSeed}_ck2`) % innerCount];
-    const midCrack = {
-      x: (vStart.x + m1.x) * 0.5 + ((hashSeed(`${bSeed}_ck3`) % 7) - 3),
-      y: (vStart.y + m1.y) * 0.5 + ((hashSeed(`${bSeed}_ck4`) % 7) - 3)
-    };
-    cracks.push(`M ${vStart.x.toFixed(1)} ${vStart.y.toFixed(1)} L ${midCrack.x.toFixed(1)} ${midCrack.y.toFixed(1)} L ${m1.x.toFixed(1)} ${m1.y.toFixed(1)}`);
-    const vAlt = primaryPts[(hashSeed(`${bSeed}_ck5`) + 3) % numPrimary];
-    cracks.push(`M ${midCrack.x.toFixed(1)} ${midCrack.y.toFixed(1)} L ${((midCrack.x + vAlt.x) * 0.5).toFixed(1)} ${((midCrack.y + vAlt.y) * 0.5).toFixed(1)}`);
-
-    // Organic stone surface weathering blotches (recessed pits & warm lichen/mineral patches)
-    const blotches = [0, 1].map(bi => {
-      const bh = hashSeed(`${bSeed}_bl_${bi}`);
-      return {
-        cx: Math.round((cx + ((bh % 100) / 100 - 0.5) * rx * 0.9) * 10) / 10,
-        cy: Math.round((cy + (((bh >> 4) % 100) / 100 - 0.5) * ry * 0.85) * 10) / 10,
-        rx: 3 + (bh % 6),
-        ry: 1.8 + ((bh >> 2) % 4),
-        rot: (bh % 140) - 70,
-        dark: bi % 2 === 0
-      };
-    });
-
-    // Natural stone grit flecks
-    const speckles = [0, 1, 2].map(sp => {
-      const sh = hashSeed(`${bSeed}_sp_${sp}`);
-      return {
-        x: Math.round((cx + ((sh % 100) / 100 - 0.5) * rx * 1.05) * 10) / 10,
-        y: Math.round((cy + (((sh >> 3) % 100) / 100 - 0.5) * ry * 0.95) * 10) / 10,
-        r: 0.7 + (sh % 4) * 0.35,
-        fill: sp % 2 === 0 ? '#14110f' : '#e7e5e4'
-      };
-    });
-
-    boulders.push({ id: `seg_b_${i}`, localX: cx, vertices, facets, paletteIdx, depthRank, cracks, blotches, speckles });
+    boulders.push(buildCraggyBoulder({
+      id: `seg_b_${i}`,
+      cx,
+      cy,
+      rx,
+      ry,
+      seedStr: bSeed,
+      minX: isFirst ? -5 : i * slotW - 11,
+      maxX: isLast ? 165 : (i + 1) * slotW + 11,
+      minY: 3,
+      maxY: 67,
+      isFirst,
+      isLast,
+      isVerticalCollar,
+      depthRank,
+      toMapCentroid
+    }));
   }
   return boulders;
 }
@@ -1343,9 +1401,6 @@ export const CaveRockSVG = memo(({
                     data-segment-broken="true"
                     className="pointer-events-none"
                   >
-                    {isVaultBoulder && (
-                      <ellipse cx={cx} cy={36} rx={slotW * 0.38} ry="12" fill="#0891b2" opacity="0.24" />
-                    )}
                     {/* Low cleared floor scree showing open gap */}
                     {boulder.facets.slice(0, 4).map((facet, fIdx) => {
                       const lighting = calculateFacetLighting(facet, heroPos, yScale);
