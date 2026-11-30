@@ -389,7 +389,7 @@ describe('GUI Component & Integration Tests', () => {
     expect(container.querySelector('svg text').textContent).toBe('⭐');
   });
 
-  it('GameEntity scales cave miners to 13.5cqw and wraps guarded rewards in dedicated animate-bob container', () => {
+  it('GameEntity scales cave miners to 12.5cqw and wraps guarded rewards in dedicated animate-bob container', () => {
     const caveLevel = LEVEL_REGISTRY.underground;
     const minerEnt = {
       id: 'miner_core_1',
@@ -432,7 +432,7 @@ describe('GUI Component & Integration Tests', () => {
     );
 
     const entityRoot = screen.getByTestId('entity-miner_core_1');
-    expect(entityRoot.querySelector('.text-\\[13\\.5cqw\\]')).toBeTruthy();
+    expect(entityRoot.querySelector('.text-\\[12\\.5cqw\\]')).toBeTruthy();
 
     const emeraldImg = entityRoot.querySelector('img[src="./sprites/emerald.png"]');
     expect(emeraldImg).toBeTruthy();

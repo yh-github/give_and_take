@@ -452,7 +452,7 @@ export function GameEntity({
                   : ent.isGatekeeper || isGoal 
                     ? 'text-[15cqw]' 
                     : isMinerSprite
-                      ? 'text-[13.5cqw]'
+                      ? 'text-[12.5cqw]'
                       : 'text-[9.5cqw]'
             }`}>
               {isChasm ? (

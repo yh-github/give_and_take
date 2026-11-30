@@ -121,15 +121,15 @@ export function renderCaveLandmarkSVG(lm: CaveLandmark, idPrefix = 'cave') {
       );
     case 'mine_timbers':
       return (
-        <g key={lm.id} transform={tf} opacity="0.88">
-          {/* Cross-beam & support posts framing a mine gallery */}
-          <rect x="-8.5" y="-1.4" width="17" height="2.4" rx="0.4" fill="#5c3d28" stroke="#26170d" strokeWidth="0.35" />
-          <rect x="-8.2" y="-3.2" width="2.1" height="5.6" rx="0.35" fill="#4a301f" stroke="#26170d" strokeWidth="0.35" />
-          <rect x="6.1" y="-3.2" width="2.1" height="5.6" rx="0.35" fill="#4a301f" stroke="#26170d" strokeWidth="0.35" />
-          <line x1="-6.1" y1="-0.8" x2="-3.6" y2="-2.8" stroke="#785136" strokeWidth="0.8" strokeLinecap="round" />
-          <line x1="6.1" y1="-0.8" x2="3.6" y2="-2.8" stroke="#785136" strokeWidth="0.8" strokeLinecap="round" />
-          <circle cx="-7.1" cy="-0.2" r="0.38" fill="#78716c" />
-          <circle cx="7.1" cy="-0.2" r="0.38" fill="#78716c" />
+        <g key={lm.id} transform={tf} opacity="0.48">
+          {/* Sunken weathered wooden mine track sleepers & broken rail ties blended into floor */}
+          <ellipse cx="0" cy="0.3" rx="8.8" ry="3.4" fill="#18120e" opacity="0.5" />
+          <rect x="-6.4" y="-2.5" width="2.0" height="5.0" rx="0.3" fill="#3d2b1f" stroke="#18110c" strokeWidth="0.28" transform="rotate(-4 -5.4 0)" />
+          <rect x="-1.1" y="-2.6" width="2.1" height="5.1" rx="0.3" fill="#332319" stroke="#18110c" strokeWidth="0.28" transform="rotate(2 0 0)" />
+          <rect x="4.3" y="-2.4" width="1.9" height="4.7" rx="0.3" fill="#493426" stroke="#18110c" strokeWidth="0.28" transform="rotate(-7 5.2 0)" />
+          {/* Faint rusted floor rails broken on one end */}
+          <line x1="-8.2" y1="-1.3" x2="7.6" y2="-1.5" stroke="#57534e" strokeWidth="0.55" strokeLinecap="round" opacity="0.55" />
+          <line x1="-7.8" y1="1.4" x2="3.2" y2="1.2" stroke="#57534e" strokeWidth="0.55" strokeLinecap="round" opacity="0.45" />
         </g>
       );
     case 'rubble_pile':
