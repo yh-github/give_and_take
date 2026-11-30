@@ -177,12 +177,6 @@ const App = ({ autoResumePrompt = (process.env.NODE_ENV !== 'test') }: AppProps)
                   })}
                 </span>
               </div>
-              <div className="flex justify-between items-center text-xs">
-                <span className="font-bold text-stone-400">{dict.zonesLabel}</span>
-                <span className="font-mono text-amber-400">
-                  {pendingResumeState.unlockedZones?.join(', ') || '1'}
-                </span>
-              </div>
             </div>
 
             <div className="flex flex-col gap-3 pt-2">

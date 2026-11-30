@@ -111,6 +111,14 @@ export interface TranslationDictionary {
   resetDefaults: string;
   classicEdition: string;
   language?: string;
+  currentGame?: string;
+  stepsLabel?: string;
+  darknessLabel?: string;
+  darknessModes?: {
+    revealed: string;
+    fog: string;
+    darkness: string;
+  };
 }
 
 export type TranslationsMap = Record<LanguageCode, TranslationDictionary>;

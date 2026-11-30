@@ -12,6 +12,8 @@ import {
   DEFAULT_UNDERGROUND_SETTINGS,
   detectUndergroundPresetId,
   normalizeUndergroundSettings,
+  resolveCaveDarknessMode,
+  type CaveDarknessMode,
   type UndergroundKnobKey,
   type UndergroundSettings
 } from '../levels/cave_shared/presets.ts';
@@ -121,6 +123,8 @@ export interface GameMenuProps {
   lightingSettings: LightingSettings;
   setLightingSettings: Dispatch<SetStateAction<LightingSettings>>;
   currentLevelId?: string | null;
+  activeGameSettings?: ActiveGameSettings | null;
+  caveDarknessMode?: CaveDarknessMode | null;
 }
 
 export function GameMenu({
@@ -147,7 +151,9 @@ export function GameMenu({
   setDebugMode,
   lightingSettings,
   setLightingSettings,
-  currentLevelId = null
+  currentLevelId = null,
+  activeGameSettings = null,
+  caveDarknessMode = null
 }: GameMenuProps) {
   const [copied, setCopied] = useState(false);
   const [exportString, setExportString] = useState('');
@@ -314,6 +320,19 @@ export function GameMenu({
     }
   }, [menuView, onExportState]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const handleCopy = async () => {
     const text = exportString || (onExportState ? onExportState() : '');
     try {
@@ -358,12 +377,62 @@ export function GameMenu({
 
   if (!isOpen) return null;
 
+  const currentSource = activeGameSettings || {
+    levelId: currentLevelId || menuSettings.levelId,
+    steps: menuSettings.steps,
+    diggers: menuSettings.diggers,
+    deepCaveSettings: (puzzle?.settings as Record<string, any> | undefined) || menuSettings.deepCaveSettings || null
+  };
+  const activeLevelId = currentSource.levelId;
+  const activeLevelLabel = dict.levels[activeLevelId] || levelDictionary[activeLevelId]?.name || activeLevelId;
+  let activeDiffId: DeepCavePresetId | null = null;
+  let currentSummaryChips: string[] = [];
+
+  if (activeLevelId === 'deep_cave') {
+    const dc = normalizeDeepCaveSettings(
+      currentSource.deepCaveSettings ||
+        (puzzle?.settings as Record<string, any> | undefined) ||
+        { targetSteps: currentSource.steps, numDiggers: currentSource.diggers }
+    );
+    activeDiffId = detectDeepCavePresetId(dc);
+    const dMode = caveDarknessMode || resolveCaveDarknessMode('deep_cave', dc);
+    currentSummaryChips = [
+      `${dict.stepsLabel || 'Steps'}: ${dc.targetSteps}`,
+      `${dc.rows}×${dc.cols}`,
+      ...(dc.numDiggers > 0 ? [`🐭 ${dc.numDiggers}`] : []),
+      ...(dict.darknessModes?.[dMode] ? [dict.darknessModes[dMode]] : [])
+    ];
+  } else if (activeLevelId === 'underground') {
+    const ug = normalizeUndergroundSettings(
+      currentSource.deepCaveSettings ||
+        (puzzle?.settings as Record<string, any> | undefined) ||
+        { targetSteps: currentSource.steps, numDiggers: currentSource.diggers }
+    );
+    activeDiffId = detectUndergroundPresetId(ug);
+    const dMode = caveDarknessMode || resolveCaveDarknessMode('underground', ug);
+    currentSummaryChips = [
+      `${dict.stepsLabel || 'Steps'}: ${ug.targetSteps}`,
+      ...(ug.numDiggers > 0 ? [`🐭 ${ug.numDiggers}`] : []),
+      ...(dict.darknessModes?.[dMode] ? [dict.darknessModes[dMode]] : [])
+    ];
+  } else if (activeLevelId === 'underwater' || activeLevelId === 'shipwreck') {
+    const sea = normalizeSeaSettings({
+      targetSteps: currentSource.steps,
+      numDiggers: currentSource.diggers
+    });
+    activeDiffId = detectSeaPresetId(sea);
+    currentSummaryChips = [
+      `${dict.stepsLabel || 'Steps'}: ${sea.targetSteps}`,
+      ...(sea.numDiggers > 0 ? [`🐙 ${sea.numDiggers}`] : [])
+    ];
+  }
+
   return (
     <div 
       className="absolute inset-0 z-[300] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 font-serif" 
       dir={lang === 'he' ? 'rtl' : 'ltr'}
     >
-      <div className="bg-stone-800 border-4 border-stone-600 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl flex flex-col gap-6 text-stone-200">
+      <div className="bg-stone-800 border-4 border-stone-600 rounded-3xl p-6 sm:p-8 max-w-md w-full max-h-[92vh] overflow-y-auto shadow-2xl flex flex-col gap-5 text-stone-200">
         {setLang && (menuView === 'main' || menuView === 'settings') && (
           <div className="flex items-center justify-between gap-2 -mb-2">
             <span className="text-xs font-sans font-bold text-stone-400 uppercase tracking-wider">
@@ -394,9 +463,46 @@ export function GameMenu({
         {menuView === 'main' ? (
           <>
             <h2 className="text-3xl font-black text-amber-500 text-center border-b-2 border-stone-600 pb-4">{dict.menu}</h2>
+            <div
+              data-testid="current-game-settings-summary"
+              className="bg-stone-900/75 border border-stone-700 rounded-2xl px-3.5 py-2.5 text-xs font-sans flex flex-col gap-1.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-stone-400 font-bold uppercase tracking-wider">
+                  {dict.currentGame || 'Current Map'}
+                </span>
+                <span className="flex items-center gap-1.5 font-bold text-amber-300">
+                  <span>{activeLevelLabel}</span>
+                  {activeDiffId && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-950 border border-amber-600/70 text-amber-200 text-[11px]">
+                      {dict.presets?.[activeDiffId] || activeDiffId}
+                    </span>
+                  )}
+                </span>
+              </div>
+              {currentSummaryChips.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 text-[11px] text-stone-300">
+                  {currentSummaryChips.map((chip, idx) => (
+                    <span key={idx} className="px-2 py-0.5 rounded-md bg-stone-800 border border-stone-700/80">
+                      {chip}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
             <button onClick={onReplay} className="w-full bg-stone-600 py-3.5 rounded-xl font-bold text-lg hover:bg-stone-500 shadow-lg border-b-4 border-stone-800 active:border-b-0 active:translate-y-1">{dict.restart}</button>
             <button onClick={onShowSolution} disabled={isVictorious || isDemonstrating || isAnimatingLoot || !puzzle} className="w-full bg-indigo-600 py-3.5 rounded-xl font-bold text-lg hover:bg-indigo-500 shadow-lg border-b-4 border-indigo-800 active:border-b-0 active:translate-y-1 disabled:opacity-50">{dict.showSolution}</button>
-            <button onClick={() => setMenuView('settings')} className="w-full bg-amber-600 py-3.5 rounded-xl font-bold text-lg hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1">{dict.generateMap}</button>
+            <button
+              onClick={() => {
+                if (activeGameSettings) {
+                  setMenuSettings(activeGameSettings);
+                }
+                setMenuView('settings');
+              }}
+              className="w-full bg-amber-600 py-3.5 rounded-xl font-bold text-lg hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1"
+            >
+              {dict.generateMap}
+            </button>
             
             <div className="grid grid-cols-2 gap-3 pt-1">
               <button 

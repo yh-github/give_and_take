@@ -72,7 +72,11 @@ describe('GUI Component & Integration Tests', () => {
       fireEvent.click(enBtn);
     });
     expect(screen.getByText(STRINGS.en.menu)).toBeDefined();
+    expect(screen.getByText(STRINGS.en.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.en.restart)).toBeDefined();
+    const summaryCard = screen.getByTestId('current-game-settings-summary');
+    expect(summaryCard.textContent).toContain(STRINGS.en.levels.underground);
+    expect(summaryCard.textContent).toContain(STRINGS.en.presets.normal);
 
     const genMapMenuBtn = screen.getByText(STRINGS.en.generateMap);
     await act(async () => {
@@ -96,6 +100,17 @@ describe('GUI Component & Integration Tests', () => {
     });
     expect(screen.getByText(STRINGS.he.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.he.restart)).toBeDefined();
+
+    // Pressing Escape inside the menu (main or settings view) closes it and resumes gameplay
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.he.generateMap));
+    });
+    expect(screen.getByText(STRINGS.he.settings)).toBeDefined();
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    expect(screen.queryByText(STRINGS.he.settings)).toBeNull();
+    expect(screen.queryByText(STRINGS.he.menu)).toBeNull();
   });
 
   it('renders visual backpack capacity pill and full alert banner', () => {
@@ -413,6 +428,7 @@ describe('GUI Component & Integration Tests', () => {
 
     const { container } = render(<App autoResumePrompt />);
     expect(screen.getByText(STRINGS.he.continueTitle)).toBeDefined();
+    expect(screen.queryByText(STRINGS.he.zonesLabel)).toBeNull();
 
     // Custom raster/SVG sprites must render in the Continue Game inventory preview — never old fallback emojis
     expect(container.querySelector('[data-sprite-id="rope"] img[src="./sprites/rope.png"]')).toBeTruthy();

@@ -71,7 +71,15 @@ const en = {
   flicker: "Flicker Scale",
   resetDefaults: "Reset Defaults",
   classicEdition: "Classic Edition (River Crossing)",
-  language: "Language:"
+  language: "Language:",
+  currentGame: "Current Map",
+  stepsLabel: "Steps",
+  darknessLabel: "Darkness",
+  darknessModes: {
+    revealed: "Revealed",
+    fog: "Fog of War",
+    darkness: "Full Darkness"
+  }
 };
 
 const he: typeof en = {
@@ -145,7 +153,15 @@ const he: typeof en = {
   flicker: "עוצמת הבהוב",
   resetDefaults: "איפוס לברירת מחדל",
   classicEdition: "גרסה קלאסית (חציית הנהר)",
-  language: "שפה:"
+  language: "שפה:",
+  currentGame: "המפה הנוכחית",
+  stepsLabel: "צעדים",
+  darknessLabel: "חשיכה",
+  darknessModes: {
+    revealed: "מואר לאחר מעבר",
+    fog: "ערפל קרב",
+    darkness: "חשיכה מלאה"
+  }
 };
 
 const STRINGS: TranslationsMap = { en, he };

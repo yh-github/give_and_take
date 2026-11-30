@@ -269,14 +269,25 @@ export function GameInstance({
     return deriveUndergroundSettingsFromSteps(targetSteps, numDiggers);
   }, [level.id, savedState?.settings, deepCaveSettings, targetSteps, numDiggers]);
 
+  const activeGameSettings: ActiveGameSettings = useMemo(() => ({
+    levelId: level.id,
+    steps: Number((puzzle?.settings as Record<string, any> | undefined)?.targetSteps ?? targetSteps),
+    diggers: Number((puzzle?.settings as Record<string, any> | undefined)?.numDiggers ?? numDiggers),
+    deepCaveSettings:
+      level.id === 'underground'
+        ? normalizeUndergroundSettings(
+            (puzzle?.settings as Record<string, any> | undefined) || resolvedUndergroundSettings
+          )
+        : level.id === 'deep_cave'
+          ? normalizeDeepCaveSettings(
+              (puzzle?.settings as Record<string, any> | undefined) || resolvedDeepCaveSettings
+            )
+          : null
+  }), [level.id, puzzle?.settings, targetSteps, numDiggers, resolvedUndergroundSettings, resolvedDeepCaveSettings]);
+
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>('main');
-  const [menuSettings, setMenuSettings] = useState<ActiveGameSettings>({
-    levelId: level.id,
-    steps: targetSteps,
-    diggers: numDiggers,
-    deepCaveSettings: level.id === 'underground' ? resolvedUndergroundSettings : resolvedDeepCaveSettings
-  });
+  const [menuSettings, setMenuSettings] = useState<ActiveGameSettings>(() => activeGameSettings);
 
   const [animatingEntities, setAnimatingEntities] = useState<string[]>([]);
   const [buriedEntities, setBuriedEntities] = useState<string[]>(() => savedState?.buriedEntities || []);
@@ -3298,6 +3309,8 @@ export function GameInstance({
           lightingSettings={lightingSettings}
           setLightingSettings={setLightingSettings}
           currentLevelId={level.id}
+          activeGameSettings={activeGameSettings}
+          caveDarknessMode={caveDarknessMode}
         />
       </div>
     );
@@ -3590,7 +3603,7 @@ export function GameInstance({
             levelId={level.id}
             isMenuOpen={isMenuOpen}
             menuView={menuView}
-            onOpenMenu={() => { setMenuView('main'); setIsMenuOpen(true); }}
+            onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
             onOpenLighting={() => { setMenuView('lighting'); setIsMenuOpen(true); }}
           />
 
@@ -3731,6 +3744,8 @@ export function GameInstance({
         lightingSettings={lightingSettings}
         setLightingSettings={setLightingSettings}
         currentLevelId={level.id}
+        activeGameSettings={activeGameSettings}
+        caveDarknessMode={caveDarknessMode}
       />
     </div>
   );
