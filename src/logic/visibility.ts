@@ -26,6 +26,27 @@ import type {
 
 type RockBoxMeta = Omit<ObstacleSegment, 'a' | 'b'>;
 
+interface ChamferInsets {
+  left?: number;
+  right?: number;
+  top?: number;
+  bottom?: number;
+  chamferFrac?: number;
+}
+
+function pushClosedPolygonSegments(
+  segments: ObstacleSegment[],
+  pts: readonly Point2D[],
+  meta: RockBoxMeta
+): void {
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6) continue;
+    segments.push({ a, b, ...meta });
+  }
+}
+
 function pushBoxSegments(
   segments: ObstacleSegment[],
   minX: number,
@@ -34,10 +55,86 @@ function pushBoxSegments(
   yBottom: number,
   meta: RockBoxMeta
 ): void {
-  segments.push({ a: { x: minX, y: yTop }, b: { x: maxX, y: yTop }, ...meta });
-  segments.push({ a: { x: maxX, y: yTop }, b: { x: maxX, y: yBottom }, ...meta });
-  segments.push({ a: { x: maxX, y: yBottom }, b: { x: minX, y: yBottom }, ...meta });
-  segments.push({ a: { x: minX, y: yBottom }, b: { x: minX, y: yTop }, ...meta });
+  pushClosedPolygonSegments(
+    segments,
+    [
+      { x: minX, y: yTop },
+      { x: maxX, y: yTop },
+      { x: maxX, y: yBottom },
+      { x: minX, y: yBottom }
+    ],
+    meta
+  );
+}
+
+/**
+ * Pushes an inset chamfered-octagon hull inside `[minX, maxX] x [yTop, yBottom]`
+ * so sight-blocking shadows wrap organically around boulders instead of forming a rectangular halo.
+ */
+function pushChamferedOctagonSegments(
+  segments: ObstacleSegment[],
+  minX: number,
+  maxX: number,
+  yTop: number,
+  yBottom: number,
+  meta: RockBoxMeta,
+  insets: ChamferInsets = {}
+): void {
+  const w = Math.max(0.2, maxX - minX);
+  const h = Math.max(0.2, yBottom - yTop);
+  const x0 = minX + w * (insets.left ?? 0.06);
+  const x3 = maxX - w * (insets.right ?? 0.06);
+  const y0 = yTop + h * (insets.top ?? 0.15);
+  const y3 = yBottom - h * (insets.bottom ?? 0.15);
+  const frac = insets.chamferFrac ?? 0.14;
+  const cwLeft = (insets.left ?? 0.06) > 0 ? Math.max(0, (x3 - x0) * frac) : 0;
+  const cwRight = (insets.right ?? 0.06) > 0 ? Math.max(0, (x3 - x0) * frac) : 0;
+  const chTop = (insets.top ?? 0.15) > 0 ? Math.max(0, (y3 - y0) * frac) : 0;
+  const chBot = (insets.bottom ?? 0.15) > 0 ? Math.max(0, (y3 - y0) * frac) : 0;
+
+  pushClosedPolygonSegments(
+    segments,
+    [
+      { x: x0 + cwLeft, y: y0 },
+      { x: x3 - cwRight, y: y0 },
+      { x: x3, y: y0 + chTop },
+      { x: x3, y: y3 - chBot },
+      { x: x3 - cwRight, y: y3 },
+      { x: x0 + cwLeft, y: y3 },
+      { x: x0, y: y3 - chBot },
+      { x: x0, y: y0 + chTop }
+    ],
+    meta
+  );
+}
+
+/**
+ * Single source of truth for non-segmented rock/gatekeeper obstacle segments:
+ * sight-blocking rocks use an inset chamfered hull while non-sight barriers use the movement box.
+ */
+function pushRockObstacle(
+  segments: ObstacleSegment[],
+  minX: number,
+  maxX: number,
+  yTop: number,
+  yBottom: number,
+  meta: Omit<RockBoxMeta, 'blocksSight' | 'minX' | 'maxX' | 'yTop' | 'yBottom'>,
+  isBlockingSight: boolean,
+  insets?: ChamferInsets
+): void {
+  const fullMeta: RockBoxMeta = {
+    ...meta,
+    blocksSight: isBlockingSight,
+    minX,
+    maxX,
+    yTop,
+    yBottom
+  };
+  if (isBlockingSight) {
+    pushChamferedOctagonSegments(segments, minX, maxX, yTop, yBottom, fullMeta, insets);
+  } else {
+    pushBoxSegments(segments, minX, maxX, yTop, yBottom, fullMeta);
+  }
 }
 
 function pushSegmentedRockObstacles(
@@ -56,36 +153,64 @@ function pushSegmentedRockObstacles(
 
   for (let k = 0; k < totalSegs; k++) {
     if (brokenSet.has(k)) continue;
+    const startExposed = k === 0 || brokenSet.has(k - 1);
+    const endExposed = k === totalSegs - 1 || brokenSet.has(k + 1);
     if (isVertical) {
       const segH = (yBottom - yTop) / totalSegs;
       const segMinY = k === 0 ? yTop : Math.max(yTop, yTop + k * segH - 0.04);
       const segMaxY = k === totalSegs - 1 ? yBottom : Math.min(yBottom, yTop + (k + 1) * segH + 0.04);
-      pushBoxSegments(segments, minX, maxX, segMinY, segMaxY, {
-        isRock: true,
-        blocksSight: true,
-        gateType: 'rock',
-        rockId: node.id,
-        yNode: node.y,
+      pushChamferedOctagonSegments(
+        segments,
         minX,
         maxX,
-        yTop: segMinY,
-        yBottom: segMaxY
-      });
+        segMinY,
+        segMaxY,
+        {
+          isRock: true,
+          blocksSight: true,
+          gateType: 'rock',
+          rockId: node.id,
+          yNode: node.y,
+          minX,
+          maxX,
+          yTop: segMinY,
+          yBottom: segMaxY
+        },
+        {
+          left: 0.15,
+          right: 0.15,
+          top: startExposed ? 0.04 : 0,
+          bottom: endExposed ? 0.04 : 0
+        }
+      );
     } else {
       const segW = (maxX - minX) / totalSegs;
       const segMinX = k === 0 ? minX : Math.max(minX, minX + k * segW - 0.04);
       const segMaxX = k === totalSegs - 1 ? maxX : Math.min(maxX, minX + (k + 1) * segW + 0.04);
-      pushBoxSegments(segments, segMinX, segMaxX, yTop, yBottom, {
-        isRock: true,
-        blocksSight: true,
-        gateType: 'rock',
-        rockId: node.id,
-        yNode: node.y,
-        minX: segMinX,
-        maxX: segMaxX,
+      pushChamferedOctagonSegments(
+        segments,
+        segMinX,
+        segMaxX,
         yTop,
-        yBottom
-      });
+        yBottom,
+        {
+          isRock: true,
+          blocksSight: true,
+          gateType: 'rock',
+          rockId: node.id,
+          yNode: node.y,
+          minX: segMinX,
+          maxX: segMaxX,
+          yTop,
+          yBottom
+        },
+        {
+          left: startExposed ? 0.04 : 0,
+          right: endExposed ? 0.04 : 0,
+          top: 0.15,
+          bottom: 0.15
+        }
+      );
     }
   }
 
@@ -205,32 +330,31 @@ export function getObstacleSegments(
         const isPeekable = Boolean((node as PuzzleEntity).peekable);
         const isCracked = isEntityCracked(node as PuzzleEntity, defeated);
         const isBlockingSight = gateType !== 'chasm' && gateType !== 'guardian' && !isPeekable && !isCracked;
-        pushBoxSegments(segments, minX, maxX, yTop, yBottom, {
-          isRock: true,
-          blocksSight: isBlockingSight,
-          gateType: gateType || 'rock',
-          rockId: node.id,
-          yNode: node.y,
+        pushRockObstacle(
+          segments,
           minX,
           maxX,
           yTop,
-          yBottom
-        });
+          yBottom,
+          { isRock: true, gateType: gateType || 'rock', rockId: node.id, yNode: node.y },
+          isBlockingSight,
+          { left: 0, right: 0, top: 0.2, bottom: 0.2 }
+        );
       } else if (node.isExtraRock && !defeated.includes(nodeId)) {
         const sizeX = 2.5;
         const yTop = (node.y - 1.5) * screens;
         const yBottom = (node.y + 1.5) * screens;
         const minX = node.x - sizeX;
         const maxX = node.x + sizeX;
-        pushBoxSegments(segments, minX, maxX, yTop, yBottom, {
-          isRock: true,
-          rockId: node.id,
-          yNode: node.y,
+        pushRockObstacle(
+          segments,
           minX,
           maxX,
           yTop,
-          yBottom
-        });
+          yBottom,
+          { isRock: true, rockId: node.id, yNode: node.y },
+          true
+        );
       }
     });
   }
@@ -320,18 +444,23 @@ export function getProceduralObstacleSegments(
       const isCracked = isEntityCracked(puzzleEnt, defeated);
       // Chasms, creature guardians, peekable barricades, and cracked rocks block walking, not torchlight
       const isBlockingSight = gateType !== 'chasm' && gateType !== 'guardian' && !isPeekable && !isCracked;
+      const isVerticalCollar = cb?.orientation === 'vertical';
+      const corridorInsets: ChamferInsets = node.isExtraRock
+        ? { left: 0.08, right: 0.08, top: 0.2, bottom: 0.2 }
+        : isVerticalCollar
+          ? { left: 0.2, right: 0.2, top: 0, bottom: 0 }
+          : { left: 0, right: 0, top: 0.2, bottom: 0.2 };
 
-      pushBoxSegments(segments, minX, maxX, yTop, yBottom, {
-        isRock: true,
-        blocksSight: isBlockingSight,
-        gateType: gateType || 'rock',
-        rockId: node.id,
-        yNode: node.y,
+      pushRockObstacle(
+        segments,
         minX,
         maxX,
         yTop,
-        yBottom
-      });
+        yBottom,
+        { isRock: true, gateType: gateType || 'rock', rockId: node.id, yNode: node.y },
+        isBlockingSight,
+        corridorInsets
+      );
     }
   }
 

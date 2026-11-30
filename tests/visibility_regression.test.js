@@ -252,4 +252,24 @@ describe('Visibility & Raycasting Regression Suite', () => {
     expect(isFogPersistentCaveStructure({ id: 'ore_vein_1', containerType: 'ore_vein', requires: ['pickaxe'] }, true)).toBe(false);
     expect(isFogPersistentCaveStructure({ id: 'vault_treasure', isGoal: true, isPreset: 'treasure' }, true)).toBe(false);
   });
+
+  it('uses inset chamfered sight hulls for rocks so front boulder faces are lit without rectangular halos', () => {
+    const extraRock = { id: 'extra_boulder', x: 50, y: 40, zone: 1, isExtraRock: true };
+    const segs = getObstacleSegments([extraRock], null, [1], [], 2.5);
+    const rockSightSegs = segs.filter(s => s.rockId === 'extra_boulder' && s.blocksSight !== false);
+
+    // 8 chamfered-octagon edges instead of 4 outer-box edges
+    expect(rockSightSegs.length).toBe(8);
+    const outerTop = (40 - 1.5) * 2.5;
+    const outerBot = (40 + 1.5) * 2.5;
+    const minSightY = Math.min(...rockSightSegs.flatMap(s => [s.a.y, s.b.y]));
+    const maxSightY = Math.max(...rockSightSegs.flatMap(s => [s.a.y, s.b.y]));
+    expect(minSightY).toBeGreaterThan(outerTop);
+    expect(maxSightY).toBeLessThan(outerBot);
+
+    // Front lip of the boulder (just inside outerTop) is illuminated, while center behind it is shadowed
+    const poly = getVisibilityPolygon({ x: 50, y: 30 }, segs, 45, 2.5);
+    expect(isPointInVisibilityPolygon({ x: 50, y: outerTop + 0.5 }, poly)).toBe(true);
+    expect(isPointInVisibilityPolygon({ x: 50, y: outerBot + 5 }, poly)).toBe(false);
+  });
 });
