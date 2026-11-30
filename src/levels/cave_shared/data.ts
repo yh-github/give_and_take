@@ -1,10 +1,26 @@
-import type { EntityTemplate, ItemDefinition } from '../../types/index.ts';
+import type {
+  ContainerType,
+  EntityTemplate,
+  ItemDefinition,
+  RockSegmentSpec
+} from '../../types/index.ts';
 
 /**
  * Shared Items and Entity Templates for subterranean cave realms
  * (`underground` and `deep_cave`).
  * Kept JSON-free so Web Workers and Node fuzzers can import safely.
  */
+
+export const ORE_REWARD_CANDIDATES = ['gold_nugget', 'emerald', 'gem'] as const;
+export const MOUND_ITEMS = new Set<string>(['bone', 'relic', 'gold_nugget', 'gem', 'emerald']);
+
+export function getContainerForFreeItem(itemId: string): ContainerType {
+  return MOUND_ITEMS.has(itemId) ? 'mound' : 'crate';
+}
+
+export function createRockSegments(count = 4): RockSegmentSpec[] {
+  return Array.from({ length: Math.max(1, count) }, (_, index) => ({ index }));
+}
 
 export const CAVE_ITEMS: ItemDefinition[] = [
   { id: 'crystal', name: 'Crystal Ball', emoji: '🔮' },

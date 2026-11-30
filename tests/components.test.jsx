@@ -8,6 +8,7 @@ import LEVEL_REGISTRY from '../src/levels/index.js';
 import InventoryBar from '../src/components/InventoryBar.jsx';
 import GameEntity from '../src/components/GameEntity.jsx';
 import { SpriteIcon, SvgEmbeddedSprite } from '../src/components/sprites/SpriteIcon.tsx';
+import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
 
 describe('GUI Component & Integration Tests', () => {
   beforeEach(() => {
@@ -385,5 +386,36 @@ describe('GUI Component & Integration Tests', () => {
     const emeraldImg = entityRoot.querySelector('img[src="./sprites/emerald.png"]');
     expect(emeraldImg).toBeTruthy();
     expect(emeraldImg.closest('.animate-bob')).toBeTruthy();
+  });
+
+  it('Continue Game screen renders custom SpriteIcon assets instead of old emojis for saved inventory items', () => {
+    localStorage.clear();
+    const caveSave = createSavePayload({
+      levelId: 'deep_cave',
+      targetSteps: 5,
+      numDiggers: 0,
+      seed: 'seedbank_easy_0',
+      settings: { targetSteps: 5, numDiggers: 0 },
+      compact: true,
+      inventory: ['rope', 'emerald', 'chalice', 'gold_nugget'],
+      unlockedZones: [1],
+      pathHistory: [{ x: 50, y: 20, zone: 1 }]
+    });
+    localStorage.setItem(AUTOSAVE_STORAGE_KEY, exportStateToString(caveSave));
+
+    const { container } = render(<App autoResumePrompt />);
+    expect(screen.getByText(STRINGS.he.continueTitle)).toBeDefined();
+
+    // Custom raster/SVG sprites must render in the Continue Game inventory preview — never old fallback emojis
+    expect(container.querySelector('[data-sprite-id="rope"] img[src="./sprites/rope.png"]')).toBeTruthy();
+    expect(container.querySelector('[data-sprite-id="emerald"] img[src="./sprites/emerald.png"]')).toBeTruthy();
+    expect(container.querySelector('[data-sprite-id="chalice"] img[src="./sprites/chalice.png"]')).toBeTruthy();
+    expect(container.querySelector('[data-sprite-id="gold_nugget"] svg')).toBeTruthy();
+    expect(screen.queryByText('🪢')).toBeNull();
+    expect(screen.queryByText('🟩')).toBeNull();
+    expect(screen.queryByText('🏆')).toBeNull();
+    expect(screen.queryByText('🪙')).toBeNull();
+
+    localStorage.clear();
   });
 });

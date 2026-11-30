@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import LEVEL_REGISTRY from './src/levels/index.ts';
 import ErrorBoundary from './src/components/ErrorBoundary.tsx';
 import GameInstance from './src/components/GameInstance.tsx';
+import { SpriteIcon } from './src/components/sprites/SpriteIcon.tsx';
 import { getAutoSaveWithStatus, clearAutoSave } from './src/logic/saveState.ts';
 import { DEFAULT_UNDERGROUND_SETTINGS } from './src/levels/cave_shared/presets.ts';
 import STRINGS from './src/strings.ts';
@@ -159,10 +160,20 @@ const App = ({ autoResumePrompt = (process.env.NODE_ENV !== 'test') }: AppProps)
               )}
               <div className="flex justify-between items-center">
                 <span className="font-bold text-stone-400">{dict.inventoryLabel}</span>
-                <span className="flex gap-1 text-lg">
+                <span className="flex items-center gap-1.5 flex-wrap text-lg">
                   {pendingResumeState.inventory.length === 0 ? '—' : pendingResumeState.inventory.map((itemId, idx) => {
                     const itemObj = LEVEL_DICTIONARY[pendingResumeState.levelId]?.items.find(i => i.id === itemId);
-                    return <span key={idx} title={itemObj?.name || itemId}>{itemObj?.emoji || '📦'}</span>;
+                    const label = dict.items?.[itemId] || itemObj?.name || itemId;
+                    return (
+                      <SpriteIcon
+                        key={idx}
+                        id={itemObj?.spriteId || itemObj?.id || itemId}
+                        spriteSrc={itemObj?.spriteSrc}
+                        emoji={itemObj?.emoji || '📦'}
+                        alt={label}
+                        title={label}
+                      />
+                    );
                   })}
                 </span>
               </div>

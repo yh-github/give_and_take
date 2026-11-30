@@ -283,6 +283,68 @@ export function placeEntitiesInSlots(
     placed.push({ ...spec, x: pos.x, y: pos.y });
   }
 
+  // Pass 4: Optionally scatter a few empty searchable Supply Crates where spatial clearance permits
+  const maxEmptyCrates = blueprint.rows >= 5 ? 3 : 2;
+  const candidateEmptySlots: Array<{ col: number; row: number; zone: number }> = [];
+  for (let r = 0; r < blueprint.rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const s = slots[r][c];
+      if (!s.active || s.encounterId || s.role === 'vault' || s.zone == null) continue;
+      candidateEmptySlots.push({ col: c, row: r, zone: s.zone });
+    }
+  }
+  const orderedEmptySlots = shuffle(candidateEmptySlots, rng).sort((a, b) => {
+    const occA = slotOccupancy.get(`${a.col},${a.row}`) || 0;
+    const occB = slotOccupancy.get(`${b.col},${b.row}`) || 0;
+    return occA - occB;
+  });
+  let emptyPlaced = 0;
+  const emptyOffsets: Array<[number, number]> = [
+    [-6.5, 14],
+    [6.5, -14],
+    [6.5, 14],
+    [-6.5, -14],
+    [0, 14.5],
+    [0, -14.5],
+    [0, 0]
+  ];
+  for (const sl of orderedEmptySlots) {
+    if (emptyPlaced >= maxEmptyCrates) break;
+    if (sl.col === campCol && sl.row === 0 && (slotOccupancy.get(`${sl.col},${sl.row}`) || 0) >= 1) continue;
+    const center = getSlotCenter(sl.col, sl.row, dims);
+    const slotW = dims.worldWidth / cols;
+    const slotH = dims.worldHeight / blueprint.rows;
+    let emptyPos: Point2D | null = null;
+    for (const [ox, oy] of emptyOffsets) {
+      const cand: Point2D = {
+        x: Math.round((center.x + ox) * 100) / 100,
+        y: Math.round((center.y + oy) * 100) / 100
+      };
+      if (cand.x < center.x - slotW / 2 + 7 || cand.x > center.x + slotW / 2 - 7) continue;
+      if (cand.y < center.y - slotH / 2 + 8 || cand.y > center.y + slotH / 2 - 8) continue;
+      if (isValidFreePos(cand)) {
+        emptyPos = cand;
+        break;
+      }
+    }
+    if (emptyPos) {
+      emptyPlaced++;
+      placed.push({
+        id: `empty_crate_${emptyPlaced}`,
+        name: 'Supply Crate',
+        emoji: '📦',
+        isPreset: 'empty_crate',
+        containerType: 'crate',
+        requires: [],
+        reqType: 'AND',
+        reward: null,
+        zone: sl.zone,
+        x: emptyPos.x,
+        y: emptyPos.y
+      });
+    }
+  }
+
   return { placed, campPos };
 }
 
@@ -304,9 +366,31 @@ export function verifyGeneratedLevel(
   }
 
   // 1. Solver verification + strict step window check
-  const solution = solvePuzzle(startItems, entities, goalEntityId, levelStub, { maxStates: 6000 });
+  const solution = solvePuzzle(startItems, entities, goalEntityId, levelStub, { maxStates: 10000 });
   if (!solution || solution.steps < settings.targetSteps || solution.steps > settings.targetSteps + 1) {
     return { valid: false, reason: 'SOLVER_FAILED' };
+  }
+
+  // 1b. Peek-resilience verification: every reachable off-path rock gate can be peeked (1 pickaxe) without soft-locking
+  const solDefeatedSet = new Set(solution.def);
+  const solUnlockedZones = new Set<number>([1]);
+  for (const ent of entities) {
+    if (ent.isGatekeeper && solDefeatedSet.has(ent.id)) {
+      ent.unlocksZones?.forEach(z => solUnlockedZones.add(z));
+      if (ent.zone !== undefined) solUnlockedZones.add(ent.zone);
+    }
+  }
+  const offPathPeekIds = entities
+    .filter(e => e.isGatekeeper && e.gateType === 'rock' && !solDefeatedSet.has(e.id) && solUnlockedZones.has(e.zone))
+    .map(e => e.id);
+  if (offPathPeekIds.length > 0) {
+    const peekCheck = solvePuzzle(startItems, entities, goalEntityId, levelStub, {
+      maxStates: 10000,
+      mustPeekRockIds: offPathPeekIds
+    });
+    if (!peekCheck) {
+      return { valid: false, reason: 'PEEK_VERIFY_FAILED' };
+    }
   }
 
   // 2. Spatial separation & wall margin check (isotropic D_min = 14.0, M_min = 6.5)

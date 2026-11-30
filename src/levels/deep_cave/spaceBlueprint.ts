@@ -580,7 +580,7 @@ export function buildSpaceBlueprint(
     gatedEdges.delete(nonGuardianDoors[i].edgeKey);
   }
 
-  const spurGateProb = settings.targetSteps <= 6 ? 0 : (settings.targetSteps >= 12 ? 0.12 : 0.35);
+  const spurGateProb = settings.targetSteps <= 6 ? 0 : 0.35;
   for (const extra of extraEdges) {
     if (extra.role === 'spur' && extra.from[1] > 0 && rng() < spurGateProb && !gatedEdges.has(extra.edgeKey)) {
       gatedEdges.set(extra.edgeKey, {

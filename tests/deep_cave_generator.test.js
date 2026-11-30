@@ -219,4 +219,59 @@ describe('Phase 3: Deep Cave Puzzle-First Generator', () => {
       }
     }
   });
+
+  it('unifies segmented 4-rock barricades, rock-embedded gems, crates/mounds, and off-path peek resilience in deep_cave', () => {
+    let totalRockGates = 0;
+    let totalEmbeddedGems = 0;
+    let totalCrates = 0;
+    let totalEmptyCrates = 0;
+
+    for (const [presetId, preset] of Object.entries(DEEP_CAVE_PRESETS)) {
+      const p = generateDeepCavePuzzle(deepCave, preset, null, `unified-cave-${presetId}`);
+      const rockGates = p.puzzleEntities.filter(e => e.isGatekeeper && e.gateType === 'rock');
+      totalRockGates += rockGates.length;
+      for (const rg of rockGates) {
+        expect(rg.rockSegments?.length).toBe(4);
+        expect(rg.requiredAdjacent).toBe(2);
+        if (rg.rockSegments.some(s => Boolean(s.reward))) {
+          totalEmbeddedGems++;
+        }
+      }
+
+      // All non-mushroom, non-treasure floor presets live inside crates or mounds
+      const bareNonMushPresets = p.puzzleEntities.filter(
+        e => e.isPreset && !e.isGoal && !e.isTreasure && e.reward !== 'mushroom' && !e.containerType
+      );
+      expect(bareNonMushPresets).toEqual([]);
+
+      const crates = p.puzzleEntities.filter(e => e.containerType === 'crate');
+      const emptyCrates = crates.filter(e => !e.reward);
+      totalCrates += crates.length;
+      totalEmptyCrates += emptyCrates.length;
+
+      // Verify peek resilience on any reachable off-path rock gates
+      const sol = solvePuzzle(p.startItems, p.puzzleEntities, p.goalEntityId, deepCave, { maxStates: 10000 });
+      expect(sol).not.toBeNull();
+      const solDef = new Set(sol.def);
+      const unlockedZ = new Set([1]);
+      for (const ent of p.puzzleEntities) {
+        if (ent.isGatekeeper && solDef.has(ent.id)) {
+          ent.unlocksZones?.forEach(z => unlockedZ.add(z));
+        }
+      }
+      const offPathRocks = rockGates.filter(r => !solDef.has(r.id) && unlockedZ.has(r.zone)).map(r => r.id);
+      if (offPathRocks.length > 0) {
+        const peekSol = solvePuzzle(p.startItems, p.puzzleEntities, p.goalEntityId, deepCave, {
+          maxStates: 10000,
+          mustPeekRockIds: offPathRocks
+        });
+        expect(peekSol).not.toBeNull();
+      }
+    }
+
+    expect(totalRockGates).toBeGreaterThanOrEqual(4);
+    expect(totalEmbeddedGems).toBeGreaterThanOrEqual(1);
+    expect(totalCrates).toBeGreaterThanOrEqual(6);
+    expect(totalEmptyCrates).toBeGreaterThanOrEqual(4);
+  });
 });

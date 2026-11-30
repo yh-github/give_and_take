@@ -25,7 +25,8 @@ import type {
 function getCanonicalSegmentedRockPlans(
   entity: AbstractPuzzleEntity,
   defeated: readonly string[],
-  allRequiredItems: ReadonlySet<string>
+  allRequiredItems: ReadonlySet<string>,
+  mustPeekRockIds?: ReadonlySet<string>
 ): RockSegmentSpec[][] {
   const segs = [...(entity.rockSegments || [])].sort((a, b) => a.index - b.index);
   if (segs.length === 0) return [];
@@ -76,6 +77,17 @@ function getCanonicalSegmentedRockPlans(
       if (!plans.some(p => p.length === 1 && p[0].index === seg.index)) {
         plans.push([seg]);
       }
+    }
+  }
+
+  // When verifying peek-resilience on off-path rocks, allow spending 1 pickaxe to peek an inner safe segment
+  if (mustPeekRockIds?.has(entity.id) && !alreadyPassable && broken.size === 0) {
+    const peekSeg =
+      segs.find(s => (s.index === 1 || s.index === 2) && (!s.reward || allRequiredItems.has(s.reward))) ||
+      segs.find(s => !s.reward) ||
+      segs[0];
+    if (peekSeg && !plans.some(p => p.length === 1 && p[0].index === peekSeg.index)) {
+      plans.push([peekSeg]);
     }
   }
 
@@ -144,6 +156,8 @@ export function solvePuzzle(
     ...(options?.boatTradeMap || {})
   };
   const maxIters = options?.maxStates ?? SOLVER_MAX_ITERS;
+  const mustPeekList = options?.mustPeekRockIds ? Array.from(new Set(options.mustPeekRockIds)) : [];
+  const mustPeekSet = mustPeekList.length > 0 ? new Set(mustPeekList) : undefined;
 
   const allRequiredItems = new Set<string>();
   puzzleEntities.forEach(e => {
@@ -171,14 +185,19 @@ export function solvePuzzle(
     const curr = queue.shift()!;
 
     // Victory condition
-    if (hasTransformation) {
-      if (startsTransformed) {
+    const satisfiesPeek =
+      !mustPeekSet ||
+      mustPeekList.every(rId => curr.def.some(d => d === rId || d.startsWith(`${rId}#s`)));
+    if (satisfiesPeek) {
+      if (hasTransformation) {
+        if (startsTransformed) {
+          if (curr.def.includes(goalEntityId)) return curr;
+        } else if (curr.hasTreasure && !curr.transformed && curr.def.includes('untransformed_exit')) {
+          return curr;
+        }
+      } else {
         if (curr.def.includes(goalEntityId)) return curr;
-      } else if (curr.hasTreasure && !curr.transformed && curr.def.includes('untransformed_exit')) {
-        return curr;
       }
-    } else {
-      if (curr.def.includes(goalEntityId)) return curr;
     }
 
     const stateKey = curr.inv.join(',') + '|' + [...curr.def].sort().join(',') + '|' + curr.transformed + '|' + curr.hasTreasure;
@@ -240,7 +259,7 @@ export function solvePuzzle(
       if (entityIsSegmented) {
         const pickaxeCount = curr.inv.filter(it => it === 'pickaxe').length;
         if (pickaxeCount > 0) {
-          const candidatePlans = getCanonicalSegmentedRockPlans(entity, curr.def, allRequiredItems);
+          const candidatePlans = getCanonicalSegmentedRockPlans(entity, curr.def, allRequiredItems, mustPeekSet);
           for (const plan of candidatePlans) {
             if (pickaxeCount < plan.length) continue;
             const brokenBefore = getBrokenRockSegmentIndices(entity, curr.def);
@@ -546,7 +565,7 @@ function simulateGreedyPlay(
   let hasTreasure = false;
   let curX = startPos.x;
   let curY = startPos.y;
-  const maxSteps = puzzleEntities.length + 8;
+  const maxSteps = puzzleEntities.length * 2 + 12;
 
   for (let iter = 0; iter < maxSteps; iter++) {
     const unlockedZones = computeSimulatedUnlockedZones(puzzleEntities, def, hasTransformation);

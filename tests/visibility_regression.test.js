@@ -2,11 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { 
   castRays,
   getVisibilityPolygon, 
-  getObstacleSegments, 
+  getObstacleSegments,
+  getProceduralObstacleSegments,
   isPointInVisibilityPolygon, 
   checkCollision,
   computeVisibleEntitiesSet
 } from '../src/logic/visibility.js';
+import { findGlobalPath } from '../src/logic/pathfinding.js';
 import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
 
 describe('Visibility & Raycasting Regression Suite', () => {
@@ -114,5 +116,96 @@ describe('Visibility & Raycasting Regression Suite', () => {
   it('detects collisions even when origin is right next to a wall segment', () => {
     const wall = [{ a: { x: 50, y: 0 }, b: { x: 50, y: 100 } }];
     expect(checkCollision({ x: 49.98, y: 50 }, { x: 80, y: 50 }, wall)).toBe(true);
+  });
+
+  it('supports horizontal and vertical segmented rocks in getProceduralObstacleSegments for peeking and passing', () => {
+    const horizGeometry = {
+      worldWidth: 100,
+      worldHeight: 192,
+      wallPolylines: [
+        [
+          { x: 0, y: 61 },
+          { x: 40, y: 61 },
+          { x: 40, y: 67 },
+          { x: 0, y: 67 }
+        ],
+        [
+          { x: 60, y: 61 },
+          { x: 100, y: 61 },
+          { x: 100, y: 67 },
+          { x: 60, y: 67 }
+        ]
+      ]
+    };
+    const vertGeometry = {
+      worldWidth: 100,
+      worldHeight: 192,
+      wallPolylines: [
+        [
+          { x: 30.33, y: 0 },
+          { x: 36.33, y: 0 },
+          { x: 36.33, y: 85.33 },
+          { x: 30.33, y: 85.33 }
+        ],
+        [
+          { x: 30.33, y: 106.67 },
+          { x: 36.33, y: 106.67 },
+          { x: 36.33, y: 192 },
+          { x: 30.33, y: 192 }
+        ]
+      ]
+    };
+    const horizRock = {
+      id: 'h_rock',
+      x: 50,
+      y: 64,
+      zone: 1,
+      isGatekeeper: true,
+      gateType: 'rock',
+      requiredAdjacent: 2,
+      rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }],
+      collarBounds: { orientation: 'horizontal', xLeft: 40, xRight: 60, yTop: 61, yBottom: 67 }
+    };
+    const vertRock = {
+      id: 'v_rock',
+      x: 33.33,
+      y: 96,
+      zone: 1,
+      isGatekeeper: true,
+      gateType: 'rock',
+      requiredAdjacent: 2,
+      rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }],
+      collarBounds: { orientation: 'vertical', xLeft: 30.33, xRight: 36.33, yTop: 85.33, yBottom: 106.67 }
+    };
+
+    // Horizontal: 0 broken blocks sight & walk; 1 broken (#s1) allows torchlight peek through slot 1 while blocking walk; 2 adjacent opens walk
+    const hSegs0 = getProceduralObstacleSegments([horizRock], horizGeometry, []);
+    const hPoly0 = getVisibilityPolygon({ x: 47.5, y: 54 }, hSegs0, 40, 1);
+    expect(isPointInVisibilityPolygon({ x: 47.5, y: 74 }, hPoly0)).toBe(false);
+    expect(findGlobalPath({ x: 50, y: 54 }, { x: 50, y: 74 }, hSegs0, { width: 100, height: 192 }, [], 2.5, { radius: 3 })).toEqual([]);
+
+    const hSegs1 = getProceduralObstacleSegments([horizRock], horizGeometry, ['h_rock#s1']);
+    const hPoly1 = getVisibilityPolygon({ x: 47.5, y: 54 }, hSegs1, 40, 1);
+    expect(isPointInVisibilityPolygon({ x: 47.5, y: 74 }, hPoly1)).toBe(true);
+    expect(isPointInVisibilityPolygon({ x: 42.5, y: 74 }, hPoly1)).toBe(false);
+    expect(findGlobalPath({ x: 50, y: 54 }, { x: 50, y: 74 }, hSegs1, { width: 100, height: 192 }, [], 2.5, { radius: 3 })).toEqual([]);
+
+    const hSegs2 = getProceduralObstacleSegments([horizRock], horizGeometry, ['h_rock#s1', 'h_rock#s2']);
+    expect(findGlobalPath({ x: 50, y: 54 }, { x: 50, y: 74 }, hSegs2, { width: 100, height: 192 }, [], 2.5, { radius: 3 }).length).toBeGreaterThan(0);
+
+    // Vertical: 0 broken blocks sight & walk; 1 broken (#s1) opens vertical sight slit while blocking walk; 2 adjacent opens walk
+    const vSegs0 = getProceduralObstacleSegments([vertRock], vertGeometry, []);
+    const vPoly0 = getVisibilityPolygon({ x: 24, y: 93.3 }, vSegs0, 40, 1);
+    expect(isPointInVisibilityPolygon({ x: 44, y: 93.3 }, vPoly0)).toBe(false);
+    expect(findGlobalPath({ x: 24, y: 96 }, { x: 44, y: 96 }, vSegs0, { width: 100, height: 192 }, [], 2.5, { radius: 3 })).toEqual([]);
+
+    const vSegs1 = getProceduralObstacleSegments([vertRock], vertGeometry, ['v_rock#s1']);
+    const vPoly1 = getVisibilityPolygon({ x: 24, y: 93.3 }, vSegs1, 40, 1);
+    expect(isPointInVisibilityPolygon({ x: 44, y: 93.3 }, vPoly1)).toBe(true);
+    expect(isPointInVisibilityPolygon({ x: 44, y: 88.0 }, vPoly1)).toBe(false);
+    expect(findGlobalPath({ x: 24, y: 96 }, { x: 44, y: 96 }, vSegs1, { width: 100, height: 192 }, [], 2.5, { radius: 3 })).toEqual([]);
+
+    const vSegs2 = getProceduralObstacleSegments([vertRock], vertGeometry, ['v_rock#s1', 'v_rock#s2']);
+    expect(findGlobalPath({ x: 24, y: 96 }, { x: 44, y: 96 }, vSegs2, { width: 100, height: 192 }, [], 2.5, { radius: 3 }).length).toBeGreaterThan(0);
   });
 });

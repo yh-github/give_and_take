@@ -1299,9 +1299,9 @@ export const CaveRockSVG = memo(({
       <div
         data-segmented-rock="true"
         data-required-adjacent={reqAdj}
-        className={`w-full relative select-none ${isAlerting ? 'animate-troll-mad' : ''}`}
+        className={`w-full relative select-none ${isVerticalCollar ? 'h-full flex items-center justify-center' : ''} ${isAlerting ? 'animate-troll-mad' : ''}`}
       >
-        <svg viewBox={isVerticalCollar ? '0 0 70 160' : '0 0 160 70'} className="w-full h-auto drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] overflow-visible">
+        <svg viewBox={isVerticalCollar ? '0 0 70 160' : '0 0 160 70'} className={`${isVerticalCollar ? 'h-full w-auto max-w-none' : 'w-full h-auto'} drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] overflow-visible`}>
           <defs>
             <pattern id={`stoneGrain-${safeSeed}`} width="28" height="28" patternUnits="userSpaceOnUse">
               <ellipse cx="6" cy="8" rx="4.5" ry="2.6" fill="#0d0a08" opacity="0.28" transform="rotate(-18 6 8)" />

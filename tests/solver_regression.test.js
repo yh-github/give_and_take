@@ -260,4 +260,101 @@ describe('Solver Comprehensive Regression Suite', () => {
     expect(richReport.multiReqGateCount).toBe(1);
     expect(richReport.score).toBeGreaterThan(linearReport.score + 30);
   });
+
+  it('supports segmented rock gem-peeking (1 pickaxe), crate pickups, and mustPeekRockIds verification', () => {
+    const caveStub = { mechanics: { isCaveType: true, hasPickaxe: true, isVertical: true } };
+    const entities = [
+      {
+        id: 'crate_pick',
+        isPreset: 'pickaxe',
+        containerType: 'crate',
+        requires: [],
+        reqType: 'AND',
+        reward: 'pickaxe',
+        rewardCount: 3,
+        zone: 1
+      },
+      {
+        id: 'empty_crate_1',
+        isPreset: 'empty_crate',
+        containerType: 'crate',
+        requires: [],
+        reqType: 'AND',
+        reward: null,
+        zone: 1
+      },
+      {
+        id: 'spur_rock',
+        isGatekeeper: true,
+        gateType: 'rock',
+        requires: ['pickaxe'],
+        reqType: 'AND',
+        reward: null,
+        zone: 1,
+        unlocksZones: [2],
+        maxPhases: 1,
+        requiredAdjacent: 2,
+        rockSegments: [{ index: 0 }, { index: 1, reward: 'emerald' }, { index: 2 }, { index: 3 }]
+      },
+      {
+        id: 'main_rock',
+        isGatekeeper: true,
+        gateType: 'rock',
+        requires: ['pickaxe'],
+        reqType: 'AND',
+        reward: null,
+        zone: 1,
+        unlocksZones: [3],
+        maxPhases: 1,
+        requiredAdjacent: 2,
+        rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+      },
+      {
+        id: 'troll_gate',
+        isGatekeeper: true,
+        gateType: 'guardian',
+        requires: ['emerald'],
+        reqType: 'AND',
+        reward: null,
+        zone: 3,
+        unlocksZones: [4]
+      },
+      {
+        id: 'vault_treasure',
+        isPreset: 'treasure',
+        isGoal: true,
+        requires: [],
+        reqType: 'AND',
+        reward: null,
+        zone: 4
+      }
+    ];
+
+    // Optimal path mines 1 segment of spur_rock for emerald (1 pickaxe) + breaks 2 segments of main_rock (2 pickaxes)
+    // and leaves 1 spare pickaxe — so peeking spur_rock works cleanly, while 2 pickaxes total would fail peek check
+    const sol = solvePuzzle([], entities, 'vault_treasure', caveStub);
+    expect(sol).not.toBeNull();
+    const spurSteps = sol.path.filter(s => s.entityId === 'spur_rock');
+    expect(spurSteps).toHaveLength(1);
+    expect(spurSteps[0].segmentIndex).toBe(1);
+    expect(sol.steps).toBe(2); // 1 for emerald gem + 1 for troll_gate
+
+    // With 3 total pickaxes and no gem on spur_rock, mustPeekRockIds requires 1 spare pickaxe to peek spur_rock
+    const noGemSpur = entities.map(e =>
+      e.id === 'spur_rock'
+        ? { ...e, rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }] }
+        : e.id === 'troll_gate'
+          ? { ...e, requires: ['bone'] }
+          : e.id === 'crate_pick'
+            ? { ...e, rewardCount: 2 }
+            : e
+    );
+    expect(solvePuzzle(['bone'], noGemSpur, 'vault_treasure', caveStub)).not.toBeNull();
+    expect(solvePuzzle(['bone'], noGemSpur, 'vault_treasure', caveStub, { mustPeekRockIds: ['spur_rock'] })).toBeNull();
+
+    const withPeekSpare = noGemSpur.map(e => (e.id === 'crate_pick' ? { ...e, rewardCount: 3 } : e));
+    const peekSol = solvePuzzle(['bone'], withPeekSpare, 'vault_treasure', caveStub, { mustPeekRockIds: ['spur_rock'] });
+    expect(peekSol).not.toBeNull();
+    expect(peekSol.path.some(s => s.entityId === 'spur_rock')).toBe(true);
+  });
 });

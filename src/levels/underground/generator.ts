@@ -1,7 +1,13 @@
 import { createRNG, shuffle, type SeedInput } from '../../logic/rng.ts';
 import { pickValidReplacementReq, sanitizePuzzleEntities } from '../../logic/rules.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
-import { CAVE_ENTITIES, CAVE_ITEMS } from '../cave_shared/data.ts';
+import {
+  CAVE_ENTITIES,
+  CAVE_ITEMS,
+  createRockSegments,
+  getContainerForFreeItem,
+  ORE_REWARD_CANDIDATES
+} from '../cave_shared/data.ts';
 import {
   deriveUndergroundSettingsFromSteps,
   normalizeUndergroundSettings,
@@ -27,9 +33,6 @@ import type {
 const BARTER_ITEMS = CAVE_ITEMS
   .map(i => i.id)
   .filter(id => id !== 'pickaxe' && id !== 'rope' && id !== 'mushroom' && id !== 'crystal');
-
-const ORE_REWARD_CANDIDATES = ['gold_nugget', 'emerald', 'gem'];
-const MOUND_ITEMS = new Set(['bone', 'relic', 'gold_nugget', 'gem', 'emerald']);
 
 const ITEM_META = Object.fromEntries(CAVE_ITEMS.map(i => [i.id, i]));
 
@@ -57,10 +60,6 @@ interface ActionSpec {
   rewardCount: number;
   preferMiner?: boolean;
   isOnePickaxeTrapCandidate?: boolean;
-}
-
-function getContainerForFreeItem(itemId: string): ContainerType {
-  return MOUND_ITEMS.has(itemId) ? 'mound' : 'crate';
 }
 
 function makeEntityFromSlot(
@@ -455,12 +454,7 @@ export function generateUndergroundPuzzle(
         gateType: 'rock',
         maxPhases: 1,
         requiredAdjacent: 2,
-        rockSegments: [
-          { index: 0 },
-          { index: 1 },
-          { index: 2 },
-          { index: 3 }
-        ]
+        rockSegments: createRockSegments(4)
       });
     }
 
@@ -487,7 +481,7 @@ export function generateUndergroundPuzzle(
         zone: 8,
         isGatekeeper: true,
         unlocksZones: [85],
-        rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+        rockSegments: createRockSegments(4)
       });
     }
 
@@ -512,7 +506,7 @@ export function generateUndergroundPuzzle(
           zone: 92,
           isGatekeeper: true,
           unlocksZones: [zB2],
-          rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+          rockSegments: createRockSegments(4)
         });
       } else if (routeMode === 'shortcut_wins' && gB3) {
         gB3.y = 66.8;
@@ -532,7 +526,7 @@ export function generateUndergroundPuzzle(
           zone: 93,
           isGatekeeper: true,
           unlocksZones: [6],
-          rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+          rockSegments: createRockSegments(4)
         });
       }
     }

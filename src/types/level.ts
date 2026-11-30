@@ -99,6 +99,7 @@ export interface SolverOptions {
   initialDef?: string[];
   initialTransformed?: boolean;
   initialHasTreasure?: boolean;
+  mustPeekRockIds?: readonly string[];
 }
 
 export type PuzzleDifficultyTier =

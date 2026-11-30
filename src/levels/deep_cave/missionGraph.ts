@@ -1,7 +1,12 @@
 import { shuffle } from '../../logic/rng.ts';
 import type { RNG } from '../../logic/rng.ts';
-import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { isSegmentedRock, isSegmentedRockPassable, sanitizePuzzleEntities } from '../../logic/rules.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
+import {
+  createRockSegments,
+  getContainerForFreeItem,
+  ORE_REWARD_CANDIDATES
+} from '../cave_shared/data.ts';
 import { items as UNDERGROUND_ITEMS, entities as UNDERGROUND_ENTITIES } from './data.ts';
 import { pickOne } from './spaceBlueprint.ts';
 import type {
@@ -32,6 +37,11 @@ export const TRADE_ITEMS = UNDERGROUND_ITEMS
   .filter(id => id !== 'pickaxe' && id !== 'rope');
 
 export const TRADER_TEMPLATES = UNDERGROUND_ENTITIES.filter(e => e.id !== 'mole' && e.id !== 'troll');
+export const MINER_TEMPLATE = UNDERGROUND_ENTITIES.find(e => e.id === 'miner') || {
+  id: 'miner',
+  name: 'Miner',
+  emoji: '👷'
+};
 export const MOLE_TEMPLATE = UNDERGROUND_ENTITIES.find(e => e.id === 'mole') || {
   id: 'mole',
   name: 'Giant Mole',
@@ -124,8 +134,13 @@ export function synthesizeMissionGraph(
     zoneRemainingCapacity.set(zId, (zoneRemainingCapacity.get(zId) ?? 0) - 1);
     zonePhysicalSlack.set(zId, (zonePhysicalSlack.get(zId) ?? 0) - 1);
   };
+  const spurGatedZones = new Set<number>(
+    gatedEdges.filter(g => g.isSpurGate && g.toZone != null).map(g => g.toZone!)
+  );
   const pickCapacityZone = (preferredList: readonly ZoneMeta[]): number => {
-    const withSoft = preferredList.filter(z => (zoneRemainingCapacity.get(z.id) || 0) > 0);
+    const withSoftAll = preferredList.filter(z => (zoneRemainingCapacity.get(z.id) || 0) > 0);
+    const withSoftMain = withSoftAll.filter(z => !spurGatedZones.has(z.id));
+    const withSoft = withSoftMain.length > 0 ? withSoftMain : withSoftAll;
     let chosen: ZoneMeta;
     if (withSoft.length > 0) {
       chosen = pickOne(withSoft, rng);
@@ -419,7 +434,16 @@ export function synthesizeMissionGraph(
 
   const entitySpecs: MissionEntitySpec[] = [];
   let entitySeq = 1;
-  const toolInputs: Array<{ itemId: string; fromZone: number; toZone: number; segIdx: number; isEncounter: boolean; encounter?: EncounterPlacement }> = [];
+  const toolInputs: Array<{
+    itemId: string;
+    toolCount: number;
+    rockGateId?: string;
+    fromZone: number;
+    toZone: number;
+    segIdx: number;
+    isEncounter: boolean;
+    encounter?: EncounterPlacement;
+  }> = [];
   const segOutputsBySegIdx: Array<Array<{ item: string; zoneId: number; encounter?: EncounterPlacement; avoidZoneId?: number }>> = Array.from(
     { length: segments.length },
     () => []
@@ -430,7 +454,7 @@ export function synthesizeMissionGraph(
     const fromZone = ep.fromZone!;
     const toZone = ep.toZone!;
     const sIdx = zoneToSegIdx.get(fromZone) ?? 0;
-    toolInputs.push({ itemId: 'rope', fromZone, toZone, segIdx: sIdx, isEncounter: true, encounter: ep });
+    toolInputs.push({ itemId: 'rope', toolCount: 1, fromZone, toZone, segIdx: sIdx, isEncounter: true, encounter: ep });
     entitySpecs.push({
       kind: 'encounter_gate',
       encounter: ep,
@@ -455,13 +479,14 @@ export function synthesizeMissionGraph(
     const fromZone = ep.fromZone!;
     const toZone = ep.toZone!;
     const sIdx = zoneToSegIdx.get(fromZone) ?? 0;
-    toolInputs.push({ itemId: 'pickaxe', fromZone, toZone, segIdx: sIdx, isEncounter: true, encounter: ep });
+    const grottoRockId = `grotto_rock_${entitySeq++}`;
+    toolInputs.push({ itemId: 'pickaxe', toolCount: 2, rockGateId: grottoRockId, fromZone, toZone, segIdx: sIdx, isEncounter: true, encounter: ep });
     entitySpecs.push({
       kind: 'encounter_gate',
       encounter: ep,
       anchorType: 'G',
       anchorIndex: 0,
-      id: `grotto_rock_${entitySeq++}`,
+      id: grottoRockId,
       name: ROCK_GATE_TEMPLATE.name,
       emoji: ROCK_GATE_TEMPLATE.emoji,
       requires: ['pickaxe'],
@@ -470,7 +495,10 @@ export function synthesizeMissionGraph(
       zone: fromZone,
       unlocksZones: [toZone],
       isGatekeeper: true,
-      gateType: 'rock'
+      gateType: 'rock',
+      maxPhases: 1,
+      requiredAdjacent: 2,
+      rockSegments: createRockSegments(4)
     });
     const mushMeta = getItemMeta('mushroom', 'Mushroom');
     entitySpecs.push({
@@ -522,6 +550,7 @@ export function synthesizeMissionGraph(
       name: grottoCacheMeta.name,
       emoji: grottoCacheMeta.emoji,
       isPreset: grottoCacheItem,
+      containerType: getContainerForFreeItem(grottoCacheItem),
       requires: [],
       reqType: 'AND',
       reward: grottoCacheItem,
@@ -557,6 +586,7 @@ export function synthesizeMissionGraph(
       requires: [],
       reqType: 'AND',
       isPreset: bonusReward,
+      containerType: getContainerForFreeItem(bonusReward),
       reward: bonusReward,
       zone: ep.toZone!
     });
@@ -566,10 +596,14 @@ export function synthesizeMissionGraph(
     if (gate.isVaultEntry || gate.gateType === 'guardian') continue;
     const fromZone = gate.fromZone!;
     const toZone = gate.toZone!;
-    const tool = gate.gateType === 'chasm' ? 'rope' : 'pickaxe';
-    const tpl = gate.gateType === 'chasm' ? CHASM_GATE_TEMPLATE : ROCK_GATE_TEMPLATE;
+    const isRockGate = gate.gateType !== 'chasm';
+    const tool = isRockGate ? 'pickaxe' : 'rope';
+    const tpl = isRockGate ? ROCK_GATE_TEMPLATE : CHASM_GATE_TEMPLATE;
+    const gateId = `${gate.gateType}_${entitySeq++}`;
     toolInputs.push({
       itemId: tool,
+      toolCount: isRockGate ? 2 : 1,
+      ...(isRockGate ? { rockGateId: gateId } : {}),
       fromZone,
       toZone,
       segIdx: zoneToSegIdx.get(fromZone) ?? 0,
@@ -578,7 +612,7 @@ export function synthesizeMissionGraph(
     entitySpecs.push({
       kind: 'doorway_gate',
       edgeKey: gate.edgeKey,
-      id: `${gate.gateType}_${entitySeq++}`,
+      id: gateId,
       name: tpl.name,
       emoji: tpl.emoji,
       requires: [tool],
@@ -587,7 +621,14 @@ export function synthesizeMissionGraph(
       zone: fromZone,
       unlocksZones: [toZone],
       isGatekeeper: true,
-      gateType: gate.gateType
+      gateType: gate.gateType,
+      ...(isRockGate
+        ? {
+            maxPhases: 1,
+            requiredAdjacent: 2,
+            rockSegments: createRockSegments(4)
+          }
+        : {})
     });
   }
 
@@ -643,6 +684,44 @@ export function synthesizeMissionGraph(
   }
   if (remSteps > 0) {
     return { ok: false, structural: true, reason: 'NULL_REM_STEPS' };
+  }
+
+  // Embed 1 required progression gem/ore inside a rock gate segment on Normal+ when step budget permits
+  if (settings.targetSteps >= 6) {
+    const unusedOres = ORE_REWARD_CANDIDATES.filter(id => !globallyUsedEver.has(id));
+    if (unusedOres.length > 0) {
+      const rockCandidates = entitySpecs.filter(
+        e => e.isGatekeeper && e.gateType === 'rock' && isSegmentedRock(e) && !e.rockSegments!.some(s => s.reward)
+      );
+      // Prefer spine/doorway rock gates whose target zone sits in a segment with >= 2 barter steps
+      const sortedRockCands = [
+        ...rockCandidates.filter(e => e.kind === 'doorway_gate'),
+        ...rockCandidates.filter(e => e.kind !== 'doorway_gate')
+      ];
+      for (const hostRock of sortedRockCands) {
+        const toZ = hostRock.unlocksZones?.[0];
+        if (toZ == null) continue;
+        const hostSegIdx = zoneToSegIdx.get(toZ) ?? zoneToSegIdx.get(hostRock.zone) ?? -1;
+        if (hostSegIdx < 0 || segStepCounts[hostSegIdx] < 2) continue;
+        if (segOutputsBySegIdx[hostSegIdx].length >= 2) continue;
+        const seg = segments[hostSegIdx];
+        if (!seg || seg.zones.length === 0) continue;
+        const hasOtherNonAvoidZone = seg.zones.some(z => z.id !== hostRock.zone);
+        const avoidZ = hasOtherNonAvoidZone && hostRock.zone !== seg.barrier.fromZone ? hostRock.zone : undefined;
+
+        const oreItem = pickOne(unusedOres, rng);
+        const innerIdx = rng() < 0.5 ? 1 : 2;
+        hostRock.rockSegments![innerIdx].reward = oreItem;
+        globallyUsedEver.add(oreItem);
+        segStepCounts[hostSegIdx]--;
+        segOutputsBySegIdx[hostSegIdx].push({
+          item: oreItem,
+          zoneId: toZ,
+          ...(avoidZ !== undefined ? { avoidZoneId: avoidZ } : {})
+        });
+        break;
+      }
+    }
   }
 
   // Track live threads across the whole cave so later segments inherit carried items
@@ -782,6 +861,7 @@ export function synthesizeMissionGraph(
           name: meta.name,
           emoji: meta.emoji,
           isPreset: seedItem,
+          containerType: getContainerForFreeItem(seedItem),
           requires: [],
           reqType: 'AND',
           reward: seedItem,
@@ -834,6 +914,7 @@ export function synthesizeMissionGraph(
           name: meta.name,
           emoji: meta.emoji,
           isPreset: seedItem,
+          containerType: getContainerForFreeItem(seedItem),
           requires: [],
           reqType: 'AND',
           reward: seedItem,
@@ -926,7 +1007,7 @@ export function synthesizeMissionGraph(
       const slackSafeAncs = safeAncs.filter(z => (zonePhysicalSlack.get(z.id) || 0) > 0);
       const toolTraderZone = pickCapacityZone(slackSafeAncs.length > 0 ? slackSafeAncs : safeAncs);
 
-      const tpl = pickOne(TRADER_TEMPLATES, rng);
+      const tpl = t.itemId === 'pickaxe' ? MINER_TEMPLATE : pickOne(TRADER_TEMPLATES, rng);
       const toolSpec: MissionEntitySpec = {
         kind: 'barter_trader',
         id: `${tpl.id}_tr_${entitySeq++}`,
@@ -936,6 +1017,7 @@ export function synthesizeMissionGraph(
         requires: [chosenThread.item],
         reqType: 'AND',
         reward: t.itemId,
+        ...(t.toolCount > 1 ? { rewardCount: t.toolCount } : {}),
         zone: toolTraderZone
       };
       entitySpecs.push(toolSpec);
@@ -958,6 +1040,7 @@ export function synthesizeMissionGraph(
           name: uMeta.name,
           emoji: uMeta.emoji,
           isPreset: unlockedReward,
+          containerType: getContainerForFreeItem(unlockedReward),
           requires: [],
           reqType: 'AND',
           reward: unlockedReward,
@@ -1013,6 +1096,7 @@ export function synthesizeMissionGraph(
           name: fMeta.name,
           emoji: fMeta.emoji,
           isPreset: forkItem,
+          containerType: getContainerForFreeItem(forkItem),
           requires: [],
           reqType: 'AND',
           reward: forkItem,
@@ -1270,6 +1354,7 @@ export function synthesizeMissionGraph(
 
   // Place remaining non-earnable tool presets, distributed across ancestor zones (not all piled in Camp)
   const campSlotZones = new Set<number>([1]);
+  const rockPresetByGateId = new Map<string, MissionEntitySpec>();
   for (let idx = 0; idx < toolInputs.length; idx++) {
     if (earnableToolSet.has(idx)) continue;
     const tReq = toolInputs[idx];
@@ -1308,17 +1393,23 @@ export function synthesizeMissionGraph(
     chosenZone = pickedTier ? pickCapacityZone(pickedTier) : pickCapacityZone([regularZones[0]]);
 
     const toolMeta = getItemMeta(tReq.itemId, 'Tool');
-    entitySpecs.push({
+    const toolPresetSpec: MissionEntitySpec = {
       kind: 'preset_tool',
       id: `preset_${tReq.itemId}_${entitySeq++}`,
-      name: toolMeta.name,
+      name: tReq.itemId === 'pickaxe' ? 'Pickaxe Crate' : toolMeta.name,
       emoji: toolMeta.emoji,
       isPreset: tReq.itemId,
+      containerType: 'crate',
       requires: [],
       reqType: 'AND',
       reward: tReq.itemId,
+      ...(tReq.toolCount > 1 ? { rewardCount: tReq.toolCount } : {}),
       zone: chosenZone
-    });
+    };
+    entitySpecs.push(toolPresetSpec);
+    if (tReq.rockGateId) {
+      rockPresetByGateId.set(tReq.rockGateId, toolPresetSpec);
+    }
   }
 
   // Spread surplus pickaxes away from Zone 1 when other zones have capacity
@@ -1333,9 +1424,10 @@ export function synthesizeMissionGraph(
     entitySpecs.push({
       kind: 'preset_surplus',
       id: `surplus_pickaxe_${entitySeq++}`,
-      name: pickaxeMeta.name,
+      name: 'Pickaxe Crate',
       emoji: pickaxeMeta.emoji,
       isPreset: 'pickaxe',
+      containerType: 'crate',
       requires: [],
       reqType: 'AND',
       reward: 'pickaxe',
@@ -1383,9 +1475,9 @@ export function synthesizeMissionGraph(
     }
   }
 
-  // Verify core puzzle (pre-decoy) and record timeline of (unlockedZones, inv) for smart Trap Decoy placement
-  const coreSanitized = sanitizePuzzleEntities(entitySpecs, UNDERGROUND_ITEMS);
-  const coreSol = solvePuzzle(startItems, coreSanitized, goalEntityId, levelStub);
+  // Verify core puzzle (pre-decoy) and trim unused rock allocations down to 1 peek pickaxe
+  let coreSanitized = sanitizePuzzleEntities(entitySpecs, UNDERGROUND_ITEMS);
+  let coreSol = solvePuzzle(startItems, coreSanitized, goalEntityId, levelStub);
   if (!coreSol) {
     return { ok: false, reason: 'MISSION_UNSOLVABLE' };
   }
@@ -1393,11 +1485,86 @@ export function synthesizeMissionGraph(
     return { ok: false, reason: `MISSION_STEPS_${coreSol.steps}_WANT_${settings.targetSteps}` };
   }
 
+  // Calibrate off-path rock gates so players get 1 peek pickaxe per unpassed rock (and 2 only for passed rocks)
+  for (const [gateId, presetSpec] of rockPresetByGateId.entries()) {
+    if ((presetSpec.rewardCount || 1) < 2) continue;
+    const hits = coreSol.path.filter(s => s.entityId === gateId).length;
+    if (hits > 0 || coreSol.def.includes(gateId)) continue;
+    const prevCount = presetSpec.rewardCount;
+    presetSpec.rewardCount = 1;
+    const trimmedSanitized = sanitizePuzzleEntities(entitySpecs, UNDERGROUND_ITEMS);
+    const trimmedSol = solvePuzzle(startItems, trimmedSanitized, goalEntityId, levelStub);
+    if (trimmedSol && trimmedSol.steps >= settings.targetSteps && trimmedSol.steps <= settings.targetSteps + 1) {
+      coreSanitized = trimmedSanitized;
+      coreSol = trimmedSol;
+    } else {
+      presetSpec.rewardCount = prevCount;
+    }
+  }
+
+  // Verify every reachable off-path rock gate can be peeked (1 pickaxe spent) without soft-locking
+  const getReachableOffPathRockIds = (specs: readonly MissionEntitySpec[], solRes: NonNullable<typeof coreSol>) => {
+    const defSet = new Set(solRes.def);
+    const unlockedZ = new Set<number>([1]);
+    for (const ent of specs) {
+      if (ent.isGatekeeper && defSet.has(ent.id)) {
+        ent.unlocksZones?.forEach(z => unlockedZ.add(z));
+        if (ent.zone !== undefined) unlockedZ.add(ent.zone);
+      }
+    }
+    return specs
+      .filter(e => e.isGatekeeper && e.gateType === 'rock' && !defSet.has(e.id) && unlockedZ.has(e.zone))
+      .map(e => e.id);
+  };
+
+  let offPathPeekIds = getReachableOffPathRockIds(coreSanitized, coreSol);
+  if (offPathPeekIds.length > 0) {
+    let peekSol = solvePuzzle(startItems, coreSanitized, goalEntityId, levelStub, {
+      mustPeekRockIds: offPathPeekIds,
+      maxStates: 12000
+    });
+    if (!peekSol) {
+      // Restore 1 peek pickaxe in Zone 1 / ancestor crate if an earnable pickaxe left an unpassed rock short
+      const pickaxeMeta = getItemMeta('pickaxe', 'Pickaxe');
+      const peekCratePool = regularZones.filter(z => (zonePhysicalSlack.get(z.id) || 0) > 0);
+      const peekZone = peekCratePool.length > 0 ? pickCapacityZone(peekCratePool) : 1;
+      const peekSpec: MissionEntitySpec = {
+        kind: 'preset_surplus',
+        id: `peek_pickaxe_${entitySeq++}`,
+        name: 'Pickaxe Crate',
+        emoji: pickaxeMeta.emoji,
+        isPreset: 'pickaxe',
+        containerType: 'crate',
+        requires: [],
+        reqType: 'AND',
+        reward: 'pickaxe',
+        zone: peekZone
+      };
+      entitySpecs.push(peekSpec);
+      const nextSan = sanitizePuzzleEntities(entitySpecs, UNDERGROUND_ITEMS);
+      const nextCore = solvePuzzle(startItems, nextSan, goalEntityId, levelStub);
+      const nextPeek = nextCore
+        ? solvePuzzle(startItems, nextSan, goalEntityId, levelStub, {
+            mustPeekRockIds: getReachableOffPathRockIds(nextSan, nextCore),
+            maxStates: 12000
+          })
+        : null;
+      if (nextCore && nextCore.steps >= settings.targetSteps && nextCore.steps <= settings.targetSteps + 1 && nextPeek) {
+        coreSanitized = nextSan;
+        coreSol = nextCore;
+        peekSol = nextPeek;
+      } else {
+        return { ok: false, reason: 'PEEK_VERIFY_FAILED' };
+      }
+    }
+  }
+
   // Place Temptation Decoys in zones where the player ACTUALLY holds the critical item,
   // creating real decisions ("trade now -> soft-lock, vs hold for the real consumer!")
   if (settings.decoyCount > 0) {
     const coreById = new Map(coreSanitized.map(e => [e.id, e]));
     const simUnlocked = new Set<number>([1]);
+    const simDef: string[] = [];
     let simInv = [...startItems];
     const temptationSlots: Array<{ zone: number; item: string; stepIdx: number }> = [];
 
@@ -1418,14 +1585,35 @@ export function synthesizeMissionGraph(
         }
       }
 
-      if (ent.isGatekeeper && ent.unlocksZones) {
-        ent.unlocksZones.forEach(z => simUnlocked.add(z));
+      let stepReward = ent.reward;
+      let stepRewardCount = Math.max(1, ent.rewardCount || 1);
+      if (isSegmentedRock(ent) && typeof step.segmentIndex === 'number') {
+        const segTok = `${ent.id}#s${step.segmentIndex}`;
+        if (!simDef.includes(segTok)) simDef.push(segTok);
+        if (isSegmentedRockPassable(ent, simDef)) {
+          if (!simDef.includes(ent.id)) simDef.push(ent.id);
+          if (ent.isGatekeeper && ent.unlocksZones) {
+            ent.unlocksZones.forEach(z => simUnlocked.add(z));
+          }
+        }
+        stepReward = ent.rockSegments?.find(rs => rs.index === step.segmentIndex)?.reward ?? null;
+        stepRewardCount = 1;
+      } else {
+        if (!simDef.includes(ent.id)) simDef.push(ent.id);
+        if (ent.isGatekeeper && ent.unlocksZones) {
+          ent.unlocksZones.forEach(z => simUnlocked.add(z));
+        }
       }
+
       for (const req of ent.requires || []) {
         const idx = simInv.indexOf(req);
         if (idx > -1) simInv.splice(idx, 1);
       }
-      if (ent.reward) simInv.push(ent.reward);
+      if (stepReward) {
+        for (let rc = 0; rc < stepRewardCount; rc++) {
+          simInv.push(stepReward);
+        }
+      }
     }
 
     const allNeededByChain = new Set(coreSanitized.flatMap(e => e.requires || []));
@@ -1533,6 +1721,34 @@ export function synthesizeMissionGraph(
     );
     if (sameZoneFree) {
       return { ok: false, reason: 'SAME_ZONE_FREE_REQUIRED_ITEM' };
+    }
+  }
+
+  // Embed 1-2 optional decoy gems/nuggets on outer flank segments (0 or 3) so rocks look varied without trivializing choices
+  if (settings.targetSteps >= 7) {
+    const usedItemsNow = new Set<string>([
+      ...startItems,
+      ...entitySpecs.flatMap(e => [
+        ...(e.requires || []),
+        ...(e.reward ? [e.reward] : []),
+        ...(e.rockSegments?.flatMap(s => (s.reward ? [s.reward] : [])) || [])
+      ])
+    ]);
+    const unusedDecoyOres = ORE_REWARD_CANDIDATES.filter(id => !usedItemsNow.has(id));
+    if (unusedDecoyOres.length > 0) {
+      const rockHosts = shuffle(
+        entitySpecs.filter(e => e.isGatekeeper && e.gateType === 'rock' && isSegmentedRock(e)),
+        rng
+      );
+      let dGemIdx = 0;
+      for (const host of rockHosts) {
+        if (dGemIdx >= unusedDecoyOres.length || dGemIdx >= 2) break;
+        const neededSeg = host.rockSegments!.find(s => Boolean(s.reward));
+        const flankIdx = neededSeg?.index === 2 ? 0 : neededSeg?.index === 1 ? 3 : (rng() < 0.5 ? 0 : 3);
+        if (!host.rockSegments![flankIdx].reward) {
+          host.rockSegments![flankIdx].reward = unusedDecoyOres[dGemIdx++];
+        }
+      }
     }
   }
 

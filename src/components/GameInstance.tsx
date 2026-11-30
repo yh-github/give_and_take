@@ -1337,7 +1337,8 @@ export function GameInstance({
         if (step.isBoatTrade) {
           currentPath.push({ x: 50, y: 18, depth: 3, zone: 1 });
           setPathHistory([...currentPath]);
-          setFlyingItem({ itemId: step.itemId, emoji: level.items.find(i => i.id === step.itemId)?.emoji || '', x: 50, y: 16 });
+          const stepDef = level.items.find(i => i.id === step.itemId);
+          setFlyingItem({ itemId: stepDef?.spriteId || step.itemId, spriteSrc: stepDef?.spriteSrc, emoji: stepDef?.emoji || '', x: 50, y: 16 });
           await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
           if (!demoRef.current) break;
           setFlyingItem(null);
@@ -1351,7 +1352,8 @@ export function GameInstance({
           if (!demoRef.current) break;
           setEnvItemState('hidden');
         } else {
-          setFlyingItem({ itemId: step.itemId, emoji: level.items.find(i => i.id === step.itemId)?.emoji || '', x: 50, y: 19 });
+          const stepDef = level.items.find(i => i.id === step.itemId);
+          setFlyingItem({ itemId: stepDef?.spriteId || step.itemId, spriteSrc: stepDef?.spriteSrc, emoji: stepDef?.emoji || '', x: 50, y: 19 });
           await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
           if (!demoRef.current) break;
           setFlyingItem(null);
@@ -2729,7 +2731,7 @@ export function GameInstance({
 
       if (level.mechanics.isCaveType && entity.isTreasure) {
         const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
-        setMassFlyingTreasures(allTreasures.map((t, idx) => ({ emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
+        setMassFlyingTreasures(allTreasures.map((t, idx) => ({ itemId: t.reward || t.id, spriteSrc: t.spriteSrc, emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
         setDefeated(prev => [...prev, ...allTreasures.map(t => t.id)]);
         scheduleTimeout(() => {
           triggerVictory();

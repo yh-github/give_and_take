@@ -477,7 +477,7 @@ export function GameEntity({
                   )}
                 </div>
               ) : (isRock || ent.isExtraRock) ? (
-                <div className={`flex justify-center items-center transition-transform w-full ${isRock && !isDefeated ? 'cursor-pointer' : 'pointer-events-none'}`}>
+                <div className={`flex justify-center items-center transition-transform w-full ${rockBounds ? 'h-full' : ''} ${isRock && !isDefeated ? 'cursor-pointer' : 'pointer-events-none'}`}>
                   {level.RockComponent ? (
                     <level.RockComponent 
                       isDefeated={isDefeated} 
