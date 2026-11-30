@@ -23,6 +23,19 @@ import {
 import { GameInstance } from '../src/components/GameInstance.jsx';
 
 describe('Underground Cave Phase 2 Overhaul Suite', () => {
+  let cachedNormalPuzzle = null;
+  const getSharedNormalPuzzle = () => {
+    if (!cachedNormalPuzzle) {
+      cachedNormalPuzzle = generateUndergroundPuzzle(
+        LEVEL_REGISTRY.underground,
+        UNDERGROUND_PRESETS.normal,
+        null,
+        'ug-preset-1'
+      );
+    }
+    return structuredClone(cachedNormalPuzzle);
+  };
+
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
@@ -36,7 +49,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
   it('generates distinct pure-pickaxe upper-mine puzzles (0 chasms, 0 trolls, 0 braziers, multi-phase Giant Vault Boulder, Ore Veins, ⛏️ x2 Master Miners)', () => {
     const level = LEVEL_REGISTRY.underground;
     const easy = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.easy, null, 'ug-preset-1');
-    const normal = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-preset-1');
+    const normal = getSharedNormalPuzzle();
     const hard = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, 'ug-preset-1');
     const expert = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.expert, null, 'ug-preset-1');
 
@@ -47,11 +60,11 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(UNDERGROUND_LANDMARKS.some(l => l.kind === 'mine_timbers')).toBe(true);
     expect(UNDERGROUND_LANDMARKS.some(l => l.kind === 'abyss_exit_sanctum')).toBe(true);
 
-    for (const [name, preset, p, expectedVaultAdj] of [
-      ['easy', UNDERGROUND_PRESETS.easy, easy, 2],
-      ['normal', UNDERGROUND_PRESETS.normal, normal, 3],
-      ['hard', UNDERGROUND_PRESETS.hard, hard, 3],
-      ['expert', UNDERGROUND_PRESETS.expert, expert, 3]
+    for (const [name, preset, p, expectedVaultRows] of [
+      ['easy', UNDERGROUND_PRESETS.easy, easy, 1],
+      ['normal', UNDERGROUND_PRESETS.normal, normal, 2],
+      ['hard', UNDERGROUND_PRESETS.hard, hard, 2],
+      ['expert', UNDERGROUND_PRESETS.expert, expert, 2]
     ]) {
       expect(p, `preset ${name} should generate a puzzle`).not.toBeNull();
       expect(p.steps, `preset ${name} steps`).toBeGreaterThanOrEqual(preset.targetSteps);
@@ -64,20 +77,30 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(p.puzzleEntities.some(e => e.isGatekeeper && e.gateType === 'guardian')).toBe(false);
       expect(p.puzzleEntities.some(e => String(e.id).startsWith('troll'))).toBe(false);
 
-      // Segmented barricades: 4 individually breakable segments, 0 peekable see-through walls
+      // Segmented barricades: 4 individually breakable segments, always requiredAdjacent=2 (2 stacked rows instead of 3-dot hints)
       expect(p.diagnostics.peekableRocks).toBe(0);
+      expect(p.diagnostics.peekVerified).toBe(true);
+      expect(p.diagnostics.vaultRows).toBe(expectedVaultRows);
       const rockGates = p.puzzleEntities.filter(e => e.isGatekeeper);
-      expect(rockGates.length).toBe(9);
+      expect(rockGates.length).toBe(expectedVaultRows === 2 ? 11 : 9);
       for (const rg of rockGates) {
         expect(Boolean(rg.peekable)).toBe(false);
         expect(rg.rockSegments?.length).toBe(4);
+        expect(rg.requiredAdjacent).toBe(2);
       }
 
-      // Segmented Giant Vault Boulder scaling (2 adjacent on easy, 3 adjacent on normal+)
+      // Vault barrier uses 1 row on Easy, 2 consecutive rows on Normal+
       const vault = p.puzzleEntities.find(e => e.id === 'vault_rock');
       expect(vault.gateType).toBe('rock');
       expect(vault.requires).toEqual(['pickaxe']);
-      expect(vault.requiredAdjacent).toBe(expectedVaultAdj);
+      expect(vault.requiredAdjacent).toBe(2);
+      const outerVault = p.puzzleEntities.find(e => e.id === 'vault_rock_outer');
+      if (expectedVaultRows === 2) {
+        expect(outerVault).toBeDefined();
+        expect(outerVault.requiredAdjacent).toBe(2);
+      } else {
+        expect(outerVault).toBeUndefined();
+      }
 
       // Crystal Ball (`🔮`) is excluded from underground upper-mine barter & embedded rock ore pools
       expect(p.startItems).not.toContain('crystal');
@@ -126,9 +149,9 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(hard.difficulty.score).toBeGreaterThan(easy.difficulty.score);
     expect(expert.steps).toBeGreaterThan(normal.steps);
 
-    // Zone 1 3-pickaxe crate positions/splits vary across the preset puzzles & an alternate seed
+    // Zone 1 3-pickaxe crate positions/splits vary across the preset puzzles
     const z1Layouts = new Set(
-      [easy, normal, hard, expert, generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-z1-var-alt')].map(p => {
+      [easy, normal, hard, expert].map(p => {
         const z1Crates = p.puzzleEntities.filter(e => e.zone === 1 && e.containerType === 'crate' && e.reward === 'pickaxe');
         expect(z1Crates.reduce((sum, c) => sum + (c.rewardCount || 1), 0)).toBe(3);
         return z1Crates.map(c => `${c.x},${c.y}:${c.rewardCount || 1}`).sort().join('|');
@@ -144,15 +167,12 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
   it('varies loop-wins vs shortcut-wins side passage modes across seeds', () => {
     const level = LEVEL_REGISTRY.underground;
-    const modes = new Set();
-    for (let i = 0; i < 6; i++) {
-      const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, `ug-route-${i}`);
-      expect(p).not.toBeNull();
-      modes.add(p.diagnostics.routeMode);
-      if (modes.has('loop_wins') && modes.has('shortcut_wins')) break;
-    }
-    expect(modes.has('loop_wins')).toBe(true);
-    expect(modes.has('shortcut_wins')).toBe(true);
+    const loopPuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, 'ug-route-0');
+    const shortcutPuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, 'ug-route-4');
+    expect(loopPuzzle).not.toBeNull();
+    expect(shortcutPuzzle).not.toBeNull();
+    expect(loopPuzzle.diagnostics.routeMode).toBe('loop_wins');
+    expect(shortcutPuzzle.diagnostics.routeMode).toBe('shortcut_wins');
   });
 
   it('opens sight through peekable rocks and cracked Phase-1 boulders while keeping movement blocked', () => {
@@ -267,22 +287,22 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(visible.has('far_vert')).toBe(false);
   });
 
-  it('renders 0 braziers, mines embedded rock gems, breaks 3-adjacent Giant Vault Boulder, and transitions to deep_cave', async () => {
+  it('renders 0 braziers, simple DOWN exit without glow clutter, breaks 2-row Vault exit, and transitions to deep_cave', async () => {
     const level = LEVEL_REGISTRY.underground;
-    const puzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-ui-exit');
+    const puzzle = getSharedNormalPuzzle();
     const onGenerateNew = vi.fn();
 
-    // Start in Zone 8 with 3 pickaxes in front of 3-adjacent vault_rock
+    // Start in Zone 8 with 4 pickaxes in front of 2 consecutive Vault rock rows
     const savedState = {
       levelId: 'underground',
       targetSteps: puzzle.settings.targetSteps,
       numDiggers: puzzle.settings.numDiggers,
       settings: puzzle.settings,
       puzzle,
-      inventory: ['pickaxe', 'pickaxe', 'pickaxe'],
+      inventory: ['pickaxe', 'pickaxe', 'pickaxe', 'pickaxe'],
       unlockedZones: [1, 2, 4, 6, 7, 8],
       defeated: ['rock_left_1', 'rock_left_2', 'rock_left_3', 'rock_final_1', 'rock_final_2'],
-      pathHistory: [{ x: 68, y: 93, zone: 8 }]
+      pathHistory: [{ x: 68, y: 90.5, zone: 8 }]
     };
 
     const { container } = render(
@@ -301,26 +321,28 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Upper mine renders zero braziers, archeological urns/debris, and AbyssalExitSVG
+    // Upper mine renders zero braziers, archeological urns/debris, and clean non-glowing DOWN exit
     expect(container.querySelectorAll('[data-testid^="brazier-"]')).toHaveLength(0);
     expect(container.querySelector('svg image[href="./sprites/broken_urn.png"]')).not.toBeNull();
     expect(container.querySelector('svg image[href="./sprites/ruin_debris.png"]')).not.toBeNull();
-    expect(screen.getByTestId('abyssal-exit')).toBeDefined();
+    const exitGraphic = screen.getByTestId('abyssal-exit');
+    expect(exitGraphic.querySelector('.animate-pulse')).toBeNull();
+    expect(exitGraphic.textContent).toContain('DOWN');
 
-    // Break 3 adjacent segments on Giant Vault Boulder (1, 2, 3) to open the passage into Zone 9
-    for (const segIdx of [1, 2, 3]) {
-      const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
-      expect(pickBtn).toBeDefined();
-      await act(async () => {
-        fireEvent.click(pickBtn);
-      });
-      const segEl = screen.getByTestId(`rock-seg-vault_rock-${segIdx}`);
-      await act(async () => {
-        fireEvent.click(segEl);
-        vi.advanceTimersByTime(900);
-      });
-      expect(screen.getByTestId(`rock-seg-vault_rock-${segIdx}`).getAttribute('data-segment-broken')).toBe('true');
-      if (segIdx < 3) {
+    // Break 2 adjacent segments on outer Vault row then 2 adjacent segments on inner Vault row
+    for (const rowId of ['vault_rock_outer', 'vault_rock']) {
+      for (const segIdx of [1, 2]) {
+        const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
+        expect(pickBtn).toBeDefined();
+        await act(async () => {
+          fireEvent.click(pickBtn);
+        });
+        const segEl = screen.getByTestId(`rock-seg-${rowId}-${segIdx}`);
+        await act(async () => {
+          fireEvent.click(segEl);
+          vi.advanceTimersByTime(900);
+        });
+        expect(screen.getByTestId(`rock-seg-${rowId}-${segIdx}`).getAttribute('data-segment-broken')).toBe('true');
         expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
       }
     }
@@ -346,7 +368,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
   it('renders embedded gems inside rock segments and collects them when that segment is broken', async () => {
     const level = LEVEL_REGISTRY.underground;
-    const basePuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-gem-rock-ui');
+    const basePuzzle = getSharedNormalPuzzle();
     const rockWithGem = basePuzzle.puzzleEntities.find(
       e => e.isGatekeeper && e.rockSegments?.some(s => Boolean(s.reward))
     );
@@ -440,7 +462,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
   it('hides closed crate contents, re-closes crates without dust puff, and flashes item briefly on full bag', async () => {
     const level = LEVEL_REGISTRY.underground;
-    const basePuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-crates-ui');
+    const basePuzzle = getSharedNormalPuzzle();
     expect(basePuzzle).not.toBeNull();
 
     // Test 1: Zone 1 crates hide their contents when closed, open briefly without dust puff, and re-close

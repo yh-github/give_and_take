@@ -114,10 +114,9 @@ export function renderCaveLandmarkSVG(lm: CaveLandmark, idPrefix = 'cave') {
       );
     case 'abyss_exit_sanctum':
       return (
-        <g key={lm.id} transform={tf}>
-          <circle cx="0" cy="0" r="16" fill={`url(#${idPrefix}AbyssExitGlow)`} />
-          <circle cx="0" cy="0" r="11.2" fill="none" stroke="#0891b2" strokeWidth="0.55" strokeDasharray="2.1 1.3" opacity="0.65" />
-          <circle cx="0" cy="0" r="7.8" fill="none" stroke="#6366f1" strokeWidth="0.45" opacity="0.6" />
+        <g key={lm.id} transform={tf} opacity="0.85">
+          <circle cx="0" cy="0" r="12.5" fill="#0d0a08" opacity="0.55" />
+          <circle cx="0" cy="0" r="9.6" fill="none" stroke="#443830" strokeWidth="0.7" opacity="0.65" />
         </g>
       );
     case 'mine_timbers':
@@ -1511,25 +1510,6 @@ export const CaveRockSVG = memo(({
                 </g>
               );
             })}
-
-            {/* Dense / Vault indicator pips showing adjacent rocks required */}
-            {reqAdj >= 3 && !isDefeated && (
-              <g pointerEvents="none">
-                {Array.from({ length: reqAdj }, (_, pIdx) => {
-                  const px = 80 + (pIdx - (reqAdj - 1) / 2) * 13;
-                  const py = 7;
-                  return (
-                    <polygon
-                      key={`adj-pip-${pIdx}`}
-                      points={`${px},${py - 4.5} ${px + 4},${py} ${px},${py + 4.5} ${px - 4},${py}`}
-                      fill={isVaultBoulder ? '#22d3ee' : '#fbbf24'}
-                      stroke="#0c0a09"
-                      strokeWidth="1.2"
-                    />
-                  );
-                })}
-              </g>
-            )}
           </g>
         </svg>
       </div>
@@ -1794,10 +1774,10 @@ export interface AbyssalExitSVGProps {
 }
 
 /**
- * Carved stone descent shaft & glowing abyssal ladder leading deeper into `deep_cave`.
+ * Carved stone descent shaft & ladder with a simple DOWN sign leading to `deep_cave`.
  */
 export const AbyssalExitSVG = memo(({
-  label = 'Deeper Cave ⬇️',
+  label = 'DOWN ⬇️',
   isAlerting = false,
   isDefeated = false
 }: AbyssalExitSVGProps) => (
@@ -1807,34 +1787,27 @@ export const AbyssalExitSVG = memo(({
       isAlerting ? 'animate-troll-mad' : ''
     } ${isDefeated ? 'scale-105' : ''}`}
   >
-    <div
-      aria-hidden="true"
-      className="absolute inset-[-15%] rounded-full bg-cyan-500/20 blur-md animate-pulse pointer-events-none"
-    />
-    <svg viewBox="0 0 120 110" className="w-full h-full overflow-visible drop-shadow-[0_8px_16px_rgba(0,0,0,0.9)]">
+    <svg viewBox="0 0 120 110" className="w-full h-full overflow-visible drop-shadow-[0_6px_12px_rgba(0,0,0,0.85)]">
       <defs>
         <radialGradient id="abyssExitPitGrad" cx="50%" cy="55%" r="55%">
-          <stop offset="0%" stopColor="#0e7490" stopOpacity="0.9" />
-          <stop offset="45%" stopColor="#1e1b4b" stopOpacity="0.96" />
-          <stop offset="100%" stopColor="#05030a" stopOpacity="1" />
+          <stop offset="0%" stopColor="#14100e" stopOpacity="1" />
+          <stop offset="55%" stopColor="#090706" stopOpacity="1" />
+          <stop offset="100%" stopColor="#030202" stopOpacity="1" />
         </radialGradient>
       </defs>
 
       {/* Outer carved rock arch & stone coping */}
       <ellipse cx="60" cy="64" rx="52" ry="34" fill="#2b211c" stroke="#0c0907" strokeWidth="3" />
       <ellipse cx="60" cy="63" rx="46" ry="29" fill="#3f3128" stroke="#18120f" strokeWidth="2" />
-      {/* Stepped stone collar descending into shadow */}
-      <ellipse cx="60" cy="65" rx="39" ry="24" fill="#1c1518" stroke="#08060a" strokeWidth="1.5" />
+      {/* Stepped stone collar descending into dark shaft */}
+      <ellipse cx="60" cy="65" rx="39" ry="24" fill="#1b1512" stroke="#08060a" strokeWidth="1.5" />
       <ellipse cx="60" cy="67" rx="32" ry="19" fill="url(#abyssExitPitGrad)" />
-
-      {/* Subtle carved rune rim ticks */}
-      <ellipse cx="60" cy="64" rx="43" ry="26.5" fill="none" stroke="#22d3ee" strokeWidth="1.2" strokeDasharray="4 6" opacity="0.55" />
 
       {/* Iron piton brackets */}
       <rect x="37" y="42" width="7" height="5" rx="1.2" fill="#57534e" stroke="#1c1917" strokeWidth="1.2" />
       <rect x="76" y="42" width="7" height="5" rx="1.2" fill="#57534e" stroke="#1c1917" strokeWidth="1.2" />
 
-      {/* Rope & timber descent ladder descending into the abyss */}
+      {/* Rope & timber descent ladder leading down into the pit */}
       <path d="M 42 45 L 45 92 M 78 45 L 75 92" stroke="#92400e" strokeWidth="3.5" strokeLinecap="round" />
       <path d="M 42 45 L 45 92 M 78 45 L 75 92" stroke="#d97706" strokeWidth="1.4" strokeLinecap="round" strokeDasharray="3 2" />
       {[53, 63, 73, 83].map((ry, idx) => (
@@ -1850,12 +1823,8 @@ export const AbyssalExitSVG = memo(({
           strokeWidth="1.2"
         />
       ))}
-
-      {/* Rising abyssal sparkles */}
-      <circle cx="52" cy="57" r="1.6" fill="#67e8f9" opacity="0.8" />
-      <circle cx="67" cy="70" r="1.3" fill="#a5b4fc" opacity="0.75" />
     </svg>
-    <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 bg-stone-950/90 border-2 border-cyan-400/80 text-cyan-200 font-black tracking-wide text-[3cqw] sm:text-xs px-2.5 py-0.5 rounded-full shadow-[0_0_12px_rgba(34,211,238,0.45)] whitespace-nowrap z-30">
+    <div className="mt-0.5 bg-stone-950/95 border-2 border-amber-700/90 text-amber-100 font-black tracking-wider text-[3cqw] sm:text-xs px-2.5 py-0.5 rounded-md shadow-md whitespace-nowrap z-30">
       {label}
     </div>
   </div>

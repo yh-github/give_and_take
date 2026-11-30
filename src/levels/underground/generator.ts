@@ -318,7 +318,7 @@ export function generateUndergroundPuzzle(
     const gB3Id = wingB === 'left' ? 'rock_left_3' : 'rock_right_3';
 
     const visitB2 = targetSteps >= 7;
-    const vaultReqAdj = targetSteps <= 5 ? 2 : 3;
+    const vaultRows = targetSteps <= 5 ? 1 : 2;
     const rockGemCount = targetSteps <= 4 ? 0 : targetSteps >= 9 ? 2 : 1;
     const oreVeinCount = 0;
 
@@ -372,6 +372,9 @@ export function generateUndergroundPuzzle(
         } else {
           addSlot(node);
         }
+        continue;
+      }
+      if (vaultRows === 2 && node.zone === 8 && Math.abs(node.y - 93) < 1) {
         continue;
       }
       addSlot(node);
@@ -441,18 +444,17 @@ export function generateUndergroundPuzzle(
     const gateById = new Map<string, PuzzleEntity>();
     for (const gn of gateNodes) {
       const id = gn.id || `gk_${gn.x}_${gn.y}`;
-      const isVault = id === 'vault_rock';
       gateById.set(id, {
         ...gn,
         id,
-        name: isVault && vaultReqAdj >= 3 ? 'Giant Vault Boulder' : 'Rock',
+        name: 'Rock',
         emoji: '🪨',
         requires: ['pickaxe'],
         reqType: 'AND',
         reward: null,
         gateType: 'rock',
         maxPhases: 1,
-        requiredAdjacent: isVault ? vaultReqAdj : 2,
+        requiredAdjacent: 2,
         rockSegments: [
           { index: 0 },
           { index: 1 },
@@ -462,22 +464,76 @@ export function generateUndergroundPuzzle(
       });
     }
 
-    // Configure Loop-vs-Shortcut asymmetry on Wing B (`gB2` vs `gB3`)
+    // Normal+: Stack 2 consecutive rows of rocks at the Vault Exit instead of 3-dot hints
+    if (vaultRows === 2) {
+      const innerVault = gateById.get('vault_rock');
+      if (innerVault) {
+        innerVault.y = 95.3;
+        innerVault.zone = 85;
+        innerVault.unlocksZones = [9];
+      }
+      gateById.set('vault_rock_outer', {
+        id: 'vault_rock_outer',
+        name: 'Rock',
+        emoji: '🪨',
+        requires: ['pickaxe'],
+        reqType: 'AND',
+        reward: null,
+        gateType: 'rock',
+        maxPhases: 1,
+        requiredAdjacent: 2,
+        x: 68,
+        y: 92.8,
+        zone: 8,
+        isGatekeeper: true,
+        unlocksZones: [85],
+        rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+      });
+    }
+
+    // Configure Loop-vs-Shortcut asymmetry on Wing B using 2 consecutive rock rows on the heavy branch
     if (visitB2) {
       const gB2 = gateById.get(gB2Id);
       const gB3 = gateById.get(gB3Id);
-      if (routeMode === 'loop_wins') {
-        if (gB2) {
-          gB2.requiredAdjacent = 3;
-          gB2.name = 'Dense Cave-In';
-        }
-        if (gB3) gB3.requiredAdjacent = 2;
-      } else {
-        if (gB2) gB2.requiredAdjacent = 2;
-        if (gB3) {
-          gB3.requiredAdjacent = 3;
-          gB3.name = 'Dense Cave-In';
-        }
+      if (routeMode === 'loop_wins' && gB2) {
+        gB2.unlocksZones = [92];
+        gateById.set('rock_b_dense', {
+          id: 'rock_b_dense',
+          name: 'Rock',
+          emoji: '🪨',
+          requires: ['pickaxe'],
+          reqType: 'AND',
+          reward: null,
+          gateType: 'rock',
+          maxPhases: 1,
+          requiredAdjacent: 2,
+          x: gB2.x,
+          y: 48.2,
+          zone: 92,
+          isGatekeeper: true,
+          unlocksZones: [zB2],
+          rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+        });
+      } else if (routeMode === 'shortcut_wins' && gB3) {
+        gB3.y = 66.8;
+        gB3.unlocksZones = [93];
+        gateById.set('rock_b_dense', {
+          id: 'rock_b_dense',
+          name: 'Rock',
+          emoji: '🪨',
+          requires: ['pickaxe'],
+          reqType: 'AND',
+          reward: null,
+          gateType: 'rock',
+          maxPhases: 1,
+          requiredAdjacent: 2,
+          x: gB3.x,
+          y: 69.0,
+          zone: 93,
+          isGatekeeper: true,
+          unlocksZones: [6],
+          rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+        });
       }
     }
 
@@ -500,22 +556,18 @@ export function generateUndergroundPuzzle(
     const actionSpecs: ActionSpec[] = [];
     const extraLootRequests: Array<{ zone: number; fallbackZones: number[]; itemId: string }> = [];
 
-    // Exact segmented-rock pickaxe sinks along the optimal path (Zone 1 always provides 3 pickaxes; Easy gets +1 buffer so peeking the other wing never soft-locks)
+    // Exact segmented-rock pickaxe sinks along the optimal path (Zone 1 always provides 3 pickaxes; Easy & 2-row Wing B get +1 peek reserve)
     const z3CountedAsFree = keepZ3Crate && wingA === 'right';
     const freePickaxes = 3 + (z3CountedAsFree ? 2 : 0) + (keepZ6Crate ? 2 : 0);
     const wingBRockHits = targetSteps <= 5 ? 0 : visitB2 ? 4 : 2;
-    const optimalRockHits = 6 + wingBRockHits + (4 + vaultReqAdj);
-    const easyPeekBuffer = targetSteps <= 5 ? 1 : 0;
-    const totalPickaxeSinks = optimalRockHits + easyPeekBuffer + oreVeinCount;
+    const optimalRockHits = 6 + wingBRockHits + (4 + vaultRows * 2);
+    const peekReserve = targetSteps <= 5 || visitB2 ? 1 : 0;
+    const totalPickaxeSinks = optimalRockHits + peekReserve + oreVeinCount;
     const neededPickaxes = Math.max(2, totalPickaxeSinks - freePickaxes);
     const nActions = targetSteps - 1;
     const tAvail = Math.max(2, nActions - rockGemCount - oreVeinCount);
 
-    // Every mandatory Wing/Gem must net +1 pickaxe so BFS cannot skip it:
-    // - zA1 (`count: 3`) -> req: startItem
-    // - zB1 (`count: 3`, if targetSteps >= 6) -> req: startItem/chain (nets +1 over gB1=2)
-    // - zB2 (`count: 3`, if visitB2) -> req: startItem/mushroom/mound/chain (nets +1 over gB2/gB3=2)
-    // - each embedded Rock Gem's consumer (in Z6/Z7) -> req: mined gem from gA2 / gB1
+    // Every mandatory Wing/Gem must net enough pickaxes so BFS cannot skip it (4 for wings when peekReserve=1, 3 otherwise):
     const mandatoryZones: Array<{ zone: number; fb: number[]; needsOre: boolean; needsWing: boolean }> = [
       { zone: zA1, fb: [zA1, 1], needsOre: false, needsWing: false }
     ];
@@ -547,7 +599,7 @@ export function generateUndergroundPuzzle(
       mandatoryZones.map(m => ({
         zone: m.zone,
         fb: m.fb,
-        count: 3,
+        count: m.needsWing && peekReserve >= 1 ? 4 : 3,
         needsOre: m.needsOre,
         needsWing: m.needsWing
       }));
@@ -960,6 +1012,36 @@ export function generateUndergroundPuzzle(
     });
     if (!diff.solvable) continue;
 
+    // Verify with the solver that a player can spend 1 pickaxe peeking an off-optimal rock/route and still solve cleanly
+    const peekTargetRockId =
+      targetSteps <= 5
+        ? gB1Id
+        : visitB2
+          ? (routeMode === 'loop_wins' ? gB2Id : gB3Id)
+          : null;
+    let peekVerified = true;
+    if (peekTargetRockId && peekReserve >= 1) {
+      peekVerified = false;
+      const z1PickCrate = allEntities.find(
+        e => e.zone === 1 && e.containerType === 'crate' && e.reward === 'pickaxe' && (e.rewardCount || 1) >= 1
+      );
+      if (z1PickCrate) {
+        const peekEntities = allEntities.map(e => {
+          if (e.id !== z1PickCrate.id) return e;
+          const nextCount = (e.rewardCount || 1) - 1;
+          return nextCount >= 1
+            ? { ...e, rewardCount: nextCount }
+            : { ...e, reward: null, rewardCount: 1 };
+        });
+        const peekSol = solvePuzzle(startItems, peekEntities, 'vault_rock', levelStub, {
+          maxStates: 25000,
+          initialDef: [`${peekTargetRockId}#s1`]
+        });
+        peekVerified = Boolean(peekSol);
+      }
+      if (!peekVerified) continue;
+    }
+
     const entMap = new Map(allEntities.map(e => [e.id, e]));
     const visitsBoth = pathVisitsBothWings(sol.path, entMap);
     const doublePickaxeTraders = allEntities.filter(e => e.reward === 'pickaxe' && (e.rewardCount || 1) >= 2).length;
@@ -987,7 +1069,9 @@ export function generateUndergroundPuzzle(
       diagnostics: {
         visitsBothWings: visitsBoth,
         routeMode,
-        vaultPhases: vaultReqAdj,
+        vaultRows,
+        vaultPhases: vaultRows,
+        peekVerified,
         oreVeinCount: rockGemCount,
         rockGemCount,
         segmentedRockCount,

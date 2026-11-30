@@ -3087,7 +3087,8 @@ export function GameInstance({
     mapTranslateY = `-${editorScrollY}%`;
   } else if (level.mechanics.isVertical || useIsotropic) {
     const screenPct = 100 / screens;
-    const maxScrollPct = Math.max(0, 100 - screenPct);
+    const bottomOverscrollPct = level.id === 'underground' ? 6 : 0;
+    const maxScrollPct = Math.max(0, 100 - screenPct + bottomOverscrollPct);
     const _attachedEnt = puzzle ? puzzle.puzzleEntities.find(e => e.id === attachedEntityId) : null;
     let _scrollY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;
     if (_attachedEnt && _attachedEnt.id === 'dolphin_1') {
@@ -3201,7 +3202,9 @@ export function GameInstance({
               ? 'bg-stone-950 flex items-center justify-center'
               : (level.id === 'underwater' || level.id === 'shipwreck')
                 ? 'bg-slate-950 shadow-[inset_0_0_60px_rgba(2,6,23,0.75),0_10px_30px_rgba(0,0,0,0.5)]'
-                : 'bg-[#dcb27b] shadow-[inset_0_0_80px_rgba(100,50,0,0.6),0_10px_30px_rgba(0,0,0,0.5)]'
+                : level.mechanics.isCaveType
+                  ? 'bg-[#14100d]'
+                  : 'bg-[#dcb27b] shadow-[inset_0_0_80px_rgba(100,50,0,0.6),0_10px_30px_rgba(0,0,0,0.5)]'
           } overflow-hidden cursor-pointer`}
           style={useIsotropic ? { containerType: 'size' } : undefined}
           onWheel={(e) => {
