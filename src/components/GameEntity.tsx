@@ -142,7 +142,12 @@ export function GameEntity({
   const isVisible = level.mechanics.darknessType !== 'radial' || (visibleEntitiesSet && visibleEntitiesSet.has(ent.id));
   const inDarkness = !isVisible;
 
-  const entZ = isSelected ? 200 : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
+  const isClearedFloorObstacle = (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated);
+  const entZ = isClearedFloorObstacle
+    ? 40
+    : isSelected
+      ? (isRock ? 155 : 200)
+      : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
   const isInteractable = !inZoneFog && !inDarkness && !inInkFog;
 
   const interactableHover = (inDarkness || inZoneFog)
@@ -151,11 +156,13 @@ export function GameEntity({
       ? 'pointer-events-none cursor-default'
       : !isInteractable
         ? (isRock || isChasm || ent.isGatekeeper) ? 'pointer-events-none cursor-default' : 'pointer-events-none cursor-default opacity-0 invisible scale-0 transition-opacity duration-1000'
-        : (isDefeated && !ent.isGatekeeper && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && !ent.isVent && !isSearchableContainer) || (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated) || (isCurrent && isDefeated)
-          ? 'cursor-default'
-          : (isRock && isDefeated && segmentedRock)
-            ? 'pointer-events-none'
-            : (isRock || isChasm) ? 'cursor-pointer' : 'hover:scale-110 cursor-pointer';
+        : isClearedFloorObstacle
+          ? 'pointer-events-none cursor-default'
+          : (isDefeated && !ent.isGatekeeper && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && !ent.isVent && !isSearchableContainer) || (isCurrent && isDefeated)
+            ? 'cursor-default'
+            : (isRock && isDefeated && segmentedRock)
+              ? 'pointer-events-none'
+              : (isRock || isChasm) ? 'cursor-pointer' : 'hover:scale-110 cursor-pointer';
 
   const hasCustomCollar = Boolean((isRock || isChasm || ent.isExtraRock) && ent.collarBounds);
   const isGatekeeperRock =

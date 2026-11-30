@@ -134,13 +134,22 @@ export function renderCaveLandmarkSVG(lm: CaveLandmark, idPrefix = 'cave') {
       );
     case 'rubble_pile':
       return (
-        <g key={lm.id} transform={tf} opacity="0.82">
-          <ellipse cx="0" cy="0.6" rx="6.5" ry="2.8" fill="#2a2019" opacity="0.6" />
-          <polygon points="-4.8,1.2 -2.6,-1.6 0.2,-0.8 -0.6,2.0" fill="#524034" stroke="#1c1510" strokeWidth="0.3" />
-          <polygon points="-0.4,1.6 1.8,-2.0 4.6,-0.2 3.2,2.2" fill="#634e3f" stroke="#1c1510" strokeWidth="0.3" />
-          <polygon points="-2.2,2.2 0.1,-0.2 2.2,1.8" fill="#43342a" stroke="#1c1510" strokeWidth="0.3" />
-          <circle cx="-5.5" cy="1.8" r="0.55" fill="#574336" />
-          <circle cx="5.2" cy="1.4" r="0.6" fill="#4a392e" />
+        <g key={lm.id} transform={tf} opacity="0.72">
+          {/* Soft dusty ground shadow */}
+          <ellipse cx="0" cy="0.6" rx="5.8" ry="2.6" fill="#1e1712" opacity="0.52" />
+          {/* Scattered low-profile cave pebbles & stone chips */}
+          <polygon points="-4.2,0.9 -3.4,-0.3 -1.8,-0.5 -1.1,0.5 -2.1,1.4 -3.6,1.5" fill="#4f3e32" stroke="#1c1510" strokeWidth="0.22" />
+          <polygon points="-3.3,-0.1 -2.2,-0.3 -1.7,0.3 -2.9,0.5" fill="#634f40" opacity="0.6" />
+          <polygon points="0.6,-1.1 2.1,-1.5 3.4,-0.6 3.0,0.6 1.2,0.8 0.2,-0.2" fill="#594638" stroke="#1c1510" strokeWidth="0.22" />
+          <polygon points="1.1,-0.9 2.1,-1.2 2.8,-0.5 1.6,-0.2" fill="#6e5746" opacity="0.58" />
+          <polygon points="-1.5,1.6 -0.6,0.4 1.1,0.5 1.8,1.5 0.6,2.2 -0.9,2.1" fill="#46372c" stroke="#1c1510" strokeWidth="0.22" />
+          <polygon points="-0.5,0.6 0.8,0.7 1.1,1.3 -0.2,1.2" fill="#5b4739" opacity="0.55" />
+          <ellipse cx="-2.2" cy="-1.2" rx="1.05" ry="0.65" transform="rotate(-14 -2.2 -1.2)" fill="#4d3c30" stroke="#1c1510" strokeWidth="0.2" />
+          <ellipse cx="3.7" cy="1.1" rx="0.95" ry="0.6" transform="rotate(18 3.7 1.1)" fill="#524034" stroke="#1c1510" strokeWidth="0.2" />
+          <circle cx="-4.8" cy="1.5" r="0.48" fill="#4b3a2e" />
+          <circle cx="-0.4" cy="-1.4" r="0.42" fill="#5a4638" />
+          <circle cx="4.8" cy="0.3" r="0.4" fill="#44352a" />
+          <circle cx="2.3" cy="1.9" r="0.46" fill="#4e3d31" />
         </g>
       );
     case 'broken_urn':
