@@ -14,6 +14,7 @@ A procedurally generated puzzle-trading adventure built with React, Vite, and Ta
 - **BFS Solver**: The game includes a Breadth-First Search solver that can "Show Solution" if you're stuck, proving that every generated map is beatable.
 
 - **Classic Edition**: A frozen standalone build of the original River Crossing game (emoji graphics + dotted path line) is preserved in `public/classic/` and documented in [CLASSIC_EDITION.md](file:///home/yoavh/code/antigravity/give_and_take/docs/CLASSIC_EDITION.md).
+- **Game Design Overview**: For a designer-focused breakdown of the core rules, reusable mechanics, and all 5 levels, see [GAME_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/GAME_DESIGN.md).
 
 ---
 
@@ -33,11 +34,11 @@ The application is structured as a modern React single-page application focused 
 - **[`generator.js`](file:///home/yoavh/code/antigravity/give_and_take/src/logic/generator.js) & [`rng.js`](file:///home/yoavh/code/antigravity/give_and_take/src/logic/rng.js)**: Seedable procedural puzzle generation with Fisher-Yates shuffling and shuffle-bag item distribution.
 - **[`GameInstance.jsx`](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameInstance.jsx) & [`WorldViewport.jsx`](file:///home/yoavh/code/antigravity/give_and_take/src/components/WorldViewport.jsx)**: Modular UI and state controllers with 2D A* pathfinding, raycast cave lighting, and custom SVG entities.
 
-- **Classic Edition**: A frozen standalone build of the original River Crossing game (emoji graphics + dotted path line) is preserved in `public/classic/` and documented in [CLASSIC_EDITION.md](file:///home/yoavh/code/antigravity/give_and_take/docs/CLASSIC_EDITION.md).
-
 ---
 
-## ⛰️ The 3 Levels
+## ⛰️ The 5 Levels
+
+For full design details, mechanics, and a level-pitching guide, see [GAME_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/GAME_DESIGN.md).
 
 ### 1. River Crossing
 *A classic adventure through lush forests and over treacherous bridges.*
@@ -45,28 +46,43 @@ The application is structured as a modern React single-page application focused 
 - **Unique Mechanics**:
     - **Gatekeepers**: Trolls block bridges; you must satisfy their demands to cross into new zones.
     - **Fishing**: You can catch fish in the river to use as trading fodder.
-- **Goal**: Cross the final bridge to reach the Cave Entrance or defeat the Cave Boss.
+- **Goal**: Cross the bridge and reach the goal in Zone 2.
 
-### 2. The Cave
+### 2. Underground
 *A vertical descent into the dark depths of the earth.*
 - **Theme**: Underground Mine & Caverns.
 - **Unique Mechanics**:
     - **Darkness**: Features a radial "flashlight" effect. Exploration is limited by what you can see.
     - **Pickaxe**: Rocks block your path. You must find and use pickaxes to clear them.
     - **Vertical Navigation**: The map scrolls vertically as you go deeper.
-- **Goal**: Navigate through multiple layers of rock to reach the hidden Treasure Vault at the very bottom.
+- **Goal**: Navigate through multiple layers of rock to reach the hidden treasure at the very bottom.
 
-### 3. Under the Sea
+### 3. The Abyssal Descent (`deep_cave`)
+*A fully procedural cavern descent with tunable difficulty and set-piece encounters.*
+- **Theme**: Deep Procedural Caverns.
+- **Unique Mechanics**:
+    - **Procedural Slot-Grid Caverns**: Generates new tunnel topologies in a background Web Worker, blended with curated encounter rooms (Guardian Lair, Mushroom Grotto, Rope Chasm Bridge).
+    - **Radial Darkness & Pickaxes**: Inherits raycast torchlight, rockfalls, and Moles from Underground, plus customizable difficulty presets and knobs.
+- **Goal**: Navigate the procedural abyss and reach the bottom vault.
+
+### 4. Under the Sea
 *An immersive underwater journey with magical transformations.*
 - **Theme**: Deep Ocean & Coral Reefs.
 - **Unique Mechanics**:
-    - **Air Management**: You must replenish your air at bubble vents or by interacting with specific creatures.
+    - **Air Management**: You must replenish your air at the surface or air pockets.
     - **Sea Witch Transformation**: To survive the deepest parts of the ocean, you must be transformed by the Sea Witch. However, you must un-transform to win.
-    - **Roaming Trades**: Boats occasionally sail across the surface, offering rare junk items (boots, mirrors) in exchange for fish.
-    - **Mermaid Elevators**: Mermaids act as both traders and vertical transport between the surface and the deep.
-- **Goal**: Retrieve the Glowing Crown from the deepest trench and return to the surface safely.
+    - **Roaming Trades**: Boats sail across the surface, offering human trinkets in exchange for fish caught from reef schools.
+    - **Mermaids**: Circling mermaids trade Mermaid Song for human trinkets.
+- **Goal**: Retrieve the Sunken Crown from the deepest trench and return to the surface safely.
 
-- **Classic Edition**: A frozen standalone build of the original River Crossing game (emoji graphics + dotted path line) is preserved in `public/classic/` and documented in [CLASSIC_EDITION.md](file:///home/yoavh/code/antigravity/give_and_take/docs/CLASSIC_EDITION.md).
+### 5. Ship Wreck
+*A 2D flooded galleon resting on the seabed with a trapped dry air pocket.*
+- **Theme**: Crashed Galleon & Seabed Reef.
+- **Unique Mechanics**:
+    - **Starts Transformed**: You begin on the seabed already transformed as a Merman.
+    - **Hybrid Cave + Ocean Tension**: Combines air management and murky water with radial darkness and solid hull walls/bulkheads.
+    - **Form-Gated Finale**: Trade salvage and treasures with Giant Clams, Hermit Crabs, and Octopuses, then pay the Sea Witch to become Human so you can enter the dry bow air pocket.
+- **Goal**: Become Human, enter the windowless bow air pocket, and unlock the Captain's Treasure Chest.
 
 ---
 
