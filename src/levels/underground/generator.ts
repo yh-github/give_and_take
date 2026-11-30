@@ -377,7 +377,37 @@ export function generateUndergroundPuzzle(
       addSlot(node);
     }
 
-    // Shuffle crate spots per zone so which crate hides the useful item varies by seed
+    for (const [z, list] of freeTraderSlotsByZone.entries()) {
+      freeTraderSlotsByZone.set(z, shuffle(list, rng));
+    }
+    for (const [z, list] of emptyCrateSpotsByZone.entries()) {
+      emptyCrateSpotsByZone.set(z, shuffle(list, rng));
+    }
+
+    // Mix 1 random Zone 1 floor slot into z1CrateSpots (giving 4 varied Zone 1 crate locations while keeping 2 Zone 1 trader slots)
+    const z1FloorPool = freeTraderSlotsByZone.get(1);
+    if (z1FloorPool && z1FloorPool.length >= 3) {
+      z1CrateSpots.push(z1FloorPool.shift()!);
+    }
+
+    // Starting area always yields 3 pickaxes across randomized crates (either [2, 1] or [1, 1, 1]) so the player can peek both wings and commit to breaking through
+    const shuffledZ1Crates = shuffle(z1CrateSpots, rng);
+    const z1Distribution = rng() < 0.5 ? [2, 1] : [1, 1, 1];
+    let z1Assigned = 0;
+    for (const spot of shuffledZ1Crates) {
+      if (z1Assigned < z1Distribution.length) {
+        presetNodes.push({
+          ...spot,
+          isPreset: 'pickaxe',
+          containerType: 'crate',
+          rewardCount: z1Distribution[z1Assigned++]
+        });
+      } else {
+        addCrateSpot(spot);
+      }
+    }
+
+    // Shuffle crate spots in Wing B / Zone 6
     const assignCratePool = (pool: MapNode[], hasPickaxeCrate: boolean) => {
       const shuffled = shuffle(pool, rng);
       if (hasPickaxeCrate && shuffled.length > 0) {
@@ -386,16 +416,8 @@ export function generateUndergroundPuzzle(
       }
       shuffled.forEach(addCrateSpot);
     };
-    assignCratePool(z1CrateSpots, true);
     assignCratePool(z3CrateSpots, keepZ3Crate);
     assignCratePool(z6CrateSpots, keepZ6Crate);
-
-    for (const [z, list] of freeTraderSlotsByZone.entries()) {
-      freeTraderSlotsByZone.set(z, shuffle(list, rng));
-    }
-    for (const [z, list] of emptyCrateSpotsByZone.entries()) {
-      emptyCrateSpotsByZone.set(z, shuffle(list, rng));
-    }
 
     const popSlot = (zones: readonly number[]): MapNode | null => {
       for (const z of zones) {
@@ -478,12 +500,13 @@ export function generateUndergroundPuzzle(
     const actionSpecs: ActionSpec[] = [];
     const extraLootRequests: Array<{ zone: number; fallbackZones: number[]; itemId: string }> = [];
 
-    // Exact segmented-rock pickaxe sinks along the optimal path
+    // Exact segmented-rock pickaxe sinks along the optimal path (Zone 1 always provides 3 pickaxes; Easy gets +1 buffer so peeking the other wing never soft-locks)
     const z3CountedAsFree = keepZ3Crate && wingA === 'right';
-    const freePickaxes = 2 + (z3CountedAsFree ? 2 : 0) + (keepZ6Crate ? 2 : 0);
+    const freePickaxes = 3 + (z3CountedAsFree ? 2 : 0) + (keepZ6Crate ? 2 : 0);
     const wingBRockHits = targetSteps <= 5 ? 0 : visitB2 ? 4 : 2;
     const optimalRockHits = 6 + wingBRockHits + (4 + vaultReqAdj);
-    const totalPickaxeSinks = optimalRockHits + oreVeinCount;
+    const easyPeekBuffer = targetSteps <= 5 ? 1 : 0;
+    const totalPickaxeSinks = optimalRockHits + easyPeekBuffer + oreVeinCount;
     const neededPickaxes = Math.max(2, totalPickaxeSinks - freePickaxes);
     const nActions = targetSteps - 1;
     const tAvail = Math.max(2, nActions - rockGemCount - oreVeinCount);

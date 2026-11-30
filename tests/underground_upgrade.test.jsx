@@ -102,6 +102,11 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(crates.length, `preset ${name} should spawn many crates`).toBeGreaterThanOrEqual(6);
       expect(emptyCrates.length, `preset ${name} most crates should be empty`).toBeGreaterThan(filledCrates.length);
 
+      // Starting area (Zone 1) always provides 3 total pickaxes across crates so player can peek both wings and commit
+      const z1PickCrates = crates.filter(e => e.zone === 1 && e.reward === 'pickaxe');
+      const z1PickCount = z1PickCrates.reduce((sum, c) => sum + (c.rewardCount || 1), 0);
+      expect(z1PickCount, `preset ${name} Zone 1 should grant 3 pickaxes`).toBe(3);
+
       // Zone 9 ends with deep_cave_exit instead of dead-end treasure
       const exitEnt = p.puzzleEntities.find(e => e.id === 'deep_cave_exit');
       expect(exitEnt).toBeDefined();
@@ -121,6 +126,16 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(hard.difficulty.score).toBeGreaterThan(easy.difficulty.score);
     expect(expert.steps).toBeGreaterThan(normal.steps);
 
+    // Zone 1 3-pickaxe crate positions/splits vary across the preset puzzles & an alternate seed
+    const z1Layouts = new Set(
+      [easy, normal, hard, expert, generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-z1-var-alt')].map(p => {
+        const z1Crates = p.puzzleEntities.filter(e => e.zone === 1 && e.containerType === 'crate' && e.reward === 'pickaxe');
+        expect(z1Crates.reduce((sum, c) => sum + (c.rewardCount || 1), 0)).toBe(3);
+        return z1Crates.map(c => `${c.x},${c.y}:${c.rewardCount || 1}`).sort().join('|');
+      })
+    );
+    expect(z1Layouts.size).toBeGreaterThanOrEqual(2);
+
     // Max knob targetSteps = 12 should also generate reliably
     const max12 = generateUndergroundPuzzle(level, 12, 3, 'ug-max-12');
     expect(max12).not.toBeNull();
@@ -130,10 +145,11 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
   it('varies loop-wins vs shortcut-wins side passage modes across seeds', () => {
     const level = LEVEL_REGISTRY.underground;
     const modes = new Set();
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 6; i++) {
       const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, `ug-route-${i}`);
       expect(p).not.toBeNull();
       modes.add(p.diagnostics.routeMode);
+      if (modes.has('loop_wins') && modes.has('shortcut_wins')) break;
     }
     expect(modes.has('loop_wins')).toBe(true);
     expect(modes.has('shortcut_wins')).toBe(true);
@@ -363,10 +379,28 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Embedded gem is visibly rendered inside that rock segment, and intact neighbors have interlocking seam chocks
+    // Embedded gem is visibly rendered inside that rock segment; rocks use clipped grain texture, no seam connectors, and overlap cleanly
     const gemMarker = screen.getByTestId(`rock-seg-gem-${rockWithGem.id}-${gemSeg.index}`);
     expect(gemMarker).toBeDefined();
-    expect(screen.getByTestId(`rock-seam-${rockWithGem.id}-0`)).toBeDefined();
+    const rockEntityElPre = screen.getByTestId(`entity-${rockWithGem.id}`);
+    expect(rockEntityElPre.querySelector('pattern[id^="stoneGrain-"]')).not.toBeNull();
+    expect(rockEntityElPre.querySelector('clipPath[id^="rockClip-"]')).not.toBeNull();
+    expect(rockEntityElPre.querySelector('[data-testid^="rock-seam-"]')).toBeNull();
+
+    const segRanges = [0, 1, 2, 3].map(idx => {
+      const segG = screen.getByTestId(`rock-seg-${rockWithGem.id}-${idx}`);
+      const outlinePoly = Array.from(segG.querySelectorAll('polygon')).pop();
+      const xs = (outlinePoly.getAttribute('points') || '')
+        .trim()
+        .split(/\s+/)
+        .map(pt => Number(pt.split(',')[0]));
+      return { minX: Math.min(...xs), maxX: Math.max(...xs) };
+    });
+    expect(segRanges[0].minX).toBeLessThanOrEqual(0);
+    expect(segRanges[3].maxX).toBeGreaterThanOrEqual(160);
+    for (let idx = 0; idx < 3; idx++) {
+      expect(segRanges[idx].maxX).toBeGreaterThan(segRanges[idx + 1].minX);
+    }
 
     // Inspecting a single rock segment without pickaxe selected reports `x1` (NOT `x2`/`x3`) and its segment reward
     const plainSeg = rockWithGem.rockSegments.find(s => !s.reward);
