@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import {
   AbyssalExitSVG,
   CampIcon,
+  CaveLandmarkSpritesLayer,
   CaveRockSVG,
   CaveSvgDefs,
   ChasmSVG as SharedChasmSVG,
@@ -78,10 +79,10 @@ export const UNDERGROUND_LANDMARKS: CaveLandmark[] = [
   { id: 'ug_lm_rubble_z3', kind: 'rubble_pile', x: 76, y: 98, scale: 0.9 },
   { id: 'ug_lm_timber_z6', kind: 'mine_timbers', x: 52, y: 174, scale: 1.05 },
   { id: 'ug_lm_rubble_z7', kind: 'rubble_pile', x: 59, y: 218, scale: 0.85 },
-  { id: 'ug_lm_urn_z1', kind: 'broken_urn', x: 24, y: 34, scale: 0.95, rotation: -6 },
-  { id: 'ug_lm_debris_z4', kind: 'ruin_debris', x: 75, y: 138, scale: 1.0, rotation: 5 },
-  { id: 'ug_lm_urn_z5', kind: 'broken_urn', x: 26, y: 162, scale: 0.9, rotation: 8 },
-  { id: 'ug_lm_debris_z8', kind: 'ruin_debris', x: 81, y: 212, scale: 0.95, rotation: -4 },
+  { id: 'ug_lm_urn_z1', kind: 'broken_urn', x: 22.5, y: 34, scale: 0.92, rotation: -8 },
+  { id: 'ug_lm_debris_z4', kind: 'ruin_debris', x: 77.5, y: 138, scale: 0.95, rotation: 6 },
+  { id: 'ug_lm_urn_z5', kind: 'broken_urn', x: 23.5, y: 162, scale: 0.88, rotation: 9 },
+  { id: 'ug_lm_debris_z8', kind: 'ruin_debris', x: 82.5, y: 212, scale: 0.92, rotation: -5 },
   { id: 'ug_lm_exit_z9', kind: 'abyss_exit_sanctum', x: 68, y: 243.75, scale: 1 }
 ];
 
@@ -260,6 +261,7 @@ export const CaveBackground = memo(() => (
         />
       ))}
     </svg>
+    <CaveLandmarkSpritesLayer landmarks={UNDERGROUND_LANDMARKS} worldWidth={100} worldHeight={250} />
   </div>
 ));
 

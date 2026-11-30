@@ -321,10 +321,14 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Upper mine renders zero braziers, archeological urns/debris, and clean non-glowing DOWN exit
+    // Upper mine renders zero braziers, unstretched muted HTML archeological urns/debris (outside <svg>), and clean non-glowing DOWN exit
     expect(container.querySelectorAll('[data-testid^="brazier-"]')).toHaveLength(0);
-    expect(container.querySelector('svg image[href="./sprites/broken_urn.png"]')).not.toBeNull();
-    expect(container.querySelector('svg image[href="./sprites/ruin_debris.png"]')).not.toBeNull();
+    const urnImg = container.querySelector('img[src="./sprites/broken_urn.png"]');
+    const debrisImg = container.querySelector('img[src="./sprites/ruin_debris.png"]');
+    expect(urnImg).not.toBeNull();
+    expect(debrisImg).not.toBeNull();
+    expect(urnImg.closest('svg')).toBeNull();
+    expect(debrisImg.closest('svg')).toBeNull();
     const exitGraphic = screen.getByTestId('abyssal-exit');
     expect(exitGraphic.querySelector('.animate-pulse')).toBeNull();
     expect(exitGraphic.textContent).toContain('DOWN');

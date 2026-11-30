@@ -223,6 +223,7 @@ export function GameEntity({
   const presetItemId = rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' ? ent.isPreset : ent.reward || ent.id);
   const entitySpriteId = ent.isPreset ? presetItemId : (ent.spriteId || ent.id);
   const entitySpriteSrc = ent.spriteSrc || (ent.isPreset ? rewardItem?.spriteSrc : undefined);
+  const isMinerSprite = !ent.isPreset && !isRock && !isChasm && (entitySpriteId === 'miner' || entitySpriteId.startsWith('miner_'));
   const vaultReqEmojis = (ent.requires || []).map(
     id => level.items.find(i => i.id === id)?.emoji || '❓'
   );
@@ -254,9 +255,9 @@ export function GameEntity({
 
   const GatekeeperProp = level.GatekeeperPropComponent;
 
-  // Orient floating reward item outward toward the cave interior or away from walls so rewards never collide
-  const rewardOffsetSelected = visualX > worldWidth / 2 ? '-translate-x-11' : 'translate-x-11';
-  const rewardOffsetIdle = visualX > worldWidth / 2 ? '-translate-x-9' : 'translate-x-9';
+  // Orient guarded reward item symmetrically near the creature so it clearly belongs to the trader without hitting cave walls
+  const rewardOffsetSelected = visualX > worldWidth / 2 ? '-translate-x-[7.8cqw]' : 'translate-x-[7.8cqw]';
+  const rewardOffsetIdle = visualX > worldWidth / 2 ? '-translate-x-[5.6cqw]' : 'translate-x-[5.6cqw]';
 
   const activeSegIdx =
     segmentedRock && selectedRockSegment?.entityId === ent.id
@@ -414,29 +415,31 @@ export function GameEntity({
                   <div className={`absolute top-0 left-0 text-[9cqw] drop-shadow-md pointer-events-none transition-all duration-500 ease-out ${isSelected ? `${visualX > 50 ? '-translate-x-16' : 'translate-x-16'} -translate-y-4 rotate-12 scale-110 z-0 opacity-100` : `${visualX > 50 ? '-translate-x-12' : 'translate-x-12'} translate-y-2 scale-0 opacity-0 -z-10`}`}>❓</div>
                 </>
               ) : (!isDefeated && rewardItem && !isBuried) ? (
-                <div className={`absolute top-0 left-0 drop-shadow-md pointer-events-none transition-all duration-500 ease-out ${isSelected ? `${rewardOffsetSelected} -translate-y-4 rotate-12 scale-110 z-0` : `${rewardOffsetIdle} translate-y-0 rotate-0 scale-90 opacity-95 -z-10 animate-bob`}`}>
-                  {isMurkyFar ? (
-                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
-                      ❓
-                    </div>
-                  ) : (
-                    <span className="relative text-[8.5cqw] flex items-center justify-center">
-                      <SpriteIcon
-                        id={rewardItem.spriteId || rewardItem.id}
-                        spriteSrc={rewardItem.spriteSrc}
-                        emoji={rewardItem.emoji}
-                        alt={dict.items?.[rewardItem.id] || rewardItem.name}
-                      />
-                      {rewardCount > 1 && (
-                        <span
-                          data-testid="reward-count-badge"
-                          className="absolute -bottom-1 -right-3 bg-amber-500 text-stone-950 border border-stone-900 rounded-full px-1.5 py-0 text-[10px] sm:text-xs font-black leading-tight shadow"
-                        >
-                          x{rewardCount}
-                        </span>
-                      )}
-                    </span>
-                  )}
+                <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 drop-shadow-md pointer-events-none transition-all duration-500 ease-out ${isSelected ? `${rewardOffsetSelected} -translate-y-3 rotate-12 scale-110 z-0` : `${rewardOffsetIdle} translate-y-0 rotate-0 scale-90 opacity-95 -z-10`}`}>
+                  <div className={isSelected ? '' : 'animate-bob'}>
+                    {isMurkyFar ? (
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
+                        ❓
+                      </div>
+                    ) : (
+                      <span className="relative text-[8.2cqw] leading-none flex items-center justify-center">
+                        <SpriteIcon
+                          id={rewardItem.spriteId || rewardItem.id}
+                          spriteSrc={rewardItem.spriteSrc}
+                          emoji={rewardItem.emoji}
+                          alt={dict.items?.[rewardItem.id] || rewardItem.name}
+                        />
+                        {rewardCount > 1 && (
+                          <span
+                            data-testid="reward-count-badge"
+                            className="absolute -bottom-1 -right-3 bg-amber-500 text-stone-950 border border-stone-900 rounded-full px-1.5 py-0 text-[10px] sm:text-xs font-black leading-tight shadow"
+                          >
+                            x{rewardCount}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </div>
               ) : null
             )}
@@ -448,7 +451,9 @@ export function GameEntity({
                   ? (rockBounds ? 'w-full h-full' : ((ent.size || (ent.isGatekeeper ? 'large' : 'small')) === 'small' ? 'w-[20cqw] text-[20cqw]' : (ent.size || (ent.isGatekeeper ? 'large' : 'small')) === 'medium' ? 'w-[28cqw] text-[28cqw]' : 'w-[36cqw] text-[36cqw]')) 
                   : ent.isGatekeeper || isGoal 
                     ? 'text-[15cqw]' 
-                    : 'text-[9.5cqw]'
+                    : isMinerSprite
+                      ? 'text-[13.5cqw]'
+                      : 'text-[9.5cqw]'
             }`}>
               {isChasm ? (
                 <div className={`flex justify-center items-center w-full h-full ${!isDefeated ? 'cursor-pointer' : 'pointer-events-none'}`}>
@@ -680,7 +685,7 @@ export function GameEntity({
                       isAnimating={isAnimating}
                     />
                   ) : (
-                    <div className="relative inline-flex items-center justify-center">
+                    <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>
                       {level.id === 'underground' && ent.id?.startsWith('spider') && <SpiderWebAccentSVG />}
                       <SpriteIcon
                         id={entitySpriteId}

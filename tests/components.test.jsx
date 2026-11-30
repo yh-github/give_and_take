@@ -388,4 +388,54 @@ describe('GUI Component & Integration Tests', () => {
     expect(container.querySelector('svg image[href="/sprites/gem.png"]')).toBeTruthy();
     expect(container.querySelector('svg text').textContent).toBe('⭐');
   });
+
+  it('GameEntity scales cave miners to 13.5cqw and wraps guarded rewards in dedicated animate-bob container', () => {
+    const caveLevel = LEVEL_REGISTRY.underground;
+    const minerEnt = {
+      id: 'miner_core_1',
+      name: 'Miner',
+      emoji: '👷',
+      requires: ['rope'],
+      reqType: 'OR',
+      reward: 'emerald',
+      zone: 2,
+      x: 30,
+      y: 40
+    };
+    const dummyPuzzle = {
+      startItems: ['rope'],
+      goalEntityId: 'vault_rock',
+      puzzleEntities: [minerEnt]
+    };
+
+    render(
+      <GameEntity
+        ent={minerEnt}
+        puzzle={dummyPuzzle}
+        level={caveLevel}
+        defeated={[]}
+        alertEntityId={null}
+        alertReason={null}
+        selectedEntityId={null}
+        animatingEntities={[]}
+        buriedEntities={[]}
+        inkFogEntities={new Set()}
+        unlockedZones={[1, 2]}
+        visibleEntitiesSet={new Set(['miner_core_1'])}
+        wallSegments={[]}
+        displayPlayerPos={{ x: 32, y: 42 }}
+        breakingRockIds={[]}
+        getCustomEntityMovement={() => null}
+        handleInteract={() => {}}
+        dict={STRINGS.en}
+      />
+    );
+
+    const entityRoot = screen.getByTestId('entity-miner_core_1');
+    expect(entityRoot.querySelector('.text-\\[13\\.5cqw\\]')).toBeTruthy();
+
+    const emeraldImg = entityRoot.querySelector('img[src="./sprites/emerald.png"]');
+    expect(emeraldImg).toBeTruthy();
+    expect(emeraldImg.closest('.animate-bob')).toBeTruthy();
+  });
 });

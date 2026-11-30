@@ -144,37 +144,70 @@ export function renderCaveLandmarkSVG(lm: CaveLandmark, idPrefix = 'cave') {
         </g>
       );
     case 'broken_urn':
-      return (
-        <g key={lm.id} transform={tf} opacity="0.92">
-          <ellipse cx="0" cy="4.2" rx="5.4" ry="1.8" fill="#090706" opacity="0.6" />
-          <image
-            href="./sprites/broken_urn.png"
-            x="-6.5"
-            y="-6.5"
-            width="13"
-            height="13"
-            preserveAspectRatio="xMidYMid meet"
-          />
-        </g>
-      );
     case 'ruin_debris':
-      return (
-        <g key={lm.id} transform={tf} opacity="0.92">
-          <ellipse cx="0" cy="4.6" rx="5.8" ry="1.9" fill="#090706" opacity="0.6" />
-          <image
-            href="./sprites/ruin_debris.png"
-            x="-7"
-            y="-7"
-            width="14"
-            height="14"
-            preserveAspectRatio="xMidYMid meet"
-          />
-        </g>
-      );
+      return null;
     default:
       return null;
   }
 }
+
+const LANDMARK_SPRITE_PATHS: Partial<Record<CaveLandmark['kind'], string>> = {
+  broken_urn: './sprites/broken_urn.png',
+  ruin_debris: './sprites/ruin_debris.png'
+};
+
+export interface CaveLandmarkSpritesLayerProps {
+  landmarks: readonly CaveLandmark[];
+  worldWidth?: number;
+  worldHeight?: number;
+}
+
+/**
+ * Unstretched HTML overlay for raster archeological floor props so cave SVG `preserveAspectRatio="none"`
+ * never distorts them and muted dusty tones keep them clearly non-interactable.
+ */
+export const CaveLandmarkSpritesLayer = memo(({
+  landmarks,
+  worldWidth = 100,
+  worldHeight = 250
+}: CaveLandmarkSpritesLayerProps) => {
+  const spriteLandmarks = landmarks.filter(lm => Boolean(LANDMARK_SPRITE_PATHS[lm.kind]));
+  if (spriteLandmarks.length === 0) return null;
+
+  return (
+    <div className="absolute inset-0 pointer-events-none select-none z-[1]">
+      {spriteLandmarks.map(lm => {
+        const src = LANDMARK_SPRITE_PATHS[lm.kind];
+        if (!src) return null;
+        return (
+          <div
+            key={lm.id}
+            data-landmark-kind={lm.kind}
+            className="absolute w-[6.2cqw] h-[6.2cqw] pointer-events-none select-none"
+            style={{
+              left: `${(lm.x / worldWidth) * 100}%`,
+              top: `${(lm.y / worldHeight) * 100}%`,
+              transform: `translate(-50%, -50%) rotate(${lm.rotation ?? 0}deg) scale(${lm.scale ?? 1})`
+            }}
+          >
+            <div
+              aria-hidden="true"
+              className="absolute bottom-[6%] left-[12%] right-[12%] h-[22%] rounded-full bg-black/40 blur-[2px]"
+            />
+            <img
+              src={src}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              decoding="async"
+              className="relative w-full h-full object-contain opacity-55 saturate-[0.38] brightness-[0.66] contrast-[0.85] sepia-[0.22]"
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+});
 
 export interface CaveBrazierPropProps {
   brazier: CaveBrazier;

@@ -2,6 +2,7 @@ import React, { memo, useMemo } from 'react';
 import {
   CampIcon,
   CaveBrazierProp,
+  CaveLandmarkSpritesLayer,
   CaveRockSVG,
   CaveSvgDefs,
   ChasmSVG,
@@ -252,6 +253,11 @@ export const DeepCaveBackground = memo(({ geometry }: DeepCaveBackgroundProps) =
           />
         ))}
       </svg>
+      <CaveLandmarkSpritesLayer
+        landmarks={geometry?.landmarks || []}
+        worldWidth={worldWidth}
+        worldHeight={worldHeight}
+      />
     </div>
   );
 });
