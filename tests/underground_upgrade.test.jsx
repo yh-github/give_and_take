@@ -13,7 +13,13 @@ import {
   UNDERGROUND_LANDMARKS
 } from '../src/levels/underground/components.jsx';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
-import { getObstacleSegments, computeVisibleEntitiesSet } from '../src/logic/visibility.js';
+import { getCorridorBounds } from '../src/logic/geometry.js';
+import {
+  getObstacleSegments,
+  computeVisibleEntitiesSet,
+  getVisibilityPolygon,
+  isPointInVisibilityPolygon
+} from '../src/logic/visibility.js';
 import { GameInstance } from '../src/components/GameInstance.jsx';
 
 describe('Underground Cave Phase 2 Overhaul Suite', () => {
@@ -41,9 +47,9 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(UNDERGROUND_LANDMARKS.some(l => l.kind === 'mine_timbers')).toBe(true);
     expect(UNDERGROUND_LANDMARKS.some(l => l.kind === 'abyss_exit_sanctum')).toBe(true);
 
-    for (const [name, preset, p, expectedVaultPhases] of [
-      ['easy', UNDERGROUND_PRESETS.easy, easy, 1],
-      ['normal', UNDERGROUND_PRESETS.normal, normal, 2],
+    for (const [name, preset, p, expectedVaultAdj] of [
+      ['easy', UNDERGROUND_PRESETS.easy, easy, 2],
+      ['normal', UNDERGROUND_PRESETS.normal, normal, 3],
       ['hard', UNDERGROUND_PRESETS.hard, hard, 3],
       ['expert', UNDERGROUND_PRESETS.expert, expert, 3]
     ]) {
@@ -58,11 +64,20 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(p.puzzleEntities.some(e => e.isGatekeeper && e.gateType === 'guardian')).toBe(false);
       expect(p.puzzleEntities.some(e => String(e.id).startsWith('troll'))).toBe(false);
 
-      // Multi-phase Giant Vault Boulder scaling
+      // Segmented barricades: 4 individually breakable segments, 0 peekable see-through walls
+      expect(p.diagnostics.peekableRocks).toBe(0);
+      const rockGates = p.puzzleEntities.filter(e => e.isGatekeeper);
+      expect(rockGates.length).toBe(9);
+      for (const rg of rockGates) {
+        expect(Boolean(rg.peekable)).toBe(false);
+        expect(rg.rockSegments?.length).toBe(4);
+      }
+
+      // Segmented Giant Vault Boulder scaling (2 adjacent on easy, 3 adjacent on normal+)
       const vault = p.puzzleEntities.find(e => e.id === 'vault_rock');
       expect(vault.gateType).toBe('rock');
       expect(vault.requires).toEqual(['pickaxe']);
-      expect(vault.maxPhases).toBe(expectedVaultPhases);
+      expect(vault.requiredAdjacent).toBe(expectedVaultAdj);
 
       // Grounded non-mushroom freebies in crates/mounds only, with many mostly-empty crates
       const bareNonMushPresets = p.puzzleEntities.filter(
@@ -84,12 +99,11 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(p.puzzleEntities.some(e => e.isTreasure && e.zone === 9)).toBe(false);
     }
 
-    // Normal, Hard, Expert: both wings, Ore Vein, ⛏️ x2 Master Miner, peekable rocks
+    // Normal, Hard, Expert: both wings, embedded rock gems/nuggets, ⛏️ x2+ Master Miners
     for (const p of [normal, hard, expert]) {
       expect(p.diagnostics.visitsBothWings).toBe(true);
-      expect(p.puzzleEntities.some(e => e.containerType === 'ore_vein' && e.requires.includes('pickaxe'))).toBe(true);
+      expect(p.puzzleEntities.some(e => e.rockSegments?.some(s => Boolean(s.reward)))).toBe(true);
       expect(p.puzzleEntities.some(e => e.reward === 'pickaxe' && (e.rewardCount || 1) >= 2)).toBe(true);
-      expect(p.puzzleEntities.some(e => e.isGatekeeper && e.peekable)).toBe(true);
       expect(p.difficulty.multiReqGateCount).toBeGreaterThanOrEqual(1);
     }
 
@@ -145,6 +159,65 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(pathAcrossCracked).toEqual([]);
   });
 
+  it('blocks sight across intact 4-segment rocks, shoots light through 1 broken rock, and requires 2 adjacent rocks to pass', () => {
+    const segNode = [
+      {
+        id: 'rock_left_1',
+        x: 36,
+        y: 22,
+        zone: 1,
+        isGatekeeper: true,
+        gateType: 'rock',
+        requiredAdjacent: 2,
+        unlocksZones: [2],
+        rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+      },
+      {
+        id: 'rock_right_1',
+        x: 76,
+        y: 23,
+        zone: 1,
+        isGatekeeper: true,
+        gateType: 'rock',
+        requiredAdjacent: 2,
+        unlocksZones: [3],
+        rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+      }
+    ];
+    const bounds = getCorridorBounds(22, CAVE_WALL_VERTICES, false);
+    const slotW = (bounds.xRight - bounds.xLeft) / 4;
+    const slot0CenterX = bounds.xLeft + 0.5 * slotW;
+    const slot1CenterX = bounds.xLeft + 1.5 * slotW;
+    const polys = getUndergroundObstaclePolygons(2.5);
+    const heroLogical = { x: slot1CenterX, y: 18 };
+    const heroOrigin = { x: slot1CenterX, y: 18 * 2.5 };
+    const pointBehindSlot0 = { x: slot0CenterX, y: 25 * 2.5 };
+    const pointBehindSlot1 = { x: slot1CenterX, y: 25 * 2.5 };
+
+    // 0 broken: blocks 100% of sight AND movement
+    const segs0 = getObstacleSegments(segNode, CAVE_WALL_VERTICES, [1], [], 2.5);
+    const poly0 = getVisibilityPolygon(heroLogical, segs0, 55, 2.5);
+    expect(isPointInVisibilityPolygon(pointBehindSlot1, poly0)).toBe(false);
+    expect(isPointInVisibilityPolygon(pointBehindSlot0, poly0)).toBe(false);
+    expect(findGlobalPath(heroOrigin, pointBehindSlot1, segs0, { width: 100, height: 250 }, polys, 2.5)).toEqual([]);
+
+    // 1 broken (#s1): light shoots physically through slot 1 while intact slot 0 still shadows & movement is blocked
+    const segs1 = getObstacleSegments(segNode, CAVE_WALL_VERTICES, [1], ['rock_left_1#s1'], 2.5);
+    const poly1 = getVisibilityPolygon(heroLogical, segs1, 55, 2.5);
+    expect(isPointInVisibilityPolygon(pointBehindSlot1, poly1)).toBe(true);
+    expect(isPointInVisibilityPolygon(pointBehindSlot0, poly1)).toBe(false);
+    expect(findGlobalPath(heroOrigin, pointBehindSlot1, segs1, { width: 100, height: 250 }, polys, 2.5)).toEqual([]);
+
+    // 2 non-adjacent broken (#s0 and #s2): movement STILL blocked
+    const segsNonAdj = getObstacleSegments(segNode, CAVE_WALL_VERTICES, [1], ['rock_left_1#s0', 'rock_left_1#s2'], 2.5);
+    expect(findGlobalPath(heroOrigin, pointBehindSlot1, segsNonAdj, { width: 100, height: 250 }, polys, 2.5)).toEqual([]);
+
+    // 2 adjacent broken (#s1 and #s2): passage opens and pathfinding succeeds through the gap
+    const segsAdj = getObstacleSegments(segNode, CAVE_WALL_VERTICES, [1], ['rock_left_1#s1', 'rock_left_1#s2'], 2.5);
+    const pathOpen = findGlobalPath(heroOrigin, pointBehindSlot1, segsAdj, { width: 100, height: 250 }, polys, 2.5);
+    expect(pathOpen.length).toBeGreaterThan(0);
+  });
+
   it('scales vertical distance by yScale in computeVisibleEntitiesSet', () => {
     const farVerticalEntity = {
       id: 'far_vert',
@@ -167,19 +240,19 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(visible.has('far_vert')).toBe(false);
   });
 
-  it('renders 0 braziers, supports 2-phase Giant Vault Boulder hits, and transitions to deep_cave via next-level button', async () => {
+  it('renders 0 braziers, mines embedded rock gems, breaks 3-adjacent Giant Vault Boulder, and transitions to deep_cave', async () => {
     const level = LEVEL_REGISTRY.underground;
     const puzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-ui-exit');
     const onGenerateNew = vi.fn();
 
-    // Start in Zone 8 with 2 pickaxes in front of 2-phase vault_rock
+    // Start in Zone 8 with 3 pickaxes in front of 3-adjacent vault_rock
     const savedState = {
       levelId: 'underground',
       targetSteps: puzzle.settings.targetSteps,
       numDiggers: puzzle.settings.numDiggers,
       settings: puzzle.settings,
       puzzle,
-      inventory: ['pickaxe', 'pickaxe'],
+      inventory: ['pickaxe', 'pickaxe', 'pickaxe'],
       unlockedZones: [1, 2, 4, 6, 7, 8],
       defeated: ['rock_left_1', 'rock_left_2', 'rock_left_3', 'rock_final_1', 'rock_final_2'],
       pathHistory: [{ x: 68, y: 93, zone: 8 }]
@@ -201,35 +274,27 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Upper mine renders zero braziers and shows AbyssalExitSVG
+    // Upper mine renders zero braziers, shows AbyssalExitSVG, and shows embedded gems inside rocks
     expect(container.querySelectorAll('[data-testid^="brazier-"]')).toHaveLength(0);
     expect(screen.getByTestId('abyssal-exit')).toBeDefined();
 
-    // Hit 1 on 2-phase Giant Vault Boulder: consumes 1 pickaxe, leaves 1 phase remaining
-    const vaultEntity = screen.getByTestId('entity-vault_rock');
-    const pickBtn1 = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
-    expect(pickBtn1).toBeDefined();
-    await act(async () => {
-      fireEvent.click(pickBtn1);
-    });
-    await act(async () => {
-      fireEvent.click(vaultEntity);
-      vi.advanceTimersByTime(900);
-    });
-
-    expect(vaultEntity.querySelector('[data-phases-remaining="1"]')).not.toBeNull();
-    expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
-
-    // Hit 2 on Giant Vault Boulder: shatters vault_rock and unlocks Zone 9
-    const pickBtn2 = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
-    expect(pickBtn2).toBeDefined();
-    await act(async () => {
-      fireEvent.click(pickBtn2);
-    });
-    await act(async () => {
-      fireEvent.click(vaultEntity);
-      vi.advanceTimersByTime(1200);
-    });
+    // Break 3 adjacent segments on Giant Vault Boulder (1, 2, 3) to open the passage into Zone 9
+    for (const segIdx of [1, 2, 3]) {
+      const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
+      expect(pickBtn).toBeDefined();
+      await act(async () => {
+        fireEvent.click(pickBtn);
+      });
+      const segEl = screen.getByTestId(`rock-seg-vault_rock-${segIdx}`);
+      await act(async () => {
+        fireEvent.click(segEl);
+        vi.advanceTimersByTime(900);
+      });
+      expect(screen.getByTestId(`rock-seg-vault_rock-${segIdx}`).getAttribute('data-segment-broken')).toBe('true');
+      if (segIdx < 3) {
+        expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+      }
+    }
 
     // Click deep_cave_exit to win and descend to deep_cave
     const exitEntity = screen.getByTestId('entity-deep_cave_exit');
@@ -250,12 +315,64 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(onGenerateNew.mock.calls[0][0].levelId).toBe('deep_cave');
   });
 
-  it('hides closed crate contents, opens empty crates without loot, and pops item out on full bag or pickup', async () => {
+  it('renders embedded gems inside rock segments and collects them when that segment is broken', async () => {
+    const level = LEVEL_REGISTRY.underground;
+    const basePuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-gem-rock-ui');
+    const rockWithGem = basePuzzle.puzzleEntities.find(
+      e => e.isGatekeeper && e.rockSegments?.some(s => Boolean(s.reward))
+    );
+    expect(rockWithGem).toBeDefined();
+    const gemSeg = rockWithGem.rockSegments.find(s => Boolean(s.reward));
+    const itemEmoji = level.items.find(i => i.id === gemSeg.reward)?.emoji || '💎';
+
+    const { container } = render(
+      <GameInstance
+        level={level}
+        targetSteps={basePuzzle.settings.targetSteps}
+        numDiggers={basePuzzle.settings.numDiggers}
+        deepCaveSettings={basePuzzle.settings}
+        savedState={{
+          levelId: 'underground',
+          targetSteps: basePuzzle.settings.targetSteps,
+          numDiggers: basePuzzle.settings.numDiggers,
+          settings: basePuzzle.settings,
+          puzzle: basePuzzle,
+          inventory: ['pickaxe'],
+          unlockedZones: [1, 2, 3, 4, 5, 6],
+          defeated: [],
+          pathHistory: [{ x: rockWithGem.x, y: rockWithGem.y - 4, zone: rockWithGem.zone }]
+        }}
+        lang="en"
+      />
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+
+    // Embedded gem is visibly rendered inside that rock segment
+    const gemMarker = screen.getByTestId(`rock-seg-gem-${rockWithGem.id}-${gemSeg.index}`);
+    expect(gemMarker).toBeDefined();
+
+    const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
+    expect(pickBtn).toBeDefined();
+    await act(async () => {
+      fireEvent.click(pickBtn);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
+      vi.advanceTimersByTime(1400);
+    });
+
+    expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent.includes(itemEmoji))).toBe(true);
+  });
+
+  it('hides closed crate contents, re-closes crates without dust puff, and flashes item briefly on full bag', async () => {
     const level = LEVEL_REGISTRY.underground;
     const basePuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-crates-ui');
     expect(basePuzzle).not.toBeNull();
 
-    // Test 1: Zone 1 crates hide their contents when closed, opening empty & filled crates works cleanly
+    // Test 1: Zone 1 crates hide their contents when closed, open briefly without dust puff, and re-close
     const z1Empty = basePuzzle.puzzleEntities.find(e => e.zone === 1 && e.containerType === 'crate' && !e.reward);
     const z1Pick = basePuzzle.puzzleEntities.find(e => e.zone === 1 && e.containerType === 'crate' && e.reward === 'pickaxe');
     expect(z1Empty).toBeDefined();
@@ -295,24 +412,42 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(pickEl.querySelector('[data-testid="crate-revealed-item"]')).toBeNull();
     expect(emptyEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
 
-    // Open empty crate: transitions to open empty without adding anything
+    // Open empty crate: opens briefly with NO 💨 dust puff, then re-closes
     await act(async () => {
       fireEvent.click(emptyEl);
-      vi.advanceTimersByTime(1200);
+      vi.advanceTimersByTime(300);
     });
-    expect(emptyEl.querySelector('[data-crate-state="empty"]')).not.toBeNull();
+    expect(emptyEl.querySelector('[data-crate-state="open_empty"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('💨');
 
-    // Open filled pickaxe crate: transitions to open empty and adds pickaxe to inventory
+    await act(async () => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(emptyEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
+
+    // Open filled pickaxe crate: adds pickaxes to inventory AND re-closes cleanly
     await act(async () => {
       fireEvent.click(pickEl);
       vi.advanceTimersByTime(1400);
     });
-    expect(pickEl.querySelector('[data-crate-state="empty"]')).not.toBeNull();
+    expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
     expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent.includes('⛏️'))).toBe(true);
+
+    // Re-checking already-looted crate opens it empty briefly and re-closes with no dust puff
+    await act(async () => {
+      fireEvent.click(pickEl);
+      vi.advanceTimersByTime(300);
+    });
+    expect(pickEl.querySelector('[data-crate-state="open_empty"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('💨');
+    await act(async () => {
+      vi.advanceTimersByTime(700);
+    });
+    expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
 
     cleanup();
 
-    // Test 2: Clicking a closed item crate with a FULL backpack (4/4) pops out and reveals the item
+    // Test 2: Clicking a closed item crate with a FULL backpack (4/4) reveals item briefly then re-closes
     render(
       <GameInstance
         level={level}
@@ -343,12 +478,14 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
     await act(async () => {
       fireEvent.click(pickElFull);
+      vi.advanceTimersByTime(250);
     });
-    await act(async () => {
-      vi.advanceTimersByTime(1500);
-    });
-
     expect(pickElFull.querySelector('[data-crate-state="revealed"]')).not.toBeNull();
     expect(pickElFull.querySelector('[data-testid="crate-revealed-item"]')).not.toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(pickElFull.querySelector('[data-crate-state="closed"]')).not.toBeNull();
   });
 });

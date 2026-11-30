@@ -44,7 +44,16 @@ import {
   isPointInVisibilityPolygon
 } from '../logic/visibility.ts';
 import { findGlobalPath } from '../logic/pathfinding.ts';
-import { canFitInInventory, evaluateEntityTrade, computeUnlockedZones, getNextPhaseDefeatToken } from '../logic/rules.ts';
+import {
+  canFitInInventory,
+  evaluateEntityTrade,
+  computeUnlockedZones,
+  getNextPhaseDefeatToken,
+  isSegmentedRock,
+  getBrokenRockSegmentIndices,
+  isSegmentedRockPassable,
+  pickDefaultRockSegmentIndex
+} from '../logic/rules.ts';
 import {
   canDirectGrabFish,
   createSpookedFishState,
@@ -290,6 +299,8 @@ export function GameInstance({
   const [dolphinYPos, setDolphinYPos] = useState<number>(() => typeof savedState?.dolphinYPos === 'number' ? savedState.dolphinYPos : 22);
   const [breakingRockIds, setBreakingRockIds] = useState<Record<string, boolean>>({});
   const [crackingRockIds, setCrackingRockIds] = useState<Record<string, boolean>>({});
+  const [breakingRockSegment, setBreakingRockSegment] = useState<Record<string, number | null>>({});
+  const [openingCrateIds, setOpeningCrateIds] = useState<Record<string, boolean>>({});
   const [bridgingChasmIds, setBridgingChasmIds] = useState<Record<string, boolean>>({});
   const dolphinStateRef = useRef('idle_surface');
   const dolphinYPosRef = useRef(22);
@@ -1115,6 +1126,8 @@ export function GameInstance({
     setPathHistory([{ ...effectiveCampPos, zone: 1 }]);
     setBreakingRockIds({});
     setCrackingRockIds({});
+    setBreakingRockSegment({});
+    setOpeningCrateIds({});
     setBridgingChasmIds({});
     setDolphinState('idle_surface');
     setDolphinYPos(22);
@@ -1457,8 +1470,34 @@ export function GameInstance({
       setInventory([...currentInv]);
       setSelectedItemTypes([]);
 
-      const nextPhaseToken = getNextPhaseDefeatToken(entity, currentDefeated);
-      const isFinalPhaseDefeat = nextPhaseToken === entity.id;
+      const demoSegmentedRock = isSegmentedRock(entity);
+      const demoSegIdx = demoSegmentedRock
+        ? (typeof step.segmentIndex === 'number'
+            ? step.segmentIndex
+            : (pickDefaultRockSegmentIndex(entity, currentDefeated) ?? -1))
+        : -1;
+      const demoSegReward = demoSegmentedRock
+        ? (entity.rockSegments?.find(s => s.index === demoSegIdx)?.reward || null)
+        : null;
+      const nextPhaseToken = demoSegmentedRock
+        ? `${entity.id}#s${demoSegIdx}`
+        : getNextPhaseDefeatToken(entity, currentDefeated);
+      const isFinalPhaseDefeat = demoSegmentedRock
+        ? !currentDefeated.includes(entity.id) && isSegmentedRockPassable(entity, [...currentDefeated, nextPhaseToken])
+        : nextPhaseToken === entity.id;
+
+      if (demoSegmentedRock && demoSegIdx >= 0) {
+        setBreakingRockSegment(prev => ({ ...prev, [entity.id]: demoSegIdx }));
+        scheduleTimeout(() => {
+          setBreakingRockSegment(prev => {
+            const copy = { ...prev };
+            delete copy[entity.id];
+            return copy;
+          });
+        }, 700);
+      }
+
+      const demoReward = demoSegmentedRock ? demoSegReward : (isFinalPhaseDefeat ? entity.reward : null);
 
       if (isFinalPhaseDefeat) {
         if (entity.id === 'sea_witch') {
@@ -1469,24 +1508,29 @@ export function GameInstance({
           hasTreasureSim = true;
           setHasDeepTreasure(true);
         }
+      }
 
-        if (entity.reward) {
-          const entityX = entity.roamClass ? 50 : entity.x;
-          const rewardDef = level.items.find(i => i.id === entity.reward);
-          const rCount = Math.max(1, Number(entity.rewardCount) || 1);
-          setFlyingItem({ itemId: rewardDef?.spriteId || entity.reward, spriteSrc: rewardDef?.spriteSrc, emoji: rewardDef?.emoji || '', x: entityX, y: entity.y });
-          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-          if (!demoRef.current) break;
-          setFlyingItem(null);
-          for (let rc = 0; rc < rCount; rc++) {
-            currentInv.push(entity.reward);
-          }
-          setInventory([...currentInv]);
+      if (demoReward) {
+        const entityX = entity.roamClass ? 50 : entity.x;
+        const rewardDef = level.items.find(i => i.id === demoReward);
+        const rCount = demoSegmentedRock ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
+        setFlyingItem({ itemId: rewardDef?.spriteId || demoReward, spriteSrc: rewardDef?.spriteSrc, emoji: rewardDef?.emoji || '', x: entityX, y: entity.y });
+        await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
+        if (!demoRef.current) break;
+        setFlyingItem(null);
+        for (let rc = 0; rc < rCount; rc++) {
+          currentInv.push(demoReward);
         }
+        setInventory([...currentInv]);
       }
 
       if (entity.id !== 'sea_witch') {
-        currentDefeated.push(nextPhaseToken);
+        if (!currentDefeated.includes(nextPhaseToken)) {
+          currentDefeated.push(nextPhaseToken);
+        }
+        if (demoSegmentedRock && isFinalPhaseDefeat && !currentDefeated.includes(entity.id)) {
+          currentDefeated.push(entity.id);
+        }
         setDefeated([...currentDefeated]);
       }
       setSelectedEntityId(null);
@@ -2329,7 +2373,7 @@ export function GameInstance({
     setLitBraziers(prev => (prev.includes(brazier.id) ? prev : [...prev, brazier.id]));
   };
 
-  const handleInteract = async (entity: PuzzleEntity, e: MouseEvent) => {
+  const handleInteract = async (entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => {
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     if (!puzzle) return;
@@ -2416,11 +2460,30 @@ export function GameInstance({
     const lastPos = pathHistory[pathHistory.length - 1];
     const distToEntity = lastPos ? Math.hypot(targetX - lastPos.x, targetY - lastPos.y) : Infinity;
 
-    const nextPhaseToken = getNextPhaseDefeatToken(entity, defeated);
-    const isFinalPhaseHit = nextPhaseToken === entity.id;
+    const segmentedRock = isSegmentedRock(entity);
+    const brokenSegIndices = segmentedRock ? getBrokenRockSegmentIndices(entity, defeated) : [];
+    const targetSegIndex = segmentedRock
+      ? (typeof segmentIndex === 'number' && !brokenSegIndices.includes(segmentIndex)
+          ? segmentIndex
+          : (pickDefaultRockSegmentIndex(entity, defeated) ?? -1))
+      : -1;
+    if (segmentedRock && targetSegIndex < 0) return;
+    const targetSegmentSpec = segmentedRock
+      ? (entity.rockSegments?.find(s => s.index === targetSegIndex) || null)
+      : null;
+
+    const nextPhaseToken = segmentedRock
+      ? `${entity.id}#s${targetSegIndex}`
+      : getNextPhaseDefeatToken(entity, defeated);
+    const isFinalPhaseHit = segmentedRock
+      ? !defeated.includes(entity.id) && isSegmentedRockPassable(entity, [...defeated, nextPhaseToken])
+      : nextPhaseToken === entity.id;
+    const tradeEvalEntity = segmentedRock
+      ? { ...entity, reward: targetSegmentSpec?.reward || null, rewardCount: targetSegmentSpec?.reward ? 1 : 0 }
+      : (isFinalPhaseHit ? entity : { ...entity, reward: null, rewardCount: 1 });
     const tradeResult = evaluateEntityTrade(
       inventoryRef.current,
-      isFinalPhaseHit ? entity : { ...entity, reward: null, rewardCount: 1 },
+      tradeEvalEntity,
       selectedItemTypes,
       {
         levelId: level.id,
@@ -2431,7 +2494,7 @@ export function GameInstance({
 
     // If tapping an entity with no item selected to inspect its requirement bubble, toggle/walk-up to show requirement (no auto-use)
     const isInspectOnly =
-      !defeated.includes(entity.id) &&
+      (!defeated.includes(entity.id) || (segmentedRock && targetSegIndex >= 0)) &&
       !entity.isPreset &&
       !tradeResult.isFreeUnTransform &&
       selectedItemTypes.length === 0 &&
@@ -2489,7 +2552,31 @@ export function GameInstance({
       });
     }
 
-    if (defeated.includes(entity.id) || (entity.isVent && selectedItemTypes.length === 0)) {
+    const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
+    const triggerTransientContainerOpen = (durationMs: number, finishPostAction: boolean) => {
+      setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
+      setAnimatingEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
+      scheduleTimeout(() => {
+        setOpeningCrateIds(prev => {
+          const copy = { ...prev };
+          delete copy[entity.id];
+          return copy;
+        });
+        setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+        if (finishPostAction) {
+          setIsAnimatingLoot(false);
+          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+        }
+      }, durationMs);
+    };
+
+    if ((defeated.includes(entity.id) && !(segmentedRock && targetSegIndex >= 0)) || (entity.isVent && selectedItemTypes.length === 0)) {
+      if (isSearchableContainer) {
+        setIsAnimatingLoot(true);
+        saveHistory(historyPathOverride);
+        triggerTransientContainerOpen(550, true);
+        return;
+      }
       if (entity.id === 'dolphin_1') {
         if (dolphinStateRef.current === 'idle_deep' || dolphinYPosRef.current > 40) {
           startDolphinReturn(true);
@@ -2516,18 +2603,12 @@ export function GameInstance({
     }
 
     if (entity.isPreset && !entity.isGatekeeper) {
-      const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
       const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
       const { fits } = canFitInInventory(inventoryRef.current, [], entity.reward, undefined, rewardCount);
       if (entity.reward && !fits) {
         if (isSearchableContainer) {
           saveHistory(historyPathOverride);
-          const openToken = `${entity.id}#opened`;
-          setDefeated(prev => (prev.includes(openToken) ? prev : [...prev, openToken]));
-          setAnimatingEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-          scheduleTimeout(() => {
-            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          }, 300);
+          triggerTransientContainerOpen(950, false);
         }
         triggerInventoryFullAlert(entity.id);
         return;
@@ -2558,21 +2639,23 @@ export function GameInstance({
         return;
       }
 
-      setAnimatingEntities(prev => [...prev, entity.id]);
-      if (!entity.isVent) {
-        setDefeated(prev => {
-          const newDef = [...prev, entity.id];
-          if (level.mechanics.isVertical && entity.isTreasure) {
-            const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
-            if (allTreasures.every(t => newDef.includes(t.id))) triggerVictory();
-          }
-          return newDef;
-        });
-      }
-
       if (entity.reward) {
+        if (isSearchableContainer) {
+          setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
+        }
+        setAnimatingEntities(prev => [...prev, entity.id]);
+        if (!entity.isVent) {
+          setDefeated(prev => {
+            const newDef = [...prev, entity.id];
+            if (level.mechanics.isVertical && entity.isTreasure) {
+              const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
+              if (allTreasures.every(t => newDef.includes(t.id))) triggerVictory();
+            }
+            return newDef;
+          });
+        }
+
         const rewardId = entity.reward;
-        const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
         const rewardEmoji = rewardDef?.emoji || entity.emoji || '';
@@ -2585,6 +2668,13 @@ export function GameInstance({
           inventoryRef.current = nextInv;
           setInventory(nextInv);
           setFlyingItem(null); setIsAnimatingLoot(false); setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+          if (isSearchableContainer) {
+            setOpeningCrateIds(prev => {
+              const copy = { ...prev };
+              delete copy[entity.id];
+              return copy;
+            });
+          }
           handlePostActionAir(targetY, Boolean(entity.isVent), {
             nextInventory: nextInv,
             wasFullBeforeMove,
@@ -2592,15 +2682,12 @@ export function GameInstance({
           });
         }, ACTION_ANIM_MS);
       } else if (isSearchableContainer) {
-        const entityX = entity.x;
-        setFlyingItem({ itemId: 'empty_dust', emoji: '💨', x: entityX, y: targetY, zIndex: 60 });
-        scheduleTimeout(() => {
-          setFlyingItem(null);
-          setIsAnimatingLoot(false);
-          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
-        }, 450);
+        triggerTransientContainerOpen(550, true);
       } else {
+        setAnimatingEntities(prev => [...prev, entity.id]);
+        if (!entity.isVent) {
+          setDefeated(prev => [...prev, entity.id]);
+        }
         setIsAnimatingLoot(false);
         scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
         handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, dropPos: finalPos });
@@ -2686,6 +2773,77 @@ export function GameInstance({
       });
       inventoryRef.current = postConsumeInv;
       setInventory(postConsumeInv);
+
+      if (segmentedRock) {
+        const liveDefeatedList = stateRefs.current.defeated;
+        const liveBroken = getBrokenRockSegmentIndices(entity, liveDefeatedList);
+        const liveSegIdx =
+          typeof segmentIndex === 'number' && !liveBroken.includes(segmentIndex)
+            ? segmentIndex
+            : (pickDefaultRockSegmentIndex(entity, liveDefeatedList) ?? -1);
+        if (liveSegIdx < 0) {
+          setIsAnimatingLoot(false);
+          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+          return;
+        }
+        const liveSegToken = `${entity.id}#s${liveSegIdx}`;
+        const liveSegSpec = entity.rockSegments?.find(s => s.index === liveSegIdx) || null;
+        const liveSegReward = liveSegSpec?.reward || null;
+        const opensGapNow =
+          !liveDefeatedList.includes(entity.id) &&
+          isSegmentedRockPassable(entity, [...liveDefeatedList, liveSegToken]);
+
+        setBreakingRockSegment(prev => ({ ...prev, [entity.id]: liveSegIdx }));
+        scheduleTimeout(() => {
+          setBreakingRockSegment(prev => {
+            const copy = { ...prev };
+            delete copy[entity.id];
+            return copy;
+          });
+        }, 750);
+
+        setDefeated(prev => {
+          const next = prev.includes(liveSegToken) ? [...prev] : [...prev, liveSegToken];
+          if (isSegmentedRockPassable(entity, next) && !next.includes(entity.id)) {
+            next.push(entity.id);
+            if (entity.isGatekeeper && entity.unlocksZones) {
+              setUnlockedZones(uz => computeUnlockedZones(uz, entity));
+            }
+          }
+          return next;
+        });
+
+        setSelectedItemTypes([]);
+        setSelectedEntityId(null);
+
+        if (liveSegReward) {
+          const rewardDef = level.items.find(i => i.id === liveSegReward);
+          setFlyingItem({
+            itemId: rewardDef?.spriteId || liveSegReward,
+            spriteSrc: rewardDef?.spriteSrc,
+            emoji: rewardDef?.emoji || '💎',
+            x: entity.x,
+            y: targetY,
+            zIndex: 60
+          });
+          scheduleTimeout(() => {
+            const nextInv = [...inventoryRef.current, liveSegReward];
+            inventoryRef.current = nextInv;
+            setInventory(nextInv);
+            setFlyingItem(null);
+            setIsAnimatingLoot(false);
+            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, dropPos: finalPos });
+          }, ACTION_ANIM_MS);
+        } else {
+          scheduleTimeout(() => {
+            setIsAnimatingLoot(false);
+            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+          }, opensGapNow ? 550 : 450);
+          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, dropPos: finalPos });
+        }
+        return;
+      }
 
       const liveNextToken = getNextPhaseDefeatToken(entity, stateRefs.current.defeated);
       const isFinalDefeat = liveNextToken === entity.id;
@@ -3101,6 +3259,8 @@ export function GameInstance({
               wallSegments={wallSegments}
               breakingRockIds={breakingRockIds}
               crackingRockIds={crackingRockIds}
+              breakingRockSegment={breakingRockSegment}
+              openingCrateIds={openingCrateIds}
               bridgingChasmIds={bridgingChasmIds}
               inventory={inventory}
               wildLightSources={wildLightSources}

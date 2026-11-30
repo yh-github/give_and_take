@@ -96,6 +96,8 @@ export interface WorldViewportProps {
   wallSegments: readonly ObstacleSegment[];
   breakingRockIds: Record<string, boolean>;
   crackingRockIds?: Record<string, boolean>;
+  breakingRockSegment?: Record<string, number | null>;
+  openingCrateIds?: Record<string, boolean>;
   bridgingChasmIds?: Record<string, boolean>;
   inventory?: readonly string[];
   wildLightSources?: readonly Point2D[];
@@ -104,7 +106,7 @@ export interface WorldViewportProps {
   showFishGrabHint?: boolean;
   isMagicAnimating?: boolean;
   getCustomEntityMovement?: ((ent: PuzzleEntity) => CustomEntityMovement | null) | null;
-  handleInteract: (ent: PuzzleEntity, e: MouseEvent) => void;
+  handleInteract: (ent: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => void;
   playerVisualX: number;
   playerVisualY: number;
   playerRotation: number;
@@ -343,6 +345,8 @@ export function WorldViewport({
   wallSegments,
   breakingRockIds,
   crackingRockIds = {},
+  breakingRockSegment = {},
+  openingCrateIds = {},
   bridgingChasmIds,
   inventory = [],
   wildLightSources = [],
@@ -699,6 +703,8 @@ export function WorldViewport({
           displayPlayerPos={displayPlayerPos}
           breakingRockIds={breakingRockIds}
           crackingRockIds={crackingRockIds}
+          breakingRockSegment={breakingRockSegment}
+          openingCrateIds={openingCrateIds}
           bridgingChasmIds={bridgingChasmIds}
           inventory={inventory}
           wildLightSources={wildLightSources}

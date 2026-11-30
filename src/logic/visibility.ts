@@ -3,7 +3,12 @@ import {
   isPointInPolygon,
   normalizeWallPolyline
 } from './geometry.ts';
-import { isEntityCracked } from './rules.ts';
+import {
+  getBrokenRockSegmentIndices,
+  isEntityCracked,
+  isSegmentedRock,
+  isSegmentedRockPassable
+} from './rules.ts';
 import type {
   CaveWallVertices,
   MapNode,
@@ -85,7 +90,68 @@ export function getObstacleSegments(
   if (mapNodes) {
     mapNodes.forEach(node => {
       const nodeId = node.id ?? '';
-      if (node.isGatekeeper && !defeated.includes(nodeId)) {
+      const puzzleEnt = node as PuzzleEntity;
+      const segmented = Boolean(node.isGatekeeper && isSegmentedRock(puzzleEnt));
+      if (segmented) {
+        const yTop = (node.y - 1.5) * screens;
+        const yBottom = (node.y + 1.5) * screens;
+        let minX: number;
+        let maxX: number;
+        if (caveWallVertices) {
+          const bounds = getCorridorBounds(node.y, caveWallVertices, node.x >= 50);
+          minX = bounds.xLeft;
+          maxX = bounds.xRight;
+        } else if (node.y < 72) {
+          if (node.x < 50) {
+            minX = 16;
+            maxX = 49;
+          } else {
+            minX = 51;
+            maxX = 82;
+          }
+        } else {
+          minX = 31;
+          maxX = 69;
+        }
+
+        const totalSegs = puzzleEnt.rockSegments!.length;
+        const brokenSet = new Set(getBrokenRockSegmentIndices(puzzleEnt, defeated));
+        const passable = isSegmentedRockPassable(puzzleEnt, defeated);
+        const segW = (maxX - minX) / totalSegs;
+
+        // Each intact rock individually blocks both torchlight (with tiny seam pad) and walking
+        for (let k = 0; k < totalSegs; k++) {
+          if (brokenSet.has(k)) continue;
+          const segMinX = k === 0 ? minX : Math.max(minX, minX + k * segW - 0.04);
+          const segMaxX = k === totalSegs - 1 ? maxX : Math.min(maxX, minX + (k + 1) * segW + 0.04);
+          pushBoxSegments(segments, segMinX, segMaxX, yTop, yBottom, {
+            isRock: true,
+            blocksSight: true,
+            gateType: 'rock',
+            rockId: node.id,
+            yNode: node.y,
+            minX: segMinX,
+            maxX: segMaxX,
+            yTop,
+            yBottom
+          });
+        }
+
+        // Until required adjacent rocks are broken, full-width movement barrier stays solid (blocksSight: false)
+        if (!passable) {
+          pushBoxSegments(segments, minX, maxX, yTop, yBottom, {
+            isRock: true,
+            blocksSight: false,
+            gateType: 'rock',
+            rockId: node.id,
+            yNode: node.y,
+            minX,
+            maxX,
+            yTop,
+            yBottom
+          });
+        }
+      } else if (node.isGatekeeper && !defeated.includes(nodeId)) {
         const yTop = (node.y - 1.5) * screens;
         const yBottom = (node.y + 1.5) * screens;
         let minX: number;

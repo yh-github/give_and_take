@@ -13,6 +13,11 @@ export type GateType = 'rock' | 'chasm' | 'guardian' | (string & {});
 export type PresetType = 'pickaxe' | 'mushroom' | 'bubble_vent' | 'treasure' | 'kelp' | 'starfish' | 'doubloon' | 'spyglass' | 'cave_exit' | 'empty_crate';
 export type ContainerType = 'crate' | 'mound' | 'ore_vein';
 
+export interface RockSegmentSpec {
+  index: number;
+  reward?: string | null;
+}
+
 export interface OrbitConfig {
   rx: number;
   ry: number;
@@ -96,6 +101,8 @@ export interface AbstractPuzzleEntity {
   maxPhases?: number;
   peekable?: boolean;
   containerType?: ContainerType | (string & {});
+  rockSegments?: RockSegmentSpec[];
+  requiredAdjacent?: number;
   allowedReqs?: string[];
   isGatekeeper?: boolean;
   isExtraRock?: boolean;

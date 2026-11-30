@@ -1,5 +1,6 @@
 import React, { memo, useMemo } from 'react';
 import { calculateFacetLighting, getCorridorBounds, hashSeed } from '../../logic/geometry.ts';
+import { SvgEmbeddedSprite } from '../../components/sprites/SpriteIcon.tsx';
 import type {
   CSSCustomProperties,
   CaveBrazier,
@@ -7,9 +8,11 @@ import type {
   CaveWallVertices,
   CollarBounds,
   CollarOrientation,
+  ItemDefinition,
   OrganicBoulderFacet,
   Point2D,
-  ProceduralGeometry
+  ProceduralGeometry,
+  RockSegmentSpec
 } from '../../types/index.ts';
 
 export const CampIcon = () => (
@@ -896,6 +899,68 @@ function buildCaveRockMesh(
   return boulders;
 }
 
+function buildSegmentedCaveRocks(
+  bounds: CollarBounds,
+  isVerticalCollar: boolean,
+  seedStr: string | number,
+  count: number
+): CaveBoulder[] {
+  const n = Math.max(1, count);
+  const slotW = 160 / n;
+  const xLeft = bounds.xLeft;
+  const xRight = bounds.xRight;
+  const yTop = bounds.yTop;
+  const yBottom = bounds.yBottom;
+  const widthW = Math.max(4, xRight - xLeft);
+  const heightW = Math.max(1.5, yBottom - yTop);
+  const boulders: CaveBoulder[] = [];
+
+  for (let i = 0; i < n; i++) {
+    const cx = i * slotW + slotW * 0.5;
+    const cy = 35 + ((hashSeed(`${seedStr}_scy_${i}`) % 100) / 100 - 0.5) * 6;
+    const rx = slotW * 0.44;
+    const ry = 21 + (hashSeed(`${seedStr}_sry_${i}`) % 5);
+    const numPts = 8;
+    const vertices: Point2D[] = [];
+    for (let p = 0; p < numPts; p++) {
+      const angle = (p / numPts) * Math.PI * 2;
+      const jitter = 0.86 + ((hashSeed(`${seedStr}_spt_${i}_${p}`) % 100) / 100) * 0.24;
+      const vx = Math.max(i * slotW + 1.5, Math.min((i + 1) * slotW - 1.5, cx + Math.cos(angle) * rx * jitter));
+      const vy = Math.max(6, Math.min(64, cy + Math.sin(angle) * ry * jitter));
+      vertices.push({ x: vx, y: vy });
+    }
+    const peak: Point2D = {
+      x: cx + ((hashSeed(`${seedStr}_spk_x_${i}`) % 100) / 100 - 0.5) * 4,
+      y: cy - 3 + ((hashSeed(`${seedStr}_spk_y_${i}`) % 100) / 100 - 0.5) * 4
+    };
+    const facets: OrganicBoulderFacet[] = [];
+    for (let f = 0; f < numPts; f += 2) {
+      const p1 = vertices[f];
+      const p2 = vertices[(f + 1) % numPts];
+      const p3 = vertices[(f + 2) % numPts];
+      const fcx = (p1.x + p2.x + p3.x + peak.x) * 0.25;
+      const fcy = (p1.y + p2.y + p3.y + peak.y) * 0.25;
+      const mapCentroid: Point2D = isVerticalCollar
+        ? { x: xRight - (fcy / 70) * widthW, y: yTop + (fcx / 160) * heightW }
+        : { x: xLeft + (fcx / 160) * widthW, y: yTop + (fcy / 70) * heightW };
+      const du = (fcx - cx) / Math.max(4, rx);
+      const dv = (fcy - cy) / Math.max(4, ry);
+      const nx = isVerticalCollar ? -dv * 0.85 : du * 0.78;
+      const ny = isVerticalCollar ? du * 0.78 : dv * 0.85;
+      const nz = Math.sqrt(Math.max(0.2, 1 - nx * nx - ny * ny));
+      const len = Math.hypot(nx, ny, nz) || 1;
+      facets.push({
+        id: `seg_f_${i}_${f}`,
+        pts: [p1, p2, p3, peak],
+        mapCentroid,
+        normal: { x: nx / len, y: ny / len, z: nz / len }
+      });
+    }
+    boulders.push({ id: `seg_b_${i}`, localX: cx, vertices, facets });
+  }
+  return boulders;
+}
+
 export interface CaveRockSVGProps {
   isDefeated?: boolean;
   isAlerting?: boolean;
@@ -906,6 +971,12 @@ export interface CaveRockSVGProps {
   peekable?: boolean;
   isVaultBoulder?: boolean;
   embeddedRewardEmoji?: string | null;
+  rockSegments?: readonly RockSegmentSpec[] | null;
+  brokenSegmentIndices?: readonly number[];
+  breakingSegmentIndex?: number | null;
+  requiredAdjacent?: number;
+  itemDefs?: readonly ItemDefinition[];
+  onSegmentClick?: (segmentIndex: number, e: React.MouseEvent) => void;
   seed?: string | number;
   size?: string;
   heroPos?: Point2D | null;
@@ -919,8 +990,8 @@ export interface CaveRockSVGProps {
 
 /**
  * Unified Contextual Cave-In Boulder Barricade shared by `underground` and `deep_cave`.
- * Anchors wedged faceted boulders into corridor walls, with hero torchlight normal shading,
- * multi-phase cracking, embedded ore glints, pickaxe break animation, and floor scree on defeat.
+ * Supports both unified boulder walls (`deep_cave`) and separate individually breakable rocks
+ * with embedded gems & line-of-sight openings (`underground`).
  */
 export const CaveRockSVG = memo(({
   isDefeated = false,
@@ -932,6 +1003,12 @@ export const CaveRockSVG = memo(({
   peekable = false,
   isVaultBoulder = false,
   embeddedRewardEmoji = null,
+  rockSegments = null,
+  brokenSegmentIndices = [],
+  breakingSegmentIndex = null,
+  requiredAdjacent = 2,
+  itemDefs = [],
+  onSegmentClick,
   seed = 'rock',
   heroPos = null,
   yNode = 50,
@@ -967,6 +1044,173 @@ export const CaveRockSVG = memo(({
     () => buildCaveRockMesh(wallCtx.cb, wallCtx, Boolean(isVerticalCollar), seed),
     [wallCtx, isVerticalCollar, seed]
   );
+
+  const segBoulders = useMemo(
+    () =>
+      Array.isArray(rockSegments) && rockSegments.length > 0
+        ? buildSegmentedCaveRocks(wallCtx.cb, Boolean(isVerticalCollar), seed, rockSegments.length)
+        : [],
+    [rockSegments, wallCtx.cb, isVerticalCollar, seed]
+  );
+
+  if (Array.isArray(rockSegments) && rockSegments.length > 0) {
+    const n = rockSegments.length;
+    const slotW = 160 / n;
+    const brokenSet = new Set(brokenSegmentIndices);
+    const reqAdj = Math.max(1, requiredAdjacent || 2);
+
+    return (
+      <div
+        data-segmented-rock="true"
+        data-required-adjacent={reqAdj}
+        className={`w-full relative select-none ${isAlerting ? 'animate-troll-mad' : ''}`}
+      >
+        <svg viewBox={isVerticalCollar ? '0 0 70 160' : '0 0 160 70'} className="w-full h-auto drop-shadow-[0_8px_16px_rgba(0,0,0,0.85)] overflow-visible">
+          <g transform={isVerticalCollar ? 'translate(70, 0) rotate(90)' : undefined}>
+            {rockSegments.map((seg, idx) => {
+              const boulder = segBoulders[idx];
+              if (!boulder) return null;
+              const isBroken = brokenSet.has(idx);
+              const isBreakingThis = breakingSegmentIndex === idx;
+              const cx = idx * slotW + slotW * 0.5;
+              const rewardDef = seg.reward ? itemDefs.find(i => i.id === seg.reward) : null;
+
+              if (isBroken && !isBreakingThis) {
+                return (
+                  <g
+                    key={`seg-${idx}`}
+                    data-testid={`rock-seg-${seed}-${idx}`}
+                    data-segment-index={idx}
+                    data-segment-broken="true"
+                    className="pointer-events-none"
+                  >
+                    {isVaultBoulder && (
+                      <ellipse cx={cx} cy={36} rx={slotW * 0.38} ry="12" fill="#0891b2" opacity="0.24" />
+                    )}
+                    {/* Low cleared floor scree showing open gap */}
+                    {boulder.facets.slice(0, 2).map((facet, fIdx) => {
+                      const lighting = calculateFacetLighting(facet, heroPos, yScale);
+                      const p = facet.pts;
+                      return (
+                        <polygon
+                          key={`scree-${fIdx}`}
+                          points={`${p[0].x},${p[0].y * 0.24 + 44} ${p[1].x},${p[1].y * 0.24 + 44} ${p[2].x},${p[2].y * 0.24 + 44} ${p[3].x},${p[3].y * 0.24 + 44}`}
+                          fill={lighting.color}
+                          stroke="#14110e"
+                          strokeWidth="1.1"
+                          opacity="0.72"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      );
+                    })}
+                  </g>
+                );
+              }
+
+              return (
+                <g
+                  key={`seg-${idx}`}
+                  data-testid={`rock-seg-${seed}-${idx}`}
+                  data-segment-index={idx}
+                  data-segment-broken="false"
+                  onClick={(e) => {
+                    if (!onSegmentClick) return;
+                    e.stopPropagation();
+                    onSegmentClick(idx, e);
+                  }}
+                  className={`${onSegmentClick ? 'cursor-pointer pointer-events-auto hover:brightness-125 transition-all' : ''} ${
+                    isBreakingThis ? 'animate-hit-spark' : ''
+                  }`}
+                >
+                  <ellipse cx={cx} cy="48" rx={slotW * 0.42} ry="10" fill="#090706" opacity="0.65" />
+                  {isVaultBoulder && (
+                    <polygon
+                      points={boulder.vertices.map(v => `${v.x},${v.y}`).join(' ')}
+                      fill="none"
+                      stroke="#0891b2"
+                      strokeWidth="3.5"
+                      strokeOpacity="0.35"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                  <polygon
+                    points={boulder.vertices.map(v => `${v.x},${v.y}`).join(' ')}
+                    fill={isVaultBoulder ? '#151822' : '#1b1612'}
+                    stroke="#090706"
+                    strokeWidth="2.2"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  {boulder.facets.map((facet, fIdx) => {
+                    const lighting = calculateFacetLighting(facet, heroPos, yScale);
+                    const p = facet.pts;
+                    return (
+                      <polygon
+                        key={facet.id || fIdx}
+                        points={`${p[0].x},${p[0].y} ${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`}
+                        fill={lighting.color}
+                        stroke={isVaultBoulder ? '#1e293b' : '#14110e'}
+                        strokeWidth="1.4"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    );
+                  })}
+
+                  {/* Embedded visible gem / ore nugget */}
+                  {seg.reward && (
+                    <g data-testid={`rock-seg-gem-${seed}-${idx}`}>
+                      <circle cx={cx} cy={34} r="13.5" fill="#fbbf24" opacity="0.22" />
+                      <circle cx={cx} cy={34} r="10.5" fill="#1c1917" stroke="#f59e0b" strokeWidth="1.5" />
+                      <SvgEmbeddedSprite
+                        id={rewardDef?.spriteId || seg.reward}
+                        spriteSrc={rewardDef?.spriteSrc}
+                        emoji={rewardDef?.emoji || '💎'}
+                        x={cx}
+                        y={34}
+                        size={17}
+                      />
+                    </g>
+                  )}
+
+                  {isBreakingThis && (
+                    <g>
+                      <path
+                        d={`M ${cx} 12 L ${cx - 4} 34 L ${cx + 5} 52`}
+                        stroke="#fef08a"
+                        strokeWidth="3"
+                        fill="none"
+                        className="animate-crack-branch"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <text x={cx} y={24} textAnchor="middle" fontSize="20">⛏️</text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Dense / Vault indicator pips showing adjacent rocks required */}
+            {reqAdj >= 3 && !isDefeated && (
+              <g pointerEvents="none">
+                {Array.from({ length: reqAdj }, (_, pIdx) => {
+                  const px = 80 + (pIdx - (reqAdj - 1) / 2) * 13;
+                  const py = 7;
+                  return (
+                    <polygon
+                      key={`adj-pip-${pIdx}`}
+                      points={`${px},${py - 4.5} ${px + 4},${py} ${px},${py + 4.5} ${px - 4},${py}`}
+                      fill={isVaultBoulder ? '#22d3ee' : '#fbbf24'}
+                      stroke="#0c0a09"
+                      strokeWidth="1.2"
+                    />
+                  );
+                })}
+              </g>
+            )}
+          </g>
+        </svg>
+      </div>
+    );
+  }
 
   const clampedMaxPhases = Math.max(1, maxPhases || 1);
   const clampedProgress = Math.min(clampedMaxPhases, Math.max(0, phaseProgress || 0));

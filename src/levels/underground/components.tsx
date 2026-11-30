@@ -280,8 +280,9 @@ export interface ContainerPropSVGProps {
 
 /**
  * Searchable weathered wooden mining supply crate.
- * Hides contents while sealed (`!isOpened && !isDefeated`), pops out item when opened,
- * and stays visibly open & empty once looted or found empty.
+ * Always renders sealed (`data-crate-state="closed"`) when idle so checked crates
+ * re-close and players must remember which crates were inspected.
+ * Opens briefly (`isOpened`) during inspection / pop-out.
  */
 export const MineCrateSVG = memo(({
   rewardId,
@@ -292,17 +293,17 @@ export const MineCrateSVG = memo(({
   isOpened = false,
   isDefeated = false
 }: ContainerPropSVGProps) => {
-  const showOpenLid = Boolean(isOpened || isDefeated);
+  const showOpenLid = Boolean(isOpened);
   const showRevealedReward = Boolean(isOpened && !isDefeated && (rewardEmoji || rewardId));
-  const crateState = isDefeated ? 'empty' : showRevealedReward ? 'revealed' : 'closed';
+  const crateState = !isOpened ? 'closed' : showRevealedReward ? 'revealed' : 'open_empty';
 
   return (
     <div
       data-testid="mine-crate"
       data-crate-state={crateState}
       className={`relative w-[10cqw] h-[10cqw] flex items-center justify-center select-none ${
-        isDefeated ? 'opacity-65' : ''
-      } ${isAlerting ? 'animate-troll-mad' : ''} ${isAnimating ? 'animate-dog-dig' : ''}`}
+        isAlerting ? 'animate-troll-mad' : ''
+      } ${isAnimating ? 'animate-dog-dig' : ''}`}
     >
       <svg viewBox="0 0 64 64" className="w-full h-full overflow-visible drop-shadow-[0_4px_8px_rgba(0,0,0,0.8)]">
         <ellipse cx="32" cy="54" rx="22" ry="6" fill="#140f0b" opacity="0.65" />
@@ -344,8 +345,8 @@ export const MineCrateSVG = memo(({
 });
 
 /**
- * Diggable loose earth & gravel mound. Hides contents while undisturbed,
- * reveals popped-out item if opened with a full bag, and stays shallow & empty once dug.
+ * Diggable loose earth & gravel mound. Hides contents while idle (`closed`),
+ * opens briefly when searched, and re-closes cleanly afterwards.
  */
 export const DirtMoundSVG = memo(({
   rewardId,
@@ -356,17 +357,17 @@ export const DirtMoundSVG = memo(({
   isOpened = false,
   isDefeated = false
 }: ContainerPropSVGProps) => {
-  const showOpenPit = Boolean(isOpened || isDefeated);
+  const showOpenPit = Boolean(isOpened);
   const showRevealedReward = Boolean(isOpened && !isDefeated && (rewardEmoji || rewardId));
-  const moundState = isDefeated ? 'empty' : showRevealedReward ? 'revealed' : 'closed';
+  const moundState = !isOpened ? 'closed' : showRevealedReward ? 'revealed' : 'open_empty';
 
   return (
     <div
       data-testid="dirt-mound"
       data-mound-state={moundState}
       className={`relative w-[10.5cqw] h-[9.5cqw] flex items-center justify-center select-none ${
-        isDefeated ? 'opacity-60' : ''
-      } ${isAlerting ? 'animate-troll-mad' : ''} ${isAnimating ? 'animate-dog-dig' : ''}`}
+        isAlerting ? 'animate-troll-mad' : ''
+      } ${isAnimating ? 'animate-dog-dig' : ''}`}
     >
       <svg viewBox="0 0 68 56" className="w-full h-full overflow-visible drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)]">
         <ellipse cx="34" cy="46" rx="26" ry="7" fill="#140f0b" opacity="0.7" />

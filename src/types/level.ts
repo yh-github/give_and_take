@@ -72,6 +72,7 @@ export interface DeepCaveSettings {
 
 export interface SolutionStep {
   entityId?: string;
+  segmentIndex?: number;
   itemId?: string;
   usedItems?: string[];
   reqType?: RequirementType;

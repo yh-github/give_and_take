@@ -131,6 +131,111 @@ export function isEntityCracked(
 }
 
 /**
+ * Returns true if `entity` is a barricade composed of multiple individual rock segments.
+ */
+export function isSegmentedRock(
+  entity?: Pick<AbstractPuzzleEntity, 'rockSegments'> | null
+): boolean {
+  return Array.isArray(entity?.rockSegments) && entity!.rockSegments!.length > 0;
+}
+
+/**
+ * Returns sorted broken segment indices (`0..N-1`) recorded in `defeated` via `${id}#s${k}`.
+ * If `id` is in `defeated` with no `#s*` tokens (legacy saves/tests), returns all indices.
+ */
+export function getBrokenRockSegmentIndices(
+  entity: Pick<AbstractPuzzleEntity, 'id' | 'rockSegments'> | null | undefined,
+  defeated: readonly string[]
+): number[] {
+  if (!entity || !Array.isArray(entity.rockSegments) || entity.rockSegments.length === 0) {
+    return [];
+  }
+  const prefix = `${entity.id}#s`;
+  const indices: number[] = [];
+  for (const token of defeated) {
+    if (token.startsWith(prefix)) {
+      const parsed = Number(token.slice(prefix.length));
+      if (Number.isInteger(parsed) && parsed >= 0 && parsed < entity.rockSegments.length && !indices.includes(parsed)) {
+        indices.push(parsed);
+      }
+    }
+  }
+  if (indices.length === 0 && defeated.includes(entity.id)) {
+    return entity.rockSegments.map((_, idx) => idx);
+  }
+  return indices.sort((a, b) => a - b);
+}
+
+/**
+ * Returns true when `brokenIndices` contains at least `requiredAdjacent` consecutive indices.
+ */
+export function hasAdjacentBrokenGap(
+  brokenIndices: readonly number[],
+  requiredAdjacent = 2
+): boolean {
+  const req = Math.max(1, Math.floor(requiredAdjacent || 2));
+  if (brokenIndices.length < req) return false;
+  const sorted = Array.from(new Set(brokenIndices)).sort((a, b) => a - b);
+  let run = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === sorted[i - 1] + 1) {
+      run++;
+      if (run >= req) return true;
+    } else {
+      run = 1;
+    }
+  }
+  return run >= req;
+}
+
+/**
+ * Returns true when a segmented rock barricade has a passable gap (or legacy full defeat).
+ */
+export function isSegmentedRockPassable(
+  entity: Pick<AbstractPuzzleEntity, 'id' | 'rockSegments' | 'requiredAdjacent'> | null | undefined,
+  defeated: readonly string[]
+): boolean {
+  if (!entity) return false;
+  if (defeated.includes(entity.id)) return true;
+  if (!isSegmentedRock(entity)) return false;
+  const broken = getBrokenRockSegmentIndices(entity, defeated);
+  return hasAdjacentBrokenGap(broken, entity.requiredAdjacent || 2);
+}
+
+/**
+ * Picks a sensible intact rock segment when a segmented barricade is interacted with
+ * without a specific segment index (e.g., automated click or parent fallback).
+ */
+export function pickDefaultRockSegmentIndex(
+  entity: Pick<AbstractPuzzleEntity, 'id' | 'rockSegments' | 'requiredAdjacent'> | null | undefined,
+  defeated: readonly string[]
+): number | null {
+  if (!entity || !Array.isArray(entity.rockSegments) || entity.rockSegments.length === 0) {
+    return null;
+  }
+  const n = entity.rockSegments.length;
+  const broken = new Set(getBrokenRockSegmentIndices(entity, defeated));
+  const intact = entity.rockSegments.filter((_, idx) => !broken.has(idx));
+  if (intact.length === 0) return null;
+
+  // Prefer intact segment adjacent to an existing broken one (prioritizing gem-bearing)
+  const adjacent = intact.filter(s => broken.has(s.index - 1) || broken.has(s.index + 1));
+  if (adjacent.length > 0) {
+    const withReward = adjacent.find(s => Boolean(s.reward));
+    return (withReward || adjacent[0]).index;
+  }
+
+  // Next prefer any gem-bearing segment
+  const rewardSeg = intact.find(s => Boolean(s.reward));
+  if (rewardSeg) return rewardSeg.index;
+
+  // Otherwise center-ish intact segment
+  const centerIdx = Math.floor(n / 2);
+  if (!broken.has(centerIdx)) return centerIdx;
+  return intact[0].index;
+}
+
+/**
  * Computes resulting inventory after consuming `consumedItems` and adding `rewardItem`
  * (`rewardCount` copies), and checks whether it respects the maximum unique item slot constraint.
  */

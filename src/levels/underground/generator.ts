@@ -109,8 +109,9 @@ function buildOreVeinEntity(slot: MapNode, rewardItem: string, seq: number): Puz
   };
 }
 
-function buildPresetEntity(node: MapNode): PuzzleEntity | null {
+function buildPresetEntity(node: MapNode & { rewardCount?: number }): PuzzleEntity | null {
   if (node.isPreset === 'pickaxe') {
+    const rCount = Math.max(1, Number(node.rewardCount) || 1);
     return {
       id: `preset_pick_${node.x}_${node.y}`,
       name: 'Pickaxe Crate',
@@ -118,6 +119,7 @@ function buildPresetEntity(node: MapNode): PuzzleEntity | null {
       requires: [],
       reqType: 'AND',
       reward: 'pickaxe',
+      ...(rCount > 1 ? { rewardCount: rCount } : {}),
       x: node.x,
       y: node.y,
       zone: node.zone,
@@ -316,15 +318,16 @@ export function generateUndergroundPuzzle(
     const gB3Id = wingB === 'left' ? 'rock_left_3' : 'rock_right_3';
 
     const visitB2 = targetSteps >= 7;
-    const vaultPhases = targetSteps <= 5 ? 1 : targetSteps <= 7 ? 2 : 3;
-    const oreVeinCount = targetSteps <= 5 ? 0 : targetSteps >= 11 ? 2 : 1;
+    const vaultReqAdj = targetSteps <= 5 ? 2 : 3;
+    const rockGemCount = targetSteps <= 4 ? 0 : targetSteps >= 9 ? 2 : 1;
+    const oreVeinCount = 0;
 
-    // Free pickaxe crates calibrated so Wing B & Ore Veins remain strictly mandatory
+    // Free pickaxe crates calibrated so Wing B & embedded rock gems remain strictly mandatory
     const keepZ3Crate = targetSteps <= 5 && settings.pickaxeSurplus >= 2;
     const keepZ6Crate = targetSteps <= 7 && (targetSteps <= 6 || settings.pickaxeSurplus >= 1);
 
     const gateNodes = mapNodes.filter(n => n.isGatekeeper);
-    const presetNodes: MapNode[] = [];
+    const presetNodes: Array<MapNode & { rewardCount?: number }> = [];
     const freeTraderSlotsByZone = new Map<number, MapNode[]>();
     const emptyCrateSpotsByZone = new Map<number, MapNode[]>();
     const z1CrateSpots: MapNode[] = [];
@@ -379,7 +382,7 @@ export function generateUndergroundPuzzle(
       const shuffled = shuffle(pool, rng);
       if (hasPickaxeCrate && shuffled.length > 0) {
         const chosen = shuffled.shift()!;
-        presetNodes.push({ ...chosen, isPreset: 'pickaxe', containerType: 'crate' });
+        presetNodes.push({ ...chosen, isPreset: 'pickaxe', containerType: 'crate', rewardCount: 2 });
       }
       shuffled.forEach(addCrateSpot);
     };
@@ -416,17 +419,24 @@ export function generateUndergroundPuzzle(
     const gateById = new Map<string, PuzzleEntity>();
     for (const gn of gateNodes) {
       const id = gn.id || `gk_${gn.x}_${gn.y}`;
+      const isVault = id === 'vault_rock';
       gateById.set(id, {
         ...gn,
         id,
-        name: id === 'vault_rock' && vaultPhases >= 2 ? 'Giant Vault Boulder' : 'Rock',
+        name: isVault && vaultReqAdj >= 3 ? 'Giant Vault Boulder' : 'Rock',
         emoji: '🪨',
         requires: ['pickaxe'],
         reqType: 'AND',
         reward: null,
         gateType: 'rock',
-        maxPhases: id === 'vault_rock' ? vaultPhases : 1,
-        ...(id === gB1Id || id === gB2Id ? { peekable: true } : {})
+        maxPhases: 1,
+        requiredAdjacent: isVault ? vaultReqAdj : 2,
+        rockSegments: [
+          { index: 0 },
+          { index: 1 },
+          { index: 2 },
+          { index: 3 }
+        ]
       });
     }
 
@@ -436,14 +446,14 @@ export function generateUndergroundPuzzle(
       const gB3 = gateById.get(gB3Id);
       if (routeMode === 'loop_wins') {
         if (gB2) {
-          gB2.maxPhases = 2;
+          gB2.requiredAdjacent = 3;
           gB2.name = 'Dense Cave-In';
         }
-        if (gB3) gB3.maxPhases = 1;
+        if (gB3) gB3.requiredAdjacent = 2;
       } else {
-        if (gB2) gB2.maxPhases = 1;
+        if (gB2) gB2.requiredAdjacent = 2;
         if (gB3) {
-          gB3.maxPhases = 2;
+          gB3.requiredAdjacent = 3;
           gB3.name = 'Dense Cave-In';
         }
       }
@@ -468,66 +478,56 @@ export function generateUndergroundPuzzle(
     const actionSpecs: ActionSpec[] = [];
     const extraLootRequests: Array<{ zone: number; fallbackZones: number[]; itemId: string }> = [];
 
-    // Exact rock + ore-vein sinks along the optimal path
+    // Exact segmented-rock pickaxe sinks along the optimal path
     const z3CountedAsFree = keepZ3Crate && wingA === 'right';
-    const freePickaxes = 1 + (z3CountedAsFree ? 1 : 0) + (keepZ6Crate ? 1 : 0);
-    const wingBRockHits = targetSteps <= 5 ? 0 : visitB2 ? 2 : 1;
-    const optimalRockHits = 3 + wingBRockHits + (2 + vaultPhases);
+    const freePickaxes = 2 + (z3CountedAsFree ? 2 : 0) + (keepZ6Crate ? 2 : 0);
+    const wingBRockHits = targetSteps <= 5 ? 0 : visitB2 ? 4 : 2;
+    const optimalRockHits = 6 + wingBRockHits + (4 + vaultReqAdj);
     const totalPickaxeSinks = optimalRockHits + oreVeinCount;
     const neededPickaxes = Math.max(2, totalPickaxeSinks - freePickaxes);
     const nActions = targetSteps - 1;
-    const tAvail = Math.max(2, nActions - oreVeinCount);
+    const tAvail = Math.max(2, nActions - rockGemCount - oreVeinCount);
 
-    // Every mandatory Wing/Vein must net +1 pickaxe so BFS cannot skip it:
-    // - zA1 (x2) -> req: startItem
-    // - zB1 (x2, if targetSteps >= 6) -> req: startItem/chain
-    // - zB2 (x2, if visitB2) -> req: startItem/mushroom/mound/chain (NOT ore!)
-    // - each OreVein's consumer (x2, in Z6/Z7/Z8) -> req: mined ore
-    const mandatoryTwoXZones: Array<{ zone: number; fb: number[]; needsOre: boolean }> = [
-      { zone: zA1, fb: [zA1, 1], needsOre: false }
+    // Every mandatory Wing/Gem must net +1 pickaxe so BFS cannot skip it:
+    // - zA1 (`count: 3`) -> req: startItem
+    // - zB1 (`count: 3`, if targetSteps >= 6) -> req: startItem/chain (nets +1 over gB1=2)
+    // - zB2 (`count: 3`, if visitB2) -> req: startItem/mushroom/mound/chain (nets +1 over gB2/gB3=2)
+    // - each embedded Rock Gem's consumer (in Z6/Z7) -> req: mined gem from gA2 / gB1
+    const mandatoryZones: Array<{ zone: number; fb: number[]; needsOre: boolean; needsWing: boolean }> = [
+      { zone: zA1, fb: [zA1, 1], needsOre: false, needsWing: false }
     ];
     if (targetSteps >= 6) {
-      mandatoryTwoXZones.push({ zone: zB1, fb: [zB1, zA1], needsOre: false });
+      mandatoryZones.push({ zone: zB1, fb: [zB1, zA1], needsOre: false, needsWing: true });
     }
     if (visitB2) {
-      mandatoryTwoXZones.push({ zone: zB2, fb: [zB2, 6], needsOre: false });
+      mandatoryZones.push({ zone: zB2, fb: [zB2, 6], needsOre: false, needsWing: true });
     }
 
-    const veinZones = [
-      { veinZ: zA2, veinFb: [zA2, zB1, 6], consumerZ: 6, consumerFb: [6, zA2, 7] },
-      { veinZ: zB1, veinFb: [zB1, zA2, 6], consumerZ: 7, consumerFb: [7, 8, 6] }
+    const gemHostPlans = [
+      { gateId: gA2Id, consumerZ: 6, consumerFb: [6, zA2, 7] },
+      { gateId: gB1Id, consumerZ: 7, consumerFb: [7, 8, 6] }
     ];
     const oreOutputs: Array<{ item: string; consumerZ: number; consumerFb: number[] }> = [];
-    for (let ov = 0; ov < oreVeinCount; ov++) {
+    for (let rg = 0; rg < rockGemCount; rg++) {
       const oreItem = allocChainItem(ORE_REWARD_CANDIDATES) || allocChainItem()!;
-      const vz = veinZones[ov % veinZones.length];
-      actionSpecs.push({
-        kind: 'ore_vein',
-        zone: vz.veinZ,
-        fallbackZones: vz.veinFb,
-        req: 'pickaxe',
-        reward: oreItem,
-        rewardCount: 1
-      });
-      oreOutputs.push({ item: oreItem, consumerZ: vz.consumerZ, consumerFb: vz.consumerFb });
-      mandatoryTwoXZones.push({ zone: vz.consumerZ, fb: vz.consumerFb, needsOre: true });
+      const hostPlan = gemHostPlans[rg % gemHostPlans.length];
+      const hostGate = gateById.get(hostPlan.gateId);
+      if (hostGate && hostGate.rockSegments && hostGate.rockSegments.length >= 4) {
+        const segIdx = rng() < 0.5 ? 1 : 2;
+        hostGate.rockSegments[segIdx].reward = oreItem;
+      }
+      oreOutputs.push({ item: oreItem, consumerZ: hostPlan.consumerZ, consumerFb: hostPlan.consumerFb });
+      mandatoryZones.push({ zone: hostPlan.consumerZ, fb: hostPlan.consumerFb, needsOre: true, needsWing: false });
     }
 
-    // Remaining pickaxes & action slots beyond mandatory 2x nodes
-    const mandTwoCount = mandatoryTwoXZones.length;
-    const mandPicks = mandTwoCount * 2;
-    const remPicks = Math.max(0, neededPickaxes - mandPicks);
-    const remTradesBudget = Math.max(0, tAvail - mandTwoCount);
-    const extraTwoX = remPicks > remTradesBudget ? Math.min(remTradesBudget, remPicks - remTradesBudget) : 0;
-    const extraOneX = Math.max(0, remPicks - extraTwoX * 2);
-    let chainBudget = Math.max(0, remTradesBudget - (extraTwoX + extraOneX));
-
-    const toolZonePlan: Array<{ zone: number; fb: number[]; count: number; needsOre: boolean }> = mandatoryTwoXZones.map(m => ({
-      zone: m.zone,
-      fb: m.fb,
-      count: 2,
-      needsOre: m.needsOre
-    }));
+    const toolZonePlan: Array<{ zone: number; fb: number[]; count: number; needsOre: boolean; needsWing: boolean }> =
+      mandatoryZones.map(m => ({
+        zone: m.zone,
+        fb: m.fb,
+        count: 3,
+        needsOre: m.needsOre,
+        needsWing: m.needsWing
+      }));
 
     const extraToolSlots =
       targetSteps <= 5
@@ -541,15 +541,48 @@ export function generateUndergroundPuzzle(
             { z: 7, fb: [7, 6, 8] },
             { z: 6, fb: [6, zA2, 7] }
           ];
+
+    let plannedSum = toolZonePlan.reduce((sum, t) => sum + t.count, 0);
+    // Trim excess if free crates lowered neededPickaxes below mandatory sum
+    while (plannedSum > neededPickaxes) {
+      const shrinkTarget =
+        toolZonePlan.find(t => !t.needsWing && t.count > 2) ||
+        toolZonePlan.find(t => !t.needsWing && t.count > 1) ||
+        toolZonePlan.find(t => t.count > 2);
+      if (!shrinkTarget) break;
+      shrinkTarget.count -= 1;
+      plannedSum -= 1;
+    }
+
     let exIdx = 0;
-    for (let e2 = 0; e2 < extraTwoX; e2++) {
-      const s = extraToolSlots[exIdx++ % extraToolSlots.length];
-      toolZonePlan.push({ zone: s.z, fb: s.fb, count: 2, needsOre: false });
+    while (plannedSum < neededPickaxes) {
+      const rem = neededPickaxes - plannedSum;
+      const spareSlots = Math.max(0, tAvail - toolZonePlan.length);
+      if (spareSlots > 0 && (rem >= 2 || spareSlots === 1)) {
+        const s = extraToolSlots[exIdx++ % extraToolSlots.length];
+        const addCount = Math.min(3, rem);
+        toolZonePlan.push({ zone: s.z, fb: s.fb, count: addCount, needsOre: false, needsWing: false });
+        plannedSum += addCount;
+      } else {
+        const bumpCandidates = toolZonePlan
+          .filter(t => t.count < 5)
+          .sort((a, b) => (a.needsWing === b.needsWing ? a.count - b.count : a.needsWing ? 1 : -1));
+        if (bumpCandidates.length === 0) {
+          if (spareSlots > 0) {
+            const s = extraToolSlots[exIdx++ % extraToolSlots.length];
+            const addCount = Math.min(3, rem);
+            toolZonePlan.push({ zone: s.z, fb: s.fb, count: addCount, needsOre: false, needsWing: false });
+            plannedSum += addCount;
+          } else {
+            break;
+          }
+        } else {
+          bumpCandidates[0].count += 1;
+          plannedSum += 1;
+        }
+      }
     }
-    for (let e1 = 0; e1 < extraOneX; e1++) {
-      const s = extraToolSlots[exIdx++ % extraToolSlots.length];
-      toolZonePlan.push({ zone: s.z, fb: s.fb, count: 1, needsOre: false });
-    }
+    let chainBudget = Math.max(0, tAvail - toolZonePlan.length);
 
     // Assign inputs: ore traders get oreOutputs; non-ore traders get startItems / deep mushroom / mounds
     let sIdx = 0;
@@ -811,7 +844,11 @@ export function generateUndergroundPuzzle(
     // traders, and scatter plenty of empty searchable crates so most crates are empty
     const allChainUsed = new Set([
       ...startItems,
-      ...coreEntities.flatMap(e => [...(e.requires || []), ...(e.reward ? [e.reward] : [])]),
+      ...coreEntities.flatMap(e => [
+        ...(e.requires || []),
+        ...(e.reward ? [e.reward] : []),
+        ...(e.rockSegments?.flatMap(s => (s.reward ? [s.reward] : [])) || [])
+      ]),
       ...decoyTraders.flatMap(e => [...(e.requires || []), ...(e.reward ? [e.reward] : [])])
     ]);
     const safeRedHerringRewards = BARTER_ITEMS.filter(id => !allChainUsed.has(id));
@@ -859,6 +896,30 @@ export function generateUndergroundPuzzle(
       }
     }
 
+    // Embed 1-2 visible decoy gems/nuggets on outer flank segments (0 or 3) that no entity requires
+    const finalUsedItems = new Set([
+      ...startItems,
+      ...coreActors.flatMap(e => [...(e.requires || []), ...(e.reward ? [e.reward] : [])]),
+      ...decoyTraders.flatMap(e => [...(e.requires || []), ...(e.reward ? [e.reward] : [])]),
+      ...redHerrings.flatMap(e => [...(e.requires || []), ...(e.reward ? [e.reward] : [])]),
+      ...oreOutputs.map(o => o.item)
+    ]);
+    const unusedGemCandidates = ORE_REWARD_CANDIDATES.filter(id => !finalUsedItems.has(id));
+    if (targetSteps >= 6 && unusedGemCandidates.length > 0) {
+      const decoyHostIds = [gA2Id, gA1Id, 'rock_final_1'];
+      let decoyIdx = 0;
+      for (const hostId of decoyHostIds) {
+        if (decoyIdx >= unusedGemCandidates.length || decoyIdx >= 2) break;
+        const hg = gateById.get(hostId);
+        if (!hg?.rockSegments) continue;
+        const neededSeg = hg.rockSegments.find(s => s.reward && finalUsedItems.has(s.reward));
+        const decoySlotIdx = neededSeg?.index === 2 ? 0 : neededSeg?.index === 1 ? 3 : (rng() < 0.5 ? 0 : 3);
+        if (!hg.rockSegments[decoySlotIdx].reward) {
+          hg.rockSegments[decoySlotIdx].reward = unusedGemCandidates[decoyIdx++];
+        }
+      }
+    }
+
     const allEntities = sanitizePuzzleEntities(
       [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates],
       items
@@ -880,6 +941,7 @@ export function generateUndergroundPuzzle(
     const visitsBoth = pathVisitsBothWings(sol.path, entMap);
     const doublePickaxeTraders = allEntities.filter(e => e.reward === 'pickaxe' && (e.rewardCount || 1) >= 2).length;
     const peekableRocks = allEntities.filter(e => e.isGatekeeper && e.peekable).length;
+    const segmentedRockCount = allEntities.filter(e => e.isGatekeeper && e.rockSegments && e.rockSegments.length > 0).length;
     const totalCrates = allEntities.filter(e => e.containerType === 'crate').length;
 
     const candidate: PuzzleData = {
@@ -902,8 +964,10 @@ export function generateUndergroundPuzzle(
       diagnostics: {
         visitsBothWings: visitsBoth,
         routeMode,
-        vaultPhases,
-        oreVeinCount,
+        vaultPhases: vaultReqAdj,
+        oreVeinCount: rockGemCount,
+        rockGemCount,
+        segmentedRockCount,
         doublePickaxeTraders,
         peekableRocks,
         crateCount: totalCrates,

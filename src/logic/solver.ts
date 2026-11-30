@@ -1,16 +1,86 @@
 import { DEEP_CAVE_SLOT_HEIGHT, MAX_UNIQUE_ITEMS, SOLVER_MAX_ITERS } from '../constants.ts';
 import { uniqueCount } from './navigation.ts';
-import { canFitInInventory, consumeRequiredItems, evaluateEntityTrade, getNextPhaseDefeatToken } from './rules.ts';
+import {
+  canFitInInventory,
+  consumeRequiredItems,
+  evaluateEntityTrade,
+  getBrokenRockSegmentIndices,
+  getNextPhaseDefeatToken,
+  hasAdjacentBrokenGap,
+  isSegmentedRock,
+  pickDefaultRockSegmentIndex
+} from './rules.ts';
 import type {
   AbstractPuzzleEntity,
   AssessDifficultyOptions,
   LevelDefinition,
   PuzzleDifficultyReport,
   PuzzleDifficultyTier,
+  RockSegmentSpec,
   SolutionStep,
   SolverOptions,
   SolverResult
 } from '../types/index.ts';
+
+function getCanonicalSegmentedRockPlans(
+  entity: AbstractPuzzleEntity,
+  defeated: readonly string[],
+  allRequiredItems: ReadonlySet<string>
+): RockSegmentSpec[][] {
+  const segs = [...(entity.rockSegments || [])].sort((a, b) => a.index - b.index);
+  if (segs.length === 0) return [];
+  const broken = new Set(getBrokenRockSegmentIndices(entity, defeated));
+  const reqAdj = Math.max(1, Math.min(segs.length, entity.requiredAdjacent || 2));
+  const alreadyPassable =
+    defeated.includes(entity.id) ||
+    hasAdjacentBrokenGap(Array.from(broken), reqAdj);
+
+  const plans: RockSegmentSpec[][] = [];
+
+  if (!alreadyPassable) {
+    // Enumerate contiguous gap windows of length `reqAdj`, deduplicating by gained required gems
+    const bestByKey = new Map<string, { unbroken: RockSegmentSpec[]; score: number }>();
+    for (let start = 0; start <= segs.length - reqAdj; start++) {
+      const windowSegs = segs.slice(start, start + reqAdj);
+      const unbroken = windowSegs.filter(s => !broken.has(s.index));
+      if (unbroken.length === 0) continue;
+      const usefulRewards = unbroken
+        .filter(s => s.reward && allRequiredItems.has(s.reward))
+        .map(s => s.reward!)
+        .sort();
+      const unwantedRewardPenalty = unbroken.filter(
+        s => s.reward && !allRequiredItems.has(s.reward)
+      ).length;
+      const key = usefulRewards.join('|');
+      // Prefer windows with fewer hits, zero non-required reward clutter, and centered alignment
+      const centerDist = Math.abs(start + (reqAdj - 1) * 0.5 - (segs.length - 1) * 0.5);
+      const score = unbroken.length * 100 + unwantedRewardPenalty * 20 + centerDist;
+      const prev = bestByKey.get(key);
+      if (!prev || score < prev.score) {
+        // Order plain hits first, reward hits last to preserve strict bag capacity bounds
+        const ordered = [
+          ...unbroken.filter(s => !s.reward),
+          ...unbroken.filter(s => Boolean(s.reward))
+        ];
+        bestByKey.set(key, { unbroken: ordered, score });
+      }
+    }
+    for (const entry of bestByKey.values()) {
+      plans.push(entry.unbroken);
+    }
+  }
+
+  // Also allow single-segment mining of any required gem pocket (e.g. if passable or only 1 pickaxe available)
+  for (const seg of segs) {
+    if (!broken.has(seg.index) && seg.reward && allRequiredItems.has(seg.reward)) {
+      if (!plans.some(p => p.length === 1 && p[0].index === seg.index)) {
+        plans.push([seg]);
+      }
+    }
+  }
+
+  return plans;
+}
 
 function computeSimulatedUnlockedZones(
   puzzleEntities: readonly AbstractPuzzleEntity[],
@@ -161,10 +231,76 @@ export function solvePuzzle(
     const forcedMoves: SolverResult[] = [];
 
     for (const entity of puzzleEntities) {
-      if (curr.def.includes(entity.id) && !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)) continue;
+      const entityIsSegmented = isSegmentedRock(entity);
+      if (!entityIsSegmented && curr.def.includes(entity.id) && !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)) continue;
 
       const isReverseAccess = Boolean(entity.isGatekeeper && entity.unlocksZones && entity.unlocksZones.some(z => simUnlockedZones.has(z)));
       if (!simUnlockedZones.has(entity.zone) && !isReverseAccess) continue;
+
+      if (entityIsSegmented) {
+        const pickaxeCount = curr.inv.filter(it => it === 'pickaxe').length;
+        if (pickaxeCount > 0) {
+          const candidatePlans = getCanonicalSegmentedRockPlans(entity, curr.def, allRequiredItems);
+          for (const plan of candidatePlans) {
+            if (pickaxeCount < plan.length) continue;
+            const brokenBefore = getBrokenRockSegmentIndices(entity, curr.def);
+            const nextDef = [...curr.def];
+            const nextPath = [...curr.path];
+            const nextInv = [...curr.inv];
+            let planStepDelta = 0;
+            let planFits = true;
+
+            for (const seg of plan) {
+              const pIdx = nextInv.indexOf('pickaxe');
+              if (pIdx < 0) {
+                planFits = false;
+                break;
+              }
+              nextInv.splice(pIdx, 1);
+              if (seg.reward) {
+                nextInv.push(seg.reward);
+                if (uniqueCount(nextInv) > MAX_UNIQUE_ITEMS) {
+                  planFits = false;
+                  break;
+                }
+                planStepDelta += 1;
+              }
+              const segToken = `${entity.id}#s${seg.index}`;
+              if (!nextDef.includes(segToken)) nextDef.push(segToken);
+              nextPath.push({
+                entityId: entity.id,
+                segmentIndex: seg.index,
+                usedItems: ['pickaxe'],
+                reqType: 'AND'
+              });
+            }
+            if (!planFits) continue;
+
+            const opensNow =
+              !curr.def.includes(entity.id) &&
+              hasAdjacentBrokenGap(
+                [...brokenBefore, ...plan.map(s => s.index)],
+                entity.requiredAdjacent || 2
+              );
+            if (opensNow) {
+              if (!nextDef.includes(entity.id)) nextDef.push(entity.id);
+              if (entity.id === goalEntityId) {
+                planStepDelta += 1;
+              }
+            }
+
+            queue.push({
+              inv: nextInv.sort(),
+              def: nextDef,
+              path: nextPath,
+              steps: curr.steps + planStepDelta,
+              transformed: curr.transformed,
+              hasTreasure: curr.hasTreasure
+            });
+          }
+        }
+        continue;
+      }
 
       if (hasTransformation) {
         if (startsTransformed) {
@@ -435,6 +571,7 @@ function simulateGreedyPlay(
       if (hasTreasure && !transformed) return true;
     } else if (
       goalEnt &&
+      !isSegmentedRock(goalEnt) &&
       !def.includes(goalEnt.id) &&
       getNextPhaseDefeatToken(goalEnt, def) === goalEnt.id &&
       isEntityAccessibleInSim(goalEnt, unlockedZones, false, witchZone, false) &&
@@ -447,9 +584,32 @@ function simulateGreedyPlay(
       ent: AbstractPuzzleEntity;
       nextInv: string[];
       dist: number;
+      segmentIndex?: number;
     }> = [];
 
     for (const ent of puzzleEntities) {
+      if (isSegmentedRock(ent)) {
+        if (def.includes(ent.id)) continue;
+        if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed)) continue;
+        const segIdx = pickDefaultRockSegmentIndex(ent, def);
+        if (segIdx === null) continue;
+        const seg = ent.rockSegments![segIdx];
+        const brokenAfter = [...getBrokenRockSegmentIndices(ent, def), segIdx];
+        const opensNow = hasAdjacentBrokenGap(brokenAfter, ent.requiredAdjacent || 2);
+        if (ent.id === goalEntityId && !hasTransformation && opensNow) {
+          if (evaluateEntityTrade(inv, { ...ent, reward: seg.reward ?? null, rewardCount: 1 }, null, evalState).canDefeat) {
+            return true;
+          }
+          continue;
+        }
+        const trade = evaluateEntityTrade(inv, { ...ent, reward: seg.reward ?? null, rewardCount: 1 }, null, evalState);
+        if (!trade.canDefeat) continue;
+        const ex = typeof ent.x === 'number' ? ent.x : curX;
+        const ey = typeof ent.y === 'number' ? ent.y : ent.zone * 50;
+        candidates.push({ ent, nextInv: trade.nextInventory, dist: Math.hypot(ex - curX, ey - curY), segmentIndex: segIdx });
+        continue;
+      }
+
       const nextToken = getNextPhaseDefeatToken(ent, def);
       const isFinalPhase = nextToken === ent.id;
       if (ent.id === goalEntityId && !hasTransformation && isFinalPhase) continue;
@@ -493,20 +653,29 @@ function simulateGreedyPlay(
 
     const chosen = candidates[0];
     const ent = chosen.ent;
-    const chosenToken = getNextPhaseDefeatToken(ent, def);
-    const chosenIsFinal = chosenToken === ent.id;
     inv = chosen.nextInv;
-    if (chosenIsFinal && ent.id === 'sea_witch' && hasTransformation) {
-      if (transformed && hasTreasure) {
-        transformed = false;
-        return true;
+    if (isSegmentedRock(ent) && chosen.segmentIndex !== undefined) {
+      const segTok = `${ent.id}#s${chosen.segmentIndex}`;
+      if (!def.includes(segTok)) def.push(segTok);
+      const brokenAfter = getBrokenRockSegmentIndices(ent, def);
+      if (hasAdjacentBrokenGap(brokenAfter, ent.requiredAdjacent || 2) && !def.includes(ent.id)) {
+        def.push(ent.id);
       }
-      transformed = true;
+    } else {
+      const chosenToken = getNextPhaseDefeatToken(ent, def);
+      const chosenIsFinal = chosenToken === ent.id;
+      if (chosenIsFinal && ent.id === 'sea_witch' && hasTransformation) {
+        if (transformed && hasTreasure) {
+          transformed = false;
+          return true;
+        }
+        transformed = true;
+      }
+      if (chosenIsFinal && (ent.isGoal || ent.id === goalEntityId) && hasTransformation) {
+        hasTreasure = true;
+      }
+      if (!def.includes(chosenToken)) def.push(chosenToken);
     }
-    if (chosenIsFinal && (ent.isGoal || ent.id === goalEntityId) && hasTransformation) {
-      hasTreasure = true;
-    }
-    if (!def.includes(chosenToken)) def.push(chosenToken);
     if (typeof ent.x === 'number') curX = ent.x;
     if (typeof ent.y === 'number') curY = ent.y;
   }
@@ -586,6 +755,17 @@ export function assessPuzzleDifficulty(
     if (step.isEnvironmentAction || !step.entityId) return 0;
     const e = entityById.get(step.entityId);
     if (!e) return 1;
+    if (isSegmentedRock(e)) {
+      const segIdx = step.segmentIndex ?? pickDefaultRockSegmentIndex(e, simPhaseDef) ?? 0;
+      const segTok = `${e.id}#s${segIdx}`;
+      const seg = e.rockSegments?.[segIdx];
+      if (!simPhaseDef.includes(segTok)) simPhaseDef.push(segTok);
+      const opensNow =
+        !simPhaseDef.includes(e.id) &&
+        hasAdjacentBrokenGap(getBrokenRockSegmentIndices(e, simPhaseDef), e.requiredAdjacent || 2);
+      if (opensNow) simPhaseDef.push(e.id);
+      return seg?.reward || (opensNow && e.id === goalEntityId) ? 1 : 0;
+    }
     const tok = getNextPhaseDefeatToken(e, simPhaseDef);
     if (!simPhaseDef.includes(tok)) simPhaseDef.push(tok);
     return tok === e.id ? getActionStepDelta(e, goalEntityId, level) : 0;
@@ -642,17 +822,30 @@ export function assessPuzzleDifficulty(
       if (!options.skipTrapProbes) {
         const altCandidates = affordableAlts.filter(c => c.id !== ent.id).slice(0, 4);
         for (const alt of altCandidates) {
-          const altToken = getNextPhaseDefeatToken(alt, def);
-          const altIsFinal = altToken === alt.id;
+          const altIsSeg = isSegmentedRock(alt);
+          const altSegIdx = altIsSeg ? pickDefaultRockSegmentIndex(alt, def) : null;
+          if (altIsSeg && altSegIdx === null) continue;
+          const altSeg = altIsSeg && altSegIdx !== null ? alt.rockSegments?.[altSegIdx] : undefined;
+          const altToken = altIsSeg && altSegIdx !== null ? `${alt.id}#s${altSegIdx}` : getNextPhaseDefeatToken(alt, def);
+          const altIsFinal = !altIsSeg && altToken === alt.id;
+          const altReward = altIsSeg ? (altSeg?.reward ?? null) : (altIsFinal ? (alt.reward ?? null) : null);
           const altTrade = evaluateEntityTrade(
             inv,
-            altIsFinal ? alt : { ...alt, reward: null, rewardCount: 1 },
+            { ...alt, reward: altReward, rewardCount: altIsSeg ? 1 : (altIsFinal ? alt.rewardCount : 1) },
             null,
             evalState
           );
           if (!altTrade.canDefeat) continue;
 
           const altDef = def.includes(altToken) ? [...def] : [...def, altToken];
+          let altOpensGoal = false;
+          if (altIsSeg) {
+            const altBrokenAfter = getBrokenRockSegmentIndices(alt, altDef);
+            if (hasAdjacentBrokenGap(altBrokenAfter, alt.requiredAdjacent || 2) && !altDef.includes(alt.id)) {
+              altDef.push(alt.id);
+              altOpensGoal = alt.id === goalEntityId;
+            }
+          }
           const altTransformed = altIsFinal && alt.id === 'sea_witch' && hasTransformation
             ? !(transformed && hasTreasure)
             : transformed;
@@ -671,7 +864,9 @@ export function assessPuzzleDifficulty(
           if (!probe) {
             fatalTrapCount++;
           } else {
-            const altStepDelta = altIsFinal ? getActionStepDelta(alt, goalEntityId, level) : 0;
+            const altStepDelta = altIsSeg
+              ? (altSeg?.reward || altOpensGoal ? 1 : 0)
+              : (altIsFinal ? getActionStepDelta(alt, goalEntityId, level) : 0);
             if (altStepDelta + probe.steps > remainingStepsFrom[i]) {
               suboptimalTrapCount++;
             }
@@ -681,12 +876,20 @@ export function assessPuzzleDifficulty(
     }
 
     // Apply the actual solution step
-    const stepNextToken = getNextPhaseDefeatToken(ent, def);
-    const stepIsFinal = stepNextToken === ent.id;
+    const entIsSegmented = isSegmentedRock(ent);
+    const activeSegIdx = entIsSegmented
+      ? (step.segmentIndex ?? pickDefaultRockSegmentIndex(ent, def) ?? 0)
+      : undefined;
+    const activeSeg = entIsSegmented && activeSegIdx !== undefined ? ent.rockSegments?.[activeSegIdx] : undefined;
+    const stepNextToken = entIsSegmented && activeSegIdx !== undefined
+      ? `${ent.id}#s${activeSegIdx}`
+      : getNextPhaseDefeatToken(ent, def);
+    const stepIsFinal = !entIsSegmented && stepNextToken === ent.id;
     const selectedForStep = step.itemId ? [step.itemId] : null;
+    const stepReward = entIsSegmented ? (activeSeg?.reward ?? null) : (stepIsFinal ? (ent.reward ?? null) : null);
     const trade = evaluateEntityTrade(
       inv,
-      stepIsFinal ? ent : { ...ent, reward: null, rewardCount: 1 },
+      { ...ent, reward: stepReward, rewardCount: entIsSegmented ? 1 : (stepIsFinal ? ent.rewardCount : 1) },
       selectedForStep,
       evalState
     );
@@ -705,13 +908,13 @@ export function assessPuzzleDifficulty(
       }
     }
 
-    if (stepIsFinal && ent.reward) {
-      const rCount = Math.max(1, Math.floor(Number(ent.rewardCount) || 1));
-      const arr = itemSources.get(ent.reward) || [];
+    if (stepReward) {
+      const rCount = entIsSegmented ? 1 : Math.max(1, Math.floor(Number(ent.rewardCount) || 1));
+      const arr = itemSources.get(stepReward) || [];
       for (let rc = 0; rc < rCount; rc++) {
         arr.push({ zone: ent.zone, y: entY });
       }
-      itemSources.set(ent.reward, arr);
+      itemSources.set(stepReward, arr);
     }
 
     if (trade.canDefeat) {
@@ -720,9 +923,9 @@ export function assessPuzzleDifficulty(
       const fallback = canFitInInventory(
         inv,
         consumedItems,
-        stepIsFinal ? (ent.reward ?? null) : null,
+        stepReward,
         undefined,
-        stepIsFinal ? (ent.rewardCount ?? 1) : 1
+        entIsSegmented ? 1 : (stepIsFinal ? (ent.rewardCount ?? 1) : 1)
       );
       inv = fallback.nextInventory;
     }
@@ -735,6 +938,12 @@ export function assessPuzzleDifficulty(
       hasTreasure = true;
     }
     if (!def.includes(stepNextToken)) def.push(stepNextToken);
+    if (entIsSegmented) {
+      const brokenAfter = getBrokenRockSegmentIndices(ent, def);
+      if (hasAdjacentBrokenGap(brokenAfter, ent.requiredAdjacent || 2) && !def.includes(ent.id)) {
+        def.push(ent.id);
+      }
+    }
 
     // Measure physical & zone backtracking
     if (ent.id !== goalEntityId) {
@@ -755,7 +964,7 @@ export function assessPuzzleDifficulty(
   }
 
   const multiReqGateCount = puzzleEntities.filter(
-    e => e.isGatekeeper && ((e.requires?.length || 0) >= 2 || (e.maxPhases || 1) >= 2)
+    e => e.isGatekeeper && ((e.requires?.length || 0) >= 2 || (e.maxPhases || 1) >= 2 || (e.requiredAdjacent || 1) >= 2)
   ).length;
 
   const policies: GreedyPolicy[] = ['nearest', 'shallow', 'traders_first'];

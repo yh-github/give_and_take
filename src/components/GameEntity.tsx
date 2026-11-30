@@ -13,7 +13,12 @@ import {
   CaptainsTreasureSVG
 } from '../levels/shipwreck/components.tsx';
 import { getCorridorBounds } from '../logic/geometry.ts';
-import { getEntityMaxPhases, getEntityPhaseProgress } from '../logic/rules.ts';
+import {
+  getEntityMaxPhases,
+  getEntityPhaseProgress,
+  isSegmentedRock,
+  getBrokenRockSegmentIndices
+} from '../logic/rules.ts';
 import {
   AbyssalExitSVG,
   CAVE_WALL_VERTICES,
@@ -53,6 +58,8 @@ export interface GameEntityProps {
   displayPlayerPos: Point2D | null;
   breakingRockIds: Record<string, boolean>;
   crackingRockIds?: Record<string, boolean>;
+  breakingRockSegment?: Record<string, number | null>;
+  openingCrateIds?: Record<string, boolean>;
   bridgingChasmIds?: Record<string, boolean>;
   inventory?: readonly string[];
   wildLightSources?: readonly Point2D[];
@@ -60,7 +67,7 @@ export interface GameEntityProps {
   hasDeepTreasure: boolean;
   isMagicAnimating?: boolean;
   getCustomEntityMovement?: ((ent: PuzzleEntity) => CustomEntityMovement | null) | null;
-  handleInteract: (ent: PuzzleEntity, e: MouseEvent) => void;
+  handleInteract: (ent: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => void;
   dict: TranslationDictionary;
   toCssX?: (x: number) => number;
   toCssY?: (y: number) => number;
@@ -84,6 +91,8 @@ export function GameEntity({
   displayPlayerPos,
   breakingRockIds,
   crackingRockIds = {},
+  breakingRockSegment = {},
+  openingCrateIds = {},
   bridgingChasmIds = {},
   inventory = [],
   wildLightSources = [],
@@ -99,7 +108,7 @@ export function GameEntity({
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
   const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
-  const isContainerOpened = defeated.includes(`${ent.id}#opened`) || isDefeated;
+  const isContainerOpened = Boolean(openingCrateIds[ent.id]);
   if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
@@ -114,6 +123,10 @@ export function GameEntity({
   const isChasm = Boolean(ent.isGatekeeper && ent.gateType === 'chasm');
   const isGuardian = Boolean(ent.isGatekeeper && ent.gateType === 'guardian');
   const isRock = (ent.isGatekeeper && level.mechanics.hasPickaxe && ent.id !== 'final_gate' && !isChasm && !isGuardian) || ent.isExtraRock;
+  const segmentedRock = isSegmentedRock(ent);
+  const brokenSegmentIndices = segmentedRock ? getBrokenRockSegmentIndices(ent, defeated) : [];
+  const breakingSegmentIndex = breakingRockSegment[ent.id] ?? null;
+  const hasIntactSegments = segmentedRock && brokenSegmentIndices.length < (ent.rockSegments?.length || 0);
   const maxPhases = getEntityMaxPhases(ent);
   const phaseProgress = getEntityPhaseProgress(ent, defeated);
   const remainingPhases = Math.max(1, maxPhases - phaseProgress);
@@ -136,9 +149,11 @@ export function GameEntity({
       ? 'pointer-events-none cursor-default'
       : !isInteractable
         ? (isRock || isChasm || ent.isGatekeeper) ? 'pointer-events-none cursor-default' : 'pointer-events-none cursor-default opacity-0 invisible scale-0 transition-opacity duration-1000'
-        : (isDefeated && !ent.isGatekeeper && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && !ent.isVent) || (isRock && isDefeated) || (isChasm && isDefeated) || (isCurrent && isDefeated)
+        : (isDefeated && !ent.isGatekeeper && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && !ent.isVent && !isSearchableContainer) || (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated) || (isCurrent && isDefeated)
           ? 'cursor-default'
-          : (isRock || isChasm) ? 'cursor-pointer' : 'hover:scale-110 cursor-pointer';
+          : (isRock && isDefeated && segmentedRock)
+            ? 'pointer-events-none'
+            : (isRock || isChasm) ? 'cursor-pointer' : 'hover:scale-110 cursor-pointer';
 
   const hasCustomCollar = Boolean((isRock || isChasm || ent.isExtraRock) && ent.collarBounds);
   const isGatekeeperRock =
@@ -261,8 +276,10 @@ export function GameEntity({
               ) : isRock ? (
                 <>
                   <SpriteIcon id="pickaxe" emoji="⛏️" className="emoji-shadow" />
-                  <span className="text-sm font-black text-amber-600 shadow-none ml-1">x{remainingPhases}</span>
-                  {rewardItem && (
+                  <span className="text-sm font-black text-amber-600 shadow-none ml-1">
+                    x{segmentedRock ? Math.max(1, Number(ent.requiredAdjacent) || 2) : remainingPhases}
+                  </span>
+                  {!segmentedRock && rewardItem && (
                     <span className="flex items-center gap-1 ml-1 text-sm font-black text-stone-700" style={{ textShadow: 'none' }}>
                       <span>➔</span>
                       <SpriteIcon
@@ -444,7 +461,13 @@ export function GameEntity({
                       phaseProgress={phaseProgress}
                       peekable={Boolean(ent.peekable)}
                       isVaultBoulder={ent.id === 'vault_rock'}
-                      embeddedRewardEmoji={isRock && rewardItem ? rewardItem.emoji : null}
+                      embeddedRewardEmoji={isRock && !segmentedRock && rewardItem ? rewardItem.emoji : null}
+                      rockSegments={segmentedRock ? ent.rockSegments : null}
+                      brokenSegmentIndices={brokenSegmentIndices}
+                      breakingSegmentIndex={breakingSegmentIndex}
+                      requiredAdjacent={ent.requiredAdjacent}
+                      itemDefs={level.items}
+                      onSegmentClick={segmentedRock ? (segIdx: number, ev: MouseEvent) => handleInteract(ent, ev, segIdx) : undefined}
                       seed={ent.id} 
                       size={ent.size || (ent.isGatekeeper ? 'large' : 'small')} 
                       heroPos={displayPlayerPos}
@@ -602,9 +625,9 @@ export function GameEntity({
                     />
                   ) : ent.containerType === 'crate' ? (
                     <MineCrateSVG
-                      rewardId={rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' && ent.isPreset !== 'empty_crate' ? ent.isPreset : undefined)}
-                      rewardEmoji={rewardItem?.emoji || (ent.reward ? ent.emoji : undefined)}
-                      rewardSpriteSrc={rewardItem?.spriteSrc || entitySpriteSrc}
+                      rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' && ent.isPreset !== 'empty_crate' ? ent.isPreset : undefined)) : undefined}
+                      rewardEmoji={!isDefeated ? (rewardItem?.emoji || (ent.reward ? ent.emoji : undefined)) : undefined}
+                      rewardSpriteSrc={!isDefeated ? (rewardItem?.spriteSrc || entitySpriteSrc) : undefined}
                       isAlerting={isAlerting}
                       isSelected={isSelected}
                       isAnimating={isAnimating}
@@ -613,9 +636,9 @@ export function GameEntity({
                     />
                   ) : ent.containerType === 'mound' ? (
                     <DirtMoundSVG
-                      rewardId={rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' ? ent.isPreset : undefined)}
-                      rewardEmoji={rewardItem?.emoji || (ent.reward ? ent.emoji : undefined)}
-                      rewardSpriteSrc={rewardItem?.spriteSrc || entitySpriteSrc}
+                      rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id || (typeof ent.isPreset === 'string' ? ent.isPreset : undefined)) : undefined}
+                      rewardEmoji={!isDefeated ? (rewardItem?.emoji || (ent.reward ? ent.emoji : undefined)) : undefined}
+                      rewardSpriteSrc={!isDefeated ? (rewardItem?.spriteSrc || entitySpriteSrc) : undefined}
                       isAlerting={isAlerting}
                       isSelected={isSelected}
                       isAnimating={isAnimating}
