@@ -134,14 +134,108 @@ function buildUndergroundFloorDecor(yScale = 2.5) {
   return { pebbles, strataLines };
 }
 
-const LEFT_WALL_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.leftWall || [], 2.5);
-const RIGHT_WALL_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.rightWall || [], 2.5);
+const LEFT_WALL_EXTENDED: Point2D[] = [
+  ...(CAVE_WALL_VERTICES.leftWall || []).slice(0, -1),
+  { x: 48.5, y: 103.5 },
+  { x: 51, y: 107 },
+  { x: 49, y: 110.5 },
+  { x: 50.5, y: 114.5 },
+  { x: 49.5, y: 118 },
+  { x: 0, y: 118 }
+];
+
+const RIGHT_WALL_EXTENDED: Point2D[] = [
+  ...(CAVE_WALL_VERTICES.rightWall || []).slice(0, -1),
+  { x: 88, y: 103.5 },
+  { x: 85.5, y: 107 },
+  { x: 87.5, y: 110.5 },
+  { x: 86, y: 114.5 },
+  { x: 87.5, y: 118 },
+  { x: 100, y: 118 }
+];
+
+const LEFT_WALL_PATH = verticesToSvgPath(LEFT_WALL_EXTENDED, 2.5);
+const RIGHT_WALL_PATH = verticesToSvgPath(RIGHT_WALL_EXTENDED, 2.5);
 const PILLAR_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.centralPillar || [], 2.5);
 const EDGE_PATHS = [LEFT_WALL_PATH, RIGHT_WALL_PATH, PILLAR_PATH];
 const UNDERGROUND_FLOOR_DECOR = buildUndergroundFloorDecor(2.5);
 
+interface DecorativeBottomBoulder {
+  key: string;
+  bodyPoints: string;
+  highlightPoints: string;
+  shadowPoints: string;
+  fill: string;
+  highlight: string;
+  shadow: string;
+}
+
+interface DecorativeBottomRow {
+  rowIdx: number;
+  boulders: DecorativeBottomBoulder[];
+}
+
+function buildEndlessBottomRockRows(): DecorativeBottomRow[] {
+  const rowYs = [254.0, 260.4, 266.8, 273.2, 279.8, 286.8];
+  const rowShades = [
+    { fill: '#57463a', highlight: '#735e4f', shadow: '#2d231c' },
+    { fill: '#4c3d32', highlight: '#665346', shadow: '#261d17' },
+    { fill: '#41332a', highlight: '#57463a', shadow: '#1f1813' },
+    { fill: '#352a22', highlight: '#493a2f', shadow: '#19130f' },
+    { fill: '#2a211b', highlight: '#3a2e25', shadow: '#130e0b' },
+    { fill: '#201915', highlight: '#2e241d', shadow: '#0e0a08' }
+  ];
+  const xMin = 45.5;
+  const xMax = 90.5;
+
+  return rowYs.map((cy, rowIdx) => {
+    const cols = rowIdx % 2 === 0 ? 5 : 4;
+    const spanW = (xMax - xMin) / cols;
+    const shade = rowShades[Math.min(rowIdx, rowShades.length - 1)];
+    const boulders: DecorativeBottomBoulder[] = [];
+
+    for (let c = 0; c < cols; c++) {
+      const h = hashSeed(`ug_endless_${rowIdx}_${c}`);
+      const jitterX = ((h % 7) - 3) * 0.25;
+      const jitterY = (((h >> 3) % 5) - 2) * 0.25;
+      const cx = xMin + (c + 0.5) * spanW + jitterX;
+      const rX = spanW * (0.64 + (h % 5) * 0.03);
+      const rY = 4.4 + ((h >> 5) % 4) * 0.35;
+      const yTop = cy + jitterY - rY;
+      const yBot = cy + jitterY + rY;
+
+      const pts: Array<[number, number]> = [
+        [cx - rX * 0.85, cy + jitterY - rY * 0.25],
+        [cx - rX * 0.42, yTop],
+        [cx + rX * 0.36, yTop + ((h >> 2) % 3) * 0.25],
+        [cx + rX * 0.88, cy + jitterY - rY * 0.15],
+        [cx + rX * 0.78, cy + jitterY + rY * 0.58],
+        [cx + rX * 0.12, yBot],
+        [cx - rX * 0.52, yBot - ((h >> 4) % 3) * 0.25],
+        [cx - rX * 0.92, cy + jitterY + rY * 0.45]
+      ];
+      const hiPts = [pts[0], pts[1], pts[2], pts[3], [cx + rX * 0.15, cy + jitterY]];
+      const loPts = [pts[4], pts[5], pts[6], pts[7], [cx - rX * 0.1, cy + jitterY + 0.6]];
+
+      boulders.push({
+        key: `eb-${rowIdx}-${c}`,
+        bodyPoints: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+        highlightPoints: hiPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+        shadowPoints: loPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+        fill: shade.fill,
+        highlight: shade.highlight,
+        shadow: shade.shadow
+      });
+    }
+
+    return { rowIdx, boulders };
+  });
+}
+
+const ENDLESS_BOTTOM_ROCK_ROWS = buildEndlessBottomRockRows();
+
 export const CaveBackground = memo(() => (
-  <div className="absolute inset-0 bg-[#352820] pointer-events-none z-0 overflow-hidden">
+  <div className="absolute inset-0 bg-[#352820] pointer-events-none z-0 overflow-visible">
     <div
       className="absolute inset-0 opacity-20"
       style={{
@@ -150,9 +244,10 @@ export const CaveBackground = memo(() => (
       }}
     />
     <svg
-      className="absolute inset-0 w-full h-full pointer-events-none z-0 drop-shadow-2xl"
+      className="absolute left-0 top-0 w-full pointer-events-none z-0 drop-shadow-2xl"
+      style={{ height: '118%' }}
       preserveAspectRatio="none"
-      viewBox="0 0 100 250"
+      viewBox="0 0 100 295"
     >
       <defs>
         <radialGradient id="ugMineDaylight" cx="50%" cy="0%" r="48%">
@@ -162,14 +257,20 @@ export const CaveBackground = memo(() => (
         </radialGradient>
         <linearGradient id="ugMineDepthWash" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#6b4f39" stopOpacity="0.24" />
-          <stop offset="45%" stopColor="#32251d" stopOpacity="0.34" />
-          <stop offset="100%" stopColor="#141016" stopOpacity="0.68" />
+          <stop offset="40%" stopColor="#32251d" stopOpacity="0.34" />
+          <stop offset="84%" stopColor="#141016" stopOpacity="0.68" />
+          <stop offset="100%" stopColor="#0b0908" stopOpacity="0.92" />
         </linearGradient>
+        <pattern id="ugBottomStoneGrain" width="10" height="10" patternUnits="userSpaceOnUse">
+          <circle cx="2.5" cy="3" r="0.8" fill="#0d0a08" opacity="0.28" />
+          <circle cx="7" cy="6.5" r="0.9" fill="#e7e5e4" opacity="0.1" />
+          <path d="M 1 8 Q 5 6.5 9 8.2" stroke="#0c0907" strokeWidth="0.4" fill="none" opacity="0.3" />
+        </pattern>
       </defs>
       <CaveSvgDefs idPrefix="ug" />
 
       {/* Warm upper-mine sandstone wash darkening only toward Zone 9 abyssal shaft */}
-      <rect x="0" y="0" width="100" height="250" fill="url(#ugMineDepthWash)" />
+      <rect x="0" y="0" width="100" height="295" fill="url(#ugMineDepthWash)" />
 
       {/* Sunlit surface shaft glow around camp */}
       <circle cx="50" cy="4" r="32" fill="url(#ugMineDaylight)" />
@@ -202,6 +303,29 @@ export const CaveBackground = memo(() => (
             strokeWidth="0.35"
             transform={`rotate(${p.rot} ${p.x} ${p.y})`}
           />
+        ))}
+      </g>
+
+      {/* 5+ decorative overlapping boulder rows below Zone 9 suggesting an endless diggable cavern (never part of solver/gameplay) */}
+      <g data-testid="underground-endless-rocks" className="pointer-events-none">
+        {ENDLESS_BOTTOM_ROCK_ROWS.map(row => (
+          <g key={`eb-row-${row.rowIdx}`} data-endless-row={row.rowIdx}>
+            {row.boulders.map(b => (
+              <g key={b.key}>
+                <polygon
+                  points={b.bodyPoints}
+                  fill={b.fill}
+                  stroke="#0c0908"
+                  strokeWidth="0.7"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <polygon points={b.bodyPoints} fill="url(#ugBottomStoneGrain)" opacity="0.65" />
+                <polygon points={b.highlightPoints} fill={b.highlight} opacity="0.42" />
+                <polygon points={b.shadowPoints} fill={b.shadow} opacity="0.55" />
+              </g>
+            ))}
+          </g>
         ))}
       </g>
 
@@ -261,7 +385,9 @@ export const CaveBackground = memo(() => (
         />
       ))}
     </svg>
-    <CaveLandmarkSpritesLayer landmarks={UNDERGROUND_LANDMARKS} worldWidth={100} worldHeight={250} />
+    <div className="absolute inset-0 pointer-events-none">
+      <CaveLandmarkSpritesLayer landmarks={UNDERGROUND_LANDMARKS} worldWidth={100} worldHeight={250} />
+    </div>
   </div>
 ));
 

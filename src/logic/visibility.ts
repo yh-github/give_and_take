@@ -53,10 +53,10 @@ export function getObstacleSegments(
   const segments: ObstacleSegment[] = [];
   const height = screens * 100;
 
-  // 1. Map Boundaries
+  // 1. Map Boundaries (bottom boundary lets torchlight shine onto decorative lower rocks while blocking movement)
   segments.push({ a: { x: 0, y: 0 }, b: { x: 100, y: 0 } });
   segments.push({ a: { x: 100, y: 0 }, b: { x: 100, y: height } });
-  segments.push({ a: { x: 100, y: height }, b: { x: 0, y: height } });
+  segments.push({ a: { x: 100, y: height }, b: { x: 0, y: height }, blocksSight: false });
   segments.push({ a: { x: 0, y: height }, b: { x: 0, y: 0 } });
 
   // 2. Cave Walls (Scaled to fit map height)

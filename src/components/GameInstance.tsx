@@ -44,6 +44,7 @@ import {
   isPointInVisibilityPolygon
 } from '../logic/visibility.ts';
 import { findGlobalPath } from '../logic/pathfinding.ts';
+import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   canFitInInventory,
   evaluateEntityTrade,
@@ -501,6 +502,34 @@ export function GameInstance({
       extraLightSources
     });
   }, [polyPoints, puzzle, tempPlayerPos, pathHistory, obstacleSegments, yScale, activeTorchRadius, level.id, extraLightSources]);
+
+  const visibleCampItemsSet = useMemo(() => {
+    if (!polyPoints || !puzzle || campItems.length === 0 || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') {
+      return null;
+    }
+    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
+    if (!pPos) return null;
+    const asEntities = campItems.map(ci => ({
+      id: String(ci.uid),
+      x: ci.x,
+      y: ci.y,
+      zone: ci.zone ?? 1,
+      requires: [] as string[],
+      reqType: 'AND' as const,
+      reward: null
+    }));
+    return computeVisibleEntitiesSet({
+      puzzleEntities: asEntities,
+      playerPos: pPos,
+      obstacleSegments,
+      torchRadius: activeTorchRadius,
+      yScale,
+      levelId: level.id,
+      hasPickaxe: false,
+      caveWallVertices: CAVE_WALL_VERTICES,
+      extraLightSources
+    });
+  }, [polyPoints, puzzle, campItems, tempPlayerPos, pathHistory, obstacleSegments, yScale, activeTorchRadius, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources]);
 
   const debugSegments = useMemo(() => {
     if (!debugMode || !obstacleSegments) return [];
@@ -2128,6 +2157,62 @@ export function GameInstance({
     scheduleTimeout(applyCampArrival, swimDuration);
   };
 
+  const spawnAutoDroppedItems = (
+    itemId: string,
+    count: number,
+    anchorPos: PathHistoryPoint | Point2D,
+    towardPos?: Point2D
+  ) => {
+    const safeCount = Math.max(1, Math.floor(count || 1));
+    const baseY = level.id === 'underground'
+      ? Math.max(2, Math.min(98.5, anchorPos.y))
+      : anchorPos.y;
+    const baseX = anchorPos.x;
+    const nudgeDx = towardPos ? Math.max(-2.5, Math.min(2.5, (towardPos.x - baseX) * 0.25)) : 0;
+    const nudgeDy = towardPos ? Math.max(-1.8, Math.min(1.8, (towardPos.y - baseY) * 0.25)) : 0;
+    const anchorZone = 'zone' in anchorPos && typeof anchorPos.zone === 'number'
+      ? anchorPos.zone
+      : inferTargetZone(level, baseX, baseY, pathHistory[pathHistory.length - 1]?.zone || 1);
+
+    const existing = stateRefs.current.campItems || [];
+    const newDrops: CampItemState[] = [];
+    const batchTs = Date.now();
+
+    for (let i = 0; i < safeCount; i++) {
+      const fanX = safeCount > 1 ? (i - (safeCount - 1) / 2) * 4.5 : 0;
+      let dropX = baseX + nudgeDx + fanX;
+      let dropY = baseY + nudgeDy;
+
+      const allPlaced = [...existing, ...newDrops];
+      if (allPlaced.some(ci => Math.hypot(ci.x - dropX, ci.y - dropY) < 3)) {
+        dropX += (i % 2 === 0 ? 3.5 : -3.5);
+        dropY += 1.2;
+      }
+
+      if (level.id === 'underground') {
+        dropY = Math.max(2, Math.min(98.5, dropY));
+        const bounds = getCorridorBounds(dropY, CAVE_WALL_VERTICES, dropX >= 50);
+        const minSafe = bounds.xLeft + 3;
+        const maxSafe = bounds.xRight - 3;
+        dropX = minSafe <= maxSafe
+          ? Math.max(minSafe, Math.min(maxSafe, dropX))
+          : (bounds.xLeft + bounds.xRight) * 0.5;
+      } else if (!useIsotropic) {
+        dropX = Math.max(6, Math.min(94, dropX));
+      }
+
+      newDrops.push({
+        uid: `drop_${batchTs}_${i}_${Math.random().toString(36).slice(2, 7)}`,
+        id: itemId,
+        x: dropX,
+        y: dropY,
+        zone: anchorZone
+      });
+    }
+
+    setCampItems(prev => [...prev, ...newDrops]);
+  };
+
   const handleCampItemClick = async (e: MouseEvent, campItem: CampItemState) => {
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
@@ -2146,7 +2231,7 @@ export function GameInstance({
     const isCaveOrWalled = Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls);
     const lastPos = pathHistory[pathHistory.length - 1];
     const currentZone = lastPos?.zone || 1;
-    const targetZone = inferTargetZone(level, campItem.x, campItem.y, currentZone);
+    const targetZone = campItem.zone ?? inferTargetZone(level, campItem.x, campItem.y, currentZone);
     let newPath = navigateTo(campItem.x, campItem.y, targetZone, level.campPos.depth || 3, false);
     if (!newPath || newPath.length === 0) {
       if (isCaveOrWalled) {
@@ -2525,7 +2610,6 @@ export function GameInstance({
           selectedRockSegment.segmentIndex === targetSegIndex;
         if (sameSegSelected) {
           setSelectedEntityId(null);
-      setSelectedRockSegment(null);
           setSelectedRockSegment(null);
         } else {
           setSelectedEntityId(entity.id);
@@ -2625,11 +2709,8 @@ export function GameInstance({
     if (entity.isPreset && !entity.isGatekeeper) {
       const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
       const { fits } = canFitInInventory(inventoryRef.current, [], entity.reward, undefined, rewardCount);
-      if (entity.reward && !fits) {
-        if (isSearchableContainer) {
-          saveHistory(historyPathOverride);
-          triggerTransientContainerOpen(950, false);
-        }
+      const dropCrateRewardOnFloor = Boolean(isSearchableContainer && entity.reward && !fits);
+      if (entity.reward && !fits && !isSearchableContainer) {
         triggerInventoryFullAlert(entity.id);
         return;
       }
@@ -2681,12 +2762,17 @@ export function GameInstance({
         const rewardEmoji = rewardDef?.emoji || entity.emoji || '';
         setFlyingItem({ itemId: rewardDef?.spriteId || rewardId, spriteSrc: rewardDef?.spriteSrc, emoji: rewardEmoji, x: entityX, y: targetY, zIndex: 60 });
         scheduleTimeout(() => {
-          const nextInv = [...inventoryRef.current];
-          for (let rc = 0; rc < rewardCount; rc++) {
-            nextInv.push(rewardId);
+          let nextInv = inventoryRef.current;
+          if (dropCrateRewardOnFloor) {
+            spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
+          } else {
+            nextInv = [...inventoryRef.current];
+            for (let rc = 0; rc < rewardCount; rc++) {
+              nextInv.push(rewardId);
+            }
+            inventoryRef.current = nextInv;
+            setInventory(nextInv);
           }
-          inventoryRef.current = nextInv;
-          setInventory(nextInv);
           setFlyingItem(null); setIsAnimatingLoot(false); setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
           if (isSearchableContainer) {
             setOpeningCrateIds(prev => {
@@ -2739,12 +2825,17 @@ export function GameInstance({
       return;
     }
 
-    if (tradeResult.exceedsCapacity) {
+    const autoDropRockReward = Boolean(
+      (segmentedRock || isRock) &&
+      tradeResult.exceedsCapacity &&
+      tradeResult.itemsToConsume.length > 0
+    );
+    if (tradeResult.exceedsCapacity && !autoDropRockReward) {
       triggerInventoryFullAlert(entity.id);
       return;
     }
 
-    if (tradeResult.canDefeat) {
+    if (tradeResult.canDefeat || autoDropRockReward) {
       const { itemsToConsume } = tradeResult;
       let transformedJustEnded = false;
 
@@ -2840,11 +2931,11 @@ export function GameInstance({
 
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
-      setSelectedRockSegment(null);
         setSelectedRockSegment(null);
 
         if (liveSegReward) {
           const rewardDef = level.items.find(i => i.id === liveSegReward);
+          const segRewardFits = canFitInInventory(postConsumeInv, [], liveSegReward).fits;
           setFlyingItem({
             itemId: rewardDef?.spriteId || liveSegReward,
             spriteSrc: rewardDef?.spriteSrc,
@@ -2854,9 +2945,14 @@ export function GameInstance({
             zIndex: 60
           });
           scheduleTimeout(() => {
-            const nextInv = [...inventoryRef.current, liveSegReward];
-            inventoryRef.current = nextInv;
-            setInventory(nextInv);
+            let nextInv = postConsumeInv;
+            if (segRewardFits) {
+              nextInv = [...inventoryRef.current, liveSegReward];
+              inventoryRef.current = nextInv;
+              setInventory(nextInv);
+            } else {
+              spawnAutoDroppedItems(liveSegReward, 1, finalPos, { x: entity.x, y: targetY });
+            }
             setFlyingItem(null);
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
@@ -2889,7 +2985,6 @@ export function GameInstance({
         setDefeated(prev => (prev.includes(liveNextToken) ? prev : [...prev, liveNextToken]));
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
-      setSelectedRockSegment(null);
         setSelectedRockSegment(null);
         scheduleTimeout(() => {
           setIsAnimatingLoot(false);
@@ -2950,14 +3045,20 @@ export function GameInstance({
         const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
+        const rewardFitsAfterConsume = canFitInInventory(postConsumeInv, [], rewardId, undefined, rewardCount).fits;
         setFlyingItem({ itemId: rewardDef?.spriteId || rewardId, spriteSrc: rewardDef?.spriteSrc, emoji: rewardDef?.emoji || '', x: entityX, y: targetY, zIndex: 60 });
         scheduleTimeout(() => {
-          const nextInv = [...inventoryRef.current];
-          for (let rc = 0; rc < rewardCount; rc++) {
-            nextInv.push(rewardId);
+          let nextInv = postConsumeInv;
+          if (rewardFitsAfterConsume) {
+            nextInv = [...inventoryRef.current];
+            for (let rc = 0; rc < rewardCount; rc++) {
+              nextInv.push(rewardId);
+            }
+            inventoryRef.current = nextInv;
+            setInventory(nextInv);
+          } else if (isRock) {
+            spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
           }
-          inventoryRef.current = nextInv;
-          setInventory(nextInv);
           setFlyingItem(null); setIsAnimatingLoot(false); setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
           if (refillsMaxAir && isDivingLevel(level)) {
             airRef.current = maxAir;
@@ -3087,7 +3188,7 @@ export function GameInstance({
     mapTranslateY = `-${editorScrollY}%`;
   } else if (level.mechanics.isVertical || useIsotropic) {
     const screenPct = 100 / screens;
-    const bottomOverscrollPct = level.id === 'underground' ? 6 : 0;
+    const bottomOverscrollPct = level.id === 'underground' ? 9 : 0;
     const maxScrollPct = Math.max(0, 100 - screenPct + bottomOverscrollPct);
     const _attachedEnt = puzzle ? puzzle.puzzleEntities.find(e => e.id === attachedEntityId) : null;
     let _scrollY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;
@@ -3275,6 +3376,7 @@ export function GameInstance({
               tempPlayerPos={tempPlayerPos}
               playerPos={playerPos}
               campItems={campItems}
+              visibleCampItemsSet={visibleCampItemsSet}
               handleCampItemClick={handleCampItemClick}
               handleCampClick={handleCampClick}
               selectedItemTypes={selectedItemTypes}

@@ -44,7 +44,7 @@ export const UNDERGROUND_PRESETS: Record<Exclude<UndergroundPresetId, 'custom'>,
   normal: {
     id: 'normal',
     targetSteps: 7,
-    numDiggers: 1,
+    numDiggers: 0,
     decoyCount: 1,
     pickaxeSurplus: 1,
     torchRadius: 52

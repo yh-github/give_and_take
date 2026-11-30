@@ -39,26 +39,40 @@ describe('Gameplay Integration & Mechanics Tests', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
     });
 
-    it('switches between levels and mounts appropriate level scenery & background', async () => {
+    it('handles item selection in inventory dock and switches between levels', async () => {
       render(<App />);
 
       await act(async () => {
         vi.advanceTimersByTime(500);
       });
 
-      // Open menu
+      // Find any rendered inventory slot item button that has an emoji
+      const slotButtons = document.querySelectorAll('button[class*="rounded-[2.5cqw]"]');
+      const activeSlot = Array.from(slotButtons).find(btn => btn.textContent.trim() !== '');
+      expect(activeSlot).toBeDefined();
+
+      // Clicking slot toggles selection state on and off
+      await act(async () => {
+        fireEvent.click(activeSlot);
+      });
+      expect(activeSlot.className).toContain('bg-amber-400');
+
+      await act(async () => {
+        fireEvent.click(activeSlot);
+      });
+      expect(activeSlot.className).not.toContain('bg-amber-400');
+
+      // Open menu and switch to River Crossing
       const gearBtn = screen.getByText('⚙️');
       await act(async () => {
         fireEvent.click(gearBtn);
       });
 
-      // Go to settings using exact string
       const genMapBtn = screen.getByText(STRINGS.he.generateMap);
       await act(async () => {
         fireEvent.click(genMapBtn);
       });
 
-      // Select River Crossing
       const select = screen.getByRole('combobox');
       await act(async () => {
         fireEvent.change(select, { target: { value: 'river_crossing' } });
@@ -72,31 +86,6 @@ describe('Gameplay Integration & Mechanics Tests', () => {
 
       // River crossing should not have the lighting settings eye icon
       expect(screen.queryByTitle('Lighting Settings')).toBeNull();
-    });
-
-    it('handles item selection in inventory dock', async () => {
-      render(<App />);
-
-      await act(async () => {
-        vi.advanceTimersByTime(500);
-      });
-
-      // Find any rendered inventory slot item button that has an emoji
-      const slotButtons = document.querySelectorAll('button[class*="rounded-[2.5cqw]"]');
-      const activeSlot = Array.from(slotButtons).find(btn => btn.textContent.trim() !== '');
-      expect(activeSlot).toBeDefined();
-
-      // Clicking slot toggles selection state
-      await act(async () => {
-        fireEvent.click(activeSlot);
-      });
-      expect(activeSlot.className).toContain('bg-amber-400');
-
-      // Clicking again deselects
-      await act(async () => {
-        fireEvent.click(activeSlot);
-      });
-      expect(activeSlot.className).not.toContain('bg-amber-400');
     });
   });
 });

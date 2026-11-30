@@ -11,6 +11,7 @@ export interface CampItemState {
   id: string;
   x: number;
   y: number;
+  zone?: number;
   isFloating?: boolean;
 }
 

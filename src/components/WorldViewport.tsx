@@ -80,6 +80,7 @@ export interface WorldViewportProps {
   tempPlayerPos: Point2D | null;
   playerPos: Point2D;
   campItems: CampItemState[];
+  visibleCampItemsSet?: Set<string> | null;
   handleCampItemClick: (e: MouseEvent, item: CampItemState) => void;
   handleCampClick: (e: MouseEvent) => void;
   selectedItemTypes: string[];
@@ -330,6 +331,7 @@ export function WorldViewport({
   tempPlayerPos,
   playerPos,
   campItems,
+  visibleCampItemsSet = null,
   handleCampItemClick,
   handleCampClick,
   selectedItemTypes,
@@ -473,6 +475,7 @@ export function WorldViewport({
           worldWidth={caveVisibilityWorldWidth}
           worldHeight={caveVisibilityWorldHeight}
           yScale={yScale}
+          bottomExtensionUnits={level.id === 'underground' ? 45 : 0}
           lighting={effectiveCaveLighting}
         />
       )}
@@ -611,8 +614,9 @@ export function WorldViewport({
         if (!itemData) return null;
         const isAlerting = alertEntityId === item.uid;
         const isUnderwaterFloating = isCampItemFloating(level, item, effectiveCampPos);
+        const isHiddenInDark = Boolean(visibleCampItemsSet && !visibleCampItemsSet.has(String(item.uid)));
         return (
-          <div key={item.uid} onClick={(e) => handleCampItemClick(e, item)} className={`absolute transform -translate-x-1/2 -translate-y-1/2 z-[115] cursor-pointer hover:scale-125 transition-transform ${isAlerting ? 'animate-troll-mad' : ''}`} style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%` }}>
+          <div key={item.uid} onClick={(e) => handleCampItemClick(e, item)} className={`absolute transform -translate-x-1/2 -translate-y-1/2 z-[115] transition-transform ${isHiddenInDark ? 'opacity-0 pointer-events-none' : 'cursor-pointer hover:scale-125'} ${isAlerting ? 'animate-troll-mad' : ''}`} style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%` }}>
             {isUnderwaterFloating ? (
               <div
                 data-testid={`floating-item-${item.id}`}
@@ -623,7 +627,12 @@ export function WorldViewport({
                 )}
               </div>
             ) : (
-              <div className="text-3xl drop-shadow-md flex items-center justify-center">
+              <div
+                data-testid={`ground-item-${item.id}`}
+                className={level.mechanics.isCaveType
+                  ? 'bg-stone-950/75 border border-amber-400/50 rounded-full w-9 h-9 flex items-center justify-center shadow-[0_3px_10px_rgba(0,0,0,0.85)] text-2xl'
+                  : 'text-3xl drop-shadow-md flex items-center justify-center'}
+              >
                 {isAlerting ? (alertReason === 'inventory_full' ? '🎒' : '🚫') : (
                   <SpriteIcon id={itemData.spriteId || itemData.id} spriteSrc={itemData.spriteSrc} emoji={itemData.emoji} />
                 )}

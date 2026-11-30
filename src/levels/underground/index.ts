@@ -30,7 +30,6 @@ const underground: LevelDefinition = {
     hasFog: false,
     isVertical: true,
     screens: 2.5,
-    nextLevelId: 'deep_cave',
   },
   specialEntityTemplate: 'mole',
   BackgroundComponent: CaveBackground,

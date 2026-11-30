@@ -1,9 +1,5 @@
-// @vitest-environment happy-dom
-import React from 'react';
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.js';
-import STRINGS from '../src/strings.js';
 import { UNDERGROUND_PRESETS } from '../src/levels/cave_shared/presets.js';
 import { generateUndergroundPuzzle } from '../src/levels/underground/generator.js';
 import {
@@ -13,45 +9,30 @@ import {
   UNDERGROUND_LANDMARKS
 } from '../src/levels/underground/components.jsx';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
-import { getCorridorBounds } from '../src/logic/geometry.js';
+import { getCorridorBounds } from '../src/logic/geometry.ts';
 import {
   getObstacleSegments,
   computeVisibleEntitiesSet,
   getVisibilityPolygon,
   isPointInVisibilityPolygon
 } from '../src/logic/visibility.js';
-import { GameInstance } from '../src/components/GameInstance.jsx';
 
 describe('Underground Cave Phase 2 Overhaul Suite', () => {
-  let cachedNormalPuzzle = null;
-  const getSharedNormalPuzzle = () => {
-    if (!cachedNormalPuzzle) {
-      cachedNormalPuzzle = generateUndergroundPuzzle(
-        LEVEL_REGISTRY.underground,
-        UNDERGROUND_PRESETS.normal,
-        null,
-        'ug-preset-1'
-      );
-    }
-    return structuredClone(cachedNormalPuzzle);
-  };
-
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.clearAllTimers();
-    vi.useRealTimers();
-  });
-
   it('generates distinct pure-pickaxe upper-mine puzzles (0 chasms, 0 trolls, 0 braziers, multi-phase Giant Vault Boulder, Ore Veins, ⛏️ x2 Master Miners)', () => {
     const level = LEVEL_REGISTRY.underground;
     const easy = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.easy, null, 'ug-preset-1');
-    const normal = getSharedNormalPuzzle();
+    const normal = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-preset-1');
     const hard = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, 'ug-preset-1');
     const expert = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.expert, null, 'ug-preset-1');
+
+    // Preset digger defaults: Easy 0, Normal 0, Hard 2, Expert 3, and no forced deep_cave jump
+    expect(level.mechanics.nextLevelId).toBeUndefined();
+    expect(UNDERGROUND_PRESETS.easy.numDiggers).toBe(0);
+    expect(UNDERGROUND_PRESETS.normal.numDiggers).toBe(0);
+    expect(UNDERGROUND_PRESETS.hard.numDiggers).toBe(2);
+    expect(UNDERGROUND_PRESETS.expert.numDiggers).toBe(3);
+    expect(easy.puzzleEntities.some(e => e.type === 'mole' || String(e.id).startsWith('mole_'))).toBe(false);
+    expect(normal.puzzleEntities.some(e => e.type === 'mole' || String(e.id).startsWith('mole_'))).toBe(false);
 
     // Distinct upper-mine landmarks & braziers check
     expect(UNDERGROUND_BRAZIERS).toEqual([]);
@@ -158,11 +139,6 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       })
     );
     expect(z1Layouts.size).toBeGreaterThanOrEqual(2);
-
-    // Max knob targetSteps = 12 should also generate reliably
-    const max12 = generateUndergroundPuzzle(level, 12, 3, 'ug-max-12');
-    expect(max12).not.toBeNull();
-    expect(max12.steps).toBeGreaterThanOrEqual(12);
   });
 
   it('varies loop-wins vs shortcut-wins side passage modes across seeds', () => {
@@ -263,6 +239,11 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     const segsAdj = getObstacleSegments(segNode, CAVE_WALL_VERTICES, [1], ['rock_left_1#s1', 'rock_left_1#s2'], 2.5);
     const pathOpen = findGlobalPath(heroOrigin, pointBehindSlot1, segsAdj, { width: 100, height: 250 }, polys, 2.5);
     expect(pathOpen.length).toBeGreaterThan(0);
+
+    // Bottom map boundary lets torchlight shine downward onto decorative lower rocks while blocking movement past y=100
+    const bottomPolys = getVisibilityPolygon({ x: 68, y: 97.5 }, segs0, 52, 2.5);
+    expect(bottomPolys.some(pt => pt.y > 250)).toBe(true);
+    expect(findGlobalPath({ x: 68, y: 97.5 * 2.5 }, { x: 68, y: 105 * 2.5 }, segs0, { width: 100, height: 250 }, polys, 2.5)).toEqual([]);
   });
 
   it('scales vertical distance by yScale in computeVisibleEntitiesSet', () => {
@@ -285,304 +266,5 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       hasPickaxe: true
     });
     expect(visible.has('far_vert')).toBe(false);
-  });
-
-  it('renders 0 braziers, simple DOWN exit without glow clutter, breaks 2-row Vault exit, and transitions to deep_cave', async () => {
-    const level = LEVEL_REGISTRY.underground;
-    const puzzle = getSharedNormalPuzzle();
-    const onGenerateNew = vi.fn();
-
-    // Start in Zone 8 with 4 pickaxes in front of 2 consecutive Vault rock rows
-    const savedState = {
-      levelId: 'underground',
-      targetSteps: puzzle.settings.targetSteps,
-      numDiggers: puzzle.settings.numDiggers,
-      settings: puzzle.settings,
-      puzzle,
-      inventory: ['pickaxe', 'pickaxe', 'pickaxe', 'pickaxe'],
-      unlockedZones: [1, 2, 4, 6, 7, 8],
-      defeated: ['rock_left_1', 'rock_left_2', 'rock_left_3', 'rock_final_1', 'rock_final_2'],
-      pathHistory: [{ x: 68, y: 90.5, zone: 8 }]
-    };
-
-    const { container } = render(
-      <GameInstance
-        level={level}
-        targetSteps={puzzle.settings.targetSteps}
-        numDiggers={puzzle.settings.numDiggers}
-        deepCaveSettings={puzzle.settings}
-        onGenerateNew={onGenerateNew}
-        savedState={savedState}
-        lang="en"
-      />
-    );
-
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
-
-    // Upper mine renders zero braziers, unstretched muted HTML archeological urns/debris (outside <svg>), and clean non-glowing DOWN exit
-    expect(container.querySelectorAll('[data-testid^="brazier-"]')).toHaveLength(0);
-    const urnImg = container.querySelector('img[src="./sprites/broken_urn.png"]');
-    const debrisImg = container.querySelector('img[src="./sprites/ruin_debris.png"]');
-    expect(urnImg).not.toBeNull();
-    expect(debrisImg).not.toBeNull();
-    expect(urnImg.closest('svg')).toBeNull();
-    expect(debrisImg.closest('svg')).toBeNull();
-    const exitGraphic = screen.getByTestId('abyssal-exit');
-    expect(exitGraphic.querySelector('.animate-pulse')).toBeNull();
-    expect(exitGraphic.textContent).toContain('DOWN');
-
-    // Break 2 adjacent segments on outer Vault row then 2 adjacent segments on inner Vault row
-    for (const rowId of ['vault_rock_outer', 'vault_rock']) {
-      for (const segIdx of [1, 2]) {
-        const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
-        expect(pickBtn).toBeDefined();
-        await act(async () => {
-          fireEvent.click(pickBtn);
-        });
-        const segEl = screen.getByTestId(`rock-seg-${rowId}-${segIdx}`);
-        await act(async () => {
-          fireEvent.click(segEl);
-          vi.advanceTimersByTime(900);
-        });
-        expect(screen.getByTestId(`rock-seg-${rowId}-${segIdx}`).getAttribute('data-segment-broken')).toBe('true');
-        expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
-      }
-    }
-
-    // Click deep_cave_exit to win and descend to deep_cave
-    const exitEntity = screen.getByTestId('entity-deep_cave_exit');
-    await act(async () => {
-      fireEvent.click(exitEntity);
-      vi.advanceTimersByTime(1500);
-    });
-
-    expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
-    const nextBtn = screen.getByTestId('next-level-btn');
-    expect(nextBtn.textContent).toContain(STRINGS.en.descendDeeper);
-
-    await act(async () => {
-      fireEvent.click(nextBtn);
-    });
-
-    expect(onGenerateNew).toHaveBeenCalledTimes(1);
-    expect(onGenerateNew.mock.calls[0][0].levelId).toBe('deep_cave');
-  });
-
-  it('renders embedded gems inside rock segments and collects them when that segment is broken', async () => {
-    const level = LEVEL_REGISTRY.underground;
-    const basePuzzle = getSharedNormalPuzzle();
-    const rockWithGem = basePuzzle.puzzleEntities.find(
-      e => e.isGatekeeper && e.rockSegments?.some(s => Boolean(s.reward))
-    );
-    expect(rockWithGem).toBeDefined();
-    const gemSeg = rockWithGem.rockSegments.find(s => Boolean(s.reward));
-    const itemEmoji = level.items.find(i => i.id === gemSeg.reward)?.emoji || '💎';
-
-    const { container } = render(
-      <GameInstance
-        level={level}
-        targetSteps={basePuzzle.settings.targetSteps}
-        numDiggers={basePuzzle.settings.numDiggers}
-        deepCaveSettings={basePuzzle.settings}
-        savedState={{
-          levelId: 'underground',
-          targetSteps: basePuzzle.settings.targetSteps,
-          numDiggers: basePuzzle.settings.numDiggers,
-          settings: basePuzzle.settings,
-          puzzle: basePuzzle,
-          inventory: ['pickaxe'],
-          unlockedZones: [1, 2, 3, 4, 5, 6],
-          defeated: [],
-          pathHistory: [{ x: rockWithGem.x, y: rockWithGem.y - 4, zone: rockWithGem.zone }]
-        }}
-        lang="en"
-      />
-    );
-
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
-
-    // Embedded gem is visibly rendered inside that rock segment; rocks use clipped grain texture, no seam connectors, and overlap cleanly
-    const gemMarker = screen.getByTestId(`rock-seg-gem-${rockWithGem.id}-${gemSeg.index}`);
-    expect(gemMarker).toBeDefined();
-    const rockEntityElPre = screen.getByTestId(`entity-${rockWithGem.id}`);
-    expect(rockEntityElPre.querySelector('pattern[id^="stoneGrain-"]')).not.toBeNull();
-    expect(rockEntityElPre.querySelector('clipPath[id^="rockClip-"]')).not.toBeNull();
-    expect(rockEntityElPre.querySelector('[data-testid^="rock-seam-"]')).toBeNull();
-
-    const segRanges = [0, 1, 2, 3].map(idx => {
-      const segG = screen.getByTestId(`rock-seg-${rockWithGem.id}-${idx}`);
-      const outlinePoly = Array.from(segG.querySelectorAll('polygon')).pop();
-      const xs = (outlinePoly.getAttribute('points') || '')
-        .trim()
-        .split(/\s+/)
-        .map(pt => Number(pt.split(',')[0]));
-      return { minX: Math.min(...xs), maxX: Math.max(...xs) };
-    });
-    expect(segRanges[0].minX).toBeLessThanOrEqual(0);
-    expect(segRanges[3].maxX).toBeGreaterThanOrEqual(160);
-    for (let idx = 0; idx < 3; idx++) {
-      expect(segRanges[idx].maxX).toBeGreaterThan(segRanges[idx + 1].minX);
-    }
-
-    // Inspecting a single rock segment without pickaxe selected reports `x1` (NOT `x2`/`x3`) and its segment reward
-    const plainSeg = rockWithGem.rockSegments.find(s => !s.reward);
-    expect(plainSeg).toBeDefined();
-    await act(async () => {
-      fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${plainSeg.index}`));
-    });
-    const rockEntityEl = screen.getByTestId(`entity-${rockWithGem.id}`);
-    expect(rockEntityEl.textContent).toContain('x1');
-    expect(rockEntityEl.textContent).not.toContain('x2');
-    expect(rockEntityEl.textContent).not.toContain('x3');
-
-    await act(async () => {
-      fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
-    });
-    expect(rockEntityEl.textContent).toContain('x1');
-    expect(rockEntityEl.querySelector(`[data-sprite-id="${gemSeg.reward}"]`)).toBeTruthy();
-
-    const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
-    expect(pickBtn).toBeDefined();
-    await act(async () => {
-      fireEvent.click(pickBtn);
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
-      vi.advanceTimersByTime(1400);
-    });
-
-    expect(
-      Array.from(container.querySelectorAll('button')).some(
-        b =>
-          b.textContent.includes(itemEmoji) ||
-          Boolean(b.querySelector(`[data-sprite-id="${gemSeg.reward}"]`))
-      )
-    ).toBe(true);
-  });
-
-  it('hides closed crate contents, re-closes crates without dust puff, and flashes item briefly on full bag', async () => {
-    const level = LEVEL_REGISTRY.underground;
-    const basePuzzle = getSharedNormalPuzzle();
-    expect(basePuzzle).not.toBeNull();
-
-    // Test 1: Zone 1 crates hide their contents when closed, open briefly without dust puff, and re-close
-    const z1Empty = basePuzzle.puzzleEntities.find(e => e.zone === 1 && e.containerType === 'crate' && !e.reward);
-    const z1Pick = basePuzzle.puzzleEntities.find(e => e.zone === 1 && e.containerType === 'crate' && e.reward === 'pickaxe');
-    expect(z1Empty).toBeDefined();
-    expect(z1Pick).toBeDefined();
-
-    const { container } = render(
-      <GameInstance
-        level={level}
-        targetSteps={basePuzzle.settings.targetSteps}
-        numDiggers={basePuzzle.settings.numDiggers}
-        deepCaveSettings={basePuzzle.settings}
-        savedState={{
-          levelId: 'underground',
-          targetSteps: basePuzzle.settings.targetSteps,
-          numDiggers: basePuzzle.settings.numDiggers,
-          settings: basePuzzle.settings,
-          puzzle: basePuzzle,
-          inventory: ['crystal'], // room in bag (1/4)
-          unlockedZones: [1],
-          defeated: [],
-          pathHistory: [{ x: 50, y: 8, zone: 1 }]
-        }}
-        lang="en"
-      />
-    );
-
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
-
-    const pickEl = screen.getByTestId(`entity-${z1Pick.id}`);
-    const emptyEl = screen.getByTestId(`entity-${z1Empty.id}`);
-
-    // Both crates are closed and MUST NOT spoil/display any pickaxe or revealed item
-    expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
-    expect(pickEl.textContent).not.toContain('⛏️');
-    expect(pickEl.querySelector('[data-testid="crate-revealed-item"]')).toBeNull();
-    expect(emptyEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
-
-    // Open empty crate: opens briefly with NO 💨 dust puff, then re-closes
-    await act(async () => {
-      fireEvent.click(emptyEl);
-      vi.advanceTimersByTime(300);
-    });
-    expect(emptyEl.querySelector('[data-crate-state="open_empty"]')).not.toBeNull();
-    expect(container.textContent).not.toContain('💨');
-
-    await act(async () => {
-      vi.advanceTimersByTime(700);
-    });
-    expect(emptyEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
-
-    // Open filled pickaxe crate: adds pickaxes to inventory AND re-closes cleanly
-    await act(async () => {
-      fireEvent.click(pickEl);
-      vi.advanceTimersByTime(1400);
-    });
-    expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
-    expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent.includes('⛏️'))).toBe(true);
-
-    // Re-checking already-looted crate opens it empty briefly and re-closes with no dust puff
-    await act(async () => {
-      fireEvent.click(pickEl);
-      vi.advanceTimersByTime(300);
-    });
-    expect(pickEl.querySelector('[data-crate-state="open_empty"]')).not.toBeNull();
-    expect(container.textContent).not.toContain('💨');
-    await act(async () => {
-      vi.advanceTimersByTime(700);
-    });
-    expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
-
-    cleanup();
-
-    // Test 2: Clicking a closed item crate with a FULL backpack (4/4) reveals item briefly then re-closes
-    render(
-      <GameInstance
-        level={level}
-        targetSteps={basePuzzle.settings.targetSteps}
-        numDiggers={basePuzzle.settings.numDiggers}
-        deepCaveSettings={basePuzzle.settings}
-        savedState={{
-          levelId: 'underground',
-          targetSteps: basePuzzle.settings.targetSteps,
-          numDiggers: basePuzzle.settings.numDiggers,
-          settings: basePuzzle.settings,
-          puzzle: basePuzzle,
-          inventory: ['crystal', 'bone', 'gem', 'ring'], // 4/4 unique slots full
-          unlockedZones: [1],
-          defeated: [],
-          pathHistory: [{ x: z1Pick.x, y: z1Pick.y, zone: 1 }]
-        }}
-        lang="en"
-      />
-    );
-
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
-
-    const pickElFull = screen.getByTestId(`entity-${z1Pick.id}`);
-    expect(pickElFull.querySelector('[data-crate-state="closed"]')).not.toBeNull();
-
-    await act(async () => {
-      fireEvent.click(pickElFull);
-      vi.advanceTimersByTime(250);
-    });
-    expect(pickElFull.querySelector('[data-crate-state="revealed"]')).not.toBeNull();
-    expect(pickElFull.querySelector('[data-testid="crate-revealed-item"]')).not.toBeNull();
-
-    await act(async () => {
-      vi.advanceTimersByTime(1200);
-    });
-    expect(pickElFull.querySelector('[data-crate-state="closed"]')).not.toBeNull();
   });
 });

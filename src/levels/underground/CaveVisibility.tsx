@@ -10,6 +10,7 @@ export interface CaveVisibilityProps {
   worldWidth?: number | null;
   worldHeight?: number | null;
   yScale?: number | null;
+  bottomExtensionUnits?: number;
   lighting?: Partial<LightingSettings>;
 }
 
@@ -22,6 +23,7 @@ const CaveVisibility = ({
   worldWidth = null,
   worldHeight = null,
   yScale = null,
+  bottomExtensionUnits = 0,
   lighting = {}
 }: CaveVisibilityProps) => {
   const {
@@ -37,6 +39,8 @@ const CaveVisibility = ({
   const effectiveWidth = worldWidth ?? 100;
   const effectiveHeight = worldHeight ?? (screens * 100);
   const effectiveYScale = yScale ?? screens;
+  const totalHeight = effectiveHeight + bottomExtensionUnits;
+  const heightPct = effectiveHeight > 0 ? (totalHeight / effectiveHeight) * 100 : 100;
 
   // Hero Y scaled to match the SVG viewBox
   const scaledHeroY = heroPos.y * effectiveYScale;
@@ -56,8 +60,9 @@ const CaveVisibility = ({
   
   return (
     <svg 
-      className="absolute inset-0 w-full h-full pointer-events-none z-[150] will-change-transform" 
-      viewBox={`0 0 ${effectiveWidth} ${effectiveHeight}`} 
+      className="absolute left-0 top-0 w-full pointer-events-none z-[150] will-change-transform" 
+      style={{ height: `${heightPct}%` }}
+      viewBox={`0 0 ${effectiveWidth} ${totalHeight}`} 
       preserveAspectRatio="none"
     >
       <defs>
@@ -89,7 +94,7 @@ const CaveVisibility = ({
 
         <mask id="caveMask">
           {/* Base: show darkness everywhere */}
-          <rect x="0" y="0" width={effectiveWidth} height={effectiveHeight} fill="white" />
+          <rect x="0" y="0" width={effectiveWidth} height={totalHeight} fill="white" />
           
           {/* Cut holes where the hero's torch & lit braziers/campfire shine */}
           {extraPaths.map((src, idx) => (
@@ -116,7 +121,7 @@ const CaveVisibility = ({
       {/* Darkness layer — visible everywhere EXCEPT the lit light pools */}
       <rect 
         x="0" y="0" 
-        width={effectiveWidth} height={effectiveHeight} 
+        width={effectiveWidth} height={totalHeight} 
         fill={darknessColor} 
         mask="url(#caveMask)"
         opacity={darknessOpacity}
