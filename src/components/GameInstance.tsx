@@ -31,6 +31,7 @@ import {
   DEFAULT_UNDERGROUND_SETTINGS,
   deriveUndergroundSettingsFromSteps,
   detectUndergroundPresetId,
+  isFogPersistentCaveStructure,
   normalizeUndergroundSettings,
   resolveCaveDarknessMode,
   type CaveDarknessMode,
@@ -649,8 +650,15 @@ export function GameInstance({
 
   const effectiveVisibleEntitiesSet = useMemo(() => {
     if (caveDarknessMode === 'darkness' || !visibleEntitiesSet) return visibleEntitiesSet;
-    return new Set([...visibleEntitiesSet, ...exploredEntityIds]);
-  }, [caveDarknessMode, visibleEntitiesSet, exploredEntityIds]);
+    if (caveDarknessMode === 'revealed') {
+      return new Set([...visibleEntitiesSet, ...exploredEntityIds]);
+    }
+    const entityById = new Map((puzzle?.puzzleEntities || []).map(e => [e.id, e]));
+    const persistentStructuralIds = exploredEntityIds.filter((id) =>
+      isFogPersistentCaveStructure(entityById.get(id), Boolean(level.mechanics.hasPickaxe))
+    );
+    return new Set([...visibleEntitiesSet, ...persistentStructuralIds]);
+  }, [caveDarknessMode, visibleEntitiesSet, exploredEntityIds, puzzle?.puzzleEntities, level.mechanics.hasPickaxe]);
 
   const effectiveVisibleBraziersSet = useMemo(() => {
     if (caveDarknessMode === 'darkness' || !visibleBraziersSet) return visibleBraziersSet;
@@ -658,7 +666,7 @@ export function GameInstance({
   }, [caveDarknessMode, visibleBraziersSet, exploredBrazierIds]);
 
   const effectiveVisibleCampItemsSet = useMemo(() => {
-    if (caveDarknessMode === 'darkness' || !visibleCampItemsSet) return visibleCampItemsSet;
+    if (caveDarknessMode !== 'revealed' || !visibleCampItemsSet) return visibleCampItemsSet;
     return new Set(campItems.map(ci => String(ci.uid)));
   }, [caveDarknessMode, visibleCampItemsSet, campItems]);
 

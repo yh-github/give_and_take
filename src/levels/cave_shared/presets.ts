@@ -195,3 +195,36 @@ export function resolveCaveDarknessMode(
   }
   return 'darkness';
 }
+
+/**
+ * Determines whether a discovered cave entity represents permanent physical
+ * architecture/barriers that remain visible under Fog-of-War (`fog` mode),
+ * as opposed to creatures, traders, containers, or loose loot that vanish
+ * outside live torch/brazier light.
+ */
+export function isFogPersistentCaveStructure(
+  ent: {
+    id?: string;
+    gateType?: string;
+    isGatekeeper?: boolean;
+    isExtraRock?: boolean;
+    containerType?: string;
+    isExit?: boolean;
+  } | null | undefined,
+  hasPickaxe = true
+): boolean {
+  if (!ent) return false;
+  if (ent.isExit) return true;
+  const isChasm = Boolean(ent.isGatekeeper && ent.gateType === 'chasm');
+  if (isChasm) return true;
+  const isStructuralRock = Boolean(
+    ((ent.isGatekeeper &&
+      hasPickaxe &&
+      ent.id !== 'final_gate' &&
+      ent.gateType !== 'chasm' &&
+      ent.gateType !== 'guardian') ||
+      ent.isExtraRock) &&
+      ent.containerType !== 'ore_vein'
+  );
+  return isStructuralRock;
+}

@@ -12,6 +12,7 @@ import { findGlobalPath } from '../src/logic/pathfinding.js';
 import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
 import {
   UNDERGROUND_PRESETS,
+  isFogPersistentCaveStructure,
   resolveCaveDarknessMode
 } from '../src/levels/cave_shared/presets.ts';
 import { DEEP_CAVE_PRESETS } from '../src/levels/deep_cave/presets.ts';
@@ -233,5 +234,22 @@ describe('Visibility & Raycasting Regression Suite', () => {
     expect(resolveCaveDarknessMode('underground', { ...UNDERGROUND_PRESETS.normal, targetSteps: 5 })).toBe('revealed');
     expect(resolveCaveDarknessMode('deep_cave', { ...DEEP_CAVE_PRESETS.normal, targetSteps: 14 })).toBe('darkness');
     expect(resolveCaveDarknessMode('shipwreck', UNDERGROUND_PRESETS.easy)).toBe('darkness');
+  });
+
+  it('keeps only cave architecture (rocks, chasms, exits) in Fog-of-War while hiding creatures and items', () => {
+    // Structural elements stay visible in Fog-of-War
+    expect(isFogPersistentCaveStructure({ id: 'rock_1', isGatekeeper: true, gateType: 'rock' }, true)).toBe(true);
+    expect(isFogPersistentCaveStructure({ id: 'extra_rock_1', isExtraRock: true }, true)).toBe(true);
+    expect(isFogPersistentCaveStructure({ id: 'chasm_1', isGatekeeper: true, gateType: 'chasm' }, true)).toBe(true);
+    expect(isFogPersistentCaveStructure({ id: 'deep_cave_exit', isExit: true, isGoal: true }, true)).toBe(true);
+
+    // Creatures, traders, guardians, containers, ore veins, and loose/treasure items vanish in Fog-of-War
+    expect(isFogPersistentCaveStructure({ id: 'troll_1', zone: 2, requires: ['gem'], reward: 'bone' }, true)).toBe(false);
+    expect(isFogPersistentCaveStructure({ id: 'mole_1', zone: 2, requires: ['mushroom'], reward: 'gold_nugget' }, true)).toBe(false);
+    expect(isFogPersistentCaveStructure({ id: 'vault_guardian', isGatekeeper: true, gateType: 'guardian' }, true)).toBe(false);
+    expect(isFogPersistentCaveStructure({ id: 'crate_1', containerType: 'crate', isPreset: 'rope' }, true)).toBe(false);
+    expect(isFogPersistentCaveStructure({ id: 'mound_1', containerType: 'mound', isPreset: 'bone' }, true)).toBe(false);
+    expect(isFogPersistentCaveStructure({ id: 'ore_vein_1', containerType: 'ore_vein', requires: ['pickaxe'] }, true)).toBe(false);
+    expect(isFogPersistentCaveStructure({ id: 'vault_treasure', isGoal: true, isPreset: 'treasure' }, true)).toBe(false);
   });
 });
