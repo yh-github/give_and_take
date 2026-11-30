@@ -378,11 +378,19 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
       expect(screen.getByTestId('water-splash-burst')).toBeDefined();
       expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
 
+      const findInvBtn = (itemId) => {
+        const spriteBtn = Array.from(document.querySelectorAll(`[data-sprite-id="${itemId}"]`))
+          .map(el => el.closest('button'))
+          .find(Boolean);
+        if (spriteBtn) return spriteBtn;
+        const emoji = shipwreck.items.find(i => i.id === itemId).emoji;
+        return screen.queryAllByText(emoji).map(el => el.closest('button')).find(Boolean);
+      };
+
       // Select Witch's required items and pay the Sea Witch
       for (const itemId of Array.from(new Set(reqItems))) {
-        const emoji = shipwreck.items.find(i => i.id === itemId).emoji;
         await act(async () => {
-          fireEvent.click(screen.getAllByText(emoji).map(el => el.closest('button')).find(Boolean));
+          fireEvent.click(findInvBtn(itemId));
         });
       }
       await act(async () => {
@@ -399,9 +407,8 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
 
       // Select chest lock key(s), then Human swims across the waterline into the dry bow Air Pocket to claim Captain's Treasure and win!
       for (const itemId of Array.from(new Set(chestReqs))) {
-        const emoji = shipwreck.items.find(i => i.id === itemId).emoji;
         await act(async () => {
-          fireEvent.click(screen.getAllByText(emoji).map(el => el.closest('button')).find(Boolean));
+          fireEvent.click(findInvBtn(itemId));
         });
       }
       await act(async () => {

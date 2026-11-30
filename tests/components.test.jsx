@@ -329,6 +329,10 @@ describe('GUI Component & Integration Tests', () => {
         <SpriteIcon id="rope" emoji="🪢" alt="Rope" testId="sprite-rope" />
         <SpriteIcon id="blowfish" emoji="🐡" alt="Lanternfish" testId="sprite-fish" />
         <SpriteIcon id="sea_witch" emoji="😈" alt="Sea Witch" testId="sprite-witch" />
+        <SpriteIcon id="miner" emoji="👷" alt="Dwarven Miner" testId="sprite-miner" />
+        <SpriteIcon id="miner_core_1" emoji="👷" alt="Dwarven Miner Core" testId="sprite-miner-prefix" />
+        <SpriteIcon id="emerald" emoji="🟩" alt="Emerald" testId="sprite-emerald" />
+        <SpriteIcon id="chalice" emoji="🏆" alt="Dwarven Chalice" testId="sprite-chalice" />
         <SpriteIcon
           id="custom_goblin"
           spriteSrc="/sprites/goblin.webp"
@@ -354,6 +358,22 @@ describe('GUI Component & Integration Tests', () => {
     const witchImg = screen.getByTestId('sprite-witch').querySelector('img');
     expect(witchImg).toBeTruthy();
     expect(witchImg.getAttribute('src')).toBe('./sprites/sea_witch.png');
+
+    const minerImg = screen.getByTestId('sprite-miner').querySelector('img');
+    expect(minerImg).toBeTruthy();
+    expect(minerImg.getAttribute('src')).toBe('./sprites/miner.png');
+
+    const minerPrefixImg = screen.getByTestId('sprite-miner-prefix').querySelector('img');
+    expect(minerPrefixImg).toBeTruthy();
+    expect(minerPrefixImg.getAttribute('src')).toBe('./sprites/miner.png');
+
+    const emeraldImg = screen.getByTestId('sprite-emerald').querySelector('img');
+    expect(emeraldImg).toBeTruthy();
+    expect(emeraldImg.getAttribute('src')).toBe('./sprites/emerald.png');
+
+    const chaliceImg = screen.getByTestId('sprite-chalice').querySelector('img');
+    expect(chaliceImg).toBeTruthy();
+    expect(chaliceImg.getAttribute('src')).toBe('./sprites/chalice.png');
 
     const imgEl = screen.getByTestId('sprite-img').querySelector('img');
     expect(imgEl).toBeTruthy();

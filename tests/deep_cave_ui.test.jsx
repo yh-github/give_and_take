@@ -520,7 +520,7 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
       await act(async () => {
         fireEvent.click(spiderEl);
       });
-      expect(container.textContent).toContain('🟩');
+      expect(container.querySelector('[data-sprite-id="emerald"]')).toBeTruthy();
     });
 
     it('passes geometry through 5-arg deepCave.getObstacleSegments so cave walls block sight and y > 256 reaches vault_treasure', () => {

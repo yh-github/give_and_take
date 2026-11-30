@@ -173,9 +173,10 @@ export function buildCaveFeatures(
       if (!isOpenFloorPoint(pt, 5.2, 1.5)) continue;
       if (Math.hypot(pt.x - campPos.x, pt.y - campPos.y) < 12) continue;
       if (landmarks.some(l => Math.hypot(l.x - pt.x, l.y - pt.y) < 18)) continue;
+      const decorKind = (['ruined_arch', 'broken_urn', 'ruin_debris'] as const)[ruinsPlaced % 3];
       landmarks.push({
-        id: `lm_ruined_arch_${lmSeq++}`,
-        kind: 'ruined_arch',
+        id: `lm_${decorKind}_${lmSeq++}`,
+        kind: decorKind,
         x: pt.x,
         y: pt.y,
         scale: 0.88 + (rng() * 0.24),

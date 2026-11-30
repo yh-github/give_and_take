@@ -462,6 +462,8 @@ export function GameEntity({
                       peekable={Boolean(ent.peekable)}
                       isVaultBoulder={ent.id === 'vault_rock'}
                       embeddedRewardEmoji={isRock && !segmentedRock && rewardItem ? rewardItem.emoji : null}
+                      embeddedRewardId={isRock && !segmentedRock && rewardItem ? (rewardItem.spriteId || rewardItem.id) : null}
+                      embeddedRewardSpriteSrc={isRock && !segmentedRock && rewardItem ? rewardItem.spriteSrc : null}
                       rockSegments={segmentedRock ? ent.rockSegments : null}
                       brokenSegmentIndices={brokenSegmentIndices}
                       breakingSegmentIndex={breakingSegmentIndex}

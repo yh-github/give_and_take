@@ -274,8 +274,10 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Upper mine renders zero braziers, shows AbyssalExitSVG, and shows embedded gems inside rocks
+    // Upper mine renders zero braziers, archeological urns/debris, and AbyssalExitSVG
     expect(container.querySelectorAll('[data-testid^="brazier-"]')).toHaveLength(0);
+    expect(container.querySelector('svg image[href="./sprites/broken_urn.png"]')).not.toBeNull();
+    expect(container.querySelector('svg image[href="./sprites/ruin_debris.png"]')).not.toBeNull();
     expect(screen.getByTestId('abyssal-exit')).toBeDefined();
 
     // Break 3 adjacent segments on Giant Vault Boulder (1, 2, 3) to open the passage into Zone 9
@@ -364,7 +366,13 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(1400);
     });
 
-    expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent.includes(itemEmoji))).toBe(true);
+    expect(
+      Array.from(container.querySelectorAll('button')).some(
+        b =>
+          b.textContent.includes(itemEmoji) ||
+          Boolean(b.querySelector(`[data-sprite-id="${gemSeg.reward}"]`))
+      )
+    ).toBe(true);
   });
 
   it('hides closed crate contents, re-closes crates without dust puff, and flashes item briefly on full bag', async () => {

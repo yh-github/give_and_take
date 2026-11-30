@@ -21,8 +21,25 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     kind: 'image',
     src: './sprites/sea_witch.png',
     alt: 'Sea Witch'
+  },
+  miner: {
+    kind: 'image',
+    src: './sprites/miner.png',
+    alt: 'Dwarven Miner'
+  },
+  emerald: {
+    kind: 'image',
+    src: './sprites/emerald.png',
+    alt: 'Emerald'
+  },
+  chalice: {
+    kind: 'image',
+    src: './sprites/chalice.png',
+    alt: 'Dwarven Chalice'
   }
 };
+
+const ENTITY_SPRITE_PREFIXES = ['miner'] as const;
 
 export function resolveSpriteAsset(id?: string | null, spriteSrc?: string | null): SpriteAsset | null {
   if (spriteSrc) {
@@ -33,7 +50,14 @@ export function resolveSpriteAsset(id?: string | null, spriteSrc?: string | null
     };
   }
   if (!id) return null;
-  return SPRITE_REGISTRY[id] || null;
+  if (SPRITE_REGISTRY[id]) return SPRITE_REGISTRY[id];
+
+  for (const prefix of ENTITY_SPRITE_PREFIXES) {
+    if (id.startsWith(`${prefix}_`) && SPRITE_REGISTRY[prefix]) {
+      return SPRITE_REGISTRY[prefix];
+    }
+  }
+  return null;
 }
 
 export function hasCustomSprite(id?: string | null, spriteSrc?: string | null): boolean {

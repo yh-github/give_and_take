@@ -143,6 +143,34 @@ export function renderCaveLandmarkSVG(lm: CaveLandmark, idPrefix = 'cave') {
           <circle cx="5.2" cy="1.4" r="0.6" fill="#4a392e" />
         </g>
       );
+    case 'broken_urn':
+      return (
+        <g key={lm.id} transform={tf} opacity="0.92">
+          <ellipse cx="0" cy="4.2" rx="5.4" ry="1.8" fill="#090706" opacity="0.6" />
+          <image
+            href="./sprites/broken_urn.png"
+            x="-6.5"
+            y="-6.5"
+            width="13"
+            height="13"
+            preserveAspectRatio="xMidYMid meet"
+          />
+        </g>
+      );
+    case 'ruin_debris':
+      return (
+        <g key={lm.id} transform={tf} opacity="0.92">
+          <ellipse cx="0" cy="4.6" rx="5.8" ry="1.9" fill="#090706" opacity="0.6" />
+          <image
+            href="./sprites/ruin_debris.png"
+            x="-7"
+            y="-7"
+            width="14"
+            height="14"
+            preserveAspectRatio="xMidYMid meet"
+          />
+        </g>
+      );
     default:
       return null;
   }
@@ -971,6 +999,8 @@ export interface CaveRockSVGProps {
   peekable?: boolean;
   isVaultBoulder?: boolean;
   embeddedRewardEmoji?: string | null;
+  embeddedRewardId?: string | null;
+  embeddedRewardSpriteSrc?: string | null;
   rockSegments?: readonly RockSegmentSpec[] | null;
   brokenSegmentIndices?: readonly number[];
   breakingSegmentIndex?: number | null;
@@ -1003,6 +1033,8 @@ export const CaveRockSVG = memo(({
   peekable = false,
   isVaultBoulder = false,
   embeddedRewardEmoji = null,
+  embeddedRewardId = null,
+  embeddedRewardSpriteSrc = null,
   rockSegments = null,
   brokenSegmentIndices = [],
   breakingSegmentIndex = null,
@@ -1140,36 +1172,71 @@ export const CaveRockSVG = memo(({
                     strokeWidth="2.2"
                     vectorEffect="non-scaling-stroke"
                   />
-                  {boulder.facets.map((facet, fIdx) => {
-                    const lighting = calculateFacetLighting(facet, heroPos, yScale);
-                    const p = facet.pts;
-                    return (
-                      <polygon
-                        key={facet.id || fIdx}
-                        points={`${p[0].x},${p[0].y} ${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`}
-                        fill={lighting.color}
-                        stroke={isVaultBoulder ? '#1e293b' : '#14110e'}
-                        strokeWidth="1.4"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    );
-                  })}
+                  {(() => {
+                    const hasGem = Boolean(seg.reward);
+                    let frontLipIdx = -1;
+                    if (hasGem && boulder.facets.length > 0) {
+                      let maxAvgY = -Infinity;
+                      boulder.facets.forEach((f, fIdx) => {
+                        const avgY = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
+                        if (avgY > maxAvgY) {
+                          maxAvgY = avgY;
+                          frontLipIdx = fIdx;
+                        }
+                      });
+                    }
 
-                  {/* Embedded visible gem / ore nugget */}
-                  {seg.reward && (
-                    <g data-testid={`rock-seg-gem-${seed}-${idx}`}>
-                      <circle cx={cx} cy={34} r="13.5" fill="#fbbf24" opacity="0.22" />
-                      <circle cx={cx} cy={34} r="10.5" fill="#1c1917" stroke="#f59e0b" strokeWidth="1.5" />
-                      <SvgEmbeddedSprite
-                        id={rewardDef?.spriteId || seg.reward}
-                        spriteSrc={rewardDef?.spriteSrc}
-                        emoji={rewardDef?.emoji || '💎'}
-                        x={cx}
-                        y={34}
-                        size={17}
-                      />
-                    </g>
-                  )}
+                    const renderFacet = (facet: OrganicBoulderFacet, fIdx: number) => {
+                      const lighting = calculateFacetLighting(facet, heroPos, yScale);
+                      const p = facet.pts;
+                      return (
+                        <polygon
+                          key={facet.id || fIdx}
+                          points={`${p[0].x},${p[0].y} ${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`}
+                          fill={lighting.color}
+                          stroke={isVaultBoulder ? '#1e293b' : '#14110e'}
+                          strokeWidth="1.4"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      );
+                    };
+
+                    const gemY = 30;
+                    const gemAngle = (hashSeed(`${seed}_gem_${idx}`) % 25) - 12;
+
+                    return (
+                      <>
+                        {boulder.facets.map((facet, fIdx) =>
+                          fIdx === frontLipIdx ? null : renderFacet(facet, fIdx)
+                        )}
+
+                        {seg.reward && (
+                          <g
+                            data-testid={`rock-seg-gem-${seed}-${idx}`}
+                            transform={`rotate(${gemAngle} ${cx} ${gemY})`}
+                          >
+                            <path
+                              d={`M ${cx - 8} ${gemY - 2} L ${cx - 3} ${gemY - 9} L ${cx + 5} ${gemY - 7} L ${cx + 9} ${gemY + 1} L ${cx + 4} ${gemY + 7} L ${cx - 6} ${gemY + 6} Z`}
+                              fill="#0c0a09"
+                              stroke="#292524"
+                              strokeWidth="1.2"
+                              opacity="0.92"
+                            />
+                            <SvgEmbeddedSprite
+                              id={rewardDef?.spriteId || seg.reward}
+                              spriteSrc={rewardDef?.spriteSrc}
+                              emoji={rewardDef?.emoji || '💎'}
+                              x={cx}
+                              y={gemY}
+                              size={19}
+                            />
+                          </g>
+                        )}
+
+                        {frontLipIdx >= 0 && renderFacet(boulder.facets[frontLipIdx], frontLipIdx)}
+                      </>
+                    );
+                  })()}
 
                   {isBreakingThis && (
                     <g>
@@ -1417,19 +1484,23 @@ export const CaveRockSVG = memo(({
           )}
 
           {/* Embedded mineral pocket for treasure-bearing boulders */}
-          {embeddedRewardEmoji && (
+          {(embeddedRewardId || embeddedRewardEmoji) && (
             <g>
-              <circle cx="75" cy="34" r="14" fill="#fbbf24" opacity="0.22" />
-              <circle cx="75" cy="34" r="10.5" fill="#1c1917" stroke="#f59e0b" strokeWidth="1.6" />
-              <text
-                x="75"
-                y="35.5"
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize="15"
-              >
-                {embeddedRewardEmoji}
-              </text>
+              <path
+                d="M 65 30 L 71 22 L 80 24 L 85 33 L 79 41 L 68 39 Z"
+                fill="#0c0a09"
+                stroke="#292524"
+                strokeWidth="1.3"
+                opacity="0.92"
+              />
+              <SvgEmbeddedSprite
+                id={embeddedRewardId}
+                spriteSrc={embeddedRewardSpriteSrc}
+                emoji={embeddedRewardEmoji || '💎'}
+                x={75}
+                y={32}
+                size={19}
+              />
             </g>
           )}
 

@@ -81,7 +81,9 @@ export type CaveLandmarkKind =
   | 'vault_sanctum'
   | 'abyss_exit_sanctum'
   | 'mine_timbers'
-  | 'rubble_pile';
+  | 'rubble_pile'
+  | 'broken_urn'
+  | 'ruin_debris';
 
 export interface CaveLandmark {
   id: string;

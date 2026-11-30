@@ -205,7 +205,7 @@ describe('Phase 3: Deep Cave Puzzle-First Generator', () => {
     expect(p.geometry.landmarks.length).toBeGreaterThanOrEqual(2);
     expect(p.geometry.landmarks.some(l => l.kind === 'vault_sanctum')).toBe(true);
     for (const lm of p.geometry.landmarks) {
-      expect(['mushroom_grove', 'ruined_arch', 'vault_sanctum']).toContain(lm.kind);
+      expect(['mushroom_grove', 'ruined_arch', 'vault_sanctum', 'broken_urn', 'ruin_debris']).toContain(lm.kind);
     }
 
     expect(p.puzzleEntities.some(e => e.id?.startsWith('bat_'))).toBe(false);
