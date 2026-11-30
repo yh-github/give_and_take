@@ -1,5 +1,6 @@
 import type { SpriteAsset } from './types.ts';
 import { LanternfishSprite } from './items/LanternfishSprite.tsx';
+import { GoldNuggetSprite } from './items/GoldNuggetSprite.tsx';
 
 /**
  * Central sprite registry mapping item/entity IDs (or explicit `spriteId` keys)
@@ -16,6 +17,11 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     kind: 'svg',
     Component: LanternfishSprite,
     label: 'Lanternfish'
+  },
+  gold_nugget: {
+    kind: 'svg',
+    Component: GoldNuggetSprite,
+    label: 'Gold Nugget'
   },
   sea_witch: {
     kind: 'image',

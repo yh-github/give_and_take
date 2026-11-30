@@ -23,13 +23,13 @@ import type {
   PuzzleEntity
 } from '../../types/index.ts';
 
-// Pure pickaxe mine: exclude rope/pickaxe/mushroom from generic barter pools
+// Pure pickaxe mine: exclude rope/pickaxe/mushroom/crystal ball from upper-mine pools
 const BARTER_ITEMS = CAVE_ITEMS
   .map(i => i.id)
-  .filter(id => id !== 'pickaxe' && id !== 'rope' && id !== 'mushroom');
+  .filter(id => id !== 'pickaxe' && id !== 'rope' && id !== 'mushroom' && id !== 'crystal');
 
-const ORE_REWARD_CANDIDATES = ['gem', 'crystal', 'gold_nugget', 'emerald'];
-const MOUND_ITEMS = new Set(['bone', 'relic', 'crystal', 'gold_nugget', 'gem', 'emerald']);
+const ORE_REWARD_CANDIDATES = ['gold_nugget', 'emerald', 'gem'];
+const MOUND_ITEMS = new Set(['bone', 'relic', 'gold_nugget', 'gem', 'emerald']);
 
 const ITEM_META = Object.fromEntries(CAVE_ITEMS.map(i => [i.id, i]));
 

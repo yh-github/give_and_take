@@ -97,6 +97,7 @@ export interface WorldViewportProps {
   breakingRockIds: Record<string, boolean>;
   crackingRockIds?: Record<string, boolean>;
   breakingRockSegment?: Record<string, number | null>;
+  selectedRockSegment?: { entityId: string; segmentIndex: number } | null;
   openingCrateIds?: Record<string, boolean>;
   bridgingChasmIds?: Record<string, boolean>;
   inventory?: readonly string[];
@@ -346,6 +347,7 @@ export function WorldViewport({
   breakingRockIds,
   crackingRockIds = {},
   breakingRockSegment = {},
+  selectedRockSegment = null,
   openingCrateIds = {},
   bridgingChasmIds,
   inventory = [],
@@ -704,6 +706,7 @@ export function WorldViewport({
           breakingRockIds={breakingRockIds}
           crackingRockIds={crackingRockIds}
           breakingRockSegment={breakingRockSegment}
+          selectedRockSegment={selectedRockSegment}
           openingCrateIds={openingCrateIds}
           bridgingChasmIds={bridgingChasmIds}
           inventory={inventory}

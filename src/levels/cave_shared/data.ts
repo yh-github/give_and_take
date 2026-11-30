@@ -7,7 +7,7 @@ import type { EntityTemplate, ItemDefinition } from '../../types/index.ts';
  */
 
 export const CAVE_ITEMS: ItemDefinition[] = [
-  { id: 'crystal', name: 'Crystal', emoji: '🔮' },
+  { id: 'crystal', name: 'Crystal Ball', emoji: '🔮' },
   { id: 'gold_nugget', name: 'Gold Nugget', emoji: '🪙' },
   { id: 'mushroom', name: 'Mushroom', emoji: '🍄' },
   { id: 'emerald', name: 'Emerald', emoji: '🟩' },

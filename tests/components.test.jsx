@@ -332,6 +332,7 @@ describe('GUI Component & Integration Tests', () => {
         <SpriteIcon id="miner" emoji="👷" alt="Dwarven Miner" testId="sprite-miner" />
         <SpriteIcon id="miner_core_1" emoji="👷" alt="Dwarven Miner Core" testId="sprite-miner-prefix" />
         <SpriteIcon id="emerald" emoji="🟩" alt="Emerald" testId="sprite-emerald" />
+        <SpriteIcon id="gold_nugget" emoji="🪙" alt="Gold Nugget" testId="sprite-gold-nugget" />
         <SpriteIcon id="chalice" emoji="🏆" alt="Dwarven Chalice" testId="sprite-chalice" />
         <SpriteIcon
           id="custom_goblin"
@@ -343,6 +344,7 @@ describe('GUI Component & Integration Tests', () => {
         <SpriteIcon id="unregistered_item" emoji="💎" testId="sprite-fallback" />
         <svg viewBox="0 0 100 100">
           <SvgEmbeddedSprite id="rope" emoji="🪢" x={50} y={50} size={24} />
+          <SvgEmbeddedSprite id="gold_nugget" emoji="🪙" x={65} y={35} size={22} />
           <SvgEmbeddedSprite id="img_item" spriteSrc="/sprites/gem.png" emoji="💎" x={20} y={20} size={20} />
           <SvgEmbeddedSprite id="plain_item" emoji="⭐" x={80} y={80} size={20} />
         </svg>
@@ -370,6 +372,8 @@ describe('GUI Component & Integration Tests', () => {
     const emeraldImg = screen.getByTestId('sprite-emerald').querySelector('img');
     expect(emeraldImg).toBeTruthy();
     expect(emeraldImg.getAttribute('src')).toBe('./sprites/emerald.png');
+
+    expect(screen.getByTestId('sprite-gold-nugget').querySelector('svg')).toBeTruthy();
 
     const chaliceImg = screen.getByTestId('sprite-chalice').querySelector('img');
     expect(chaliceImg).toBeTruthy();

@@ -227,6 +227,7 @@ export function GameInstance({
   const [alertReason, setAlertReason] = useState<AlertReason>(null);
   const [isInventoryFullAlert, setIsInventoryFullAlert] = useState(false);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+  const [selectedRockSegment, setSelectedRockSegment] = useState<{ entityId: string; segmentIndex: number } | null>(null);
   const [flyingItem, setFlyingItem] = useState<FlyingItemState | null>(null);
   const [tempPlayerPos, setTempPlayerPos] = useState<PathHistoryPoint | null>(null);
   const [envItemState, setEnvItemState] = useState<string>(() => savedState?.envItemState || 'active');
@@ -1107,7 +1108,7 @@ export function GameInstance({
       setDolphinState(prevState.dolphinState);
       setDolphinYPos(prevState.dolphinYPos ?? (prevState.dolphinState === 'idle_deep' ? 58 : 22));
     }
-    setHistoryStack(prev => prev.slice(0, -1)); setSelectedItemTypes([]); setSelectedEntityId(null);
+    setHistoryStack(prev => prev.slice(0, -1)); setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
     setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
     setMassFlyingTreasures([]);
   };
@@ -1139,6 +1140,7 @@ export function GameInstance({
     setLitBraziers([]);
     setSelectedItemTypes([]);
     setSelectedEntityId(null);
+    setSelectedRockSegment(null);
     setHistoryStack([]);
     setIsVictorious(false);
     setShowTrophy(false);
@@ -1534,6 +1536,7 @@ export function GameInstance({
         setDefeated([...currentDefeated]);
       }
       setSelectedEntityId(null);
+      setSelectedRockSegment(null);
 
       if (isFinalPhaseDefeat && entity.isGatekeeper && entity.unlocksZones) {
         entity.unlocksZones.forEach(z => unlockedZonesSim.add(z));
@@ -2206,6 +2209,7 @@ export function GameInstance({
   const triggerAirPocketBlocked = useCallback(() => {
     setSelectedItemTypes([]);
     setSelectedEntityId(null);
+    setSelectedRockSegment(null);
     const curPos = pathHistory[pathHistory.length - 1];
     if (curPos && curPos.y > AIR_POCKET_Y + 1) {
       const approachPath = navigateTo(80, 37, 4, 3, false);
@@ -2514,7 +2518,23 @@ export function GameInstance({
         saveHistory();
         setBuriedEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
       }
-      setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
+      if (segmentedRock && targetSegIndex >= 0) {
+        const sameSegSelected =
+          selectedEntityId === entity.id &&
+          selectedRockSegment?.entityId === entity.id &&
+          selectedRockSegment.segmentIndex === targetSegIndex;
+        if (sameSegSelected) {
+          setSelectedEntityId(null);
+      setSelectedRockSegment(null);
+          setSelectedRockSegment(null);
+        } else {
+          setSelectedEntityId(entity.id);
+          setSelectedRockSegment({ entityId: entity.id, segmentIndex: targetSegIndex });
+        }
+      } else {
+        setSelectedRockSegment(null);
+        setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
+      }
       return;
     }
 
@@ -2698,6 +2718,11 @@ export function GameInstance({
     if (isInspectOnly) {
       saveHistory(historyPathOverride);
       setSelectedEntityId(entity.id);
+      setSelectedRockSegment(
+        segmentedRock && targetSegIndex >= 0
+          ? { entityId: entity.id, segmentIndex: targetSegIndex }
+          : null
+      );
       if (isClamEntity(entity) && !buriedEntities.includes(entity.id)) {
         setBuriedEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
       }
@@ -2815,6 +2840,8 @@ export function GameInstance({
 
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
+      setSelectedRockSegment(null);
+        setSelectedRockSegment(null);
 
         if (liveSegReward) {
           const rewardDef = level.items.find(i => i.id === liveSegReward);
@@ -2862,6 +2889,8 @@ export function GameInstance({
         setDefeated(prev => (prev.includes(liveNextToken) ? prev : [...prev, liveNextToken]));
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
+      setSelectedRockSegment(null);
+        setSelectedRockSegment(null);
         scheduleTimeout(() => {
           setIsAnimatingLoot(false);
           setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
@@ -3260,6 +3289,7 @@ export function GameInstance({
               breakingRockIds={breakingRockIds}
               crackingRockIds={crackingRockIds}
               breakingRockSegment={breakingRockSegment}
+              selectedRockSegment={selectedRockSegment}
               openingCrateIds={openingCrateIds}
               bridgingChasmIds={bridgingChasmIds}
               inventory={inventory}

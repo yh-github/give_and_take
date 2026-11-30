@@ -12,7 +12,8 @@ import type {
   OrganicBoulderFacet,
   Point2D,
   ProceduralGeometry,
-  RockSegmentSpec
+  RockSegmentSpec,
+  Vector3D
 } from '../../types/index.ts';
 
 export const CampIcon = () => (
@@ -832,11 +833,42 @@ export const ChasmSVG = memo(({
   );
 });
 
+interface StonePalette {
+  dark: readonly [number, number, number];
+  light: readonly [number, number, number];
+  seam: string;
+}
+
+const STONE_PALETTES: readonly StonePalette[] = [
+  { dark: [36, 37, 40], light: [148, 151, 158], seam: '#0b0c0e' }, // Granite slate
+  { dark: [42, 38, 34], light: [160, 150, 136], seam: '#120f0c' }, // Weathered limestone
+  { dark: [28, 30, 34], light: [122, 126, 134], seam: '#08090b' }, // Dark basalt
+  { dark: [44, 39, 38], light: [152, 140, 134], seam: '#120e0d' }, // Ironstone grey
+  { dark: [33, 39, 46], light: [134, 148, 162], seam: '#0a0d12' }  // Blue-grey shale
+];
+
+const VAULT_STONE_PALETTE: StonePalette = {
+  dark: [24, 28, 38],
+  light: [112, 128, 150],
+  seam: '#07090f'
+};
+
+function shadeStoneFacet(intensity: number, paletteIdx = 0, isVault = false): string {
+  const pal = isVault ? VAULT_STONE_PALETTE : STONE_PALETTES[Math.abs(paletteIdx) % STONE_PALETTES.length];
+  const r = Math.round(pal.dark[0] + intensity * (pal.light[0] - pal.dark[0]));
+  const g = Math.round(pal.dark[1] + intensity * (pal.light[1] - pal.dark[1]));
+  const b = Math.round(pal.dark[2] + intensity * (pal.light[2] - pal.dark[2]));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 interface CaveBoulder {
   id: string;
   localX: number;
   vertices: Point2D[];
   facets: OrganicBoulderFacet[];
+  paletteIdx?: number;
+  cracks?: string[];
+  speckles?: Array<{ x: number; y: number; r: number; fill: string }>;
 }
 
 function buildCaveRockMesh(
@@ -944,47 +976,137 @@ function buildSegmentedCaveRocks(
   const boulders: CaveBoulder[] = [];
 
   for (let i = 0; i < n; i++) {
-    const cx = i * slotW + slotW * 0.5;
-    const cy = 35 + ((hashSeed(`${seedStr}_scy_${i}`) % 100) / 100 - 0.5) * 6;
-    const rx = slotW * 0.44;
-    const ry = 21 + (hashSeed(`${seedStr}_sry_${i}`) % 5);
-    const numPts = 8;
+    const bSeed = `${seedStr}_seg_${i}`;
+    const bHash = hashSeed(bSeed);
+    const paletteIdx = hashSeed(`${bSeed}_pal`) % STONE_PALETTES.length;
+    const cxJitter = ((hashSeed(`${bSeed}_cx`) % 100) / 100 - 0.5) * 4.5;
+    const cx = i * slotW + slotW * 0.5 + cxJitter;
+    const cy = 35 + ((hashSeed(`${bSeed}_cy`) % 100) / 100 - 0.5) * 10;
+    const rx = slotW * (0.56 + (hashSeed(`${bSeed}_rx`) % 9) * 0.01);
+    const ry = 22 + (hashSeed(`${bSeed}_ry`) % 8);
+    const isFirst = i === 0;
+    const isLast = i === n - 1;
+    const minX = isFirst ? -5 : i * slotW - 7;
+    const maxX = isLast ? 165 : (i + 1) * slotW + 7;
+
+    const numOuter = 7 + (bHash % 4); // 7..10 irregular outer edges
+    const baseAngle = ((hashSeed(`${bSeed}_ang`) % 100) / 100) * (Math.PI / numOuter);
+    const skewY = ((hashSeed(`${bSeed}_sky`) % 100) / 100 - 0.5) * 0.18;
     const vertices: Point2D[] = [];
-    for (let p = 0; p < numPts; p++) {
-      const angle = (p / numPts) * Math.PI * 2;
-      const jitter = 0.86 + ((hashSeed(`${seedStr}_spt_${i}_${p}`) % 100) / 100) * 0.24;
-      const vx = Math.max(i * slotW + 1.5, Math.min((i + 1) * slotW - 1.5, cx + Math.cos(angle) * rx * jitter));
-      const vy = Math.max(6, Math.min(64, cy + Math.sin(angle) * ry * jitter));
+    for (let p = 0; p < numOuter; p++) {
+      const a = baseAngle + (p / numOuter) * Math.PI * 2;
+      const rJ = 0.72 + ((hashSeed(`${bSeed}_pt_${p}`) % 100) / 100) * 0.44;
+      const flatBias = p % 3 === 1 ? 0.9 : 1.04;
+      let vx = cx + Math.cos(a) * rx * rJ * flatBias;
+      let vy = cy + Math.sin(a + skewY) * ry * rJ;
+      if (isFirst && Math.cos(a) < -0.55) vx = Math.min(vx, -2);
+      if (isLast && Math.cos(a) > 0.55) vx = Math.max(vx, 162);
+      vx = Math.max(minX, Math.min(maxX, vx));
+      vy = Math.max(4, Math.min(66, vy));
       vertices.push({ x: vx, y: vy });
     }
-    const peak: Point2D = {
-      x: cx + ((hashSeed(`${seedStr}_spk_x_${i}`) % 100) / 100 - 0.5) * 4,
-      y: cy - 3 + ((hashSeed(`${seedStr}_spk_y_${i}`) % 100) / 100 - 0.5) * 4
+
+    // Off-center chiseled inner plateau polygon (3 or 4 vertices) for realistic rocky planes
+    const ridgeCenter: Point2D = {
+      x: cx + ((hashSeed(`${bSeed}_pkx`) % 100) / 100 - 0.5) * (rx * 0.32),
+      y: cy - 3 + ((hashSeed(`${bSeed}_pky`) % 100) / 100 - 0.5) * (ry * 0.28)
     };
-    const facets: OrganicBoulderFacet[] = [];
-    for (let f = 0; f < numPts; f += 2) {
-      const p1 = vertices[f];
-      const p2 = vertices[(f + 1) % numPts];
-      const p3 = vertices[(f + 2) % numPts];
-      const fcx = (p1.x + p2.x + p3.x + peak.x) * 0.25;
-      const fcy = (p1.y + p2.y + p3.y + peak.y) * 0.25;
-      const mapCentroid: Point2D = isVerticalCollar
-        ? { x: xRight - (fcy / 70) * widthW, y: yTop + (fcx / 160) * heightW }
-        : { x: xLeft + (fcx / 160) * widthW, y: yTop + (fcy / 70) * heightW };
-      const du = (fcx - cx) / Math.max(4, rx);
-      const dv = (fcy - cy) / Math.max(4, ry);
-      const nx = isVerticalCollar ? -dv * 0.85 : du * 0.78;
-      const ny = isVerticalCollar ? du * 0.78 : dv * 0.85;
-      const nz = Math.sqrt(Math.max(0.2, 1 - nx * nx - ny * ny));
-      const len = Math.hypot(nx, ny, nz) || 1;
-      facets.push({
-        id: `seg_f_${i}_${f}`,
-        pts: [p1, p2, p3, peak],
-        mapCentroid,
-        normal: { x: nx / len, y: ny / len, z: nz / len }
+    const innerCount = 3 + (hashSeed(`${bSeed}_in`) % 2);
+    const innerPts: Point2D[] = [];
+    for (let k = 0; k < innerCount; k++) {
+      const ia = baseAngle * 0.7 + (k / innerCount) * Math.PI * 2;
+      const ir = 0.36 + ((hashSeed(`${bSeed}_inr_${k}`) % 100) / 100) * 0.16;
+      innerPts.push({
+        x: Math.max(minX + 6, Math.min(maxX - 6, ridgeCenter.x + Math.cos(ia) * rx * ir)),
+        y: Math.max(10, Math.min(58, ridgeCenter.y + Math.sin(ia) * ry * ir))
       });
     }
-    boulders.push({ id: `seg_b_${i}`, localX: cx, vertices, facets });
+
+    const toMapCentroid = (fcx: number, fcy: number): Point2D =>
+      isVerticalCollar
+        ? { x: xRight - (fcy / 70) * widthW, y: yTop + (fcx / 160) * heightW }
+        : { x: xLeft + (fcx / 160) * widthW, y: yTop + (fcy / 70) * heightW };
+
+    const makeNormal = (fcx: number, fcy: number, flatTop = false): Vector3D => {
+      if (flatTop) {
+        return {
+          x: isVerticalCollar ? -0.14 : 0.12,
+          y: isVerticalCollar ? 0.12 : -0.18,
+          z: 0.97
+        };
+      }
+      const du = (fcx - cx) / Math.max(4, rx);
+      const dv = (fcy - cy) / Math.max(4, ry);
+      const nx = isVerticalCollar ? -dv * 0.86 : du * 0.82;
+      const ny = isVerticalCollar ? du * 0.82 : dv * 0.86;
+      const nz = Math.sqrt(Math.max(0.14, 1 - nx * nx - ny * ny));
+      const len = Math.hypot(nx, ny, nz) || 1;
+      return { x: nx / len, y: ny / len, z: nz / len };
+    };
+
+    const facets: OrganicBoulderFacet[] = [];
+
+    // Beveled stone planes connecting outer ring edges to inner plateau vertices
+    for (let p = 0; p < numOuter; p++) {
+      const p1 = vertices[p];
+      const p2 = vertices[(p + 1) % numOuter];
+      const iIdx1 = Math.floor((p / numOuter) * innerCount) % innerCount;
+      const iIdx2 = Math.floor(((p + 1) / numOuter) * innerCount) % innerCount;
+      const pts: [Point2D, Point2D, Point2D, Point2D] = iIdx1 === iIdx2
+        ? [p1, p2, innerPts[iIdx1], innerPts[iIdx1]]
+        : [p1, p2, innerPts[iIdx2], innerPts[iIdx1]];
+      const fcx = pts.reduce((s, q) => s + q.x, 0) / pts.length;
+      const fcy = pts.reduce((s, q) => s + q.y, 0) / pts.length;
+      facets.push({
+        id: `seg_f_${i}_${p}`,
+        pts,
+        mapCentroid: toMapCentroid(fcx, fcy),
+        normal: makeNormal(fcx, fcy)
+      });
+    }
+
+    // Chiseled top stone plateau facet
+    const pCx = innerPts.reduce((s, q) => s + q.x, 0) / innerPts.length;
+    const pCy = innerPts.reduce((s, q) => s + q.y, 0) / innerPts.length;
+    const plateauPts: [Point2D, Point2D, Point2D, Point2D] = [
+      innerPts[0],
+      innerPts[1],
+      innerPts[2],
+      innerPts[innerPts.length - 1]
+    ];
+    facets.push({
+      id: `seg_top_${i}`,
+      pts: plateauPts,
+      mapCentroid: toMapCentroid(pCx, pCy),
+      normal: makeNormal(pCx, pCy, true)
+    });
+
+    // Natural hairline fractures across rock planes
+    const cracks: string[] = [];
+    const vStart = vertices[hashSeed(`${bSeed}_ck1`) % numOuter];
+    const m1 = innerPts[hashSeed(`${bSeed}_ck2`) % innerCount];
+    const midCrack = {
+      x: (vStart.x + m1.x) * 0.5 + ((hashSeed(`${bSeed}_ck3`) % 7) - 3),
+      y: (vStart.y + m1.y) * 0.5 + ((hashSeed(`${bSeed}_ck4`) % 7) - 3)
+    };
+    cracks.push(`M ${vStart.x.toFixed(1)} ${vStart.y.toFixed(1)} L ${midCrack.x.toFixed(1)} ${midCrack.y.toFixed(1)} L ${m1.x.toFixed(1)} ${m1.y.toFixed(1)}`);
+    if (bHash % 2 === 0) {
+      const vAlt = vertices[(hashSeed(`${bSeed}_ck5`) + 3) % numOuter];
+      cracks.push(`M ${midCrack.x.toFixed(1)} ${midCrack.y.toFixed(1)} L ${((midCrack.x + vAlt.x) * 0.5).toFixed(1)} ${((midCrack.y + vAlt.y) * 0.5).toFixed(1)}`);
+    }
+
+    // Subtle mineral grain flecks
+    const speckles = [0, 1, 2].map(sp => {
+      const sh = hashSeed(`${bSeed}_sp_${sp}`);
+      return {
+        x: Math.round((cx + ((sh % 100) / 100 - 0.5) * rx * 0.95) * 10) / 10,
+        y: Math.round((cy + (((sh >> 3) % 100) / 100 - 0.5) * ry * 0.85) * 10) / 10,
+        r: 0.9 + (sh % 3) * 0.4,
+        fill: sp % 2 === 0 ? '#18181b' : '#cbd5e1'
+      };
+    });
+
+    boulders.push({ id: `seg_b_${i}`, localX: cx, vertices, facets, paletteIdx, cracks, speckles });
   }
   return boulders;
 }
@@ -1120,16 +1242,16 @@ export const CaveRockSVG = memo(({
                       <ellipse cx={cx} cy={36} rx={slotW * 0.38} ry="12" fill="#0891b2" opacity="0.24" />
                     )}
                     {/* Low cleared floor scree showing open gap */}
-                    {boulder.facets.slice(0, 2).map((facet, fIdx) => {
+                    {boulder.facets.slice(0, 4).map((facet, fIdx) => {
                       const lighting = calculateFacetLighting(facet, heroPos, yScale);
-                      const p = facet.pts;
+                      const stoneColor = shadeStoneFacet(lighting.intensity, boulder.paletteIdx ?? idx, isVaultBoulder);
                       return (
                         <polygon
                           key={`scree-${fIdx}`}
-                          points={`${p[0].x},${p[0].y * 0.24 + 44} ${p[1].x},${p[1].y * 0.24 + 44} ${p[2].x},${p[2].y * 0.24 + 44} ${p[3].x},${p[3].y * 0.24 + 44}`}
-                          fill={lighting.color}
+                          points={facet.pts.map(pt => `${pt.x.toFixed(1)},${(pt.y * 0.24 + 44).toFixed(1)}`).join(' ')}
+                          fill={stoneColor}
                           stroke="#14110e"
-                          strokeWidth="1.1"
+                          strokeWidth="1.0"
                           opacity="0.72"
                           vectorEffect="non-scaling-stroke"
                         />
@@ -1138,6 +1260,9 @@ export const CaveRockSVG = memo(({
                   </g>
                 );
               }
+
+              const palIdx = boulder.paletteIdx ?? idx;
+              const baseStone = isVaultBoulder ? VAULT_STONE_PALETTE.seam : STONE_PALETTES[palIdx % STONE_PALETTES.length].seam;
 
               return (
                 <g
@@ -1154,10 +1279,10 @@ export const CaveRockSVG = memo(({
                     isBreakingThis ? 'animate-hit-spark' : ''
                   }`}
                 >
-                  <ellipse cx={cx} cy="48" rx={slotW * 0.42} ry="10" fill="#090706" opacity="0.65" />
+                  <ellipse cx={boulder.localX} cy="52" rx={slotW * 0.56} ry="11" fill="#070606" opacity="0.7" />
                   {isVaultBoulder && (
                     <polygon
-                      points={boulder.vertices.map(v => `${v.x},${v.y}`).join(' ')}
+                      points={boulder.vertices.map(v => `${v.x.toFixed(1)},${v.y.toFixed(1)}`).join(' ')}
                       fill="none"
                       stroke="#0891b2"
                       strokeWidth="3.5"
@@ -1166,57 +1291,86 @@ export const CaveRockSVG = memo(({
                     />
                   )}
                   <polygon
-                    points={boulder.vertices.map(v => `${v.x},${v.y}`).join(' ')}
-                    fill={isVaultBoulder ? '#151822' : '#1b1612'}
+                    points={boulder.vertices.map(v => `${v.x.toFixed(1)},${v.y.toFixed(1)}`).join(' ')}
+                    fill={baseStone}
                     stroke="#090706"
-                    strokeWidth="2.2"
+                    strokeWidth="2.1"
+                    strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
                   {(() => {
                     const hasGem = Boolean(seg.reward);
-                    let frontLipIdx = -1;
-                    if (hasGem && boulder.facets.length > 0) {
-                      let maxAvgY = -Infinity;
-                      boulder.facets.forEach((f, fIdx) => {
-                        const avgY = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) * 0.25;
-                        if (avgY > maxAvgY) {
-                          maxAvgY = avgY;
-                          frontLipIdx = fIdx;
-                        }
-                      });
+                    const frontLipSet = new Set<number>();
+                    if (hasGem && boulder.facets.length > 2) {
+                      const ranked = boulder.facets
+                        .map((f, fIdx) => ({
+                          fIdx,
+                          avgY: f.pts.reduce((s, pt) => s + pt.y, 0) / f.pts.length
+                        }))
+                        .sort((a, b) => b.avgY - a.avgY);
+                      frontLipSet.add(ranked[0].fIdx);
                     }
 
                     const renderFacet = (facet: OrganicBoulderFacet, fIdx: number) => {
                       const lighting = calculateFacetLighting(facet, heroPos, yScale);
-                      const p = facet.pts;
+                      const fill = shadeStoneFacet(lighting.intensity, palIdx, isVaultBoulder);
+                      const edgeColor = lighting.intensity > 0.65
+                        ? (isVaultBoulder ? '#475569' : '#6b7280')
+                        : (isVaultBoulder ? '#151822' : '#181513');
                       return (
                         <polygon
                           key={facet.id || fIdx}
-                          points={`${p[0].x},${p[0].y} ${p[1].x},${p[1].y} ${p[2].x},${p[2].y} ${p[3].x},${p[3].y}`}
-                          fill={lighting.color}
-                          stroke={isVaultBoulder ? '#1e293b' : '#14110e'}
-                          strokeWidth="1.4"
+                          points={facet.pts.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')}
+                          fill={fill}
+                          stroke={edgeColor}
+                          strokeWidth={lighting.intensity > 0.65 ? '1.35' : '1.15'}
+                          strokeLinejoin="round"
                           vectorEffect="non-scaling-stroke"
                         />
                       );
                     };
 
+                    const gemX = boulder.localX;
                     const gemY = 30;
                     const gemAngle = (hashSeed(`${seed}_gem_${idx}`) % 25) - 12;
 
                     return (
                       <>
                         {boulder.facets.map((facet, fIdx) =>
-                          fIdx === frontLipIdx ? null : renderFacet(facet, fIdx)
+                          frontLipSet.has(fIdx) ? null : renderFacet(facet, fIdx)
                         )}
+
+                        {boulder.cracks?.map((d, cIdx) => (
+                          <path
+                            key={`crack-${cIdx}`}
+                            d={d}
+                            fill="none"
+                            stroke="#0c0a09"
+                            strokeWidth="1.2"
+                            strokeLinecap="round"
+                            opacity="0.65"
+                            vectorEffect="non-scaling-stroke"
+                          />
+                        ))}
+
+                        {boulder.speckles?.map((sp, spIdx) => (
+                          <circle
+                            key={`sp-${spIdx}`}
+                            cx={sp.x}
+                            cy={sp.y}
+                            r={sp.r}
+                            fill={sp.fill}
+                            opacity="0.32"
+                          />
+                        ))}
 
                         {seg.reward && (
                           <g
                             data-testid={`rock-seg-gem-${seed}-${idx}`}
-                            transform={`rotate(${gemAngle} ${cx} ${gemY})`}
+                            transform={`rotate(${gemAngle} ${gemX} ${gemY})`}
                           >
                             <path
-                              d={`M ${cx - 8} ${gemY - 2} L ${cx - 3} ${gemY - 9} L ${cx + 5} ${gemY - 7} L ${cx + 9} ${gemY + 1} L ${cx + 4} ${gemY + 7} L ${cx - 6} ${gemY + 6} Z`}
+                              d={`M ${gemX - 8} ${gemY - 2} L ${gemX - 3} ${gemY - 9} L ${gemX + 5} ${gemY - 7} L ${gemX + 9} ${gemY + 1} L ${gemX + 4} ${gemY + 7} L ${gemX - 6} ${gemY + 6} Z`}
                               fill="#0c0a09"
                               stroke="#292524"
                               strokeWidth="1.2"
@@ -1226,14 +1380,16 @@ export const CaveRockSVG = memo(({
                               id={rewardDef?.spriteId || seg.reward}
                               spriteSrc={rewardDef?.spriteSrc}
                               emoji={rewardDef?.emoji || '💎'}
-                              x={cx}
+                              x={gemX}
                               y={gemY}
                               size={19}
                             />
                           </g>
                         )}
 
-                        {frontLipIdx >= 0 && renderFacet(boulder.facets[frontLipIdx], frontLipIdx)}
+                        {Array.from(frontLipSet).map(fIdx =>
+                          renderFacet(boulder.facets[fIdx], fIdx)
+                        )}
                       </>
                     );
                   })()}
@@ -1251,6 +1407,36 @@ export const CaveRockSVG = memo(({
                       <text x={cx} y={24} textAnchor="middle" fontSize="20">⛏️</text>
                     </g>
                   )}
+                </g>
+              );
+            })}
+
+            {/* Interlocking seam chocks sealing adjacent intact boulders */}
+            {rockSegments.slice(0, -1).map((seg, idx) => {
+              if (brokenSet.has(idx) || brokenSet.has(idx + 1)) return null;
+              const seamX = (idx + 1) * slotW;
+              const cHash = hashSeed(`${seed}_chock_${idx}`);
+              const sy1 = 22 + (cHash % 10);
+              const sy2 = 43 + ((cHash >> 3) % 8);
+              const cFill = shadeStoneFacet(0.45, idx + 1, isVaultBoulder);
+              return (
+                <g key={`seam-${idx}`} data-testid={`rock-seam-${seed}-${idx}`} pointerEvents="none">
+                  <polygon
+                    points={`${(seamX - 6.5).toFixed(1)},${sy1} ${(seamX + 5.5).toFixed(1)},${sy1 - 4} ${(seamX + 7).toFixed(1)},${sy1 + 7} ${(seamX - 4.5).toFixed(1)},${sy1 + 9}`}
+                    fill={cFill}
+                    stroke="#090706"
+                    strokeWidth="1.4"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <polygon
+                    points={`${(seamX - 5.5).toFixed(1)},${sy2} ${(seamX + 6).toFixed(1)},${sy2 - 3} ${(seamX + 4.5).toFixed(1)},${sy2 + 7} ${(seamX - 5).toFixed(1)},${sy2 + 6}`}
+                    fill={shadeStoneFacet(0.32, idx + 2, isVaultBoulder)}
+                    stroke="#090706"
+                    strokeWidth="1.3"
+                    strokeLinejoin="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
                 </g>
               );
             })}

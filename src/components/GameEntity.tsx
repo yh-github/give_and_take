@@ -59,6 +59,7 @@ export interface GameEntityProps {
   breakingRockIds: Record<string, boolean>;
   crackingRockIds?: Record<string, boolean>;
   breakingRockSegment?: Record<string, number | null>;
+  selectedRockSegment?: { entityId: string; segmentIndex: number } | null;
   openingCrateIds?: Record<string, boolean>;
   bridgingChasmIds?: Record<string, boolean>;
   inventory?: readonly string[];
@@ -92,6 +93,7 @@ export function GameEntity({
   breakingRockIds,
   crackingRockIds = {},
   breakingRockSegment = {},
+  selectedRockSegment = null,
   openingCrateIds = {},
   bridgingChasmIds = {},
   inventory = [],
@@ -256,6 +258,23 @@ export function GameEntity({
   const rewardOffsetSelected = visualX > worldWidth / 2 ? '-translate-x-11' : 'translate-x-11';
   const rewardOffsetIdle = visualX > worldWidth / 2 ? '-translate-x-9' : 'translate-x-9';
 
+  const activeSegIdx =
+    segmentedRock && selectedRockSegment?.entityId === ent.id
+      ? selectedRockSegment.segmentIndex
+      : null;
+  const activeSegSpec =
+    activeSegIdx !== null
+      ? (ent.rockSegments?.find(s => s.index === activeSegIdx) || null)
+      : null;
+  const activeSegRewardItem = activeSegSpec?.reward
+    ? level.items.find(i => i.id === activeSegSpec.reward)
+    : null;
+  const segTooltipLeftPct =
+    segmentedRock && activeSegIdx !== null && !isVerticalCollar
+      ? ((activeSegIdx + 0.5) / Math.max(1, ent.rockSegments?.length || 4)) * 100
+      : null;
+  const effectiveRockRewardItem = segmentedRock ? activeSegRewardItem : rewardItem;
+
   return (
     <div data-testid={`entity-${ent.id}`} onClick={(e) => handleInteract(ent, e)} className={wrapperClasses} style={entityStyle}>
       <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''}`}>
@@ -265,8 +284,11 @@ export function GameEntity({
           </div>
         )}
 
-        {!isDefeated && isSelected && !ent.isPreset && !inInkFog && (
-          <div className={`absolute ${tooltipY} ${tooltipAlign} z-[100]`}>
+        {(!isDefeated || (segmentedRock && hasIntactSegments)) && isSelected && !ent.isPreset && !inInkFog && (
+          <div
+            className={`absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} z-[100]`}
+            style={segTooltipLeftPct !== null ? { left: `${segTooltipLeftPct}%`, transform: 'translateX(-50%)' } : undefined}
+          >
             <div dir="ltr" className="relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold whitespace-nowrap animate-bounce gap-1">
               {ent.id === 'final_gate' ? (
                 <>
@@ -277,15 +299,15 @@ export function GameEntity({
                 <>
                   <SpriteIcon id="pickaxe" emoji="⛏️" className="emoji-shadow" />
                   <span className="text-sm font-black text-amber-600 shadow-none ml-1">
-                    x{segmentedRock ? Math.max(1, Number(ent.requiredAdjacent) || 2) : remainingPhases}
+                    x{segmentedRock ? 1 : remainingPhases}
                   </span>
-                  {!segmentedRock && rewardItem && (
+                  {effectiveRockRewardItem && (
                     <span className="flex items-center gap-1 ml-1 text-sm font-black text-stone-700" style={{ textShadow: 'none' }}>
                       <span>➔</span>
                       <SpriteIcon
-                        id={rewardItem.spriteId || rewardItem.id}
-                        spriteSrc={rewardItem.spriteSrc}
-                        emoji={rewardItem.emoji}
+                        id={effectiveRockRewardItem.spriteId || effectiveRockRewardItem.id}
+                        spriteSrc={effectiveRockRewardItem.spriteSrc}
+                        emoji={effectiveRockRewardItem.emoji}
                       />
                     </span>
                   )}
@@ -355,7 +377,7 @@ export function GameEntity({
                   )}
                 </>
               )}
-              <div className={`absolute ${arrowY} ${arrowAlign} w-3 h-3 bg-white border-stone-800 rotate-45`}></div>
+              <div className={`absolute ${arrowY} ${segTooltipLeftPct !== null ? 'left-1/2 -translate-x-1/2' : arrowAlign} w-3 h-3 bg-white border-stone-800 rotate-45`}></div>
             </div>
           </div>
         )}

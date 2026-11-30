@@ -79,6 +79,17 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(vault.requires).toEqual(['pickaxe']);
       expect(vault.requiredAdjacent).toBe(expectedVaultAdj);
 
+      // Crystal Ball (`🔮`) is excluded from underground upper-mine barter & embedded rock ore pools
+      expect(p.startItems).not.toContain('crystal');
+      expect(
+        p.puzzleEntities.some(
+          e =>
+            e.reward === 'crystal' ||
+            e.requires?.includes('crystal') ||
+            e.rockSegments?.some(s => s.reward === 'crystal')
+        )
+      ).toBe(false);
+
       // Grounded non-mushroom freebies in crates/mounds only, with many mostly-empty crates
       const bareNonMushPresets = p.puzzleEntities.filter(
         e => e.isPreset && !e.isExit && e.reward !== 'mushroom' && !e.containerType
@@ -352,9 +363,27 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Embedded gem is visibly rendered inside that rock segment
+    // Embedded gem is visibly rendered inside that rock segment, and intact neighbors have interlocking seam chocks
     const gemMarker = screen.getByTestId(`rock-seg-gem-${rockWithGem.id}-${gemSeg.index}`);
     expect(gemMarker).toBeDefined();
+    expect(screen.getByTestId(`rock-seam-${rockWithGem.id}-0`)).toBeDefined();
+
+    // Inspecting a single rock segment without pickaxe selected reports `x1` (NOT `x2`/`x3`) and its segment reward
+    const plainSeg = rockWithGem.rockSegments.find(s => !s.reward);
+    expect(plainSeg).toBeDefined();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${plainSeg.index}`));
+    });
+    const rockEntityEl = screen.getByTestId(`entity-${rockWithGem.id}`);
+    expect(rockEntityEl.textContent).toContain('x1');
+    expect(rockEntityEl.textContent).not.toContain('x2');
+    expect(rockEntityEl.textContent).not.toContain('x3');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
+    });
+    expect(rockEntityEl.textContent).toContain('x1');
+    expect(rockEntityEl.querySelector(`[data-sprite-id="${gemSeg.reward}"]`)).toBeTruthy();
 
     const pickBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('⛏️'));
     expect(pickBtn).toBeDefined();
