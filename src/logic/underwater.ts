@@ -18,6 +18,7 @@ import {
   UNDERWATER_AIR_COST_NORMAL,
   UNDERWATER_FISH_ITEM_IDS,
   UNDERWATER_FULL_BAG_SPEED_MULTIPLIER,
+  UNDERWATER_HEAVY_ITEM_THRESHOLD,
   UNDERWATER_INSPECT_RADIUS,
   UNDERWATER_LIGHT_Y_ASPECT,
   UNDERWATER_SURFACE_Y
@@ -85,9 +86,7 @@ export function isUnderwaterBackpackFull(inventory: readonly string[]): boolean 
 }
 
 export function getUnderwaterAirCost(inventory: readonly string[]): number {
-  return isUnderwaterBackpackFull(inventory)
-    ? UNDERWATER_AIR_COST_FULL_BAG
-    : UNDERWATER_AIR_COST_NORMAL;
+  return UNDERWATER_AIR_COST_NORMAL + inventory.length;
 }
 
 export function getUnderwaterMoveDurationMs(baseDurationMs: number, isHeavy: boolean): number {
@@ -133,18 +132,23 @@ export function isHeavyDivingLoad(
   inventory: readonly string[],
   isTransformed: boolean
 ): boolean {
-  return Boolean(level?.mechanics?.hasAir && !isTransformed && isUnderwaterBackpackFull(inventory));
+  return Boolean(
+    level?.mechanics?.hasAir &&
+      !isTransformed &&
+      inventory.length >= UNDERWATER_HEAVY_ITEM_THRESHOLD
+  );
 }
 
 export function getDivingAirCost(
   level: Pick<LevelDefinition, 'id' | 'mechanics'> | null | undefined,
   inventory: readonly string[],
   isTransformed: boolean,
-  wasFullBeforeMove?: boolean
+  _wasFullBeforeMove?: boolean,
+  preMoveItemCount?: number
 ): number {
   if (!level?.mechanics?.hasAir || isTransformed) return 0;
-  const isHeavy = wasFullBeforeMove !== undefined ? wasFullBeforeMove : isUnderwaterBackpackFull(inventory);
-  return isHeavy ? UNDERWATER_AIR_COST_FULL_BAG : UNDERWATER_AIR_COST_NORMAL;
+  const itemCount = preMoveItemCount !== undefined ? preMoveItemCount : inventory.length;
+  return UNDERWATER_AIR_COST_NORMAL + itemCount;
 }
 
 export function getDivingMoveDurationMs(
@@ -155,7 +159,10 @@ export function getDivingMoveDurationMs(
   wasFullBeforeMove?: boolean
 ): number {
   if (!level?.mechanics?.hasAir || isTransformed) return baseDurationMs;
-  const isHeavy = wasFullBeforeMove !== undefined ? wasFullBeforeMove : isUnderwaterBackpackFull(inventory);
+  const isHeavy =
+    wasFullBeforeMove !== undefined
+      ? wasFullBeforeMove
+      : inventory.length >= UNDERWATER_HEAVY_ITEM_THRESHOLD;
   return getUnderwaterMoveDurationMs(baseDurationMs, isHeavy);
 }
 
@@ -183,7 +190,7 @@ export function getSurfaceSwimDurationMs(
 export function getOutOfAirDropBounds(
   level: Pick<LevelDefinition, 'id'> | null | undefined
 ): { min: number; max: number } {
-  return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 22, max: 68 };
+  return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 13, max: 17 };
 }
 
 export interface ShipwreckDrowningResolution {
@@ -646,21 +653,22 @@ export function resolveOutOfAirDrop(
 
 /**
  * Verifies that every Zone 1 & Zone 2 entity (without air vents) is reachable
- * from the surface even under the 2-air full-bag move budget (<= 4 moves one-way)
- * and round-trip capable on a normal 8-air tank, and enforces Underwater's
- * strict item-provenance invariants.
+ * from the surface under granular item-count air (`1 + items`, max `20`),
+ * that Act 1's 3-song transformation (`4` air/move) is reachable, and that
+ * hauling an 8-item load to the seabed goal (`9` air/move) is impossible as a Human.
  */
 export function verifyUnderwaterAirSolvability(
   level: Pick<LevelDefinition, 'campPos' | 'mechanics'>,
   puzzle: Pick<PuzzleData, 'puzzleEntities'> | null | undefined
 ): UnderwaterAirSolvabilityResult {
   const effectiveMaxAir = getMaxAir(level);
-  const maxMovesBetweenRefills = Math.floor(effectiveMaxAir / UNDERWATER_AIR_COST_FULL_BAG);
+  const act1AirCost = UNDERWATER_AIR_COST_NORMAL + 3; // Carrying 3x mermaid_voice
+  const maxMovesBetweenRefills = Math.floor(effectiveMaxAir / act1AirCost);
   if (!puzzle || !Array.isArray(puzzle.puzzleEntities)) {
     return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [] };
   }
 
-  // Provenance & layout checks: no vents, no fish rewards, no human trinkets in Zone 3
+  // Provenance & layout checks: no vents, no fish rewards, no human trinkets on Zone 3 non-goal traders
   for (const ent of puzzle.puzzleEntities) {
     if (ent.isVent || ent.isPreset === 'bubble_vent') {
       return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
@@ -668,7 +676,7 @@ export function verifyUnderwaterAirSolvability(
     if (ent.reward && (isFishItem(ent.reward) || isHumanTrinket(ent.reward))) {
       return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
     }
-    if ((ent.zone || 1) >= 3) {
+    if ((ent.zone || 1) >= 3 && !ent.isGoal && ent.id !== 'giant_octopus') {
       const badReq = (ent.requires || []).some((r) => isFishItem(r) || isHumanTrinket(r));
       if (badReq) {
         return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
@@ -711,20 +719,20 @@ export function verifyUnderwaterAirSolvability(
     }
   ];
 
-  // Open-water vertical swim stepping stones across Zones 1 & 2
-  for (let y = 20; y <= 64; y += 6) {
+  // Open-water vertical swim stepping stones across all 3 zones (up to y = 94)
+  for (let y = 20; y <= 94; y += 6) {
     nodes.push({
       id: `swim_wp_${y}`,
       x: 50,
       y,
       isSurface: y <= 20,
-      zone: y < 46 ? 1 : 2,
+      zone: y < 46 ? 1 : y < 70 ? 2 : 3,
       isEntity: false
     });
   }
 
   for (const ent of puzzle.puzzleEntities) {
-    if ((ent.zone || 1) > 2) continue; // Zone 3 is traversed while transformed (infinite air)
+    if ((ent.zone || 1) > 2 && !ent.isGoal && ent.id !== 'giant_octopus') continue;
     nodes.push({
       id: ent.id,
       x: ent.x,
@@ -764,13 +772,30 @@ export function verifyUnderwaterAirSolvability(
     const node = nodes[i];
     if (!node.isEntity) continue;
 
+    if (node.zone > 2) {
+      // Goal in Zone 3: verify a Human carrying 8 items (9 air/move) cannot reach it
+      const dolphinIdx = nodes.findIndex((n) => n.id === 'dolphin_1');
+      const deepWpIdx = nodes.findIndex((n) => n.id === 'swim_wp_56');
+      const minDirectMoves = distFromSurface[i];
+      const distFromDeep = deepWpIdx >= 0 ? shortestDistFrom(deepWpIdx)[i] : Infinity;
+      const dolphinMoves = dolphinIdx >= 0 ? distFromSurface[dolphinIdx] + distFromDeep : Infinity;
+      const minAirHuman8 = Math.min(
+        minDirectMoves * 9,
+        dolphinMoves * 9 + 1 // +1 air for feeding fish to Dolphin (9 items -> 8 items)
+      );
+      if (minAirHuman8 <= effectiveMaxAir) {
+        unreachableEntities.push(node.id);
+      }
+      continue;
+    }
+
     const minOut = distFromSurface[i];
     const distFromNode = shortestDistFrom(i);
     const minBack = Math.min(...nodes.map((n, idx) => (n.isSurface ? distFromNode[idx] : Infinity)));
 
-    const reachableOnFullBagOneWay = minOut <= maxMovesBetweenRefills;
-    const roundTripOnNormalAir = minOut + minBack <= effectiveMaxAir;
-    if (!reachableOnFullBagOneWay || !roundTripOnNormalAir) {
+    const reachableOnAct1Load = minOut <= maxMovesBetweenRefills;
+    const roundTripOnEmptyAir = minOut + minBack <= effectiveMaxAir;
+    if (!reachableOnAct1Load || !roundTripOnEmptyAir) {
       unreachableEntities.push(node.id);
     }
   }

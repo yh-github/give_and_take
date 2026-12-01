@@ -76,6 +76,7 @@ export type GameHistoryEntry = {
   exploredBrazierIds?: string[];
   air: number;
   isTransformed: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure: boolean;
   inkFogEntities: Set<string>;
   dolphinState: string;

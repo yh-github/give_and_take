@@ -47,6 +47,7 @@ export interface HistoryEntryInput {
   exploredBrazierIds?: string[];
   air?: number;
   isTransformed?: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure?: boolean;
   inkFogEntities?: Set<string> | string[];
   dolphinState?: string;
@@ -68,6 +69,7 @@ export interface SerializedHistoryEntry {
   exploredBrazierIds?: string[];
   air?: number;
   isTransformed?: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure?: boolean;
   inkFogEntities: string[];
   dolphinState?: string;
@@ -113,6 +115,7 @@ export interface CreateSavePayloadInput {
   exploredBrazierIds?: string[];
   air?: number;
   isTransformed?: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure?: boolean;
   envItemState?: string;
   envItemCaughtPos?: Point2D;
@@ -146,6 +149,7 @@ export interface SavePayload {
   exploredBrazierIds?: string[];
   air: number;
   isTransformed: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure: boolean;
   envItemState: string;
   envItemCaughtPos: Point2D;

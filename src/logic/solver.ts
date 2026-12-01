@@ -1,4 +1,10 @@
-import { DEEP_CAVE_SLOT_HEIGHT, MAX_UNIQUE_ITEMS, SOLVER_MAX_ITERS } from '../constants.ts';
+import {
+  DEEP_CAVE_SLOT_HEIGHT,
+  MAX_UNIQUE_ITEMS,
+  SOLVER_MAX_ITERS,
+  SURFACING_REVERTS_MERMAN,
+  UNDERWATER_FISH_ITEM_IDS
+} from '../constants.ts';
 import { uniqueCount } from './navigation.ts';
 import {
   canFitInInventory,
@@ -156,6 +162,15 @@ export function solvePuzzle(
   const startsTransformed = Boolean(level?.mechanics?.startsTransformed);
   const witchEntity = hasTransformation ? puzzleEntities.find(e => e.id === 'sea_witch') : null;
   const witchZone = witchEntity ? (witchEntity.zone || 1) : 1;
+  const usesLegacyReturnTrip = Boolean(
+    hasTransformation &&
+      !startsTransformed &&
+      ((Array.isArray(witchEntity?.returnRequires) && witchEntity!.returnRequires!.length > 0) ||
+        goalEntityId !== 'giant_octopus')
+  );
+  const isKrakenMermanGoal = Boolean(
+    hasTransformation && !startsTransformed && goalEntityId === 'giant_octopus' && !usesLegacyReturnTrip
+  );
   const singleBoatItem = options?.boatOfferedItem || puzzleEntities?.boatOfferedItem || null;
   const boatOfferedItems: string[] = Array.from(
     new Set(
@@ -180,13 +195,41 @@ export function solvePuzzle(
     (e.returnRequires || []).forEach(req => allRequiredItems.add(req));
   });
 
+  const countInInv = (inv: readonly string[], itemId: string): number => {
+    let n = 0;
+    for (const id of inv) if (id === itemId) n++;
+    return n;
+  };
+
+  const countRemainingDemand = (itemId: string, defIds: readonly string[]): number => {
+    let total = 0;
+    for (const ent of puzzleEntities) {
+      if (defIds.includes(ent.id)) continue;
+      if (ent.requires) {
+        for (const req of ent.requires) if (req === itemId) total++;
+      }
+      if (ent.returnRequires) {
+        for (const req of ent.returnRequires) if (req === itemId) total++;
+      }
+    }
+    return total;
+  };
+
+  const initTransformed =
+    options?.initialTransformed !== undefined ? Boolean(options.initialTransformed) : startsTransformed;
+  const initUnlocked =
+    options?.initialUnlockedMerman !== undefined
+      ? Boolean(options.initialUnlockedMerman)
+      : initTransformed;
+
   const queue: SolverResult[] = [
     {
       inv: [...startItems].sort(),
       def: [...(options?.initialDef || [])],
       path: [],
       steps: 0,
-      transformed: options?.initialTransformed !== undefined ? Boolean(options.initialTransformed) : startsTransformed,
+      transformed: initTransformed,
+      unlockedMerman: initUnlocked,
       hasTreasure: Boolean(options?.initialHasTreasure)
     }
   ];
@@ -207,6 +250,8 @@ export function solvePuzzle(
       if (hasTransformation) {
         if (startsTransformed) {
           if (curr.def.includes(goalEntityId)) return curr;
+        } else if (isKrakenMermanGoal) {
+          if (curr.def.includes(goalEntityId) && curr.transformed) return curr;
         } else if (curr.hasTreasure && !curr.transformed && curr.def.includes('untransformed_exit')) {
           return curr;
         }
@@ -215,27 +260,91 @@ export function solvePuzzle(
       }
     }
 
-    const stateKey = curr.inv.join(',') + '|' + [...curr.def].sort().join(',') + '|' + curr.transformed + '|' + curr.hasTreasure;
+    const stateKey =
+      curr.inv.join(',') +
+      '|' +
+      [...curr.def].sort().join(',') +
+      '|' +
+      curr.transformed +
+      '|' +
+      Boolean(curr.unlockedMerman) +
+      '|' +
+      curr.hasTreasure;
     if (visited.has(stateKey)) continue;
     visited.add(stateKey);
 
     const canHoldMore = uniqueCount(curr.inv) < MAX_UNIQUE_ITEMS;
 
-    if ((level?.mechanics?.hasFish || level?.mechanics?.hasSchoolsOfFish) && allRequiredItems.has('fish') && !curr.def.includes('fish_node') && canHoldMore) {
+    if (isKrakenMermanGoal && level?.mechanics?.hasSchoolsOfFish) {
+      for (const fishId of UNDERWATER_FISH_ITEM_IDS) {
+        const directNeed = countRemainingDemand(fishId, curr.def);
+        let boatFishNeed = 0;
+        for (const bItem of boatOfferedItems) {
+          const reqFish = boatTradeMap[bItem] || 'fish';
+          if (reqFish !== fishId) continue;
+          const trinketNeed = countRemainingDemand(bItem, curr.def);
+          const haveTrinket = countInInv(curr.inv, bItem);
+          if (trinketNeed > haveTrinket) {
+            boatFishNeed += trinketNeed - haveTrinket;
+          }
+        }
+        const totalFishNeed = directNeed + boatFishNeed;
+        if (totalFishNeed > 0 && countInInv(curr.inv, fishId) < totalFishNeed) {
+          const { fits, nextInventory } = canFitInInventory(curr.inv, [], fishId);
+          if (fits) {
+            queue.push({
+              inv: nextInventory.sort(),
+              def: curr.def,
+              path: [...curr.path, { isEnvironmentAction: true, itemId: fishId }],
+              steps: curr.steps,
+              transformed: curr.transformed,
+              unlockedMerman: curr.unlockedMerman,
+              hasTreasure: curr.hasTreasure
+            });
+          }
+        }
+      }
+    } else if (
+      (level?.mechanics?.hasFish || level?.mechanics?.hasSchoolsOfFish) &&
+      allRequiredItems.has('fish') &&
+      !curr.def.includes('fish_node') &&
+      canHoldMore
+    ) {
       queue.push({
         inv: [...curr.inv, 'fish'].sort(),
         def: [...curr.def, 'fish_node'],
         path: [...curr.path, { isEnvironmentAction: true, itemId: 'fish' }],
         steps: curr.steps,
         transformed: curr.transformed,
+        unlockedMerman: curr.unlockedMerman,
         hasTreasure: curr.hasTreasure
       });
     }
 
     for (const bItem of boatOfferedItems) {
       const boatDefKey = `roaming_boat_${bItem}`;
-      if (!allRequiredItems.has(bItem) || curr.def.includes(boatDefKey) || curr.inv.includes(bItem)) continue;
       const reqFish = boatTradeMap[bItem] || 'fish';
+
+      if (isKrakenMermanGoal) {
+        const needed = countRemainingDemand(bItem, curr.def);
+        if (needed <= 0 || countInInv(curr.inv, bItem) >= needed) continue;
+        if (!curr.inv.includes(reqFish)) continue;
+        const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem);
+        if (fits) {
+          queue.push({
+            inv: nextInventory.sort(),
+            def: curr.def,
+            path: [...curr.path, { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish }],
+            steps: curr.steps,
+            transformed: SURFACING_REVERTS_MERMAN ? false : curr.transformed,
+            unlockedMerman: curr.unlockedMerman,
+            hasTreasure: curr.hasTreasure
+          });
+        }
+        continue;
+      }
+
+      if (!allRequiredItems.has(bItem) || curr.def.includes(boatDefKey) || curr.inv.includes(bItem)) continue;
 
       if (canHoldMore) {
         queue.push({
@@ -244,6 +353,7 @@ export function solvePuzzle(
           path: [...curr.path, { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish }],
           steps: curr.steps,
           transformed: curr.transformed,
+          unlockedMerman: curr.unlockedMerman,
           hasTreasure: curr.hasTreasure
         });
       } else if (curr.inv.includes(reqFish)) {
@@ -255,6 +365,7 @@ export function solvePuzzle(
             path: [...curr.path, { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish }],
             steps: curr.steps,
             transformed: curr.transformed,
+            unlockedMerman: curr.unlockedMerman,
             hasTreasure: curr.hasTreasure
           });
         }
@@ -330,6 +441,7 @@ export function solvePuzzle(
               path: nextPath,
               steps: curr.steps + planStepDelta,
               transformed: curr.transformed,
+              unlockedMerman: curr.unlockedMerman,
               hasTreasure: curr.hasTreasure
             });
           }
@@ -356,6 +468,7 @@ export function solvePuzzle(
             path: [...curr.path, { entityId: entity.id, usedItems: [], reqType: 'AND' }],
             steps: curr.steps,
             transformed: curr.transformed,
+            unlockedMerman: curr.unlockedMerman,
             hasTreasure: curr.hasTreasure
           };
           if (entity.reward === 'pickaxe' || (entity.reward && curr.inv.includes(entity.reward))) {
@@ -383,6 +496,35 @@ export function solvePuzzle(
       );
       const stepDelta = isIntermediatePickaxeRock ? 0 : 1;
 
+      if (isKrakenMermanGoal && entity.id === 'sea_witch') {
+        if (curr.transformed) continue;
+        if (curr.unlockedMerman) {
+          queue.push({
+            inv: curr.inv,
+            def: curr.def,
+            path: [...curr.path, { entityId: entity.id, usedItems: [], reqType: 'AND' }],
+            steps: curr.steps + 1,
+            transformed: true,
+            unlockedMerman: true,
+            hasTreasure: curr.hasTreasure
+          });
+          continue;
+        }
+        const consumedUnlock = consumeRequiredItems(curr.inv, entity.requires || []);
+        if (consumedUnlock && uniqueCount(consumedUnlock.remaining) <= MAX_UNIQUE_ITEMS) {
+          queue.push({
+            inv: consumedUnlock.remaining.sort(),
+            def: curr.def, // Do not mark sea_witch defeated so player/solver can revisit to re-transform
+            path: [...curr.path, { entityId: entity.id, usedItems: entity.requires, reqType: 'AND' }],
+            steps: curr.steps + 1,
+            transformed: true,
+            unlockedMerman: true,
+            hasTreasure: curr.hasTreasure
+          });
+        }
+        continue;
+      }
+
       if (entity.reqType === 'AND') {
         if (entity.id === 'sea_witch' && curr.transformed && !startsTransformed) {
           if (curr.hasTreasure) {
@@ -399,6 +541,7 @@ export function solvePuzzle(
                   path: [...curr.path, { entityId: entity.id, usedItems: retReqs, reqType: 'AND', isReturnTrip: true }],
                   steps: curr.steps + stepDelta,
                   transformed: false,
+                  unlockedMerman: curr.unlockedMerman,
                   hasTreasure: true
                 });
               }
@@ -417,6 +560,7 @@ export function solvePuzzle(
         if (hasAll) {
           const nextInv = [...tempInv];
           let nextTransformed = curr.transformed;
+          let nextUnlocked = curr.unlockedMerman;
           let nextHasTreasure = curr.hasTreasure;
           const nextToken = getNextPhaseDefeatToken(entity, curr.def);
           const isFinalPhase = nextToken === entity.id;
@@ -425,6 +569,7 @@ export function solvePuzzle(
           if (isFinalPhase) {
             if (entity.id === 'sea_witch') {
               nextTransformed = !startsTransformed;
+              if (nextTransformed) nextUnlocked = true;
             }
             if ((entity.isGoal || entity.id === goalEntityId) && hasTransformation) nextHasTreasure = true;
             if (entity.reward) {
@@ -449,6 +594,7 @@ export function solvePuzzle(
               path: [...curr.path, step],
               steps: curr.steps + effectiveStepDelta,
               transformed: nextTransformed,
+              unlockedMerman: nextUnlocked,
               hasTreasure: nextHasTreasure
             });
           }
@@ -469,6 +615,7 @@ export function solvePuzzle(
                   path: [...curr.path, { entityId: entity.id, usedItems: retReqs, reqType: 'AND', isReturnTrip: true }],
                   steps: curr.steps + 1,
                   transformed: false,
+                  unlockedMerman: curr.unlockedMerman,
                   hasTreasure: true
                 });
               }
@@ -487,6 +634,7 @@ export function solvePuzzle(
             const newInv = [...curr.inv];
             newInv.splice(newInv.indexOf(itemId), 1);
             let nextTransformed = curr.transformed;
+            let nextUnlocked = curr.unlockedMerman;
             let nextHasTreasure = curr.hasTreasure;
             const nextToken = getNextPhaseDefeatToken(entity, curr.def);
             const isFinalPhase = nextToken === entity.id;
@@ -495,6 +643,7 @@ export function solvePuzzle(
             if (isFinalPhase) {
               if (entity.id === 'sea_witch') {
                 nextTransformed = !startsTransformed;
+                if (nextTransformed) nextUnlocked = true;
               }
               if ((entity.isGoal || entity.id === goalEntityId) && hasTransformation) nextHasTreasure = true;
               if (entity.reward) {
@@ -513,6 +662,7 @@ export function solvePuzzle(
                 path: [...curr.path, { entityId: entity.id, itemId, reqType: 'OR' }],
                 steps: curr.steps + effectiveStepDelta,
                 transformed: nextTransformed,
+                unlockedMerman: nextUnlocked,
                 hasTreasure: nextHasTreasure
               });
             }

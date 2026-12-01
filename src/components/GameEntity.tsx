@@ -3,6 +3,7 @@ import { isEntityMurkyFar } from '../logic/underwater.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import {
   GiantClamSVG,
+  GiantOctopusBreachSVG,
   SeaWitchGrottoSVG,
   SunkenVaultSVG,
   InteractiveKelpSVG,
@@ -65,6 +66,7 @@ export interface GameEntityProps {
   inventory?: readonly string[];
   wildLightSources?: readonly Point2D[];
   isTransformed: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure: boolean;
   isMagicAnimating?: boolean;
   getCustomEntityMovement?: ((ent: PuzzleEntity) => CustomEntityMovement | null) | null;
@@ -99,6 +101,7 @@ export function GameEntity({
   inventory = [],
   wildLightSources = [],
   isTransformed,
+  hasUnlockedMerman = false,
   hasDeepTreasure,
   isMagicAnimating = false,
   getCustomEntityMovement,
@@ -176,12 +179,15 @@ export function GameEntity({
   }
 
   const isBuried = (isDigger || isClam) && buriedEntities.includes(ent.id);
+  const hasReturnReqs = Boolean(Array.isArray(ent.returnRequires) && ent.returnRequires.length > 0);
   const effectiveTooltipReqs =
-    level.id === 'underwater' && ent.id === 'sea_witch' && isTransformed
+    level.id === 'underwater' && ent.id === 'sea_witch' && isTransformed && hasReturnReqs
       ? (ent.returnRequires || [])
-      : (ent.requires || []);
+      : level.id === 'underwater' && ent.id === 'sea_witch' && (isTransformed || hasUnlockedMerman)
+        ? []
+        : (ent.requires || []);
   const effectiveTooltipReqType =
-    level.id === 'underwater' && ent.id === 'sea_witch' && isTransformed
+    level.id === 'underwater' && ent.id === 'sea_witch' && isTransformed && hasReturnReqs
       ? 'AND'
       : ent.reqType;
   const groupedReqs = effectiveTooltipReqs.reduce<Record<string, number>>((acc, reqId) => {
@@ -297,7 +303,7 @@ export function GameEntity({
             className={`absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} z-[100]`}
             style={segTooltipLeftPct !== null ? { left: `${segTooltipLeftPct}%`, transform: 'translateX(-50%)' } : undefined}
           >
-            <div dir="ltr" className="relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold whitespace-nowrap animate-bounce gap-1">
+            <div dir="ltr" className={`relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold animate-bounce gap-1 ${Object.keys(groupedReqs).length >= 4 ? 'flex-wrap justify-center max-w-[78cqw]' : 'whitespace-nowrap'}`}>
               {ent.id === 'final_gate' ? (
                 <>
                   <SpriteIcon id="key" emoji="🔑" className="emoji-shadow" />
@@ -332,7 +338,7 @@ export function GameEntity({
                 </span>
               ) : (
                 <>
-                  {level.id === 'underwater' && isWitch && isTransformed && !hasDeepTreasure && (
+                  {level.id === 'underwater' && isWitch && isTransformed && hasReturnReqs && !hasDeepTreasure && (
                     <span className="emoji-shadow mr-1 inline-flex items-center gap-1" title={dict.items?.crown || 'Sunken Crown'}>
                       <SpriteIcon id="crown" emoji="👑" />
                       <span>+</span>
@@ -356,9 +362,14 @@ export function GameEntity({
                     );
                   })}
                   {isWitch && !isTransformed && level.id === 'underwater' && (
-                    <span className="text-sm font-black text-purple-700 ml-1" style={{ textShadow: 'none' }}>➔ 🧜‍♂️</span>
+                    <span className="text-sm font-black text-purple-700 ml-1" style={{ textShadow: 'none' }}>
+                      {hasUnlockedMerman ? '✨ ➔ 🧜‍♂️' : '➔ 🧜‍♂️'}
+                    </span>
                   )}
-                  {isWitch && isTransformed && (
+                  {isWitch && isTransformed && level.id === 'underwater' && !hasReturnReqs && (
+                    <span className="text-sm font-black text-cyan-700 ml-1" style={{ textShadow: 'none' }}>🧜‍♂️ ✓</span>
+                  )}
+                  {isWitch && isTransformed && (level.id !== 'underwater' || hasReturnReqs) && (
                     <span className="text-sm font-black text-emerald-700 ml-1" style={{ textShadow: 'none' }}>➔ 🤠</span>
                   )}
                   {level.id === 'underwater' && !isGoal && !isWitch && ent.id === 'dolphin_1' && (
@@ -538,6 +549,12 @@ export function GameEntity({
                         emoji={ent.emoji}
                         spriteSrc={ent.spriteSrc}
                         isCastingMagic={isMagicAnimating}
+                      />
+                    ) : ent.id === 'giant_octopus' ? (
+                      <GiantOctopusBreachSVG
+                        isDefeated={isDefeated}
+                        isAlerting={isAlerting}
+                        isMurkyFar={isMurkyFar}
                       />
                     ) : ent.id === 'sunken_vault' ? (
                       <SunkenVaultSVG

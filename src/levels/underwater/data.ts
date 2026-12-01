@@ -44,9 +44,8 @@ export const entities: EntityTemplate[] = [
   { id: 'dolphin', name: 'Dolphin', emoji: '🐬', allowedReqs: ['fish', 'gold_fish', 'blowfish'], roamClass: 'elevator' },
   { id: 'sea_witch', name: 'Sea Witch', emoji: '😈', allowedReqs: ['mermaid_voice'] },
   { id: 'clam', name: 'Giant Clam', emoji: '🐚', allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'shell', 'pearl', 'anchor_key'] },
-  { id: 'crab', name: 'Hermit Crab', emoji: '🦀', allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'shell', 'pearl'] },
-  { id: 'octopus', name: 'Octopus', emoji: '🐙', allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'shell', 'pearl', 'trident'] },
-  { id: 'sunken_vault', name: 'Sunken Galleon Vault', emoji: '🧰', allowedReqs: ['pearl', 'anchor_key', 'shell', 'trident', 'gem'] }
+  { id: 'crab', name: 'Hermit Crab', emoji: '🦀', allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'shell', 'pearl', 'trident'] },
+  { id: 'giant_octopus', name: 'Giant Octopus', emoji: '🐙', allowedReqs: ['fish', 'gold_fish', 'blowfish', 'comb', 'boot', 'mirror', 'locket', 'pocket_watch', 'music_box', 'sea_kelp', 'pearl', 'anchor_key', 'shell', 'trident', 'gem', 'abyssal_pearl'] }
 ];
 
 // === Underwater: Interactive Reef Kelp Habitats (Zones 1 & 2) ===
@@ -80,10 +79,10 @@ export const mapNodes: MapNode[] = [
   { x: 82, y: 87, zone: 3, isPreset: 'kelp' },
   { x: 36, y: 81, zone: 3 },
   { x: 68, y: 82, zone: 3 },
-  { x: 22, y: 93, zone: 3, isClamNode: true },
-  { x: 78, y: 93, zone: 3, isClamNode: true },
-  { x: 36, y: 90, zone: 3, isClamNode: true },
-  { x: 50, y: 95, zone: 3, isGoalNode: true }
+  { x: 22, y: 92, zone: 3, isClamNode: true },
+  { x: 78, y: 92, zone: 3, isClamNode: true },
+  { x: 34, y: 89, zone: 3, isClamNode: true },
+  { x: 50, y: 94, zone: 3, isGoalNode: true }
 ];
 
 // === Underwater: Scenery ===

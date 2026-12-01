@@ -212,7 +212,7 @@ describe('GUI Component & Integration Tests', () => {
       isGatekeeper: false
     };
     const dummyPuzzle = {
-      goalEntityId: 'sunken_vault',
+      goalEntityId: 'giant_octopus',
       puzzleEntities: [mermaidEnt, clamEnt]
     };
 

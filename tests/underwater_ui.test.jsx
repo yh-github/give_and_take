@@ -57,7 +57,7 @@ describe('Underwater GameInstance UI Integration', () => {
   });
 
   describe('GameInstance Underwater Integration', () => {
-    it('charges 2 air per move and slows Hero movement duration when backpack is full (4/4)', async () => {
+    it('charges 1 + itemCount air per move and slows Hero movement duration when heavy (4+ items)', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'heavy-swim-seed');
@@ -114,8 +114,8 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(1600);
       });
 
-      const airPill = screen.getByTitle('Swim back to boat');
-      expect(airPill.querySelectorAll('.opacity-25').length).toBe(2);
+      expect(screen.getByTestId('heavy-air-badge').textContent).toContain('-5');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('15/20');
     });
 
     it('opens Out-of-Air modal on 0 air, drops non-fish as floating items, deletes fish, and lets hero recover floating items', async () => {
@@ -204,11 +204,10 @@ describe('Underwater GameInstance UI Integration', () => {
 
       expect(screen.queryByTestId('floating-item-pearl')).toBeNull();
       expect(screen.getByText('2/4')).toBeDefined();
-      const airPill = screen.getByTitle('Swim back to boat');
-      expect(airPill.querySelectorAll('.opacity-25').length).toBe(1);
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
     });
 
-    it('charges normal 1 air on the seabed without abyssal pressure and drops items safely above the abyss on 0 air', async () => {
+    it('charges item-count air across underwater depths and floats dropped non-fish back to Raft on 0 air', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'abyss-drown-seed');
@@ -218,7 +217,7 @@ describe('Underwater GameInstance UI Integration', () => {
         numDiggers: 0,
         puzzle,
         inventory: ['comb', 'pearl'],
-        air: 3,
+        air: 9,
         isTransformed: false,
         pathHistory: [{ x: 50, y: 60, zone: 2 }]
       });
@@ -251,7 +250,7 @@ describe('Underwater GameInstance UI Integration', () => {
         toJSON: () => {}
       });
 
-      // Click directly onto the seabed (y = 85 > 72) with 3 air -> normal 1 air cost leaves 2/10 and no abyssal badge
+      // Click directly onto the seabed (y = 85) with 9 air and 2 items -> 3 air/move leaves 6/20 -> 3/20 -> 0
       await act(async () => {
         fireEvent.click(innerMap, { clientX: 200, clientY: 850 });
       });
@@ -259,17 +258,16 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(900);
       });
       expect(screen.queryByTestId('out-of-air-modal')).toBeNull();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('2/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('6/20');
       expect(screen.queryByTestId('abyss-air-badge')).toBeNull();
 
-      // Second & third moves on the seabed naturally deplete remaining air (2 -> 1 -> 0)
       await act(async () => {
         fireEvent.click(innerMap, { clientX: 220, clientY: 880 });
       });
       await act(async () => {
         vi.advanceTimersByTime(500);
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('1/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('3/20');
 
       await act(async () => {
         fireEvent.click(innerMap, { clientX: 200, clientY: 910 });
@@ -313,7 +311,7 @@ describe('Underwater GameInstance UI Integration', () => {
 
       const floatingPearl = screen.getByTestId('floating-item-pearl');
       const wrapperTop = parseFloat(floatingPearl.parentElement.style.top || '0');
-      expect(wrapperTop).toBeLessThanOrEqual(70);
+      expect(wrapperTop).toBeLessThanOrEqual(18);
     });
 
     it('renders tent raft camp, waterless boat SVGs with separate BoatWakeEffect on far/near isometric lanes', async () => {
@@ -436,7 +434,7 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(900);
       });
       // Missed distant grab still costs 1 air
-      expect(airPill.querySelectorAll('.opacity-25').length).toBe(1);
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
       expect(screen.queryByTestId('fishing-catch-overlay')).toBeNull();
       expect(screen.queryByText('1/4')).toBeNull();
 
@@ -609,7 +607,7 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(800);
       });
       expect(screen.getByText('1/4')).toBeDefined();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('9/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('18/20');
 
       // Select fish and click dolphin -> consumes fish, rides down, returns 0 items
       await act(async () => {
@@ -639,7 +637,7 @@ describe('Underwater GameInstance UI Integration', () => {
       expect(heroYAfterNoFishTap).toBeGreaterThan(45);
     });
 
-    it('renders foreground water overlay, triggers surface splash, refills air to 10 on mermaid trade, and exposes unified Sea presets/knobs', async () => {
+    it('renders foreground water overlay, triggers surface splash, refills air to 20 on mermaid trade, and exposes unified Sea presets/knobs', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 5, 1, 'mermaid-air-refill-seed');
@@ -671,9 +669,9 @@ describe('Underwater GameInstance UI Integration', () => {
       );
 
       expect(screen.getByTestId('underwater-water-overlay')).toBeDefined();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('2/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('2/20');
 
-      // Trade with mermaid_1 (crosses surface waterline -> splash, and refills air to 10/10!)
+      // Trade with mermaid_1 (crosses surface waterline -> splash, and refills air to 20/20!)
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: new RegExp(reqEmoji) }));
       });
@@ -685,7 +683,7 @@ describe('Underwater GameInstance UI Integration', () => {
       await act(async () => {
         vi.advanceTimersByTime(ACTION_ANIM_MS + 200);
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('10/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
 
       // Open Settings -> verify 4 Sea presets, Custom badge, and Advanced Settings knobs
       await act(async () => {
@@ -739,18 +737,18 @@ describe('Underwater GameInstance UI Integration', () => {
         />
       );
 
-      // Inspect Sea Witch (moves & costs 1 air), then click again to dismiss tooltip (0 extra air)
+      // Inspect Sea Witch (moves & costs 4 air with 3 items), then click again to dismiss tooltip (0 extra air)
       await act(async () => {
         fireEvent.click(screen.getByTestId('sea-witch-grotto'));
       });
       await act(async () => {
         vi.advanceTimersByTime(800);
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('9/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('16/20');
       await act(async () => {
         fireEvent.click(screen.getByTestId('sea-witch-grotto'));
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('9/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('16/20');
 
       // Select 3x Mermaid Song and trigger Sea Witch transformation -> witch-cast-fx animates
       await act(async () => {
@@ -765,6 +763,25 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(1600);
       });
       expect(screen.queryByTestId('witch-cast-fx')).toBeNull();
+      expect(screen.getByText('🧜‍♂️')).toBeDefined();
+
+      // Swim back to Raft -> Surfacing reverts Merman to Human with 20/20 air!
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('player-raft-camp'));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.queryByText('🧜‍♂️')).toBeNull();
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
+
+      // Revisit Sea Witch without paying any items -> re-transforms to Merman for free!
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('sea-witch-grotto'));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1600);
+      });
       expect(screen.getByText('🧜‍♂️')).toBeDefined();
     });
   });

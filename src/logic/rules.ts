@@ -273,10 +273,51 @@ export function evaluateEntityTrade(
   state: TradeEvaluationState = {}
 ): TradeEvaluationResult {
   const rewardCount = entity.rewardCount ?? 1;
+  const isSeaWitchUnderwater = Boolean(
+    state.levelId === 'underwater' &&
+    entity.id === 'sea_witch'
+  );
+
+  if (isSeaWitchUnderwater) {
+    if (state.isTransformed) {
+      // Already Merman: cannot transform again (only surfacing reverts Merman -> Human)
+      if (!Array.isArray(entity.returnRequires) || entity.returnRequires.length === 0) {
+        return {
+          canDefeat: false,
+          itemsToConsume: [],
+          nextInventory: [...inventory],
+          exceedsCapacity: false,
+          isFreeUnTransform: false
+        };
+      }
+      // Legacy returnRequires path (if explicitly defined by a custom test/puzzle)
+      if (!state.hasDeepTreasure) {
+        return {
+          canDefeat: false,
+          itemsToConsume: [],
+          nextInventory: [...inventory],
+          exceedsCapacity: false,
+          isFreeUnTransform: false
+        };
+      }
+    } else if (state.hasUnlockedMerman) {
+      // Once unlocked with 3x Mermaid Song, re-transforming at the Sea Witch is free
+      return {
+        canDefeat: true,
+        itemsToConsume: [],
+        nextInventory: [...inventory],
+        exceedsCapacity: false,
+        isFreeUnTransform: true
+      };
+    }
+  }
+
   const isSeaWitchTransformed = Boolean(
     state.levelId === 'underwater' &&
     entity.id === 'sea_witch' &&
-    state.isTransformed
+    state.isTransformed &&
+    Array.isArray(entity.returnRequires) &&
+    entity.returnRequires.length > 0
   );
 
   if (isSeaWitchTransformed) {
