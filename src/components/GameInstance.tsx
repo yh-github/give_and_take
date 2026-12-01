@@ -98,6 +98,12 @@ import {
   exportStateToString,
   importStateFromString
 } from '../logic/saveState.ts';
+import {
+  DEFAULT_ZOOM_STATE,
+  clampPan,
+  computeZoomAtPoint,
+  type ZoomState
+} from '../logic/zoom.ts';
 
 import { GameMenu, GeneratingScreen, GenerationFailedScreen, DEFAULT_LIGHTING } from './GameMenu.tsx';
 import InventoryBar from './InventoryBar.tsx';
@@ -831,7 +837,105 @@ export function GameInstance({
 
   const mapRef = useRef<HTMLDivElement | null>(null);
   const innerMapRef = useRef<HTMLDivElement | null>(null);
+  const zoomContainerRef = useRef<HTMLDivElement | null>(null);
+  const [zoomState, setZoomState] = useState<ZoomState>(DEFAULT_ZOOM_STATE);
+  const zoomStateRef = useRef<ZoomState>(DEFAULT_ZOOM_STATE);
+  const [isPanning, setIsPanning] = useState(false);
+  const suppressNextClickRef = useRef(false);
   const demoRef = useRef(false);
+
+  const resetZoom = useCallback(() => {
+    zoomStateRef.current = DEFAULT_ZOOM_STATE;
+    setZoomState(DEFAULT_ZOOM_STATE);
+    setIsPanning(false);
+  }, []);
+
+  useEffect(() => {
+    resetZoom();
+  }, [level.id, puzzle, resetZoom]);
+
+  useEffect(() => {
+    if (isLevelEditor) return;
+    const el = mapRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      const container = zoomContainerRef.current;
+      if (!container) return;
+      e.preventDefault();
+      const rect = container.getBoundingClientRect();
+      const next = computeZoomAtPoint({
+        zoom: zoomStateRef.current.zoom,
+        pan: zoomStateRef.current.pan,
+        deltaY: e.deltaY,
+        deltaMode: e.deltaMode,
+        cursorX: e.clientX - rect.left,
+        cursorY: e.clientY - rect.top,
+        width: rect.width,
+        height: rect.height,
+      });
+      zoomStateRef.current = next;
+      setZoomState(next);
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+    };
+  }, [isLevelEditor, puzzle]);
+
+  const handleZoomPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (isLevelEditor || zoomStateRef.current.zoom <= 1) return;
+    if (e.button !== 0 && e.button !== 1) return;
+    const container = zoomContainerRef.current;
+    if (!container) return;
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const startPan = zoomStateRef.current.pan;
+    let moved = false;
+
+    const onPointerMove = (moveEvt: PointerEvent) => {
+      const dx = moveEvt.clientX - startX;
+      const dy = moveEvt.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) > 5) {
+        moved = true;
+        setIsPanning(true);
+      }
+      if (!moved) return;
+      const rect = container.getBoundingClientRect();
+      const nextPan = clampPan(
+        { x: startPan.x + dx, y: startPan.y + dy },
+        zoomStateRef.current.zoom,
+        rect.width,
+        rect.height
+      );
+      const nextState = { zoom: zoomStateRef.current.zoom, pan: nextPan };
+      zoomStateRef.current = nextState;
+      setZoomState(nextState);
+    };
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+
+    const onPointerUp = () => {
+      cleanup();
+      if (moved) {
+        setIsPanning(false);
+        suppressNextClickRef.current = true;
+        setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+  }, [isLevelEditor]);
 
   const triggerVictory = useCallback(() => {
     setIsVictorious(true);
@@ -2062,7 +2166,7 @@ export function GameInstance({
     if (!mapRef.current) return;
 
     if (fishingMode === 'timing_ring') {
-      const rect = mapRef.current.getBoundingClientRect();
+      const rect = (innerMapRef.current || mapRef.current).getBoundingClientRect();
       const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
       const swimDuration = isDivingLevel(level)
         ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
@@ -3505,8 +3609,29 @@ export function GameInstance({
               containerType: 'inline-size'
             } : undefined}
           >
-            <WorldViewport 
-              innerMapRef={innerMapRef}
+            <div
+              ref={zoomContainerRef}
+              data-testid="zoom-viewport"
+              className={`relative w-full h-full overflow-hidden ${isPanning ? 'cursor-grabbing' : zoomState.zoom > 1 ? 'cursor-grab' : ''}`}
+              onPointerDown={handleZoomPointerDown}
+              onClickCapture={(e) => {
+                if (suppressNextClickRef.current) {
+                  suppressNextClickRef.current = false;
+                  e.stopPropagation();
+                  e.preventDefault();
+                }
+              }}
+            >
+              <div
+                data-testid="zoom-transform"
+                className="relative w-full h-full"
+                style={zoomState.zoom > 1 ? {
+                  transformOrigin: '0 0',
+                  transform: `translate3d(${zoomState.pan.x}px, ${zoomState.pan.y}px, 0) scale(${zoomState.zoom})`
+                } : undefined}
+              >
+                <WorldViewport 
+                  innerMapRef={innerMapRef}
               level={level}
               totalMapWidth={totalMapWidth}
               totalMapHeight={totalMapHeight}
@@ -3601,7 +3726,25 @@ export function GameInstance({
                 handleCellClick(e, clickX, clickY);
               }}
             />
+              </div>
+            </div>
           </div>
+
+          {!isLevelEditor && zoomState.zoom > 1.01 && (
+            <button
+              type="button"
+              data-testid="zoom-reset-button"
+              onClick={(e) => {
+                e.stopPropagation();
+                resetZoom();
+              }}
+              className="absolute bottom-3 right-3 z-[150] bg-stone-900/85 hover:bg-stone-800 text-amber-100 text-xs font-bold px-2.5 py-1 rounded-full border border-stone-600 shadow-lg backdrop-blur-sm flex items-center gap-1.5 transition-colors"
+              title="Reset Zoom (1×)"
+            >
+              <span>🔍 {zoomState.zoom.toFixed(1)}×</span>
+              <span className="text-stone-400">✕</span>
+            </button>
+          )}
 
           {level.id !== 'underwater' && level.id !== 'shipwreck' && (
             <div className="absolute inset-0 opacity-10 z-[140] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#5c3a21 1px, transparent 1px)', backgroundSize: '30px 30px' }} />
