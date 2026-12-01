@@ -104,3 +104,60 @@ export function computeZoomAtPoint({
     pan: clampPan(rawPan, nextZoom, width, height),
   };
 }
+
+export interface ComputePinchParams {
+  zoom: number;
+  pan: PanOffset;
+  prevDist: number;
+  nextDist: number;
+  prevMidX: number;
+  prevMidY: number;
+  nextMidX: number;
+  nextMidY: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Compute the next zoom level and pan offset for a two-finger pinch gesture,
+ * keeping the map point under the pinch midpoint anchored while allowing
+ * simultaneous two-finger panning.
+ */
+export function computePinchZoom({
+  zoom,
+  pan,
+  prevDist,
+  nextDist,
+  prevMidX,
+  prevMidY,
+  nextMidX,
+  nextMidY,
+  width,
+  height,
+}: ComputePinchParams): ZoomState {
+  if (prevDist <= 0 || nextDist <= 0 || width <= 0 || height <= 0) {
+    return { zoom, pan };
+  }
+
+  let nextZoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * (nextDist / prevDist)));
+  if (nextDist < prevDist && nextZoom < 1.02) {
+    nextZoom = MIN_ZOOM;
+  }
+
+  if (nextZoom === MIN_ZOOM) {
+    return DEFAULT_ZOOM_STATE;
+  }
+
+  const unscaledX = (prevMidX - pan.x) / zoom;
+  const unscaledY = (prevMidY - pan.y) / zoom;
+
+  const rawPan = {
+    x: nextMidX - unscaledX * nextZoom,
+    y: nextMidY - unscaledY * nextZoom,
+  };
+
+  return {
+    zoom: nextZoom,
+    pan: clampPan(rawPan, nextZoom, width, height),
+  };
+}

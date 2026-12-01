@@ -8,6 +8,7 @@ import {
   MAX_ZOOM,
   DEFAULT_ZOOM_STATE,
   clampPan,
+  computePinchZoom,
   computeZoomAtPoint,
 } from '../src/logic/zoom.ts';
 
@@ -60,6 +61,38 @@ describe('Zoom math helpers', () => {
     }
     expect(state.zoom).toBe(MAX_ZOOM);
     expect(MIN_ZOOM).toBe(1);
+  });
+
+  it('computes two-finger pinch zoom and pan anchored at the pinch midpoint', () => {
+    const zoomed = computePinchZoom({
+      zoom: 1,
+      pan: { x: 0, y: 0 },
+      prevDist: 100,
+      nextDist: 200,
+      prevMidX: 200,
+      prevMidY: 400,
+      nextMidX: 200,
+      nextMidY: 400,
+      width: 400,
+      height: 800,
+    });
+    expect(zoomed.zoom).toBe(2);
+    expect(zoomed.pan).toEqual({ x: -200, y: -400 });
+
+    // Pinching back in near 1x snaps cleanly to DEFAULT_ZOOM_STATE
+    const reset = computePinchZoom({
+      zoom: 1.1,
+      pan: { x: -10, y: -20 },
+      prevDist: 110,
+      nextDist: 101,
+      prevMidX: 200,
+      prevMidY: 400,
+      nextMidX: 200,
+      nextMidY: 400,
+      width: 400,
+      height: 800,
+    });
+    expect(reset).toEqual(DEFAULT_ZOOM_STATE);
   });
 });
 
