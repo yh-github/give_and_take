@@ -23,12 +23,13 @@ const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string 
  * Procedural 2-Act Puzzle Generator for Under the Sea (`underwater`):
  * - Act 1: Player starts with 0 items, catches depth-tiered fish to trade with
  *   surface boats for human trinkets, trades trinkets to 3 circling Mermaids
- *   for 3× Mermaid Song (`mermaid_voice`), and pays the Sea Witch (`sea_witch`)
- *   to transform into a Merman (infinite air).
- * - Act 2: In the Abyssal Trench (y > 72), player gathers seabed catalysts
- *   (`sea_kelp`, `starfish`, `doubloon`) and trades with Giant Clams, Hermit Crab,
- *   and Shipwreck Octopus to forge seals for the Sunken Galleon Vault (`sunken_vault`)
- *   AND obtain the Sea Witch's deep-sea Return Tribute relic (`returnRequires`).
+ *   for 3x Mermaid Song (`mermaid_voice`), and pays the Sea Witch (`sea_witch`)
+ *   to unlock Merman form (infinite air, zero weight slowdown).
+ * - Act 2: Surfacing reverts Merman -> Human (free re-transform at Sea Witch).
+ *   In the Abyssal Trench (y > 72), player gathers seabed catalysts (`sea_kelp`,
+ *   `starfish`, `doubloon`) and trades with Giant Clams & Hermit Crabs to gather
+ *   the 8-item offering (across 4 unique slots) demanded by the Giant Octopus
+ *   (`giant_octopus`) blocking the exterior Shipwreck hull breach.
  */
 export function generateUnderwaterPuzzle(
   level: LevelDefinition,
@@ -44,11 +45,10 @@ export function generateUnderwaterPuzzle(
   const witchEnt = level.entities.find((e) => e.id === 'sea_witch');
   const clamTpl = level.entities.find((e) => e.id === 'clam') || { id: 'clam', name: 'Giant Clam', emoji: '🐚' };
   const crabTpl = level.entities.find((e) => e.id === 'crab') || { id: 'crab', name: 'Hermit Crab', emoji: '🦀' };
-  const octopusTpl = level.entities.find((e) => e.id === 'octopus') || { id: 'octopus', name: 'Octopus', emoji: '🐙' };
-  const vaultTpl = level.entities.find((e) => e.id === 'sunken_vault') || {
-    id: 'sunken_vault',
-    name: 'Sunken Galleon Vault',
-    emoji: '🧰'
+  const krakenTpl = level.entities.find((e) => e.id === 'giant_octopus') || {
+    id: 'giant_octopus',
+    name: 'Giant Octopus',
+    emoji: '🐙'
   };
 
   const mermaidTemplates = level.entities.filter((e) => e.id.startsWith('mermaid'));
@@ -64,11 +64,12 @@ export function generateUnderwaterPuzzle(
   const z3CreatureNodes = level.mapNodes.filter(
     (n) => n.zone === 3 && !n.isPreset && !n.isClamNode && !n.isGoalNode && !n.isGatekeeper
   );
-  const goalPos = level.mapNodes.find((n) => n.isGoalNode) || { x: 50, y: 95, zone: 3 };
+  const goalPos = level.mapNodes.find((n) => n.isGoalNode) || { x: 50, y: 94, zone: 3 };
 
   const difficultySteps = Number(targetSteps) || 5;
   const isEasy = difficultySteps <= 4;
-  const isHard = difficultySteps >= 7;
+  const isHard = difficultySteps === 7;
+  const isExpert = difficultySteps >= 8;
 
   const tier1Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'fish');
   const tier2Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'gold_fish');
@@ -100,19 +101,27 @@ export function generateUnderwaterPuzzle(
       });
     }
 
-    // 2. Act 1: Human trinkets (only from Surface Boats) -> 3 Circling Mermaids -> 3x mermaid_voice
+    // 2. Act 1: Human trinkets (from Surface Boats) -> 3 Circling Mermaids -> 3x mermaid_voice
     const t1 = shuffle(tier1Trinkets, rng);
     const t2 = shuffle(tier2Trinkets, rng);
     const t3 = shuffle(tier3Trinkets, rng);
 
     const mermaidReqsList: string[][] = isEasy
       ? [[t1[0]], [t1[1]], [t2[0]]]
-      : isHard
+      : (isHard || isExpert)
         ? [[t1[0]], [t2[0]], [t3[0], t1[1]]]
         : [[t1[0]], [t2[0]], [t3[0]]];
 
     const shuffledMermaidReqs = shuffle(mermaidReqsList, rng);
-    const boatOfferedItems = Array.from(new Set(shuffledMermaidReqs.flat()));
+
+    // Kraken's 2x boat trinket slot scales by difficulty
+    const krakenBoatTrinket = isEasy
+      ? t1[0]
+      : (isHard || isExpert)
+        ? t3[0]
+        : t2[0];
+
+    const boatOfferedItems = Array.from(new Set([...shuffledMermaidReqs.flat(), krakenBoatTrinket]));
     const boatTradeMap: Record<string, string> = {};
     HUMAN_TRINKET_IDS.forEach((trinketId) => {
       boatTradeMap[trinketId] = HUMAN_TRINKET_BOAT_TIERS[trinketId];
@@ -145,9 +154,8 @@ export function generateUnderwaterPuzzle(
       });
     });
 
-    // 3. Act 2: Seabed Catalysts, Clams/Crab/Octopus, Return Tribute & Sunken Vault
-    const activePresetNodes = isHard ? z3PresetNodes.slice(0, 4) : z3PresetNodes.slice(0, 3);
-    activePresetNodes.forEach((node, idx) => {
+    // 3. Act 2: All 4 Zone 3 Seabed Pickups (2x sea_kelp, 1x starfish, 1x doubloon)
+    z3PresetNodes.forEach((node, idx) => {
       const presetKey = typeof node.isPreset === 'string' ? node.isPreset : 'kelp';
       const itemMeta = PRESET_ITEM_MAP[presetKey] || PRESET_ITEM_MAP.kelp;
       puzzleEntities.push({
@@ -166,12 +174,12 @@ export function generateUnderwaterPuzzle(
     });
 
     const relics = shuffle(seabedRelicPool, rng);
-    const returnRelic = relics[0];
-    const midRelic = relics[1];
-    const seal1 = relics[2];
-    const seal2 = relics[3];
-    const seal3 = relics[4];
-    const unusedDecoyReward = relics[5];
+    const midRelicA = relics[0];
+    const midRelicB = relics[1];
+    const finalRelicA = relics[2];
+    const finalRelicB = relics[3];
+    const unusedDecoyReward = relics[4];
+    const extraDecoyReq = relics[5];
 
     if (witchEnt && witchNode) {
       puzzleEntities.push({
@@ -180,7 +188,6 @@ export function generateUnderwaterPuzzle(
         emoji: '😈',
         requires: ['mermaid_voice', 'mermaid_voice', 'mermaid_voice'],
         reqType: 'AND',
-        returnRequires: [returnRelic],
         reward: null,
         id: 'sea_witch',
         isGatekeeper: false
@@ -191,7 +198,6 @@ export function generateUnderwaterPuzzle(
     const clampedDiggers = Math.max(0, Math.min(3, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 1));
     const shuffledClamNodes = shuffle(z3ClamNodes, rng);
     const deepTraders: PuzzleEntity[] = [];
-    const creatureTemplates: EntityTemplate[] = shuffle([octopusTpl, crabTpl], rng);
 
     for (let i = 0; i < Math.min(clampedDiggers, shuffledClamNodes.length); i++) {
       const node = shuffledClamNodes[i];
@@ -214,11 +220,10 @@ export function generateUnderwaterPuzzle(
       ...z3CreatureNodes
     ];
     fallbackCreatureNodes.slice(0, 5 - deepTraders.length).forEach((node, idx) => {
-      const tpl = creatureTemplates[idx % creatureTemplates.length];
       deepTraders.push({
-        ...tpl,
-        id: `${tpl.id}_z3_${idx}`,
-        emoji: tpl.emoji,
+        ...crabTpl,
+        id: `${crabTpl.id}_z3_${idx}`,
+        emoji: crabTpl.emoji || '🦀',
         requires: ['doubloon'],
         reqType: 'OR',
         reward: unusedDecoyReward,
@@ -230,79 +235,129 @@ export function generateUnderwaterPuzzle(
     });
 
     const orderedDeepTraders = shuffle(deepTraders, rng);
-    let vaultReqs: string[];
+    let krakenReqs: string[];
 
     if (isEasy) {
-      orderedDeepTraders[0].requires = ['sea_kelp'];
+      // Easy: 3x Fish + 2x T1 Boat Trinket + 2x Glowing Kelp + 1x 1-step Relic (starfish -> finalRelicA) = 8 items
+      orderedDeepTraders[0].requires = ['starfish'];
       orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = seal1;
+      orderedDeepTraders[0].reward = finalRelicA;
+      orderedDeepTraders[0].rewardCount = 1;
 
-      orderedDeepTraders[1].requires = ['doubloon'];
-      orderedDeepTraders[1].reqType = 'OR';
-      orderedDeepTraders[1].reward = returnRelic;
-
-      vaultReqs = [seal1, 'starfish'];
-
-      const safeDecoyReqs = [seal2, seal3, midRelic];
-      for (let i = 2; i < orderedDeepTraders.length; i++) {
-        orderedDeepTraders[i].requires = [safeDecoyReqs[(i - 2) % safeDecoyReqs.length]];
+      const safeDecoys = [midRelicA, midRelicB, finalRelicB, extraDecoyReq];
+      for (let i = 1; i < orderedDeepTraders.length; i++) {
+        orderedDeepTraders[i].requires = [safeDecoys[(i - 1) % safeDecoys.length]];
         orderedDeepTraders[i].reqType = 'OR';
         orderedDeepTraders[i].reward = unusedDecoyReward;
+        orderedDeepTraders[i].rewardCount = 1;
       }
-    } else if (!isHard) {
+
+      krakenReqs = [
+        'fish', 'fish', 'fish',
+        krakenBoatTrinket, krakenBoatTrinket,
+        'sea_kelp', 'sea_kelp',
+        finalRelicA
+      ];
+    } else if (isHard) {
+      // Hard: 3x Lanternfish + 2x T3 Boat Trinket + 2x 1-step Relic A + 1x 2-step Relic B = 8 items
+      orderedDeepTraders[0].requires = ['doubloon'];
+      orderedDeepTraders[0].reqType = 'OR';
+      orderedDeepTraders[0].reward = finalRelicA;
+      orderedDeepTraders[0].rewardCount = 2;
+
+      orderedDeepTraders[1].requires = ['sea_kelp'];
+      orderedDeepTraders[1].reqType = 'OR';
+      orderedDeepTraders[1].reward = midRelicB;
+      orderedDeepTraders[1].rewardCount = 1;
+
+      orderedDeepTraders[2].requires = [midRelicB];
+      orderedDeepTraders[2].reqType = 'OR';
+      orderedDeepTraders[2].reward = finalRelicB;
+      orderedDeepTraders[2].rewardCount = 1;
+
+      const safeDecoys = [midRelicA, extraDecoyReq];
+      for (let i = 3; i < orderedDeepTraders.length; i++) {
+        orderedDeepTraders[i].requires = [safeDecoys[(i - 3) % safeDecoys.length]];
+        orderedDeepTraders[i].reqType = 'OR';
+        orderedDeepTraders[i].reward = unusedDecoyReward;
+        orderedDeepTraders[i].rewardCount = 1;
+      }
+
+      krakenReqs = [
+        'blowfish', 'blowfish', 'blowfish',
+        krakenBoatTrinket, krakenBoatTrinket,
+        finalRelicA, finalRelicA,
+        finalRelicB
+      ];
+    } else if (isExpert) {
+      // Expert: 2x Lanternfish + 2x T3 Boat Trinket + 2x Forged Relic A (2-step) + 2x Forged Relic B (2-step) = 8 items
       orderedDeepTraders[0].requires = ['sea_kelp'];
       orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = midRelic;
+      orderedDeepTraders[0].reward = midRelicA;
+      orderedDeepTraders[0].rewardCount = 1;
 
-      orderedDeepTraders[1].requires = [midRelic];
+      orderedDeepTraders[1].requires = [midRelicA];
       orderedDeepTraders[1].reqType = 'OR';
-      orderedDeepTraders[1].reward = seal1;
+      orderedDeepTraders[1].reward = finalRelicA;
+      orderedDeepTraders[1].rewardCount = 2;
 
       orderedDeepTraders[2].requires = ['starfish'];
       orderedDeepTraders[2].reqType = 'OR';
-      orderedDeepTraders[2].reward = seal2;
+      orderedDeepTraders[2].reward = midRelicB;
+      orderedDeepTraders[2].rewardCount = 1;
 
-      orderedDeepTraders[3].requires = ['doubloon'];
+      orderedDeepTraders[3].requires = [midRelicB];
       orderedDeepTraders[3].reqType = 'OR';
-      orderedDeepTraders[3].reward = returnRelic;
+      orderedDeepTraders[3].reward = finalRelicB;
+      orderedDeepTraders[3].rewardCount = 2;
 
-      vaultReqs = [seal1, seal2];
-
-      orderedDeepTraders[4].requires = [seal3];
+      orderedDeepTraders[4].requires = [extraDecoyReq];
       orderedDeepTraders[4].reqType = 'OR';
       orderedDeepTraders[4].reward = unusedDecoyReward;
+      orderedDeepTraders[4].rewardCount = 1;
+
+      krakenReqs = [
+        'blowfish', 'blowfish',
+        krakenBoatTrinket, krakenBoatTrinket,
+        finalRelicA, finalRelicA,
+        finalRelicB, finalRelicB
+      ];
     } else {
-      orderedDeepTraders[0].requires = ['sea_kelp'];
+      // Normal: 3x Goldfish + 2x T2 Boat Trinket + 2x Glowing Kelp + 1x 2-step Relic (starfish -> mid -> finalRelicA) = 8 items
+      orderedDeepTraders[0].requires = ['starfish'];
       orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = midRelic;
+      orderedDeepTraders[0].reward = midRelicA;
+      orderedDeepTraders[0].rewardCount = 1;
 
-      orderedDeepTraders[1].requires = [midRelic];
+      orderedDeepTraders[1].requires = [midRelicA];
       orderedDeepTraders[1].reqType = 'OR';
-      orderedDeepTraders[1].reward = seal1;
+      orderedDeepTraders[1].reward = finalRelicA;
+      orderedDeepTraders[1].rewardCount = 1;
 
-      orderedDeepTraders[2].requires = ['starfish'];
-      orderedDeepTraders[2].reqType = 'OR';
-      orderedDeepTraders[2].reward = seal2;
+      const safeDecoys = [midRelicB, finalRelicB, extraDecoyReq];
+      for (let i = 2; i < orderedDeepTraders.length; i++) {
+        orderedDeepTraders[i].requires = [safeDecoys[(i - 2) % safeDecoys.length]];
+        orderedDeepTraders[i].reqType = 'OR';
+        orderedDeepTraders[i].reward = unusedDecoyReward;
+        orderedDeepTraders[i].rewardCount = 1;
+      }
 
-      orderedDeepTraders[3].requires = ['doubloon'];
-      orderedDeepTraders[3].reqType = 'OR';
-      orderedDeepTraders[3].reward = seal3;
-
-      orderedDeepTraders[4].requires = ['sea_kelp'];
-      orderedDeepTraders[4].reqType = 'OR';
-      orderedDeepTraders[4].reward = returnRelic;
-
-      vaultReqs = [seal1, seal2, seal3];
+      krakenReqs = [
+        'gold_fish', 'gold_fish', 'gold_fish',
+        krakenBoatTrinket, krakenBoatTrinket,
+        'sea_kelp', 'sea_kelp',
+        finalRelicA
+      ];
     }
 
-    const sunkenVault: PuzzleEntity = {
-      ...vaultTpl,
-      id: 'sunken_vault',
-      name: vaultTpl.name || 'Sunken Galleon Vault',
-      emoji: '🧰',
-      requires: vaultReqs,
+    const giantOctopus: PuzzleEntity = {
+      ...krakenTpl,
+      id: 'giant_octopus',
+      name: krakenTpl.name || 'Giant Octopus',
+      emoji: '🐙',
+      requires: krakenReqs,
       reqType: 'AND',
-      reward: 'crown',
+      reward: null,
       x: goalPos.x,
       y: goalPos.y,
       zone: 3,
@@ -310,14 +365,14 @@ export function generateUnderwaterPuzzle(
       isGoal: true
     };
 
-    puzzleEntities.push(...deepTraders, sunkenVault);
+    puzzleEntities.push(...deepTraders, giantOctopus);
 
     const sanitizedEntities: PuzzleEntityArray = sanitizePuzzleEntities(puzzleEntities, level.items);
     sanitizedEntities.boatOfferedItem = boatOfferedItems[0];
     sanitizedEntities.boatOfferedItems = boatOfferedItems;
     sanitizedEntities.boatTradeMap = boatTradeMap;
 
-    const solved = solvePuzzle(startItems, sanitizedEntities, 'sunken_vault', level, {
+    const solved = solvePuzzle(startItems, sanitizedEntities, 'giant_octopus', level, {
       boatOfferedItems,
       boatTradeMap
     });
@@ -330,7 +385,7 @@ export function generateUnderwaterPuzzle(
         boatTradeMap,
         safeBoatItems: safeBoatItems.length > 0 ? safeBoatItems : [boatOfferedItems[0]],
         puzzleEntities: sanitizedEntities,
-        goalEntityId: 'sunken_vault',
+        goalEntityId: 'giant_octopus',
         solution: solved.path,
         steps: solved.steps
       };

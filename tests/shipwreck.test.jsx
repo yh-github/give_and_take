@@ -26,7 +26,8 @@ import {
   DIGGER_BURY_ANIM_MS,
   DIGGER_BURY_DELAY_MS,
   DROWNING_ALERT_DELAY_MS,
-  DROWNING_RETURN_DELAY_MS
+  DROWNING_RETURN_DELAY_MS,
+  MAX_AIR
 } from '../src/constants.ts';
 
 afterEach(() => {
@@ -400,9 +401,9 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
         vi.advanceTimersByTime(ACTION_ANIM_MS + 1600);
       });
 
-      // Transformed to Human with 10/10 AirIndicator
+      // Transformed to Human with 20/20 AirIndicator
       expect(screen.getByTestId('air-indicator')).toBeDefined();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('10/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
       expect(screen.getByText('🤿')).toBeDefined();
 
       // Select chest lock key(s), then Human swims across the waterline into the dry bow Air Pocket to claim Captain's Treasure and win!
@@ -422,7 +423,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
       expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
     });
 
-    it('opens OutOfAirModal to float up into the Air Pocket when Human runs out of air inside ship, drops floating items, and refills to 10', async () => {
+    it('opens OutOfAirModal to float up into the Air Pocket when Human runs out of air inside ship, drops floating items, and refills to 20', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const shipwreck = LEVEL_REGISTRY.shipwreck;
       const basePuzzle = generateShipwreckPuzzle(shipwreck, 5, 1, 'sw-out-of-air');
@@ -451,7 +452,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
         />
       );
 
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('1/10');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('1/20');
       const heroContainer = screen.getByText('🤿').closest('[class*="transform"]');
       const innerMap = heroContainer.parentElement;
 
@@ -492,11 +493,11 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
         vi.advanceTimersByTime(DROWNING_RETURN_DELAY_MS + 100);
       });
       await act(async () => {
-        vi.advanceTimersByTime(10 * AIR_REFILL_INTERVAL_MS + 200);
+        vi.advanceTimersByTime(MAX_AIR * AIR_REFILL_INTERVAL_MS + 300);
       });
 
-      // Hero floated up into the dry Air Pocket (🤠) with 10/10 air and dropped trident floating inside wreck
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('10/10');
+      // Hero floated up into the dry Air Pocket (🤠) with 20/20 air and dropped trident floating inside wreck
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
       expect(screen.getByText('🤠')).toBeDefined();
       expect(screen.getByTestId('floating-item-trident')).toBeDefined();
       expect(AIR_POCKET_Y).toBe(33);

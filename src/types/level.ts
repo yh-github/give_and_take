@@ -88,6 +88,7 @@ export interface SolverResult {
   path: SolutionStep[];
   steps: number;
   transformed: boolean;
+  unlockedMerman?: boolean;
   hasTreasure: boolean;
 }
 
@@ -98,6 +99,7 @@ export interface SolverOptions {
   maxStates?: number;
   initialDef?: string[];
   initialTransformed?: boolean;
+  initialUnlockedMerman?: boolean;
   initialHasTreasure?: boolean;
   mustPeekRockIds?: readonly string[];
 }

@@ -595,3 +595,81 @@ export const UnderwaterWaterOverlay = () => <SeaWaterOverlay variant="underwater
 export const ShipwreckWaterOverlay = ({ isTransformed = true }: { isTransformed?: boolean }) => (
   <SeaWaterOverlay variant="shipwreck" isTransformed={isTransformed} />
 );
+
+export interface ShipwreckExteriorHullBreachSVGProps {
+  isOpen?: boolean;
+  className?: string;
+}
+
+/**
+ * Shared exterior Shipwreck hull & jagged breach silhouette matching Ship Wreck's
+ * weathered wood palette and tilted bow/mast profile (exterior only, no interior rooms).
+ */
+export const ShipwreckExteriorHullBreachSVG = ({
+  isOpen = false,
+  className = 'w-44 h-28 sm:w-52 sm:h-32'
+}: ShipwreckExteriorHullBreachSVGProps) => (
+  <svg
+    viewBox="0 0 180 110"
+    className={`${className} overflow-visible drop-shadow-[0_10px_20px_rgba(2,6,23,0.9)]`}
+  >
+    <defs>
+      <linearGradient id="extHullTimber" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stopColor="#5c2d14" />
+        <stop offset="55%" stopColor="#3b1b0c" />
+        <stop offset="100%" stopColor="#1e0d06" />
+      </linearGradient>
+      <radialGradient id="extBreachGlow" cx="50%" cy="55%" r="55%">
+        <stop offset="0%" stopColor={isOpen ? '#22d3ee' : '#0f172a'} stopOpacity={isOpen ? '0.92' : '0.95'} />
+        <stop offset="60%" stopColor={isOpen ? '#0284c7' : '#020617'} stopOpacity={isOpen ? '0.55' : '0.98'} />
+        <stop offset="100%" stopColor="#020617" stopOpacity="1" />
+      </radialGradient>
+    </defs>
+
+    {/* Seabed shadow */}
+    <ellipse cx="90" cy="98" rx="78" ry="10" fill="#020617" opacity="0.72" />
+
+    {/* Snapped Mainmast & Tattered Sail (matches Ship Wreck's diagonal mast angle) */}
+    <g opacity="0.92">
+      <path d="M 88 42 L 66 8 L 70 6.5 L 93 40 Z" fill="#451a03" stroke="#78350f" strokeWidth="1" />
+      <line x1="56" y1="22" x2="96" y2="14" stroke="#5c2d14" strokeWidth="2.4" strokeLinecap="round" />
+      <path
+        d="M 59 22 L 93 15 L 88 33 L 78 27 L 70 35 L 62 29 Z"
+        fill="#475569"
+        opacity="0.58"
+      />
+      <line x1="138" y1="32" x2="170" y2="18" stroke="#451a03" strokeWidth="2.6" strokeLinecap="round" />
+    </g>
+
+    {/* Tilted Closed Wooden Galleon Hull */}
+    <g transform="rotate(-7 90 68)">
+      {/* Upper deck rail & stern/bow silhouette */}
+      <path
+        d="M 16 42 L 28 34 L 44 44 L 136 42 L 154 28 L 164 34 L 146 84 C 118 94, 62 94, 24 84 Z"
+        fill="url(#extHullTimber)"
+        stroke="#78350f"
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      {/* Plank seams */}
+      <path d="M 24 54 Q 90 58 152 50" fill="none" stroke="#92400e" strokeWidth="1.2" opacity="0.65" />
+      <path d="M 24 68 Q 90 73 148 64" fill="none" stroke="#271004" strokeWidth="1.5" opacity="0.8" />
+      <path d="M 28 79 Q 90 85 144 76" fill="none" stroke="#92400e" strokeWidth="1.1" opacity="0.55" />
+
+      {/* Brass portholes along intact outer planks */}
+      <circle cx="42" cy="60" r="3.4" fill="#0f172a" stroke="#b45309" strokeWidth="1.2" />
+      <circle cx="136" cy="56" r="3.4" fill="#0f172a" stroke="#b45309" strokeWidth="1.2" />
+
+      {/* Jagged Hull Breach Opening in Center */}
+      <path
+        d="M 62 84 L 58 66 L 67 56 L 64 46 L 84 44 L 96 48 L 114 44 L 122 58 L 116 70 L 120 84 Z"
+        fill="url(#extBreachGlow)"
+        stroke={isOpen ? '#67e8f9' : '#78350f'}
+        strokeWidth={isOpen ? '2.2' : '1.8'}
+        strokeLinejoin="round"
+      />
+      {/* Splintered timber shards around breach edge */}
+      <path d="M 62 58 L 70 61 M 117 55 L 109 59 M 64 74 L 72 72 M 116 73 L 108 71" stroke="#b45309" strokeWidth="1.6" strokeLinecap="round" />
+    </g>
+  </svg>
+);

@@ -51,6 +51,7 @@ export interface WorldViewportProps {
   mapTranslateY: string;
   unlockedZones: number[];
   isTransformed: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure: boolean;
   attachedEntityId: string | null;
   debugMode: boolean;
@@ -304,6 +305,7 @@ export function WorldViewport({
   mapTranslateY,
   unlockedZones,
   isTransformed,
+  hasUnlockedMerman = false,
   hasDeepTreasure,
   attachedEntityId,
   debugMode,
@@ -672,11 +674,6 @@ export function WorldViewport({
                 {dict.dropItem || '⬇️ Drop Item'}
               </div>
             )}
-            {level.id === 'underwater' && hasDeepTreasure && !isTransformed && !selectedItemTypes.length && (
-              <div className="absolute -top-10 left-1/2 transform -translate-x-1/2 bg-amber-300 text-stone-950 font-black tracking-wider text-sm px-2.5 py-0.5 rounded-full border-2 border-amber-700 shadow-[0_0_14px_rgba(251,191,36,0.9)] animate-bounce whitespace-nowrap">
-                👑 {dict.exit}
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -728,6 +725,7 @@ export function WorldViewport({
           inventory={inventory}
           wildLightSources={wildLightSources}
           isTransformed={isTransformed}
+          hasUnlockedMerman={hasUnlockedMerman}
           hasDeepTreasure={hasDeepTreasure}
           isMagicAnimating={isMagicAnimating}
           getCustomEntityMovement={getCustomEntityMovement}

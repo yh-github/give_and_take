@@ -230,6 +230,20 @@ function pushSegmentedRockObstacles(
   }
 }
 
+function resolveCorridorXBounds(
+  node: Pick<MapNode, 'x' | 'y'>,
+  caveWallVertices: CaveWallVertices | null | undefined
+): { minX: number; maxX: number } {
+  if (caveWallVertices) {
+    const bounds = getCorridorBounds(node.y, caveWallVertices, node.x >= 50);
+    return { minX: bounds.xLeft, maxX: bounds.xRight };
+  }
+  if (node.y < 72) {
+    return node.x < 50 ? { minX: 16, maxX: 49 } : { minX: 51, maxX: 82 };
+  }
+  return { minX: 31, maxX: 69 };
+}
+
 /**
  * Converts game state into a set of line segments for the raycaster.
  */
@@ -241,7 +255,19 @@ export function getObstacleSegments(
   screens = 2.5
 ): ObstacleSegment[] {
   const segments: ObstacleSegment[] = [];
-  const height = screens * 100;
+  const baseHeight = screens * 100;
+  let maxBottomY = baseHeight;
+  if (mapNodes) {
+    for (const node of mapNodes) {
+      if (typeof node.y === 'number') {
+        const nodeBottom = (node.y + 1.5) * screens;
+        if (nodeBottom > baseHeight) {
+          maxBottomY = Math.max(maxBottomY, Math.ceil(nodeBottom + 4));
+        }
+      }
+    }
+  }
+  const height = maxBottomY;
 
   // 1. Map Boundaries (bottom boundary lets torchlight shine onto decorative lower rocks while blocking movement)
   segments.push({ a: { x: 0, y: 0 }, b: { x: 100, y: 0 } });
@@ -281,51 +307,16 @@ export function getObstacleSegments(
     mapNodes.forEach(node => {
       const nodeId = node.id ?? '';
       const puzzleEnt = node as PuzzleEntity;
-      const segmented = Boolean(node.isGatekeeper && isSegmentedRock(puzzleEnt));
+      const segmented = Boolean((node.isGatekeeper || node.isExtraRock) && isSegmentedRock(puzzleEnt));
       if (segmented) {
         const yTop = (node.y - 1.5) * screens;
         const yBottom = (node.y + 1.5) * screens;
-        let minX: number;
-        let maxX: number;
-        if (caveWallVertices) {
-          const bounds = getCorridorBounds(node.y, caveWallVertices, node.x >= 50);
-          minX = bounds.xLeft;
-          maxX = bounds.xRight;
-        } else if (node.y < 72) {
-          if (node.x < 50) {
-            minX = 16;
-            maxX = 49;
-          } else {
-            minX = 51;
-            maxX = 82;
-          }
-        } else {
-          minX = 31;
-          maxX = 69;
-        }
-
+        const { minX, maxX } = resolveCorridorXBounds(node, caveWallVertices);
         pushSegmentedRockObstacles(segments, puzzleEnt, defeated, minX, maxX, yTop, yBottom, false);
       } else if (node.isGatekeeper && !defeated.includes(nodeId)) {
         const yTop = (node.y - 1.5) * screens;
         const yBottom = (node.y + 1.5) * screens;
-        let minX: number;
-        let maxX: number;
-        if (caveWallVertices) {
-          const bounds = getCorridorBounds(node.y, caveWallVertices, node.x >= 50);
-          minX = bounds.xLeft;
-          maxX = bounds.xRight;
-        } else if (node.y < 72) {
-          if (node.x < 50) {
-            minX = 16;
-            maxX = 49;
-          } else {
-            minX = 51;
-            maxX = 82;
-          }
-        } else {
-          minX = 31;
-          maxX = 69;
-        }
+        const { minX, maxX } = resolveCorridorXBounds(node, caveWallVertices);
         const gateType = (node as PuzzleEntity).gateType;
         const isPeekable = Boolean((node as PuzzleEntity).peekable);
         const isCracked = isEntityCracked(node as PuzzleEntity, defeated);
@@ -742,40 +733,77 @@ export function computeVisibleEntitiesSet({
 
     for (const src of lightSources) {
       const srcScaled: Point2D = { x: src.x, y: src.y * yScale };
-      let targetPoint: Point2D;
-      let dist: number;
+      const candidates: Array<{ pt: Point2D; dist: number }> = [];
 
       if (isRock || isChasm || e.isGatekeeper) {
+        const segCount = isSegmentedRock(e) ? e.rockSegments!.length : 0;
         if (e.collarBounds) {
           const cb = e.collarBounds;
           if (cb.orientation === 'vertical') {
             const rockY = Math.max(cb.yTop + 2, Math.min(cb.yBottom - 2, src.y));
             const facingX = src.x < e.x ? cb.xLeft : cb.xRight;
-            targetPoint = { x: facingX, y: rockY * yScale };
-            dist = Math.hypot(facingX - src.x, (rockY - src.y) * yScale);
+            candidates.push({
+              pt: { x: facingX, y: rockY * yScale },
+              dist: Math.hypot(facingX - src.x, (rockY - src.y) * yScale)
+            });
+            for (let k = 0; k < segCount; k++) {
+              for (const sub of [0.25, 0.5, 0.75]) {
+                const sy = cb.yTop + ((k + sub) / segCount) * (cb.yBottom - cb.yTop);
+                candidates.push({
+                  pt: { x: facingX, y: sy * yScale },
+                  dist: Math.hypot(facingX - src.x, (sy - src.y) * yScale)
+                });
+              }
+            }
           } else {
             const rockX = Math.max(cb.xLeft + 2, Math.min(cb.xRight - 2, src.x));
             const facingY = src.y < e.y ? cb.yTop : cb.yBottom;
-            targetPoint = { x: rockX, y: facingY * yScale };
-            dist = Math.hypot(rockX - src.x, (facingY - src.y) * yScale);
+            candidates.push({
+              pt: { x: rockX, y: facingY * yScale },
+              dist: Math.hypot(rockX - src.x, (facingY - src.y) * yScale)
+            });
+            for (let k = 0; k < segCount; k++) {
+              for (const sub of [0.25, 0.5, 0.75]) {
+                const sx = cb.xLeft + ((k + sub) / segCount) * (cb.xRight - cb.xLeft);
+                candidates.push({
+                  pt: { x: sx, y: facingY * yScale },
+                  dist: Math.hypot(sx - src.x, (facingY - src.y) * yScale)
+                });
+              }
+            }
           }
         } else {
-          let rockX = e.x;
-          if (levelId === 'underground' && caveWallVertices) {
-            const bounds = getCorridorBounds(e.y, caveWallVertices, e.x >= 50);
-            rockX = Math.max(bounds.xLeft + 2, Math.min(bounds.xRight - 2, src.x));
-          }
+          const bounds = (levelId === 'underground' && caveWallVertices)
+            ? getCorridorBounds(e.y, caveWallVertices, e.x >= 50)
+            : null;
+          const rockX = bounds
+            ? Math.max(bounds.xLeft + 2, Math.min(bounds.xRight - 2, src.x))
+            : e.x;
           const facingY = src.y < e.y ? e.y - 1.5 : e.y + 1.5;
-          targetPoint = { x: rockX, y: facingY * yScale };
-          dist = Math.hypot(rockX - src.x, (facingY - src.y) * yScale);
+          candidates.push({
+            pt: { x: rockX, y: facingY * yScale },
+            dist: Math.hypot(rockX - src.x, (facingY - src.y) * yScale)
+          });
+          if (bounds && segCount > 0) {
+            for (let k = 0; k < segCount; k++) {
+              for (const sub of [0.25, 0.5, 0.75]) {
+                const sx = bounds.xLeft + ((k + sub) / segCount) * (bounds.xRight - bounds.xLeft);
+                candidates.push({
+                  pt: { x: sx, y: facingY * yScale },
+                  dist: Math.hypot(sx - src.x, (facingY - src.y) * yScale)
+                });
+              }
+            }
+          }
         }
       } else {
-        targetPoint = { x: e.x, y: e.y * yScale };
-        dist = Math.hypot(e.x - src.x, (e.y - src.y) * yScale);
+        candidates.push({
+          pt: { x: e.x, y: e.y * yScale },
+          dist: Math.hypot(e.x - src.x, (e.y - src.y) * yScale)
+        });
       }
 
-      if (dist > src.radius) continue;
-      if (!checkCollision(srcScaled, targetPoint, otherSegments)) {
+      if (candidates.some(c => c.dist <= src.radius && !checkCollision(srcScaled, c.pt, otherSegments))) {
         visible.add(e.id);
         break;
       }

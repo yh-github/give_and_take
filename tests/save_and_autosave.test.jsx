@@ -47,13 +47,36 @@ describe('Save & Auto-Save System', () => {
         pathHistory: [{ x: 50, y: 14, zone: 1 }]
       });
 
-      expect(payload.version).toBe(1);
+      expect(payload.version).toBe(2);
       expect(payload.levelId).toBe('underground');
       expect(payload.inventory).toEqual(['pickaxe', 'mushroom']);
       expect(payload.unlockedZones).toEqual([1, 2]);
 
       const validation = validateSaveState(payload, LEVEL_REGISTRY);
       expect(validation.valid).toBe(true);
+    });
+
+    it('preserves hasUnlockedMerman on underwater saves and rejects legacy v1 underwater saves as incompatible', () => {
+      const underwater = LEVEL_REGISTRY.underwater;
+      const puzzle = generateLevelPuzzle(underwater, 4, 0, 'save-v2-uw');
+      const v2Payload = createSavePayload({
+        levelId: 'underwater',
+        targetSteps: 4,
+        numDiggers: 0,
+        puzzle,
+        inventory: ['comb'],
+        pathHistory: [{ x: 50, y: 14, zone: 1 }],
+        hasUnlockedMerman: true,
+        isTransformed: false
+      });
+      expect(v2Payload.version).toBe(2);
+      expect(v2Payload.hasUnlockedMerman).toBe(true);
+      expect(validateSaveState(v2Payload, LEVEL_REGISTRY).valid).toBe(true);
+
+      const legacyV1Underwater = { ...v2Payload, version: 1 };
+      const legacyCheck = validateSaveState(legacyV1Underwater, LEVEL_REGISTRY);
+      expect(legacyCheck.valid).toBe(false);
+      expect(legacyCheck.versionMismatch).toBe(true);
     });
 
     it('rejects invalid or corrupted save payloads', () => {

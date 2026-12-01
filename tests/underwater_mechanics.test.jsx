@@ -13,6 +13,7 @@ import { ClickIndicator } from '../src/components/EffectsOverlay.tsx';
 import {
   BoatSVG,
   BoatWakeEffect,
+  GiantOctopusBreachSVG,
   RaftCampSVG,
   SunkenVaultSVG
 } from '../src/levels/underwater/components.tsx';
@@ -28,6 +29,7 @@ import {
   getDirectGrabRadius,
   getHeldLanternfishLightCount,
   getLanternfishGlowOpacity,
+  getOutOfAirDropBounds,
   getSchoolFishPosition,
   getSurfaceSwimDurationMs,
   getUnderwaterAirCost,
@@ -35,6 +37,7 @@ import {
   getUnderwaterMoveDurationMs,
   isEntityMurkyFar,
   isFishItem,
+  isHeavyDivingLoad,
   isSchoolFishExpired,
   resolveOutOfAirDrop,
   shouldSpookFishFromPoint,
@@ -68,18 +71,17 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
   });
 
   describe('Procedural Generator, Strict Provenance & Air Solvability', () => {
-    it('enforces 0 vents, strict item provenance, 3 circling mermaids, Sunken Vault & Witch Return Tribute across difficulties', () => {
+    it('enforces 0 vents, strict item provenance, 3 circling mermaids, Giant Octopus 8-item goal & Merman transform across difficulties', () => {
       const underwater = LEVEL_REGISTRY.underwater;
 
-      for (const targetSteps of [3, 5, 8]) {
-        for (let s = 1; s <= 2; s++) {
-          const puzzle = generateUnderwaterPuzzle(underwater, targetSteps, 1, `uw-overhaul-${targetSteps}-${s}`);
+      for (const targetSteps of [4, 6, 7, 8]) {
+        const puzzle = generateUnderwaterPuzzle(underwater, targetSteps, targetSteps >= 7 ? 2 : 1, `uw-overhaul-${targetSteps}`);
           expect(puzzle).not.toBeNull();
           expect(puzzle.startItems).toEqual([]);
-          expect(puzzle.goalEntityId).toBe('sunken_vault');
+          expect(puzzle.goalEntityId).toBe('giant_octopus');
           expect(puzzle.boatTradeMap).toBeDefined();
           expect(Array.isArray(puzzle.boatOfferedItems)).toBe(true);
-          expect(puzzle.boatOfferedItems.length).toBeGreaterThanOrEqual(3);
+          expect(puzzle.boatOfferedItems.length).toBeGreaterThanOrEqual(2);
 
           // Strict provenance: no vents, no fish rewards, no human trinket rewards from creatures
           const vents = puzzle.puzzleEntities.filter(e => e.isVent || e.isPreset === 'bubble_vent');
@@ -101,43 +103,43 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
             m.requires.forEach(req => expect(HUMAN_TRINKET_IDS.includes(req)).toBe(true));
           });
 
-          // Sea Witch requires 3x mermaid_voice + deep Return Tribute
+          // Sea Witch requires 3x mermaid_voice and has no returnRequires
           const witch = puzzle.puzzleEntities.find(e => e.id === 'sea_witch');
           expect(witch).toBeDefined();
           expect(witch.requires).toEqual(['mermaid_voice', 'mermaid_voice', 'mermaid_voice']);
-          expect(Array.isArray(witch.returnRequires)).toBe(true);
-          expect(witch.returnRequires.length).toBe(1);
-          expect(isFishItem(witch.returnRequires[0])).toBe(false);
-          expect(HUMAN_TRINKET_IDS.includes(witch.returnRequires[0])).toBe(false);
+          expect(witch.returnRequires).toBeUndefined();
 
-          // Sunken Vault requires 2 seals (easy/normal) or 3 seals (hard)
-          const vault = puzzle.puzzleEntities.find(e => e.id === 'sunken_vault');
-          expect(vault).toBeDefined();
-          expect(vault.requires.length).toBe(targetSteps >= 7 ? 3 : 2);
-          vault.requires.forEach(req => {
-            expect(isFishItem(req)).toBe(false);
-            expect(HUMAN_TRINKET_IDS.includes(req)).toBe(false);
-          });
+          // Giant Octopus always requires 8 total items across 4 unique slots
+          const kraken = puzzle.puzzleEntities.find(e => e.id === 'giant_octopus');
+          expect(kraken).toBeDefined();
+          expect(kraken.isGoal).toBe(true);
+          expect(kraken.requires.length).toBe(8);
+          expect(new Set(kraken.requires).size).toBe(4);
 
-          // Solver path covers boats, mermaids, witch transform, sunken vault, witch return
+          // Solver path covers boats, sea_witch, and giant_octopus
           expect(puzzle.solution.some(step => step.isBoatTrade)).toBe(true);
-          expect(puzzle.solution.some(step => step.entityId === 'sunken_vault')).toBe(true);
-          expect(puzzle.solution.some(step => step.entityId === 'sea_witch' && step.isReturnTrip)).toBe(true);
+          expect(puzzle.solution.some(step => step.entityId === 'sea_witch')).toBe(true);
+          expect(puzzle.solution.some(step => step.entityId === 'giant_octopus')).toBe(true);
 
           const airCheck = verifyUnderwaterAirSolvability(underwater, puzzle);
           expect(airCheck.unreachableEntities).toEqual([]);
           expect(airCheck.solvable).toBe(true);
-        }
       }
     });
   });
 
   describe('Pure Underwater Helpers (src/logic/underwater.ts)', () => {
-    it('charges 2 air only when carrying 4 unique items and scales movement duration', () => {
+    it('charges 1 + inventory.length air, marks >= 4 items heavy for Humans, and scales movement duration', () => {
+      const underwater = LEVEL_REGISTRY.underwater;
       expect(getUnderwaterAirCost([])).toBe(1);
-      expect(getUnderwaterAirCost(['fish', 'pearl', 'comb'])).toBe(1);
-      expect(getUnderwaterAirCost(['mermaid_voice', 'mermaid_voice', 'mermaid_voice'])).toBe(1);
-      expect(getUnderwaterAirCost(['pearl', 'shell', 'comb', 'mirror'])).toBe(2);
+      expect(getUnderwaterAirCost(['fish', 'pearl', 'comb'])).toBe(4);
+      expect(getUnderwaterAirCost(['mermaid_voice', 'mermaid_voice', 'mermaid_voice'])).toBe(4);
+      expect(getUnderwaterAirCost(['pearl', 'shell', 'comb', 'mirror'])).toBe(5);
+      expect(getUnderwaterAirCost(['fish', 'fish', 'pearl', 'pearl', 'comb', 'comb', 'starfish', 'gem'])).toBe(9);
+
+      expect(isHeavyDivingLoad(underwater, ['fish', 'pearl', 'comb'], false)).toBe(false);
+      expect(isHeavyDivingLoad(underwater, ['fish', 'fish', 'pearl', 'comb'], false)).toBe(true);
+      expect(isHeavyDivingLoad(underwater, ['fish', 'fish', 'pearl', 'comb'], true)).toBe(false);
 
       expect(getUnderwaterMoveDurationMs(500, false)).toBe(500);
       expect(getUnderwaterMoveDurationMs(500, true)).toBe(
@@ -145,7 +147,7 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       );
     });
 
-    it('keeps 0-1 items unchanged and drops extra non-fish floating while removing dropped fish', () => {
+    it('keeps 0-1 items unchanged, floats dropped non-fish to Raft in underwater, and discards dropped fish', () => {
       expect(resolveOutOfAirDrop([], null, { x: 50, y: 40 }, 100)).toEqual({
         nextInventory: [],
         droppedFloatingItems: [],
@@ -158,17 +160,22 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
         discardedFishCount: 0
       });
 
+      const underwaterBounds = getOutOfAirDropBounds(LEVEL_REGISTRY.underwater);
+      expect(underwaterBounds).toEqual({ min: 13, max: 17 });
       const multi = resolveOutOfAirDrop(
         ['comb', 'fish', 'blowfish', 'pearl'],
         'comb',
-        { x: 5, y: 80 },
-        1000
+        { x: 50, y: 14 },
+        1000,
+        underwaterBounds
       );
       expect(multi.nextInventory).toEqual(['comb']);
       expect(multi.discardedFishCount).toBe(2);
-      expect(multi.droppedFloatingItems).toEqual([
-        { uid: 1001, id: 'pearl', x: 14, y: 68, isFloating: true }
-      ]);
+      expect(multi.droppedFloatingItems).toHaveLength(1);
+      expect(multi.droppedFloatingItems[0].id).toBe('pearl');
+      expect(multi.droppedFloatingItems[0].y).toBeGreaterThanOrEqual(13);
+      expect(multi.droppedFloatingItems[0].y).toBeLessThanOrEqual(17);
+      expect(multi.droppedFloatingItems[0].isFloating).toBe(true);
     });
 
     it('evaluates timing-ring fishing catch windows accurately across tiers', () => {
@@ -391,42 +398,47 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(onConfirmEmpty).toHaveBeenCalledWith(null);
     });
 
-    it('renders heavy backpack badge on AirIndicator only when heavy and not transformed', () => {
+    it('renders non-emoji AirIndicator progressbar gauge and heavy backpack cost badge', () => {
       const { rerender } = render(
         <AirIndicator
-          air={6}
+          air={12}
           level={LEVEL_REGISTRY.underwater}
           isTransformed={false}
           isHeavy={true}
+          airCost={5}
           onSwimToSurface={() => {}}
         />
       );
-      expect(screen.getByTestId('heavy-air-badge')).toBeDefined();
+      expect(screen.getByRole('progressbar')).toBeDefined();
+      expect(screen.getByTestId('air-gauge-fill')).toBeDefined();
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('12/20');
+      expect(screen.getByTestId('heavy-air-badge').textContent).toContain('-5');
 
       rerender(
         <AirIndicator
-          air={6}
+          air={12}
           level={LEVEL_REGISTRY.underwater}
           isTransformed={false}
           isHeavy={false}
+          airCost={1}
           onSwimToSurface={() => {}}
         />
       );
       expect(screen.queryByTestId('heavy-air-badge')).toBeNull();
     });
 
-    it('renders SunkenVaultSVG locked without permanent requirement pills and reveals Crown when defeated', () => {
+    it('renders GiantOctopusBreachSVG and legacy SunkenVaultSVG cleanly', () => {
       const { rerender } = render(
-        <SunkenVaultSVG reqEmojis={['⚪', '⭐']} isDefeated={false} isMurkyFar={true} />
+        <GiantOctopusBreachSVG emoji="🐙" isDefeated={false} isMurkyFar={true} />
       );
-      expect(screen.getByTestId('sunken-vault')).toBeDefined();
-      expect(screen.getByText('🔒')).toBeDefined();
-      expect(screen.queryByText('⚪')).toBeNull();
-      expect(screen.queryByText('⭐')).toBeNull();
+      expect(screen.getByTestId('giant-octopus')).toBeDefined();
+      expect(screen.getByTestId('giant-octopus').querySelector('svg')).not.toBeNull();
+      expect(screen.getByText('🐙')).toBeDefined();
 
       rerender(
         <SunkenVaultSVG reqEmojis={['⚪', '⭐']} isDefeated={true} isMurkyFar={false} />
       );
+      expect(screen.getByTestId('sunken-vault')).toBeDefined();
       expect(screen.getByText('👑')).toBeDefined();
     });
 

@@ -16,7 +16,8 @@ import {
   UNDERWATER_INSPECT_MOVES_HERO,
   LANTERNFISH_LIGHT_SYNC_MS,
   CANONICAL_SCREEN_HEIGHT,
-  DEEP_CAVE_HERO_RADIUS
+  DEEP_CAVE_HERO_RADIUS,
+  SURFACING_REVERTS_MERMAN
 } from '../constants.ts';
 import STRINGS from '../strings.ts';
 import LEVEL_REGISTRY from '../levels/index.ts';
@@ -77,6 +78,7 @@ import {
   getWaterlineSplashPoint,
   isAtAirRefillZone,
   isDivingLevel,
+  isFishItem,
   isHeavyDivingLoad,
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
@@ -164,6 +166,7 @@ interface GameStateSnapshotRef {
   exploredBrazierIds: string[];
   air: number;
   isTransformed: boolean;
+  hasUnlockedMerman: boolean;
   hasDeepTreasure: boolean;
   inkFogEntities: Set<string>;
   dolphinState: string;
@@ -188,6 +191,7 @@ const hydrateHistoryStack = (
     exploredBrazierIds: entry.exploredBrazierIds || [],
     air: entry.air ?? defaultMaxAir,
     isTransformed: Boolean(entry.isTransformed),
+    hasUnlockedMerman: Boolean(entry.hasUnlockedMerman || entry.isTransformed),
     hasDeepTreasure: Boolean(entry.hasDeepTreasure),
     inkFogEntities: new Set(entry.inkFogEntities || []),
     dolphinState: entry.dolphinState || 'idle_surface',
@@ -304,10 +308,13 @@ export function GameInstance({
       ? Boolean(savedState.isTransformed)
       : defaultTransformed
   );
+  const [hasUnlockedMerman, setHasUnlockedMerman] = useState(() =>
+    Boolean(savedState?.hasUnlockedMerman || savedState?.isTransformed || savedState?.hasDeepTreasure)
+  );
   const [isRefillingAir, setIsRefillingAir] = useState(false);
   const [isSwimmingToSurface, setIsSwimmingToSurface] = useState(false);
   const [hasDeepTreasure, setHasDeepTreasure] = useState(() => Boolean(savedState?.hasDeepTreasure));
-  const hasTransformedOnceRef = useRef(Boolean(savedState?.isTransformed || savedState?.hasDeepTreasure || defaultTransformed));
+  const hasTransformedOnceRef = useRef(Boolean(savedState?.hasUnlockedMerman || savedState?.isTransformed || savedState?.hasDeepTreasure || defaultTransformed));
   const [inkFogEntities, setInkFogEntities] = useState<Set<string>>(() => new Set(savedState?.inkFogEntities || []));
   const [roamingBoats, setRoamingBoats] = useState<RoamingBoatState[]>([]);
   const [outOfAirModal, setOutOfAirModal] = useState<{ items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null>(null);
@@ -344,6 +351,7 @@ export function GameInstance({
   const airRef = useRef(air); airRef.current = air;
   const inventoryRef = useRef(inventory); inventoryRef.current = inventory;
   const isTransformedRef = useRef(isTransformed); isTransformedRef.current = isTransformed;
+  const hasUnlockedMermanRef = useRef(hasUnlockedMerman); hasUnlockedMermanRef.current = hasUnlockedMerman;
   const schoolsOfFishRef = useRef(schoolsOfFish); schoolsOfFishRef.current = schoolsOfFish;
   const isDemoRef = useRef(isDemonstrating); isDemoRef.current = isDemonstrating;
   const isVicRef = useRef(isVictorious); isVicRef.current = isVictorious;
@@ -361,6 +369,7 @@ export function GameInstance({
     exploredBrazierIds,
     air,
     isTransformed,
+    hasUnlockedMerman,
     hasDeepTreasure,
     inkFogEntities,
     dolphinState,
@@ -690,10 +699,10 @@ export function GameInstance({
     stateRefs.current = {
       inventory, defeated, pathHistory, envItemState, unlockedZones,
       campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds,
-      air, isTransformed, hasDeepTreasure,
+      air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
       inkFogEntities, dolphinState, dolphinYPos
     };
-  }, [inventory, defeated, pathHistory, envItemState, unlockedZones, campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
+  }, [inventory, defeated, pathHistory, envItemState, unlockedZones, campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
 
   useEffect(() => {
     setGenerationFailed(false);
@@ -722,10 +731,13 @@ export function GameInstance({
       airRef.current = restoredAir;
       setAir(restoredAir);
       const restoredTransformed = saved.isTransformed !== undefined ? Boolean(saved.isTransformed) : defaultTransformed;
+      const restoredUnlocked = Boolean(saved.hasUnlockedMerman || restoredTransformed || saved.hasDeepTreasure);
       isTransformedRef.current = restoredTransformed;
+      hasUnlockedMermanRef.current = restoredUnlocked;
       setIsTransformed(restoredTransformed);
+      setHasUnlockedMerman(restoredUnlocked);
       setHasDeepTreasure(Boolean(saved.hasDeepTreasure));
-      hasTransformedOnceRef.current = Boolean(restoredTransformed || saved.hasDeepTreasure || defaultTransformed);
+      hasTransformedOnceRef.current = Boolean(restoredUnlocked || defaultTransformed);
       setEnvItemState(saved.envItemState || 'active');
       setEnvItemCaughtPos(saved.envItemCaughtPos || { x: 50, y: 50 });
       setDolphinState(saved.dolphinState || 'idle_surface');
@@ -766,7 +778,9 @@ export function GameInstance({
       airRef.current = maxAir;
       setAir(maxAir);
       isTransformedRef.current = defaultTransformed;
+      hasUnlockedMermanRef.current = false;
       setIsTransformed(defaultTransformed);
+      setHasUnlockedMerman(false);
       setHasDeepTreasure(false);
       hasTransformedOnceRef.current = defaultTransformed;
       setIsAnimatingLoot(false);
@@ -1056,7 +1070,7 @@ export function GameInstance({
       isCaveType: Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls),
       useIsotropic,
       worldWidth,
-      worldHeight,
+      worldHeight: level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight,
       yScale,
       obstacleSegments,
       obstaclePolygons,
@@ -1130,27 +1144,41 @@ export function GameInstance({
     return true;
   }, [level, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
 
+  const revertMermanOnSurface = useCallback(() => {
+    if (level.id !== 'underwater') return;
+    airRef.current = maxAir;
+    setAir(maxAir);
+    if (SURFACING_REVERTS_MERMAN && isTransformedRef.current) {
+      isTransformedRef.current = false;
+      setIsTransformed(false);
+      setIsMagicAnimating(true);
+      scheduleTimeout(() => setIsMagicAnimating(false), 800);
+    }
+  }, [level.id, maxAir, scheduleTimeout]);
+
   const handlePostActionAir = useCallback((
     finalY: number,
     isVentAction = false,
-    options?: { nextInventory?: string[]; wasFullBeforeMove?: boolean; dropPos?: Point2D }
+    options?: { nextInventory?: string[]; wasFullBeforeMove?: boolean; preMoveItemCount?: number; dropPos?: Point2D }
   ) => {
-    if (!isDivingLevel(level) || isTransformedRef.current) return;
+    if (!isDivingLevel(level)) return;
     const effectiveInv = options?.nextInventory ?? inventoryRef.current;
 
     const checkX = options?.dropPos?.x ?? effectiveCampPos.x;
     const isAtRefill = isAtAirRefillZone(level, { x: checkX, y: finalY }, effectiveCampPos);
 
     if (isAtRefill || isVentAction) {
-      airRef.current = maxAir;
-      setAir(maxAir);
-      if (level.id === 'underwater' && finalY <= 20 && hasDeepTreasure && hasTransformedOnceRef.current && !isTransformedRef.current && effectiveInv.includes('crown')) {
-        triggerVictory();
+      if (isAtRefill && !isVentAction) {
+        revertMermanOnSurface();
+      } else {
+        airRef.current = maxAir;
+        setAir(maxAir);
       }
       return;
     }
+    if (isTransformedRef.current) return;
 
-    const airCost = getDivingAirCost(level, effectiveInv, isTransformedRef.current, options?.wasFullBeforeMove);
+    const airCost = getDivingAirCost(level, effectiveInv, isTransformedRef.current, options?.wasFullBeforeMove, options?.preMoveItemCount);
     const nextAir = Math.max(0, airRef.current - airCost);
 
     if (nextAir <= 0) {
@@ -1172,7 +1200,7 @@ export function GameInstance({
       airRef.current = nextAir;
       setAir(nextAir);
     }
-  }, [level, effectiveCampPos, maxAir, hasDeepTreasure, triggerVictory, scheduleTimeout, triggerAirLossBubbles]);
+  }, [level, effectiveCampPos, maxAir, revertMermanOnSurface, scheduleTimeout, triggerAirLossBubbles]);
 
   const startDolphinDive = useCallback(() => {
     setAttachedEntityId('dolphin_1');
@@ -1388,7 +1416,28 @@ export function GameInstance({
       const posInCycle = boatSpawnCount % cycleLen;
       const isPrimary = !junkBag || posInCycle < requiredBoatItems.length;
       boatSpawnCount++;
-      const offeredItem = isPrimary ? requiredBag.next() : junkBag!.next();
+      let offeredItem: string;
+      if (isPrimary) {
+        const activeEntities = puzzle.puzzleEntities.filter(e => !stateRefs.current.defeated.includes(e.id));
+        const invCounts: Record<string, number> = {};
+        stateRefs.current.inventory.forEach(itemId => {
+          invCounts[itemId] = (invCounts[itemId] || 0) + 1;
+        });
+        const neededCounts: Record<string, number> = {};
+        activeEntities.forEach(ent => {
+          (ent.requires || []).forEach(reqId => {
+            neededCounts[reqId] = (neededCounts[reqId] || 0) + 1;
+          });
+        });
+        const stillNeeded = requiredBoatItems.filter(itemId => (neededCounts[itemId] || 0) > (invCounts[itemId] || 0));
+        if (stillNeeded.length > 0 && stillNeeded.length < requiredBoatItems.length) {
+          offeredItem = stillNeeded[boatSpawnCount % stillNeeded.length];
+        } else {
+          offeredItem = requiredBag.next();
+        }
+      } else {
+        offeredItem = junkBag!.next();
+      }
       const reqItem = boatTradeMap[offeredItem] || getBoatReqFishForTrinket(offeredItem);
       const isRight = boatSpawnCount % 2 === 1;
       const lane: 'far' | 'near' = isRight ? 'near' : 'far';
@@ -1448,6 +1497,7 @@ export function GameInstance({
       exploredBrazierIds: [...stateRefs.current.exploredBrazierIds],
       air: stateRefs.current.air,
       isTransformed: stateRefs.current.isTransformed,
+      hasUnlockedMerman: stateRefs.current.hasUnlockedMerman,
       hasDeepTreasure: stateRefs.current.hasDeepTreasure,
       inkFogEntities: new Set(stateRefs.current.inkFogEntities),
       dolphinState: dolphinStateRef.current,
@@ -1470,7 +1520,10 @@ export function GameInstance({
     inventoryRef.current = prevState.inventory;
     const restoredAir = prevState.air ?? maxAir;
     airRef.current = restoredAir;
-    isTransformedRef.current = prevState.isTransformed ?? defaultTransformed;
+    const restoredTransformed = prevState.isTransformed ?? defaultTransformed;
+    const restoredUnlocked = Boolean(prevState.hasUnlockedMerman || restoredTransformed);
+    isTransformedRef.current = restoredTransformed;
+    hasUnlockedMermanRef.current = restoredUnlocked;
     setInventory(prevState.inventory); setDefeated(prevState.defeated); setPathHistory(prevState.pathHistory);
     setEnvItemState(prevState.envItemState);
     setUnlockedZones(prevState.unlockedZones); setCampItems(prevState.campItems || []);
@@ -1480,7 +1533,8 @@ export function GameInstance({
     setExploredEntityIds(prevState.exploredEntityIds || []);
     setExploredBrazierIds(prevState.exploredBrazierIds || []);
     setAir(restoredAir);
-    setIsTransformed(prevState.isTransformed ?? defaultTransformed);
+    setIsTransformed(restoredTransformed);
+    setHasUnlockedMerman(restoredUnlocked);
     setHasDeepTreasure(prevState.hasDeepTreasure || false);
     setInkFogEntities(new Set(prevState.inkFogEntities || []));
     if (prevState.dolphinState) {
@@ -1502,6 +1556,7 @@ export function GameInstance({
     kelpCooldownsRef.current = {};
     inventoryRef.current = puzzle.startItems || [];
     isTransformedRef.current = defaultTransformed;
+    hasUnlockedMermanRef.current = false;
     setInventory(puzzle.startItems || []);
     setPathHistory([{ ...effectiveCampPos, zone: 1 }]);
     setBreakingRockIds({});
@@ -1546,6 +1601,7 @@ export function GameInstance({
     setBuriedEntities([]);
     setMassFlyingTreasures([]);
     setIsTransformed(defaultTransformed);
+    setHasUnlockedMerman(false);
     setHasDeepTreasure(false);
     hasTransformedOnceRef.current = defaultTransformed;
     setInkFogEntities(new Set());
@@ -1594,6 +1650,7 @@ export function GameInstance({
       exploredBrazierIds,
       air,
       isTransformed,
+      hasUnlockedMerman,
       hasDeepTreasure,
       envItemState,
       envItemCaughtPos,
@@ -1607,7 +1664,7 @@ export function GameInstance({
     level.id, targetSteps, numDiggers, puzzle, inventory, unlockedZones, defeated,
     pathHistory, historyStack, campItems, buriedEntities, litBraziers,
     exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
-    hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
+    hasUnlockedMerman, hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
     lightingSettings, debugMode, inkFogEntities
   ]);
 
@@ -1624,6 +1681,7 @@ export function GameInstance({
       litBraziers.length > 0 ||
       air < maxAir ||
       isTransformed !== defaultTransformed ||
+      hasUnlockedMerman ||
       hasDeepTreasure ||
       envItemState !== 'active' ||
       dolphinState !== 'idle_surface' ||
@@ -1637,7 +1695,7 @@ export function GameInstance({
     }
   }, [
     level.id, puzzle, inventory, unlockedZones, defeated, pathHistory, historyStack,
-    campItems, buriedEntities, litBraziers, air, isTransformed, hasDeepTreasure,
+    campItems, buriedEntities, litBraziers, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
     envItemState, dolphinState, dolphinYPos, lightingSettings, debugMode,
     isVictorious, isDemonstrating, generationFailed, getGameStatePayload,
     savedState
@@ -1695,15 +1753,21 @@ export function GameInstance({
         if (step.isBoatTrade) {
           currentPath.push({ x: 50, y: 18, depth: 3, zone: 1 });
           setPathHistory([...currentPath]);
+          if (SURFACING_REVERTS_MERMAN && level.id === 'underwater' && transformedSim) {
+            transformedSim = false;
+            setIsTransformed(false);
+          }
+          airRef.current = maxAir;
+          setAir(maxAir);
           const stepDef = level.items.find(i => i.id === step.itemId);
           setFlyingItem({ itemId: stepDef?.spriteId || step.itemId, spriteSrc: stepDef?.spriteSrc, emoji: stepDef?.emoji || '', x: 50, y: 16 });
           await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
           if (!demoRef.current) break;
           setFlyingItem(null);
-          if (step.reqItem && currentInv.length >= 4 && currentInv.includes(step.reqItem)) {
+          if (step.reqItem && currentInv.includes(step.reqItem)) {
             currentInv.splice(currentInv.indexOf(step.reqItem), 1);
           }
-        } else if (step.itemId === 'fish') {
+        } else if (step.itemId && isFishItem(step.itemId)) {
           setEnvItemState('caught');
           setEnvItemCaughtPos({ x: 50, y: 53 });
           await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
@@ -1892,8 +1956,12 @@ export function GameInstance({
 
       if (isFinalPhaseDefeat) {
         if (entity.id === 'sea_witch') {
-          transformedSim = level.id === 'shipwreck' ? false : !transformedSim;
+          transformedSim = level.id === 'shipwreck' ? false : true;
           setIsTransformed(transformedSim);
+          if (level.id === 'underwater') {
+            hasUnlockedMermanRef.current = true;
+            setHasUnlockedMerman(true);
+          }
         }
         if (entity.isGoal && level.mechanics.hasTransformation) {
           hasTreasureSim = true;
@@ -1933,7 +2001,7 @@ export function GameInstance({
         setUnlockedZones(Array.from(unlockedZonesSim));
       }
 
-      if (isFinalPhaseDefeat && entity.id === puzzle.goalEntityId && (!level.mechanics.hasTransformation || level.mechanics.startsTransformed)) {
+      if (isFinalPhaseDefeat && entity.id === puzzle.goalEntityId && (level.id === 'underwater' || !level.mechanics.hasTransformation || level.mechanics.startsTransformed)) {
         if (level.mechanics.isCaveType) {
           const exitEnt = puzzle.puzzleEntities.find(e => e.isExit);
           if (exitEnt) {
@@ -1999,7 +2067,7 @@ export function GameInstance({
     const { nextInventory, droppedFloatingItems } = resolveOutOfAirDrop(
       outOfAirModal.items,
       keepItemId,
-      outOfAirModal.dropPos,
+      level.id === 'underwater' ? effectiveCampPos : outOfAirModal.dropPos,
       Date.now(),
       getOutOfAirDropBounds(level)
     );
@@ -2257,7 +2325,8 @@ export function GameInstance({
 
     if (fishingMode === 'timing_ring') {
       const rect = (innerMapRef.current || mapRef.current).getBoundingClientRect();
-      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
+      const preMoveItemCount = inventoryRef.current.length;
+    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
       const swimDuration = isDivingLevel(level)
         ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
         : 700;
@@ -2286,6 +2355,7 @@ export function GameInstance({
     // Clicking a distant fish startles it into a guaranteed miss; swim ahead into its path and grab it up close!
     const clickRefEl = innerMapRef.current || mapRef.current;
     const rect = clickRefEl.getBoundingClientRect();
+    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const startPos = pathHistory[pathHistory.length - 1];
     const currentZone = startPos.zone || 1;
@@ -2400,6 +2470,7 @@ export function GameInstance({
       scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
       return;
     }
+    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const swimDuration = isDivingLevel(level)
       ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
@@ -2443,6 +2514,7 @@ export function GameInstance({
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir) return;
 
+    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const swimDuration = isDivingLevel(level)
       ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
@@ -2483,12 +2555,10 @@ export function GameInstance({
         setSelectedItemTypes([]);
       }
       setIsAnimatingLoot(false);
+      revertMermanOnSurface();
       if (level.mechanics.hasAir) {
         airRef.current = maxAir;
         setAir(maxAir);
-      }
-      if (level.id === 'underwater' && !isTransformedRef.current && hasDeepTreasure && hasTransformedOnceRef.current && nextInv.includes('crown')) {
-        triggerVictory();
       }
     };
 
@@ -2583,6 +2653,7 @@ export function GameInstance({
       return;
     }
 
+    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const swimDuration = isDivingLevel(level)
       ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
@@ -2699,7 +2770,8 @@ export function GameInstance({
         return;
       }
 
-      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
+      const preMoveItemCount = inventoryRef.current.length;
+    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
 
       if (dolphinStateRef.current === 'idle_deep') {
         startDolphinReturn(false);
@@ -2827,6 +2899,7 @@ export function GameInstance({
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     if (!puzzle) return;
 
+    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const interactSwimDuration = isDivingLevel(level)
       ? getDivingMoveDurationMs(level, 500, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
@@ -2937,6 +3010,7 @@ export function GameInstance({
       {
         levelId: level.id,
         isTransformed: isTransformedRef.current,
+        hasUnlockedMerman: hasUnlockedMermanRef.current,
         hasDeepTreasure
       }
     );
@@ -3029,7 +3103,7 @@ export function GameInstance({
         setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
         if (finishPostAction) {
           setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+          handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         }
       }, durationMs);
     };
@@ -3058,10 +3132,10 @@ export function GameInstance({
         scheduleTimeout(() => {
           setIsAnimatingLoot(false);
           setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          handlePostActionAir(targetY, true, { wasFullBeforeMove, dropPos: finalPos });
+          handlePostActionAir(targetY, true, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         }, interactSwimDuration);
       } else {
-        handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, dropPos: finalPos });
+        handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
       }
       return;
     }
@@ -3199,6 +3273,22 @@ export function GameInstance({
       const { itemsToConsume } = tradeResult;
       let transformedJustEnded = false;
 
+      if (
+        level.id === 'underwater' &&
+        entity.id === puzzle.goalEntityId &&
+        !isTransformedRef.current &&
+        airRef.current - getDivingAirCost(level, inventoryRef.current, false, wasFullBeforeMove, preMoveItemCount) <= 0
+      ) {
+        setSelectedItemTypes([]);
+        setSelectedEntityId(null);
+        setIsAnimatingLoot(true);
+        scheduleTimeout(() => {
+          setIsAnimatingLoot(false);
+          handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+        }, interactSwimDuration);
+        return;
+      }
+
       if (level.id === 'underwater') {
         if (entity.id === 'sea_witch') {
           if (!isTransformedRef.current) {
@@ -3206,15 +3296,9 @@ export function GameInstance({
             scheduleTimeout(() => setIsMagicAnimating(false), 1500);
             isTransformedRef.current = true;
             setIsTransformed(true);
+            hasUnlockedMermanRef.current = true;
+            setHasUnlockedMerman(true);
             hasTransformedOnceRef.current = true;
-          } else if (hasDeepTreasure) {
-            setIsMagicAnimating(true);
-            scheduleTimeout(() => setIsMagicAnimating(false), 1500);
-            isTransformedRef.current = false;
-            setIsTransformed(false);
-            airRef.current = maxAir;
-            setAir(maxAir);
-            transformedJustEnded = true;
           } else {
             setAlertEntityId(entity.id);
             scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
@@ -3316,14 +3400,14 @@ export function GameInstance({
             setFlyingItem(null);
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, dropPos: finalPos });
+            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
           }, ACTION_ANIM_MS);
         } else {
           scheduleTimeout(() => {
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
           }, opensGapNow ? 550 : 450);
-          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, dropPos: finalPos });
+          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         }
         return;
       }
@@ -3350,7 +3434,7 @@ export function GameInstance({
           setIsAnimatingLoot(false);
           setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
         }, 450);
-        handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, dropPos: finalPos });
+        handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         return;
       }
 
@@ -3424,9 +3508,9 @@ export function GameInstance({
             airRef.current = maxAir;
             setAir(maxAir);
           } else {
-            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, dropPos: finalPos });
+            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
           }
-          if (level.id !== 'underwater' && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId) triggerVictory();
+          if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) triggerVictory();
         }, postActionDelay);
       } else {
         setIsAnimatingLoot(false);
@@ -3435,13 +3519,13 @@ export function GameInstance({
           airRef.current = maxAir;
           setAir(maxAir);
         } else {
-          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, dropPos: finalPos });
+          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         }
         if (level.id === 'shipwreck' && entity.id === puzzle.goalEntityId) {
           setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
         }
-        if (level.id !== 'underwater' && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId) triggerVictory();
+        if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) triggerVictory();
       }
 
     } else {
@@ -3475,7 +3559,7 @@ export function GameInstance({
         setSelectedItemTypes([]);
         setIsAnimatingLoot(false);
       }
-      handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+      handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
     }
   };
 
@@ -3550,7 +3634,7 @@ export function GameInstance({
     mapTranslateY = `-${editorScrollY}%`;
   } else if (level.mechanics.isVertical || useIsotropic) {
     const screenPct = 100 / screens;
-    const bottomOverscrollPct = level.id === 'underground' ? 9 : 0;
+    const bottomOverscrollPct = level.id === 'underground' ? 18 : 0;
     const maxScrollPct = Math.max(0, 100 - screenPct + bottomOverscrollPct);
     const _attachedEnt = puzzle ? puzzle.puzzleEntities.find(e => e.id === attachedEntityId) : null;
     let _scrollY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;
@@ -3603,6 +3687,7 @@ export function GameInstance({
     } else if (curPos.y <= level.campPos.y + 2) {
       return;
     }
+    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const swimDuration = getSurfaceSwimDurationMs(
       level,
@@ -3630,11 +3715,9 @@ export function GameInstance({
     scheduleTimeout(() => {
       setIsSwimmingToSurface(false);
       setIsAnimatingLoot(false);
+      revertMermanOnSurface();
       airRef.current = maxAir;
       setAir(maxAir);
-      if (level.id === 'underwater' && hasDeepTreasure && hasTransformedOnceRef.current && !isTransformedRef.current && inventoryRef.current.includes('crown')) {
-        triggerVictory();
-      }
     }, swimDuration);
   };
 
@@ -3688,6 +3771,7 @@ export function GameInstance({
             level={level}
             isTransformed={isTransformed}
             isHeavy={isHeavyUnderwater}
+            airCost={getDivingAirCost(level, inventory, isTransformed)}
             onSwimToSurface={handleSwimToSurface}
           />
 
@@ -3730,6 +3814,7 @@ export function GameInstance({
               mapTranslateY={mapTranslateY}
               unlockedZones={unlockedZones}
               isTransformed={isTransformed}
+              hasUnlockedMerman={hasUnlockedMerman}
               hasDeepTreasure={hasDeepTreasure}
               attachedEntityId={attachedEntityId}
               debugMode={debugMode}

@@ -179,7 +179,7 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
     }
   });
 
-  it('spawns circling mermaids, return-tribute sea witch, sunken_vault goal, and zero vents in Underwater level', () => {
+  it('spawns circling mermaids, unlockable sea witch, giant_octopus goal, and zero vents in Underwater level', () => {
     const underwater = LEVEL_REGISTRY.underwater;
     const puzzle = generateLevelPuzzle(underwater, 5, 1, 'underwater-seed');
 
@@ -193,12 +193,14 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
     });
     const witch = puzzle.puzzleEntities.find(e => e.id === 'sea_witch');
     expect(witch.requires).toEqual(['mermaid_voice', 'mermaid_voice', 'mermaid_voice']);
-    expect(witch.returnRequires.length).toBe(1);
-    expect(puzzle.goalEntityId).toBe('sunken_vault');
+    expect(witch.returnRequires).toBeUndefined();
+    const kraken = puzzle.puzzleEntities.find(e => e.id === 'giant_octopus');
+    expect(kraken).toBeDefined();
+    expect(kraken.requires.length).toBe(8);
+    expect(puzzle.goalEntityId).toBe('giant_octopus');
     expect(puzzle.solution.length).toBeGreaterThan(0);
-    expect(puzzle.solution.some(step => step.entityId === 'sea_witch' && !step.isReturnTrip)).toBe(true);
-    expect(puzzle.solution.some(step => step.entityId === 'sea_witch' && step.isReturnTrip)).toBe(true);
-    expect(puzzle.solution.some(step => step.entityId === 'sunken_vault')).toBe(true);
+    expect(puzzle.solution.some(step => step.entityId === 'sea_witch')).toBe(true);
+    expect(puzzle.solution.some(step => step.entityId === 'giant_octopus')).toBe(true);
   });
 
   it('strictly enforces across all levels and seeds that no entity ever asks for the item it guards/rewards', () => {

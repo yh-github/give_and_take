@@ -216,6 +216,51 @@ describe('Solver Comprehensive Regression Suite', () => {
     expect(mirrorTrade.reqItem).toBe('gold_fish');
   });
 
+  it('solves Giant Octopus 8-item recipe with repeatable boat/fish counts, surfacing Merman revert, and free Sea Witch re-transform', () => {
+    const underwaterLevel = {
+      mechanics: {
+        hasTransformation: true,
+        hasSchoolsOfFish: true
+      }
+    };
+    const krakenEntities = [
+      { id: 'mermaid_1', requires: ['comb'], reqType: 'OR', reward: 'mermaid_voice', zone: 2 },
+      { id: 'mermaid_2', requires: ['boot'], reqType: 'OR', reward: 'mermaid_voice', zone: 2 },
+      { id: 'mermaid_3', requires: ['mirror'], reqType: 'OR', reward: 'mermaid_voice', zone: 2 },
+      {
+        id: 'sea_witch',
+        requires: ['mermaid_voice', 'mermaid_voice', 'mermaid_voice'],
+        reqType: 'AND',
+        reward: null,
+        zone: 2
+      },
+      { id: 'preset_kelp_0', isPreset: 'kelp', requires: [], reqType: 'AND', reward: 'sea_kelp', zone: 3 },
+      { id: 'clam_0', requires: ['sea_kelp'], reqType: 'OR', reward: 'pearl', rewardCount: 2, zone: 3 },
+      {
+        id: 'giant_octopus',
+        requires: ['fish', 'fish', 'fish', 'comb', 'comb', 'starfish', 'pearl', 'pearl'],
+        reqType: 'AND',
+        reward: null,
+        zone: 3,
+        isGoal: true
+      }
+    ];
+
+    const sol = solvePuzzle(['starfish'], krakenEntities, 'giant_octopus', underwaterLevel, {
+      boatOfferedItems: ['comb', 'boot', 'mirror'],
+      boatTradeMap: { comb: 'fish', boot: 'fish', mirror: 'gold_fish' }
+    });
+    expect(sol).not.toBeNull();
+    const boatCombTrades = sol.path.filter(p => p.isBoatTrade && p.itemId === 'comb');
+    expect(boatCombTrades.length).toBeGreaterThanOrEqual(2);
+    expect(sol.path.some(p => p.entityId === 'sea_witch')).toBe(true);
+    expect(sol.path[sol.path.length - 1].entityId).toBe('giant_octopus');
+    // Final delivery happens while transformed as Merman (even if a boat trade occurred earlier)
+    const lastBoatIdx = sol.path.map(p => Boolean(p.isBoatTrade)).lastIndexOf(true);
+    const lastWitchIdx = sol.path.map(p => p.entityId === 'sea_witch').lastIndexOf(true);
+    expect(lastWitchIdx).toBeGreaterThan(lastBoatIdx);
+  });
+
   it('unlocks gatekeeper source zone on reverse access across loops (matching computeUnlockedZones)', () => {
     // Zone 1 has an open connection to Zone 3; Zone 2 is behind a gate between Zone 2 <-> Zone 3.
     // Approaching from Zone 3 (reverse access) unlocks Zone 2!

@@ -11,7 +11,7 @@ import type {
 } from '../types/index.ts';
 
 export const AUTOSAVE_STORAGE_KEY = 'give_and_take_autosave';
-export const SAVE_STATE_VERSION = 1;
+export const SAVE_STATE_VERSION = 2;
 
 function sanitizeLoadedSaveState(
   state: SavePayload,
@@ -51,6 +51,7 @@ export function createSavePayload({
   exploredBrazierIds = [],
   air = MAX_AIR,
   isTransformed = false,
+  hasUnlockedMerman = false,
   hasDeepTreasure = false,
   envItemState = 'active',
   envItemCaughtPos = { x: 50, y: 50 },
@@ -125,6 +126,7 @@ export function createSavePayload({
     ...(Array.isArray(exploredBrazierIds) && exploredBrazierIds.length > 0 ? { exploredBrazierIds: [...exploredBrazierIds] } : {}),
     air: air ?? MAX_AIR,
     isTransformed: Boolean(isTransformed),
+    hasUnlockedMerman: Boolean(hasUnlockedMerman || isTransformed),
     hasDeepTreasure: Boolean(hasDeepTreasure),
     envItemState: envItemState || 'active',
     envItemCaughtPos: envItemCaughtPos || { x: 50, y: 50 },
@@ -155,6 +157,14 @@ export function validateSaveState(
 
   if (levelDictionary && !levelDictionary[candidate.levelId]) {
     return { valid: false, error: `Unknown realm: ${candidate.levelId}` };
+  }
+
+  if (candidate.levelId === 'underwater' && (candidate.version ?? 1) < SAVE_STATE_VERSION) {
+    return {
+      valid: false,
+      versionMismatch: true,
+      error: `Under the Sea save version mismatch (save: ${candidate.version ?? 1}, current: ${SAVE_STATE_VERSION}).`
+    };
   }
 
   const isCompactProceduralSave = Boolean(

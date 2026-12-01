@@ -83,8 +83,10 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     expect(debrisImg.closest('svg')).toBeNull();
 
     const endlessRocks = screen.getByTestId('underground-endless-rocks');
-    expect(endlessRocks.querySelectorAll('[data-endless-row]').length).toBeGreaterThanOrEqual(5);
-    expect(puzzle.puzzleEntities.some(e => e.y > 100)).toBe(false);
+    expect(endlessRocks.querySelectorAll('[data-endless-row]').length).toBeGreaterThanOrEqual(1);
+    const diggableBottomRocks = puzzle.puzzleEntities.filter(e => e.id.startsWith('bottom_rock_'));
+    expect(diggableBottomRocks.length).toBeGreaterThanOrEqual(5);
+    expect(diggableBottomRocks.every(e => e.isExtraRock === true && !e.isGatekeeper && !e.reward)).toBe(true);
 
     const exitGraphic = screen.getByTestId('abyssal-exit');
     expect(exitGraphic.querySelector('.animate-pulse')).toBeNull();

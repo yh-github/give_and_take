@@ -1,7 +1,9 @@
 // === Game Balance Constants ===
 export const MAX_UNIQUE_ITEMS = 4;
-export const MAX_AIR = 10;
+export const MAX_AIR = 20;
 export const UNDERWATER_SURFACE_Y = 15.5;
+export const UNDERWATER_HEAVY_ITEM_THRESHOLD = 4;
+export const SURFACING_REVERTS_MERMAN = true;
 export const RESERVED_TOOL_ITEMS = ['pickaxe', 'key'] as const;
 export const NON_STANDARD_START_ITEMS = ['fish', 'pickaxe', 'key'] as const;
 
@@ -105,7 +107,7 @@ export const DIGGER_BURY_DELAY_MS = 3000;
 export const DIGGER_BURY_ANIM_MS = 700;
 export const ACTION_ANIM_MS = 800;
 export const ALERT_DURATION_MS = 600;
-export const AIR_REFILL_INTERVAL_MS = 300;
+export const AIR_REFILL_INTERVAL_MS = 150;
 export const DROWNING_ALERT_DELAY_MS = 750;
 export const DROWNING_RETURN_DELAY_MS = 3000;
 export const SURFACE_SWIM_MIN_MS = 1200;

@@ -4,11 +4,12 @@ import {
   InteractiveKelpSVG,
   GiantClamSVG,
   InkCloudSVG,
-  UnderwaterWaterOverlay
+  UnderwaterWaterOverlay,
+  ShipwreckExteriorHullBreachSVG
 } from '../sea_shared/components.tsx';
 import type { SeaWitchSVGProps } from '../sea_shared/components.tsx';
 
-export { InteractiveKelpSVG, GiantClamSVG, InkCloudSVG, UnderwaterWaterOverlay };
+export { InteractiveKelpSVG, GiantClamSVG, InkCloudSVG, UnderwaterWaterOverlay, ShipwreckExteriorHullBreachSVG };
 export type { InteractiveKelpSVGProps, GiantClamSVGProps } from '../sea_shared/components.tsx';
 
 export const UnderwaterBackground = () => (
@@ -250,26 +251,14 @@ export const UnderwaterBackground = () => (
         opacity="0.9"
       />
 
-      {/* Sunken Wooden Pirate Galleon Shipwreck resting on the left abyssal ridge */}
-      <g transform="translate(8, 22) rotate(-9)">
-        <rect x="24" y="-6" width="2.2" height="28" fill="#451a03" rx="1" />
-        <line x1="14" y1="3" x2="36" y2="0.5" stroke="#451a03" strokeWidth="1.6" strokeLinecap="round" />
-        <path
-          d="M 16 3 L 34 1 L 31 12 L 26 9 L 22 13 L 17 10 Z"
-          fill="#475569"
-          opacity="0.55"
-        />
+      {/* Distant Underwater Wreck Silhouette on the Left Ridge */}
+      <g transform="translate(8, 22) rotate(-9)" opacity="0.45">
+        <rect x="24" y="-6" width="2.2" height="28" fill="#1e293b" rx="1" />
+        <line x1="14" y1="3" x2="36" y2="0.5" stroke="#1e293b" strokeWidth="1.6" strokeLinecap="round" />
         <path
           d="M 2 20 L 44 20 L 50 11 L 39 11 L 37 16 L 10 16 L 6 12 L 0 13 Z"
-          fill="#451a03"
-          stroke="#78350f"
-          strokeWidth="0.9"
+          fill="#1e293b"
         />
-        <path d="M 6 20 L 41 20 L 37 28 L 10 28 Z" fill="#271004" />
-        <line x1="8" y1="22.5" x2="39" y2="22.5" stroke="#92400e" strokeWidth="0.8" opacity="0.65" />
-        <circle cx="15" cy="21.2" r="1.2" fill="#0f172a" />
-        <circle cx="23" cy="21.2" r="1.2" fill="#0f172a" />
-        <circle cx="31" cy="21.2" r="1.2" fill="#0f172a" />
       </g>
 
       {/* Seabed Kelp Clumps & Fallen Anchor Silhouette */}
@@ -341,6 +330,51 @@ export const SeaWitchGrottoSVG = ({
 );
 
 export const SeaWitchGateSVG = SeaWitchGrottoSVG;
+
+export interface GiantOctopusBreachSVGProps {
+  isDefeated?: boolean;
+  isAlerting?: boolean;
+  isMurkyFar?: boolean;
+}
+
+/**
+ * Giant Octopus guardian blocking the exterior hull breach of the sunken shipwreck
+ * at the bottom of Under the Sea. Slides aside on defeat to reveal the open breach.
+ */
+export const GiantOctopusBreachSVG = ({
+  isDefeated = false,
+  isAlerting = false,
+  isMurkyFar = false
+}: GiantOctopusBreachSVGProps) => (
+  <div
+    data-testid="giant-octopus"
+    className={`relative flex items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
+  >
+    {/* Exterior Shipwreck Hull Breach backdrop */}
+    <div className="pointer-events-none">
+      <ShipwreckExteriorHullBreachSVG isOpen={isDefeated} />
+    </div>
+
+    {/* Giant Octopus guarding the hull breach */}
+    <div
+      className={`absolute inset-0 flex items-center justify-center transition-all duration-700 ease-in-out ${
+        isDefeated
+          ? 'translate-x-14 translate-y-4 rotate-12 opacity-45 scale-75'
+          : isMurkyFar
+            ? 'opacity-80 scale-95'
+            : 'animate-bob'
+      }`}
+    >
+      <span
+        role="img"
+        aria-label="Giant Octopus"
+        className="text-[18cqw] leading-none drop-shadow-[0_6px_18px_rgba(168,85,247,0.65)] select-none"
+      >
+        🐙
+      </span>
+    </div>
+  </div>
+);
 
 export interface SunkenVaultSVGProps {
   reqEmojis?: string[];

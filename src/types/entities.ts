@@ -146,6 +146,7 @@ export interface InventoryFitResult {
 export interface TradeEvaluationState {
   levelId?: string;
   isTransformed?: boolean;
+  hasUnlockedMerman?: boolean;
   hasDeepTreasure?: boolean;
 }
 
