@@ -34,7 +34,8 @@ export const CAVE_WALL_VERTICES: CaveWallVertices = {
     {x:20,y:30}, {x:18,y:36}, {x:21,y:42}, 
     {x:20,y:46}, {x:18,y:52}, 
     {x:22,y:60}, {x:19,y:65}, 
-    {x:20,y:68}, {x:18,y:71}, {x:20,y:74}, {x:26,y:77}, {x:36,y:79.5}, {x:48,y:81}, {x:48,y:85}, {x:52,y:87}, {x:55,y:90}, {x:52,y:93}, {x:50,y:96}, {x:52,y:98}, {x:50,y:100}, {x:0,y:100}
+    {x:20,y:68}, {x:18,y:71}, {x:20,y:74}, {x:26,y:77}, {x:36,y:79.5}, {x:48,y:81}, {x:48,y:85}, {x:52,y:87}, {x:55,y:90}, {x:52,y:93}, {x:50,y:96}, {x:52,y:98}, {x:50,y:100},
+    {x:48.5,y:103.5}, {x:51,y:107}, {x:49,y:110.5}, {x:50.5,y:114.5}, {x:49.5,y:118}, {x:0,y:118}
   ],
   rightWall: [
     {x:100,y:0}, {x:80,y:0}, 
@@ -43,7 +44,8 @@ export const CAVE_WALL_VERTICES: CaveWallVertices = {
     {x:80,y:32}, {x:82,y:38}, {x:79,y:41}, 
     {x:80,y:43}, {x:82,y:50}, 
     {x:78,y:60}, {x:81,y:65}, 
-    {x:80,y:71}, {x:85,y:74}, {x:87,y:77}, {x:88,y:81}, {x:88,y:85}, {x:85,y:88}, {x:88,y:91}, {x:86,y:94}, {x:88,y:97}, {x:86,y:100}, {x:100,y:100}
+    {x:80,y:71}, {x:85,y:74}, {x:87,y:77}, {x:88,y:81}, {x:88,y:85}, {x:85,y:88}, {x:88,y:91}, {x:86,y:94}, {x:88,y:97}, {x:86,y:100},
+    {x:88,y:103.5}, {x:85.5,y:107}, {x:87.5,y:110.5}, {x:86,y:114.5}, {x:87.5,y:118}, {x:100,y:118}
   ],
   centralPillar: [
     {x:50,y:20}, 
@@ -138,28 +140,8 @@ function buildUndergroundFloorDecor(yScale = 2.5) {
   return { pebbles, strataLines };
 }
 
-const LEFT_WALL_EXTENDED: Point2D[] = [
-  ...(CAVE_WALL_VERTICES.leftWall || []).slice(0, -1),
-  { x: 48.5, y: 103.5 },
-  { x: 51, y: 107 },
-  { x: 49, y: 110.5 },
-  { x: 50.5, y: 114.5 },
-  { x: 49.5, y: 118 },
-  { x: 0, y: 118 }
-];
-
-const RIGHT_WALL_EXTENDED: Point2D[] = [
-  ...(CAVE_WALL_VERTICES.rightWall || []).slice(0, -1),
-  { x: 88, y: 103.5 },
-  { x: 85.5, y: 107 },
-  { x: 87.5, y: 110.5 },
-  { x: 86, y: 114.5 },
-  { x: 87.5, y: 118 },
-  { x: 100, y: 118 }
-];
-
-const LEFT_WALL_PATH = verticesToSvgPath(LEFT_WALL_EXTENDED, 2.5);
-const RIGHT_WALL_PATH = verticesToSvgPath(RIGHT_WALL_EXTENDED, 2.5);
+const LEFT_WALL_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.leftWall || [], 2.5);
+const RIGHT_WALL_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.rightWall || [], 2.5);
 const PILLAR_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.centralPillar || [], 2.5);
 const EDGE_PATHS = [LEFT_WALL_PATH, RIGHT_WALL_PATH, PILLAR_PATH];
 const UNDERGROUND_FLOOR_DECOR = buildUndergroundFloorDecor(2.5);
@@ -179,8 +161,9 @@ interface DecorativeBottomRow {
 }
 
 function buildEndlessBottomRockRows(): DecorativeBottomRow[] {
-  const rowYs = [254.0, 260.4, 266.8, 273.2, 279.8, 286.8];
-  const depthScales = [0.85, 0.72, 0.58, 0.44, 0.3, 0.18];
+  // Deepest bedrock cap behind the 5 diggable bottom rock rows (bottom_rock_0..4 at y = 102..113.2)
+  const rowYs = [289.2];
+  const depthScales = [0.22];
   const xMin = 45.5;
   const xMax = 90.5;
   const lightOrigin = { x: 68, y: 97.8 };

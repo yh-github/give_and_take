@@ -244,6 +244,43 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     const bottomPolys = getVisibilityPolygon({ x: 68, y: 97.5 }, segs0, 52, 2.5);
     expect(bottomPolys.some(pt => pt.y > 250)).toBe(true);
     expect(findGlobalPath({ x: 68, y: 97.5 * 2.5 }, { x: 68, y: 105 * 2.5 }, segs0, { width: 100, height: 250 }, polys, 2.5)).toEqual([]);
+    // Bottom diggable rocks (bottom_rock_0..4) are ignored by solver, block light so only top row is visible from exit,
+    // and reveal subsequent rows when dug
+    const easyPuzzle = generateUndergroundPuzzle(LEVEL_REGISTRY.underground, UNDERGROUND_PRESETS.easy, null, 'ug-bottom-rocks');
+    expect(easyPuzzle).not.toBeNull();
+    const bottomRocks = easyPuzzle.puzzleEntities.filter(e => e.id.startsWith('bottom_rock_'));
+    expect(bottomRocks.length).toBe(5);
+    expect(bottomRocks.every(r => r.isExtraRock && !r.isGatekeeper && !r.reward)).toBe(true);
+    expect(easyPuzzle.solution.some(s => String(s.entityId).startsWith('bottom_rock_'))).toBe(false);
+
+    const bSegs0 = getObstacleSegments(bottomRocks, CAVE_WALL_VERTICES, [9], [], 2.5);
+    const bVis0 = computeVisibleEntitiesSet({
+      puzzleEntities: bottomRocks,
+      playerPos: { x: 68, y: 97.5 },
+      obstacleSegments: bSegs0,
+      torchRadius: 50,
+      yScale: 2.5,
+      levelId: 'underground',
+      hasPickaxe: true,
+      caveWallVertices: CAVE_WALL_VERTICES
+    });
+    expect(bVis0.has('bottom_rock_0')).toBe(true);
+    expect(bVis0.has('bottom_rock_1')).toBe(false);
+    expect(bVis0.has('bottom_rock_2')).toBe(false);
+
+    const bSegs1 = getObstacleSegments(bottomRocks, CAVE_WALL_VERTICES, [9], ['bottom_rock_0#s0'], 2.5);
+    const bVis1 = computeVisibleEntitiesSet({
+      puzzleEntities: bottomRocks,
+      playerPos: { x: 68, y: 97.5 },
+      obstacleSegments: bSegs1,
+      torchRadius: 50,
+      yScale: 2.5,
+      levelId: 'underground',
+      hasPickaxe: true,
+      caveWallVertices: CAVE_WALL_VERTICES
+    });
+    expect(bVis1.has('bottom_rock_1')).toBe(true);
+    expect(bVis1.has('bottom_rock_2')).toBe(false);
   });
 
   it('scales vertical distance by yScale in computeVisibleEntitiesSet', () => {

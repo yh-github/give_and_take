@@ -1056,7 +1056,7 @@ export function GameInstance({
       isCaveType: Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls),
       useIsotropic,
       worldWidth,
-      worldHeight,
+      worldHeight: level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight,
       yScale,
       obstacleSegments,
       obstaclePolygons,
@@ -3550,7 +3550,7 @@ export function GameInstance({
     mapTranslateY = `-${editorScrollY}%`;
   } else if (level.mechanics.isVertical || useIsotropic) {
     const screenPct = 100 / screens;
-    const bottomOverscrollPct = level.id === 'underground' ? 9 : 0;
+    const bottomOverscrollPct = level.id === 'underground' ? 18 : 0;
     const maxScrollPct = Math.max(0, 100 - screenPct + bottomOverscrollPct);
     const _attachedEnt = puzzle ? puzzle.puzzleEntities.find(e => e.id === attachedEntityId) : null;
     let _scrollY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;

@@ -122,6 +122,21 @@ function computeSimulatedUnlockedZones(
 }
 
 /**
+ * Returns true for decorative/post-exit diggable rocks (`isExtraRock`) that are not gatekeepers,
+ * not goals, and hold no rewards, so the solver ignores them without branching on dead-end picks.
+ */
+function isNonEssentialExtraRock(entity: AbstractPuzzleEntity, goalEntityId: string): boolean {
+  return Boolean(
+    entity.isExtraRock &&
+    !entity.isGatekeeper &&
+    !entity.isGoal &&
+    entity.id !== goalEntityId &&
+    !entity.reward &&
+    !entity.rockSegments?.some(s => Boolean(s.reward))
+  );
+}
+
+/**
  * BFS puzzle solver. Finds the shortest path from starting inventory
  * to the goal, respecting zone gating, inventory limits, and
  * level-specific mechanics (transformation, treasure, etc.).
@@ -250,6 +265,7 @@ export function solvePuzzle(
     const forcedMoves: SolverResult[] = [];
 
     for (const entity of puzzleEntities) {
+      if (isNonEssentialExtraRock(entity, goalEntityId)) continue;
       const entityIsSegmented = isSegmentedRock(entity);
       if (!entityIsSegmented && curr.def.includes(entity.id) && !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)) continue;
 
@@ -607,6 +623,7 @@ function simulateGreedyPlay(
     }> = [];
 
     for (const ent of puzzleEntities) {
+      if (isNonEssentialExtraRock(ent, goalEntityId)) continue;
       if (isSegmentedRock(ent)) {
         if (def.includes(ent.id)) continue;
         if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed)) continue;

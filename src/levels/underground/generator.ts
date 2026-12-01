@@ -247,6 +247,27 @@ function meetsUndergroundDifficulty(
   return true;
 }
 
+function buildPostExitBottomRocks(): PuzzleEntity[] {
+  const rowYs = [102.0, 105.0, 108.0, 111.0, 114.0];
+  return rowYs.map((y, idx) => ({
+    id: `bottom_rock_${idx}`,
+    name: 'Rock',
+    emoji: '🪨',
+    x: 68,
+    y,
+    zone: 9,
+    isGatekeeper: false,
+    isExtraRock: true,
+    gateType: 'rock',
+    requires: ['pickaxe'],
+    reqType: 'AND',
+    reward: null,
+    maxPhases: 1,
+    requiredAdjacent: 2,
+    rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+  }));
+}
+
 /**
  * Generates an upper-mine, pure-pickaxe puzzle for `underground` ("The Cave").
  * Features multi-phase Giant Vault Boulders, peekable/cracked sight barricades,
@@ -990,7 +1011,7 @@ export function generateUndergroundPuzzle(
     }
 
     const allEntities = sanitizePuzzleEntities(
-      [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates],
+      [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates, ...buildPostExitBottomRocks()],
       items
     );
 
