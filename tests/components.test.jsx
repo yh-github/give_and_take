@@ -44,16 +44,8 @@ describe('GUI Component & Integration Tests', () => {
     const slotButtons = document.querySelectorAll('button[class*="rounded-[2.5cqw]"]');
     expect(slotButtons.length).toBe(4);
 
-    // Underground level has the eye button 👁️ -> open Lighting modal
-    const eyeBtn = screen.getByTitle('Lighting Settings');
-    expect(eyeBtn).toBeDefined();
-    await act(async () => {
-      fireEvent.click(eyeBtn);
-    });
-    expect(screen.getByText(STRINGS.he.lighting)).toBeDefined();
-    expect(screen.getByText(STRINGS.he.specialVision)).toBeDefined();
-    expect(screen.getByText(STRINGS.he.radius)).toBeDefined();
-    expect(screen.getByText(STRINGS.he.blur)).toBeDefined();
+    // Floating eye button is removed; Lighting Settings now lives inside Menu -> Advanced / Debug
+    expect(screen.queryByTitle('Lighting Settings')).toBeNull();
 
     // Open settings menu -> language switch and auto-updated GAME_VERSION are inside the menu
     await act(async () => {
@@ -63,6 +55,20 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.getByText(STRINGS.he.restart)).toBeDefined();
     expect(screen.getByText(GAME_VERSION)).toBeDefined();
     expect(GAME_VERSION).toMatch(/^v\d+\.\d+\.\d+-r\d+-[0-9a-f]+$/);
+
+    // Open Advanced / Debug from the menu
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('open-advanced-debug-btn'));
+    });
+    expect(screen.getByText(STRINGS.he.lighting)).toBeDefined();
+    expect(screen.getByText(STRINGS.he.specialVision)).toBeDefined();
+    expect(screen.getByText(STRINGS.he.radius)).toBeDefined();
+    expect(screen.getByText(STRINGS.he.blur)).toBeDefined();
+
+    // Return to main menu for the remaining assertions
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.he.back));
+    });
 
     const enBtn = screen.getByText('🇺🇸');
     const heBtn = screen.getByText('🇮🇱');

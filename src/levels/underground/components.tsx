@@ -87,7 +87,7 @@ export const UNDERGROUND_LANDMARKS: CaveLandmark[] = [
   { id: 'ug_lm_debris_z4', kind: 'ruin_debris', x: 77.5, y: 138, scale: 0.95, rotation: 6 },
   { id: 'ug_lm_urn_z5', kind: 'broken_urn', x: 23.5, y: 162, scale: 0.88, rotation: 9 },
   { id: 'ug_lm_debris_z8', kind: 'ruin_debris', x: 82.5, y: 212, scale: 0.92, rotation: -5 },
-  { id: 'ug_lm_exit_z9', kind: 'abyss_exit_sanctum', x: 68, y: 243.75, scale: 1 }
+  { id: 'ug_lm_exit_z9', kind: 'abyss_exit_sanctum', x: 68, y: 244.5, scale: 1 }
 ];
 
 function verticesToSvgPath(pts: readonly Point2D[], yScale = 2.5): string {
@@ -183,7 +183,7 @@ function buildEndlessBottomRockRows(): DecorativeBottomRow[] {
   const depthScales = [0.85, 0.72, 0.58, 0.44, 0.3, 0.18];
   const xMin = 45.5;
   const xMax = 90.5;
-  const lightOrigin = { x: 68, y: 97.5 };
+  const lightOrigin = { x: 68, y: 97.8 };
 
   return rowYs.map((cy, rowIdx) => {
     const cols = rowIdx % 2 === 0 ? 5 : 4;

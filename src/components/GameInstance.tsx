@@ -3608,11 +3608,7 @@ export function GameInstance({
           )}
           
           <TopBar 
-            levelId={level.id}
-            isMenuOpen={isMenuOpen}
-            menuView={menuView}
             onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
-            onOpenLighting={() => { setMenuView('lighting'); setIsMenuOpen(true); }}
           />
 
           <VictoryCelebration

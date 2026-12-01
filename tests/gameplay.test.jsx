@@ -84,7 +84,7 @@ describe('Gameplay Integration & Mechanics Tests', () => {
         vi.advanceTimersByTime(500);
       });
 
-      // River crossing should not have the lighting settings eye icon
+      // Floating lighting settings eye icon is no longer shown on any level
       expect(screen.queryByTitle('Lighting Settings')).toBeNull();
     });
   });

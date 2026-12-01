@@ -520,13 +520,21 @@ export function GameMenu({
             </div>
 
             <button onClick={onClose} className="mt-2 text-stone-400 hover:text-white font-bold tracking-widest uppercase transition-colors">{dict.resume}</button>
-            <div className="pt-2 border-t border-stone-700/70 text-center">
+            <div className="pt-2 border-t border-stone-700/70 flex items-center justify-between gap-2">
               <a
                 href="./classic/"
                 className="text-xs font-sans text-stone-400 hover:text-amber-300 underline decoration-stone-600 hover:decoration-amber-400 transition-colors"
               >
                 {dict.classicEdition || 'Classic Edition (River Crossing)'}
               </a>
+              <button
+                type="button"
+                data-testid="open-advanced-debug-btn"
+                onClick={() => setMenuView('lighting')}
+                className="text-xs font-sans text-stone-500 hover:text-stone-300 underline decoration-stone-700 hover:decoration-stone-400 transition-colors"
+              >
+                {dict.advancedDebug || '🛠️ Advanced / Debug'}
+              </button>
             </div>
           </>
         ) : menuView === 'settings' ? (
@@ -940,8 +948,9 @@ export function GameMenu({
           </>
         ) : (
           <>
-            <h2 className="text-3xl font-black text-amber-500 text-center border-b-2 border-stone-600 pb-4">{dict.lighting}</h2>
+            <h2 className="text-2xl font-black text-amber-500 text-center border-b-2 border-stone-600 pb-3">{dict.advancedDebug || '🛠️ Advanced / Debug'}</h2>
             <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+              <div className="text-xs font-sans font-bold uppercase tracking-wider text-stone-400">{dict.lighting}</div>
               <label className="flex items-center justify-between font-bold text-lg pt-2 cursor-pointer">
                 <span>{dict.specialVision}</span>
                 <input 

@@ -118,9 +118,12 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
         expect(screen.getByText('⚙️')).toBeDefined();
       }, { timeout: 5000 });
 
-      // Open Menu -> Lighting Settings to verify Dev Lighting Override Note
+      // Open Menu -> Advanced / Debug to verify Dev Lighting Override Note
       await act(async () => {
-        fireEvent.click(screen.getByText('👁️'));
+        fireEvent.click(screen.getByText('⚙️'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('open-advanced-debug-btn'));
       });
       expect(screen.getByTestId('deep-cave-lighting-note').textContent).toContain(STRINGS.en.debugLightOverrideNote);
 

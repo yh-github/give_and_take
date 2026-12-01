@@ -894,6 +894,104 @@ const VAULT_STONE_PALETTE: StonePalette = {
   seam: '#0b0d14'
 };
 
+function renderBrokenRockScree(
+  seedStr: string,
+  cx: number,
+  cy: number,
+  spanW: number,
+  spanH: number,
+  paletteIdx: number,
+  isVault: boolean,
+  heroPos: Point2D,
+  yScale: number,
+  chunkCount = 7
+) {
+  const h = hashSeed(seedStr);
+  const items: React.ReactNode[] = [];
+  const dir = { x: heroPos.x - cx, y: (heroPos.y - cy) * yScale };
+  const len = Math.hypot(dir.x, dir.y) || 1;
+  const lightDot = Math.max(0.28, Math.min(0.88, 0.54 + (dir.y / len) * 0.14));
+
+  // Soft dusty floor shadow beneath scattered scree
+  items.push(
+    <ellipse
+      key={`${seedStr}-sh`}
+      cx={cx}
+      cy={cy + spanH * 0.14}
+      rx={spanW * 0.48}
+      ry={spanH * 0.36}
+      fill="#120e0b"
+      opacity="0.46"
+    />
+  );
+
+  for (let i = 0; i < chunkCount; i++) {
+    const ch = hashSeed(`${seedStr}_scree_${i}`);
+    const t = chunkCount > 1 ? i / (chunkCount - 1) - 0.5 : 0;
+    const jx = (((ch % 100) / 100) - 0.5) * spanW * 0.24;
+    const jy = ((((ch >> 7) % 100) / 100) - 0.5) * spanH * 0.65;
+    const px = cx + t * spanW * 0.78 + jx;
+    const py = cy + jy;
+    const rx = (2.4 + ((ch >> 3) % 5) * 0.75) * (spanW > 60 ? 1.15 : 0.85);
+    const ry = (1.3 + ((ch >> 5) % 4) * 0.4) * (spanH > 16 ? 1.05 : 0.82);
+
+    const sides = 5 + (ch % 2);
+    const pts: Point2D[] = [];
+    const rot = ((ch >> 9) % 360) * (Math.PI / 180);
+    for (let s = 0; s < sides; s++) {
+      const a = rot + (s / sides) * Math.PI * 2;
+      const radScale = 0.72 + (((ch >> (s * 3)) % 10) / 10) * 0.42;
+      pts.push({
+        x: px + Math.cos(a) * rx * radScale,
+        y: py + Math.sin(a) * ry * radScale
+      });
+    }
+    const ptsStr = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+    const shade = Math.max(0.22, Math.min(0.92, lightDot + (((ch >> 11) % 7) - 3) * 0.08));
+    const fill = shadeStoneFacet(shade, paletteIdx + (i % 2), isVault);
+    const hiFill = shadeStoneFacet(Math.min(0.98, shade + 0.16), paletteIdx + (i % 2), isVault);
+
+    // Small top-lit bevel facet on larger stone chunks
+    const hiPts = pts.slice(0, 3).map((p, idx) =>
+      idx === 1 ? `${((p.x + px) * 0.5).toFixed(1)},${((p.y + py) * 0.5).toFixed(1)}` : `${p.x.toFixed(1)},${p.y.toFixed(1)}`
+    ).join(' ');
+
+    items.push(
+      <g key={`${seedStr}-ch-${i}`} opacity="0.88">
+        <polygon
+          points={ptsStr}
+          fill={fill}
+          stroke="#14110e"
+          strokeWidth="0.75"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+        <polygon points={hiPts} fill={hiFill} opacity="0.55" />
+      </g>
+    );
+  }
+
+  // Tiny scattered gravel pebbles around the perimeter
+  for (let p = 0; p < 5; p++) {
+    const ph = hashSeed(`${seedStr}_peb_${p}_${h}`);
+    const px = cx + (((ph % 100) / 100) - 0.5) * spanW * 0.92;
+    const py = cy + ((((ph >> 6) % 100) / 100) - 0.5) * spanH * 0.85;
+    const r = 0.7 + ((ph >> 12) % 3) * 0.35;
+    items.push(
+      <circle
+        key={`${seedStr}-peb-${p}`}
+        cx={px.toFixed(1)}
+        cy={py.toFixed(1)}
+        r={r.toFixed(2)}
+        fill={shadeStoneFacet(0.45 + (p % 3) * 0.1, paletteIdx, isVault)}
+        opacity="0.76"
+      />
+    );
+  }
+
+  return items;
+}
+
 export function shadeStoneFacet(intensity: number, paletteIdx = 0, isVault = false): string {
   const pal = isVault ? VAULT_STONE_PALETTE : STONE_PALETTES[Math.abs(paletteIdx) % STONE_PALETTES.length];
   const r = Math.round(pal.dark[0] + intensity * (pal.light[0] - pal.dark[0]));
@@ -1411,21 +1509,18 @@ export const CaveRockSVG = memo(({
                     className="pointer-events-none"
                   >
                     {/* Low cleared floor scree showing open gap */}
-                    {boulder.facets.slice(0, 4).map((facet, fIdx) => {
-                      const lighting = calculateFacetLighting(facet, heroPos, yScale);
-                      const stoneColor = shadeStoneFacet(lighting.intensity, boulder.paletteIdx ?? idx, isVaultBoulder);
-                      return (
-                        <polygon
-                          key={`scree-${fIdx}`}
-                          points={facet.pts.map(pt => `${pt.x.toFixed(1)},${(pt.y * 0.24 + 44).toFixed(1)}`).join(' ')}
-                          fill={stoneColor}
-                          stroke="#14110e"
-                          strokeWidth="1.0"
-                          opacity="0.72"
-                          vectorEffect="non-scaling-stroke"
-                        />
-                      );
-                    })}
+                    {renderBrokenRockScree(
+                      `${safeSeed}_seg_${idx}`,
+                      cx,
+                      49,
+                      slotW * 0.85,
+                      12,
+                      boulder.paletteIdx ?? idx,
+                      isVaultBoulder,
+                      heroPos,
+                      yScale,
+                      4
+                    )}
                   </g>
                 );
               }
@@ -1626,25 +1721,18 @@ export const CaveRockSVG = memo(({
       <div className="w-full relative pointer-events-none flex justify-center">
         <svg viewBox={isVerticalCollar ? '0 0 70 150' : '0 0 150 45'} className="w-full h-auto drop-shadow-md overflow-visible">
           <g transform={isVerticalCollar ? 'translate(70, 0) rotate(90)' : undefined}>
-            <ellipse cx="75" cy="36" rx="68" ry="6" fill="#14100d" opacity="0.6" />
-            {boulders.filter((_, idx) => idx <= 1 || idx >= boulders.length - 2).map(boulder => (
-              <g key={boulder.id}>
-                {boulder.facets.map((facet, idx) => {
-                  const lighting = calculateFacetLighting(facet, heroPos, yScale);
-                  const p = facet.pts;
-                  return (
-                    <polygon
-                      key={facet.id || idx}
-                      points={`${p[0].x},${p[0].y * 0.34 + 19} ${p[1].x},${p[1].y * 0.34 + 19} ${p[2].x},${p[2].y * 0.34 + 19} ${p[3].x},${p[3].y * 0.34 + 19}`}
-                      fill={lighting.color}
-                      stroke="#14110e"
-                      strokeWidth="1.4"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  );
-                })}
-              </g>
-            ))}
+            {renderBrokenRockScree(
+              `${seed}_defeated`,
+              75,
+              31,
+              124,
+              16,
+              boulders[0]?.paletteIdx ?? 0,
+              isVaultBoulder,
+              heroPos,
+              yScale,
+              9
+            )}
           </g>
         </svg>
       </div>

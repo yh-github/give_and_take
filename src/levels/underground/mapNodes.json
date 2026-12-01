@@ -227,7 +227,7 @@
   },
   {
     "x": 70,
-    "y": 90,
+    "y": 88,
     "zone": 7,
     "isGatekeeper": true,
     "id": "rock_final_2",
@@ -238,12 +238,12 @@
   },
   {
     "x": 68,
-    "y": 93,
+    "y": 90.8,
     "zone": 8
   },
   {
     "x": 68,
-    "y": 95,
+    "y": 93,
     "zone": 8,
     "isGatekeeper": true,
     "id": "vault_rock",
@@ -254,7 +254,7 @@
   },
   {
     "x": 68,
-    "y": 97.5,
+    "y": 97.8,
     "zone": 9,
     "isGoal": true,
     "isPreset": "cave_exit",
