@@ -1,4 +1,5 @@
 import React from 'react';
+import { isFishItem } from '../logic/underwater.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import type { ItemDefinition, LevelDefinition, TranslationDictionary } from '../types/index.ts';
 
@@ -14,6 +15,8 @@ export interface InventoryBarProps {
   level: LevelDefinition;
   dict: TranslationDictionary;
   isInventoryFullAlert?: boolean;
+  isSubmerged?: boolean;
+  onDropItemInWater?: (itemId: string) => void;
 }
 
 export function InventoryBar({
@@ -27,7 +30,9 @@ export function InventoryBar({
   historyStack,
   level,
   dict,
-  isInventoryFullAlert = false
+  isInventoryFullAlert = false,
+  isSubmerged = false,
+  onDropItemInWater
 }: InventoryBarProps) {
   const uniqueInventoryItems = Array.from(new Set(inventory));
   const uniqueCount = uniqueInventoryItems.length;
@@ -105,6 +110,24 @@ export function InventoryBar({
           </div>
         )}
 
+        {level.id === 'underwater' &&
+          isSubmerged &&
+          selectedItemTypes.length === 1 &&
+          onDropItemInWater &&
+          !isDemonstrating &&
+          !isAnimatingLoot &&
+          !isInventoryFullAlert && (
+            <button
+              type="button"
+              data-testid="drop-in-water-btn"
+              onClick={() => onDropItemInWater(selectedItemTypes[0])}
+              className="absolute -top-11 left-1/2 -translate-x-1/2 z-[200] bg-sky-900/95 hover:bg-sky-800 text-cyan-100 border-2 border-cyan-300/80 font-black rounded-full px-3 py-1 shadow-xl flex items-center gap-1.5 text-xs whitespace-nowrap cursor-pointer"
+            >
+              <span>{isFishItem(selectedItemTypes[0]) ? '💨' : '💧'}</span>
+              <span>{dict.dropInWater || 'Drop 1'}</span>
+            </button>
+          )}
+
         {[0, 1, 2, 3].map((slotIdx) => {
           const itemId = uniqueInventoryItems[slotIdx];
           let item: ItemDefinition | null | undefined = itemId ? level.items.find(x => x.id === itemId) : null;
@@ -117,6 +140,12 @@ export function InventoryBar({
           return (
             <button 
               key={`slot-${slotIdx}`} 
+              draggable={Boolean(item && level.id === 'underwater' && !isDemonstrating && !isAnimatingLoot)}
+              onDragStart={(e) => {
+                if (!item || level.id !== 'underwater' || !e.dataTransfer) return;
+                e.dataTransfer.setData('application/x-gt-water-drop', itemId);
+                e.dataTransfer.effectAllowed = 'move';
+              }}
               onClick={() => item && toggleInventoryType(itemId)} 
               disabled={!item} 
               className={`w-[14cqw] h-[14cqw] rounded-[2.5cqw] relative flex flex-col items-center justify-center transition-all ${

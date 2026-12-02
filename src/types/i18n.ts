@@ -82,6 +82,15 @@ export interface TranslationDictionary {
   openSettings: string;
   generating: string;
   dropItem: string;
+  dropInWater?: string;
+  raftChestTitle?: string;
+  raftChestDesc?: string;
+  raftChestEmpty?: string;
+  raftChestBackpack?: string;
+  raftChestStorage?: string;
+  raftChestMoveAll?: string;
+  raftChestBtn?: string;
+  witchCameoMsg?: string;
   blocked: string;
   exit: string;
   deeperCaveExit: string;

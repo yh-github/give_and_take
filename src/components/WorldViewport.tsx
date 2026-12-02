@@ -8,6 +8,7 @@ import {
   isSchoolFishExpired
 } from '../logic/underwater.ts';
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
+import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
@@ -87,6 +88,9 @@ export interface WorldViewportProps {
   visibleCampItemsSet?: Set<string> | null;
   handleCampItemClick: (e: MouseEvent, item: CampItemState) => void;
   handleCampClick: (e: MouseEvent) => void;
+  raftChestCount?: number;
+  onOpenRaftChest?: (e: MouseEvent) => void;
+  witchCameoActive?: boolean;
   selectedItemTypes: string[];
   flyingItem: FlyingItemState | null;
   massFlyingTreasures: FlyingItemState[];
@@ -341,6 +345,9 @@ export function WorldViewport({
   visibleCampItemsSet = null,
   handleCampItemClick,
   handleCampClick,
+  raftChestCount = 0,
+  onOpenRaftChest,
+  witchCameoActive = false,
   selectedItemTypes,
   flyingItem,
   massFlyingTreasures,
@@ -619,13 +626,14 @@ export function WorldViewport({
       )}
 
       {!isLevelEditor && campItems.map(item => {
+        if (level.id === 'underwater' && !item.isFloating) return null;
         const itemData = level.items.find(i => i.id === item.id);
         if (!itemData) return null;
         const isAlerting = alertEntityId === item.uid;
         const isUnderwaterFloating = isCampItemFloating(level, item, effectiveCampPos);
         const isHiddenInDark = Boolean(visibleCampItemsSet && !visibleCampItemsSet.has(String(item.uid)));
         return (
-          <div key={item.uid} onClick={(e) => handleCampItemClick(e, item)} className={`absolute transform -translate-x-1/2 -translate-y-1/2 z-[115] transition-transform ${isHiddenInDark ? 'opacity-0 pointer-events-none' : 'cursor-pointer hover:scale-125'} ${isAlerting ? 'animate-troll-mad' : ''}`} style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%` }}>
+          <div key={item.uid} onClick={(e) => handleCampItemClick(e, item)} className={`absolute transform -translate-x-1/2 -translate-y-1/2 z-[120] transition-transform ${isHiddenInDark ? 'opacity-0 pointer-events-none' : 'cursor-pointer hover:scale-125'} ${isAlerting ? 'animate-troll-mad' : ''}`} style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%` }}>
             {isUnderwaterFloating ? (
               <div
                 data-testid={`floating-item-${item.id}`}
@@ -669,6 +677,25 @@ export function WorldViewport({
         >
           <div className="relative">
             {level.CampIcon ? <level.CampIcon /> : <div className="text-6xl drop-shadow-lg scale-x-[-1] animate-flicker">🔥</div>}
+            {level.id === 'underwater' && onOpenRaftChest && (
+              <button
+                type="button"
+                data-testid="raft-chest-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenRaftChest(e);
+                }}
+                className=" -right-3 -bottom-1 absolute z-[125] bg-amber-900/95 hover:bg-amber-800 border-2 border-amber-300 text-amber-100 rounded-xl px-1.5 py-0.5 shadow-lg flex items-center gap-1 text-xs font-black cursor-pointer pointer-events-auto"
+                title={dict.raftChestTitle || 'Raft Storage Chest'}
+              >
+                <span>🧰</span>
+                {raftChestCount > 0 && (
+                  <span data-testid="raft-chest-count" className="bg-amber-400 text-stone-950 rounded-full px-1 text-[10px] leading-tight">
+                    {raftChestCount}
+                  </span>
+                )}
+              </button>
+            )}
             {selectedItemTypes.length > 0 && (
               <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-white text-stone-900 text-xs font-black px-2 py-1 rounded-xl shadow-xl animate-bounce whitespace-nowrap border-2 border-stone-800 pointer-events-auto">
                 {dict.dropItem || '⬇️ Drop Item'}
@@ -759,6 +786,36 @@ export function WorldViewport({
         lanternfishLightCount={lanternfishLightCount}
         fishReachCue={fishReachCue}
       />
+
+      {!isLevelEditor && level.id === 'underwater' && (() => {
+        const murkRx = lanternfishLightCount <= 0 ? 28 : lanternfishLightCount === 1 ? 50 : lanternfishLightCount === 2 ? 70 : 90;
+        const murkRy = Math.round(murkRx * 0.42);
+        const relY = ((displayPlayerPos.y - 68) / 32) * 100;
+        return (
+          <div
+            data-testid="abyssal-murk-veil"
+            aria-hidden="true"
+            className="absolute left-0 right-0 bottom-0 pointer-events-none z-[95] transition-all duration-300"
+            style={{
+              top: '68%',
+              background: `radial-gradient(ellipse ${murkRx}% ${murkRy}% at ${toCssX(displayPlayerPos.x)}% ${relY}%, rgba(2,6,23,0) 0%, rgba(2,12,27,0.42) 55%, rgba(2,6,23,0.78) 100%)`
+            }}
+          />
+        );
+      })()}
+
+      {!isLevelEditor && level.id === 'underwater' && witchCameoActive && (
+        <div
+          data-testid="witch-cameo-ending"
+          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[170] flex flex-col items-center animate-bob"
+          style={{ left: '28%', top: '88%' }}
+        >
+          <div className="mb-1 bg-purple-950/95 border-2 border-purple-300 text-purple-100 rounded-2xl px-2.5 py-1 text-xs font-black shadow-2xl whitespace-nowrap">
+            😈 ✨ ➔ 🧜‍♂️
+          </div>
+          <SeaWitchSVG variant="underwater" isTransformed={false} isCastingMagic={true} />
+        </div>
+      )}
 
       {showTrophy && (
         <div className="absolute -right-8 top-0 text-4xl animate-bounce drop-shadow-[0_0_15px_rgba(251,191,36,0.8)]" style={{ animationDelay: '0.2s' }}>

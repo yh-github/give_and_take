@@ -14,9 +14,11 @@ import {
   SURFACE_SWIM_HEAVY_CAP_MS,
   SURFACE_SWIM_MAX_MS,
   SURFACE_SWIM_MIN_MS,
+  UNDERWATER_ABYSS_INSPECT_RADIUS,
   UNDERWATER_AIR_COST_FULL_BAG,
   UNDERWATER_AIR_COST_NORMAL,
   UNDERWATER_FISH_ITEM_IDS,
+  UNDERWATER_FREE_CARRY_ITEMS,
   UNDERWATER_FULL_BAG_SPEED_MULTIPLIER,
   UNDERWATER_HEAVY_ITEM_THRESHOLD,
   UNDERWATER_INSPECT_RADIUS,
@@ -86,7 +88,7 @@ export function isUnderwaterBackpackFull(inventory: readonly string[]): boolean 
 }
 
 export function getUnderwaterAirCost(inventory: readonly string[]): number {
-  return UNDERWATER_AIR_COST_NORMAL + inventory.length;
+  return UNDERWATER_AIR_COST_NORMAL + Math.max(0, inventory.length - UNDERWATER_FREE_CARRY_ITEMS);
 }
 
 export function getUnderwaterMoveDurationMs(baseDurationMs: number, isHeavy: boolean): number {
@@ -148,7 +150,7 @@ export function getDivingAirCost(
 ): number {
   if (!level?.mechanics?.hasAir || isTransformed) return 0;
   const itemCount = preMoveItemCount !== undefined ? preMoveItemCount : inventory.length;
-  return UNDERWATER_AIR_COST_NORMAL + itemCount;
+  return UNDERWATER_AIR_COST_NORMAL + Math.max(0, itemCount - UNDERWATER_FREE_CARRY_ITEMS);
 }
 
 export function getDivingMoveDurationMs(
@@ -190,7 +192,7 @@ export function getSurfaceSwimDurationMs(
 export function getOutOfAirDropBounds(
   level: Pick<LevelDefinition, 'id'> | null | undefined
 ): { min: number; max: number } {
-  return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 13, max: 17 };
+  return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 24, max: 88 };
 }
 
 export interface ShipwreckDrowningResolution {
@@ -262,8 +264,11 @@ export function getHeldLanternfishLightCount(inventory: readonly string[] = []):
   return Math.min(LANTERNFISH_MAX_LIGHT_STACKS, count);
 }
 
-export function getUnderwaterInspectRadius(inventory: readonly string[] = []): number {
-  return UNDERWATER_INSPECT_RADIUS + getHeldLanternfishLightCount(inventory) * LANTERNFISH_HELD_RADIUS_STEP;
+export function getUnderwaterInspectRadius(
+  inventory: readonly string[] = [],
+  baseRadius = UNDERWATER_INSPECT_RADIUS
+): number {
+  return baseRadius + getHeldLanternfishLightCount(inventory) * LANTERNFISH_HELD_RADIUS_STEP;
 }
 
 /**
@@ -314,7 +319,7 @@ export function isPointIlluminatedByWildLight(
 }
 
 export function isEntityMurkyFar(
-  level: Pick<LevelDefinition, 'mechanics'> | null | undefined,
+  level: Pick<LevelDefinition, 'id' | 'mechanics'> | null | undefined,
   ent: Pick<PuzzleEntity, 'id' | 'isPreset' | 'isGatekeeper'>,
   visualPos: Point2D,
   heroPos: Point2D | null | undefined,
@@ -322,13 +327,17 @@ export function isEntityMurkyFar(
 ): boolean {
   if (!level?.mechanics?.hasMurkyWater || !heroPos) return false;
   if (
-    ent.isPreset ||
+    (ent.isPreset && ent.isPreset !== 'sand_mound') ||
     ent.isGatekeeper ||
     ent.id === 'dolphin_1'
   ) {
     return false;
   }
-  const inspectRadius = getUnderwaterInspectRadius(options?.inventory);
+  const baseRadius =
+    level.id === 'underwater' && visualPos.y > 72
+      ? UNDERWATER_ABYSS_INSPECT_RADIUS
+      : UNDERWATER_INSPECT_RADIUS;
+  const inspectRadius = getUnderwaterInspectRadius(options?.inventory, baseRadius);
   if (Math.hypot(visualPos.x - heroPos.x, visualPos.y - heroPos.y) <= inspectRadius) {
     return false;
   }
@@ -662,25 +671,19 @@ export function verifyUnderwaterAirSolvability(
   puzzle: Pick<PuzzleData, 'puzzleEntities'> | null | undefined
 ): UnderwaterAirSolvabilityResult {
   const effectiveMaxAir = getMaxAir(level);
-  const act1AirCost = UNDERWATER_AIR_COST_NORMAL + 3; // Carrying 3x mermaid_voice
+  const act1AirCost = getUnderwaterAirCost(['mermaid_voice', 'mermaid_voice', 'mermaid_voice']);
   const maxMovesBetweenRefills = Math.floor(effectiveMaxAir / act1AirCost);
   if (!puzzle || !Array.isArray(puzzle.puzzleEntities)) {
     return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [] };
   }
 
-  // Provenance & layout checks: no vents, no fish rewards, no human trinkets on Zone 3 non-goal traders
+  // Provenance & layout checks: no vents, no fish rewards, no human trinket rewards from creatures
   for (const ent of puzzle.puzzleEntities) {
     if (ent.isVent || ent.isPreset === 'bubble_vent') {
       return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
     }
     if (ent.reward && (isFishItem(ent.reward) || isHumanTrinket(ent.reward))) {
       return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
-    }
-    if ((ent.zone || 1) >= 3 && !ent.isGoal && ent.id !== 'giant_octopus') {
-      const badReq = (ent.requires || []).some((r) => isFishItem(r) || isHumanTrinket(r));
-      if (badReq) {
-        return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
-      }
     }
     if (ent.id.startsWith('mermaid')) {
       const badMermaidReq = (ent.requires || []).some((r) => !isHumanTrinket(r));
@@ -773,17 +776,10 @@ export function verifyUnderwaterAirSolvability(
     if (!node.isEntity) continue;
 
     if (node.zone > 2) {
-      // Goal in Zone 3: verify a Human carrying 8 items (9 air/move) cannot reach it
-      const dolphinIdx = nodes.findIndex((n) => n.id === 'dolphin_1');
-      const deepWpIdx = nodes.findIndex((n) => n.id === 'swim_wp_56');
-      const minDirectMoves = distFromSurface[i];
-      const distFromDeep = deepWpIdx >= 0 ? shortestDistFrom(deepWpIdx)[i] : Infinity;
-      const dolphinMoves = dolphinIdx >= 0 ? distFromSurface[dolphinIdx] + distFromDeep : Infinity;
-      const minAirHuman8 = Math.min(
-        minDirectMoves * 9,
-        dolphinMoves * 9 + 1 // +1 air for feeding fish to Dolphin (9 items -> 8 items)
-      );
-      if (minAirHuman8 <= effectiveMaxAir) {
+      // Goal in Zone 3: walking down on foot with 8 items (6 air/move) must exceed MAX_AIR
+      const human8Cost = UNDERWATER_AIR_COST_NORMAL + Math.max(0, 8 - UNDERWATER_FREE_CARRY_ITEMS);
+      const minDirectAir = distFromSurface[i] * human8Cost;
+      if (minDirectAir <= effectiveMaxAir) {
         unreachableEntities.push(node.id);
       }
       continue;

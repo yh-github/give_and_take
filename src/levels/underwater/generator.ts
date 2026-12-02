@@ -13,11 +13,10 @@ import type {
   PuzzleEntityArray
 } from '../../types/index.ts';
 
-const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string }> = {
-  kelp: { id: 'sea_kelp', emoji: '🌿', name: 'Glowing Kelp' },
-  starfish: { id: 'starfish', emoji: '⭐', name: 'Starfish' },
-  doubloon: { id: 'doubloon', emoji: '🪙', name: 'Gold Doubloon' }
-};
+const SAND_MOUND_ITEMS: ReadonlyArray<{ id: string; emoji: string; name: string }> = [
+  { id: 'doubloon', emoji: '🪙', name: 'Gold Doubloon' },
+  { id: 'starfish', emoji: '⭐', name: 'Starfish' }
+];
 
 /**
  * Procedural 2-Act Puzzle Generator for Under the Sea (`underwater`):
@@ -114,14 +113,21 @@ export function generateUnderwaterPuzzle(
 
     const shuffledMermaidReqs = shuffle(mermaidReqsList, rng);
 
-    // Kraken's 2x boat trinket slot scales by difficulty
+    // Kraken's 2x boat trinket slot & optional deep-trader trinket scale by difficulty
     const krakenBoatTrinket = isEasy
       ? t1[0]
       : (isHard || isExpert)
         ? t3[0]
         : t2[0];
+    const expertTraderTrinket = isExpert ? (t2[1] || t2[0]) : null;
 
-    const boatOfferedItems = Array.from(new Set([...shuffledMermaidReqs.flat(), krakenBoatTrinket]));
+    const boatOfferedItems = Array.from(
+      new Set([
+        ...shuffledMermaidReqs.flat(),
+        krakenBoatTrinket,
+        ...(expertTraderTrinket ? [expertTraderTrinket] : [])
+      ])
+    );
     const boatTradeMap: Record<string, string> = {};
     HUMAN_TRINKET_IDS.forEach((trinketId) => {
       boatTradeMap[trinketId] = HUMAN_TRINKET_BOAT_TIERS[trinketId];
@@ -154,12 +160,12 @@ export function generateUnderwaterPuzzle(
       });
     });
 
-    // 3. Act 2: All 4 Zone 3 Seabed Pickups (2x sea_kelp, 1x starfish, 1x doubloon)
+    // 3. Act 2: Half-buried seabed sand mounds (doubloon, starfish)
+    const shuffledMoundItems = shuffle([...SAND_MOUND_ITEMS], rng);
     z3PresetNodes.forEach((node, idx) => {
-      const presetKey = typeof node.isPreset === 'string' ? node.isPreset : 'kelp';
-      const itemMeta = PRESET_ITEM_MAP[presetKey] || PRESET_ITEM_MAP.kelp;
+      const itemMeta = shuffledMoundItems[idx % shuffledMoundItems.length];
       puzzleEntities.push({
-        id: `preset_${presetKey}_${idx}`,
+        id: `preset_sand_mound_${idx}`,
         name: itemMeta.name,
         emoji: itemMeta.emoji,
         requires: [],
@@ -168,7 +174,7 @@ export function generateUnderwaterPuzzle(
         x: node.x,
         y: node.y,
         zone: node.zone,
-        isPreset: presetKey as PresetType,
+        isPreset: 'sand_mound',
         isGatekeeper: false
       });
     });
@@ -194,18 +200,18 @@ export function generateUnderwaterPuzzle(
       });
     }
 
-    const rawDiggers = numDiggers === undefined || numDiggers === null ? 1 : Number(numDiggers);
-    const clampedDiggers = Math.max(0, Math.min(3, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 1));
+    const rawDiggers = numDiggers === undefined || numDiggers === null ? 2 : Number(numDiggers);
+    const clampedDiggers = Math.max(0, Math.min(4, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 2));
     const shuffledClamNodes = shuffle(z3ClamNodes, rng);
-    const deepTraders: PuzzleEntity[] = [];
+    const clamTraders: PuzzleEntity[] = [];
 
     for (let i = 0; i < Math.min(clampedDiggers, shuffledClamNodes.length); i++) {
       const node = shuffledClamNodes[i];
-      deepTraders.push({
+      clamTraders.push({
         ...clamTpl,
         id: `clam_${i}`,
         emoji: '🐚',
-        requires: ['sea_kelp'],
+        requires: ['doubloon'],
         reqType: 'OR',
         reward: unusedDecoyReward,
         x: node.x,
@@ -219,8 +225,9 @@ export function generateUnderwaterPuzzle(
       ...shuffledClamNodes.slice(Math.min(clampedDiggers, shuffledClamNodes.length)),
       ...z3CreatureNodes
     ];
-    fallbackCreatureNodes.slice(0, 5 - deepTraders.length).forEach((node, idx) => {
-      deepTraders.push({
+    const crabTraders: PuzzleEntity[] = [];
+    fallbackCreatureNodes.slice(0, 5 - clamTraders.length).forEach((node, idx) => {
+      crabTraders.push({
         ...crabTpl,
         id: `${crabTpl.id}_z3_${idx}`,
         emoji: crabTpl.emoji || '🦀',
@@ -234,53 +241,75 @@ export function generateUnderwaterPuzzle(
       });
     });
 
-    const orderedDeepTraders = shuffle(deepTraders, rng);
+    // Reserve decoy Clams cleanly so whenever 2+ Clams exist, at least one Clam is a real path step
+    // and at least one Clam is a fake memory decoy asking for an affordable real item.
+    const shuffledClams = shuffle(clamTraders, rng);
+    const shuffledCrabs = shuffle(crabTraders, rng);
+    const decoyClam = shuffledClams.length >= 2 ? shuffledClams.pop()! : null;
+    const secondDecoyClam = !isExpert && shuffledClams.length >= 3 ? shuffledClams.pop()! : null;
+    const realPool = [...shuffledClams, ...shuffledCrabs];
+    const deepTraders: PuzzleEntity[] = [
+      ...realPool,
+      ...(decoyClam ? [decoyClam] : []),
+      ...(secondDecoyClam ? [secondDecoyClam] : [])
+    ];
     let krakenReqs: string[];
 
     if (isEasy) {
-      // Easy: 3x Fish + 2x T1 Boat Trinket + 2x Glowing Kelp + 1x 1-step Relic (starfish -> finalRelicA) = 8 items
-      orderedDeepTraders[0].requires = ['starfish'];
-      orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = finalRelicA;
-      orderedDeepTraders[0].rewardCount = 1;
+      // Easy: 3x Fish + 2x T1 Boat Trinket + 1x Doubloon (sand mound) + 2x Relic A (1-step fish -> relic) = 8 items
+      realPool[0].requires = ['fish'];
+      realPool[0].reqType = 'OR';
+      realPool[0].reward = finalRelicA;
+      realPool[0].rewardCount = 2;
 
-      const safeDecoys = [midRelicA, midRelicB, finalRelicB, extraDecoyReq];
-      for (let i = 1; i < orderedDeepTraders.length; i++) {
-        orderedDeepTraders[i].requires = [safeDecoys[(i - 1) % safeDecoys.length]];
-        orderedDeepTraders[i].reqType = 'OR';
-        orderedDeepTraders[i].reward = unusedDecoyReward;
-        orderedDeepTraders[i].rewardCount = 1;
+      const affordableDecoys = ['starfish', extraDecoyReq, midRelicA, midRelicB];
+      for (let i = 1; i < deepTraders.length; i++) {
+        deepTraders[i].requires = [affordableDecoys[(i - 1) % affordableDecoys.length]];
+        deepTraders[i].reqType = 'OR';
+        deepTraders[i].reward = unusedDecoyReward;
+        deepTraders[i].rewardCount = 1;
       }
 
       krakenReqs = [
         'fish', 'fish', 'fish',
         krakenBoatTrinket, krakenBoatTrinket,
-        'sea_kelp', 'sea_kelp',
-        finalRelicA
+        'doubloon',
+        finalRelicA, finalRelicA
       ];
     } else if (isHard) {
-      // Hard: 3x Lanternfish + 2x T3 Boat Trinket + 2x 1-step Relic A + 1x 2-step Relic B = 8 items
-      orderedDeepTraders[0].requires = ['doubloon'];
-      orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = finalRelicA;
-      orderedDeepTraders[0].rewardCount = 2;
+      // Hard: 3x Lanternfish + 2x T3 Boat Trinket + 2x Relic A (blowfish -> A) + 1x 2-step Relic B (doubloon -> mid -> B) = 8 items
+      realPool[0].requires = ['blowfish'];
+      realPool[0].reqType = 'OR';
+      realPool[0].reward = finalRelicA;
+      realPool[0].rewardCount = 2;
 
-      orderedDeepTraders[1].requires = ['sea_kelp'];
-      orderedDeepTraders[1].reqType = 'OR';
-      orderedDeepTraders[1].reward = midRelicB;
-      orderedDeepTraders[1].rewardCount = 1;
+      realPool[1].requires = ['doubloon'];
+      realPool[1].reqType = 'OR';
+      realPool[1].reward = midRelicB;
+      realPool[1].rewardCount = 1;
 
-      orderedDeepTraders[2].requires = [midRelicB];
-      orderedDeepTraders[2].reqType = 'OR';
-      orderedDeepTraders[2].reward = finalRelicB;
-      orderedDeepTraders[2].rewardCount = 1;
+      realPool[2].requires = [midRelicB];
+      realPool[2].reqType = 'OR';
+      realPool[2].reward = finalRelicB;
+      realPool[2].rewardCount = 1;
 
-      const safeDecoys = [midRelicA, extraDecoyReq];
-      for (let i = 3; i < orderedDeepTraders.length; i++) {
-        orderedDeepTraders[i].requires = [safeDecoys[(i - 3) % safeDecoys.length]];
-        orderedDeepTraders[i].reqType = 'OR';
-        orderedDeepTraders[i].reward = unusedDecoyReward;
-        orderedDeepTraders[i].rewardCount = 1;
+      if (decoyClam) {
+        decoyClam.requires = ['blowfish'];
+        decoyClam.reqType = 'OR';
+        decoyClam.reward = unusedDecoyReward;
+        decoyClam.rewardCount = 1;
+      }
+      if (secondDecoyClam) {
+        secondDecoyClam.requires = ['doubloon'];
+        secondDecoyClam.reqType = 'OR';
+        secondDecoyClam.reward = unusedDecoyReward;
+        secondDecoyClam.rewardCount = 1;
+      }
+      for (let i = 3; i < realPool.length; i++) {
+        realPool[i].requires = ['starfish'];
+        realPool[i].reqType = 'OR';
+        realPool[i].reward = unusedDecoyReward;
+        realPool[i].rewardCount = 1;
       }
 
       krakenReqs = [
@@ -290,31 +319,45 @@ export function generateUnderwaterPuzzle(
         finalRelicB
       ];
     } else if (isExpert) {
-      // Expert: 2x Lanternfish + 2x T3 Boat Trinket + 2x Forged Relic A (2-step) + 2x Forged Relic B (2-step) = 8 items
-      orderedDeepTraders[0].requires = ['sea_kelp'];
-      orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = midRelicA;
-      orderedDeepTraders[0].rewardCount = 1;
+      // Expert: 2x Lanternfish + 2x T3 Boat Trinket + 2x Relic A (2-step boat trinket -> midA -> 2x A) + 2x Relic B (2-step doubloon -> midB -> 2x B) = 8 items
+      realPool[0].requires = [expertTraderTrinket || krakenBoatTrinket];
+      realPool[0].reqType = 'OR';
+      realPool[0].reward = midRelicA;
+      realPool[0].rewardCount = 1;
 
-      orderedDeepTraders[1].requires = [midRelicA];
-      orderedDeepTraders[1].reqType = 'OR';
-      orderedDeepTraders[1].reward = finalRelicA;
-      orderedDeepTraders[1].rewardCount = 2;
+      realPool[1].requires = [midRelicA];
+      realPool[1].reqType = 'OR';
+      realPool[1].reward = finalRelicA;
+      realPool[1].rewardCount = 2;
 
-      orderedDeepTraders[2].requires = ['starfish'];
-      orderedDeepTraders[2].reqType = 'OR';
-      orderedDeepTraders[2].reward = midRelicB;
-      orderedDeepTraders[2].rewardCount = 1;
+      realPool[2].requires = ['doubloon'];
+      realPool[2].reqType = 'OR';
+      realPool[2].reward = midRelicB;
+      realPool[2].rewardCount = 1;
 
-      orderedDeepTraders[3].requires = [midRelicB];
-      orderedDeepTraders[3].reqType = 'OR';
-      orderedDeepTraders[3].reward = finalRelicB;
-      orderedDeepTraders[3].rewardCount = 2;
+      realPool[3].requires = [midRelicB];
+      realPool[3].reqType = 'OR';
+      realPool[3].reward = finalRelicB;
+      realPool[3].rewardCount = 2;
 
-      orderedDeepTraders[4].requires = [extraDecoyReq];
-      orderedDeepTraders[4].reqType = 'OR';
-      orderedDeepTraders[4].reward = unusedDecoyReward;
-      orderedDeepTraders[4].rewardCount = 1;
+      if (decoyClam) {
+        decoyClam.requires = [expertTraderTrinket || krakenBoatTrinket];
+        decoyClam.reqType = 'OR';
+        decoyClam.reward = unusedDecoyReward;
+        decoyClam.rewardCount = 1;
+      }
+      if (secondDecoyClam) {
+        secondDecoyClam.requires = ['doubloon'];
+        secondDecoyClam.reqType = 'OR';
+        secondDecoyClam.reward = unusedDecoyReward;
+        secondDecoyClam.rewardCount = 1;
+      }
+      for (let i = 4; i < realPool.length; i++) {
+        realPool[i].requires = ['starfish'];
+        realPool[i].reqType = 'OR';
+        realPool[i].reward = extraDecoyReq;
+        realPool[i].rewardCount = 1;
+      }
 
       krakenReqs = [
         'blowfish', 'blowfish',
@@ -323,30 +366,41 @@ export function generateUnderwaterPuzzle(
         finalRelicB, finalRelicB
       ];
     } else {
-      // Normal: 3x Goldfish + 2x T2 Boat Trinket + 2x Glowing Kelp + 1x 2-step Relic (starfish -> mid -> finalRelicA) = 8 items
-      orderedDeepTraders[0].requires = ['starfish'];
-      orderedDeepTraders[0].reqType = 'OR';
-      orderedDeepTraders[0].reward = midRelicA;
-      orderedDeepTraders[0].rewardCount = 1;
+      // Normal: 3x Goldfish + 2x T2 Boat Trinket + 1x Doubloon (sand mound) + 2x Relic A (2-step goldfish -> midA -> 2x A) = 8 items
+      realPool[0].requires = ['gold_fish'];
+      realPool[0].reqType = 'OR';
+      realPool[0].reward = midRelicA;
+      realPool[0].rewardCount = 1;
 
-      orderedDeepTraders[1].requires = [midRelicA];
-      orderedDeepTraders[1].reqType = 'OR';
-      orderedDeepTraders[1].reward = finalRelicA;
-      orderedDeepTraders[1].rewardCount = 1;
+      realPool[1].requires = [midRelicA];
+      realPool[1].reqType = 'OR';
+      realPool[1].reward = finalRelicA;
+      realPool[1].rewardCount = 2;
 
-      const safeDecoys = [midRelicB, finalRelicB, extraDecoyReq];
-      for (let i = 2; i < orderedDeepTraders.length; i++) {
-        orderedDeepTraders[i].requires = [safeDecoys[(i - 2) % safeDecoys.length]];
-        orderedDeepTraders[i].reqType = 'OR';
-        orderedDeepTraders[i].reward = unusedDecoyReward;
-        orderedDeepTraders[i].rewardCount = 1;
+      if (decoyClam) {
+        decoyClam.requires = ['gold_fish'];
+        decoyClam.reqType = 'OR';
+        decoyClam.reward = unusedDecoyReward;
+        decoyClam.rewardCount = 1;
+      }
+      if (secondDecoyClam) {
+        secondDecoyClam.requires = ['starfish'];
+        secondDecoyClam.reqType = 'OR';
+        secondDecoyClam.reward = unusedDecoyReward;
+        secondDecoyClam.rewardCount = 1;
+      }
+      for (let i = 2; i < realPool.length; i++) {
+        realPool[i].requires = ['starfish'];
+        realPool[i].reqType = 'OR';
+        realPool[i].reward = unusedDecoyReward;
+        realPool[i].rewardCount = 1;
       }
 
       krakenReqs = [
         'gold_fish', 'gold_fish', 'gold_fish',
         krakenBoatTrinket, krakenBoatTrinket,
-        'sea_kelp', 'sea_kelp',
-        finalRelicA
+        'doubloon',
+        finalRelicA, finalRelicA
       ];
     }
 

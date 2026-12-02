@@ -72,17 +72,15 @@ export const mapNodes: MapNode[] = [
   { x: 70, y: 42, zone: 2, orbit: { rx: 24, ry: 9, duration: 8.5, delay: -2.2 } },
   { x: 32, y: 53, zone: 2, orbit: { rx: 22, ry: 8, duration: 9.2, delay: -4.5 } },
   { x: 50, y: 63, zone: 2, id: 'sea_witch' },
-  /* Zone 3: Abyssal Trench & Seabed -> Harvestable Presets, Clams, Crab, Octopus, Sunken Vault */
-  { x: 18, y: 76, zone: 3, isPreset: 'kelp' },
-  { x: 82, y: 78, zone: 3, isPreset: 'starfish' },
-  { x: 20, y: 85, zone: 3, isPreset: 'doubloon' },
-  { x: 82, y: 87, zone: 3, isPreset: 'kelp' },
-  { x: 36, y: 81, zone: 3 },
-  { x: 68, y: 82, zone: 3 },
-  { x: 22, y: 92, zone: 3, isClamNode: true },
-  { x: 78, y: 92, zone: 3, isClamNode: true },
-  { x: 34, y: 89, zone: 3, isClamNode: true },
-  { x: 50, y: 94, zone: 3, isGoalNode: true }
+  /* Zone 3: Abyssal Trench & Seabed -> Half-buried Sand Mounds, Shelf & Dune Clams/Crabs, Giant Octopus Breach */
+  { x: 14, y: 92, zone: 3, isPreset: 'sand_mound' },
+  { x: 86, y: 92, zone: 3, isPreset: 'sand_mound' },
+  { x: 18, y: 79, zone: 3, isClamNode: true },
+  { x: 82, y: 80, zone: 3, isClamNode: true },
+  { x: 25, y: 90, zone: 3, isClamNode: true },
+  { x: 75, y: 90, zone: 3, isClamNode: true },
+  { x: 34, y: 86, zone: 3 },
+  { x: 50, y: 93, zone: 3, isGoalNode: true }
 ];
 
 // === Underwater: Scenery ===

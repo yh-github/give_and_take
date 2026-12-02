@@ -4,6 +4,7 @@ import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import {
   GiantClamSVG,
   GiantOctopusBreachSVG,
+  SeabedSandMoundSVG,
   SeaWitchGrottoSVG,
   SunkenVaultSVG,
   InteractiveKelpSVG,
@@ -563,6 +564,14 @@ export function GameEntity({
                         isAlerting={isAlerting}
                         isMurkyFar={isMurkyFar}
                       />
+                    ) : ent.isPreset === 'sand_mound' ? (
+                      <SeabedSandMoundSVG
+                        rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id) : null}
+                        rewardSpriteSrc={!isDefeated ? rewardItem?.spriteSrc : null}
+                        rewardEmoji={!isDefeated ? (rewardItem?.emoji || ent.emoji) : null}
+                        isDefeated={isDefeated}
+                        isMurkyFar={isMurkyFar}
+                      />
                     ) : ent.isPreset === 'kelp' ? (
                       <InteractiveKelpSVG variant="harvest" />
                     ) : ent.isPreset ? (
@@ -644,6 +653,14 @@ export function GameEntity({
                         isTransformed={isTransformed}
                         isAlerting={isAlerting}
                         reqEmojis={vaultReqEmojis}
+                      />
+                    ) : ent.isPreset === 'sand_mound' ? (
+                      <SeabedSandMoundSVG
+                        rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id) : null}
+                        rewardSpriteSrc={!isDefeated ? rewardItem?.spriteSrc : null}
+                        rewardEmoji={!isDefeated ? (rewardItem?.emoji || ent.emoji) : null}
+                        isDefeated={isDefeated}
+                        isMurkyFar={isMurkyFar}
                       />
                     ) : ent.isPreset === 'kelp' ? (
                       <InteractiveKelpSVG variant="harvest" />

@@ -115,6 +115,7 @@ import AirIndicator from './AirIndicator.tsx';
 import TopBar from './TopBar.tsx';
 import WorldViewport from './WorldViewport.tsx';
 import OutOfAirModal from './OutOfAirModal.tsx';
+import RaftChestModal from './RaftChestModal.tsx';
 import FishingCatchOverlay from './FishingCatchOverlay.tsx';
 import { DrowningVignetteOverlay, MagicTransformationOverlay, VictoryCelebration } from './EffectsOverlay.tsx';
 import LevelEditorOverlay from './LevelEditorOverlay.tsx';
@@ -318,6 +319,8 @@ export function GameInstance({
   const [inkFogEntities, setInkFogEntities] = useState<Set<string>>(() => new Set(savedState?.inkFogEntities || []));
   const [roamingBoats, setRoamingBoats] = useState<RoamingBoatState[]>([]);
   const [outOfAirModal, setOutOfAirModal] = useState<{ items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null>(null);
+  const [isRaftChestOpen, setIsRaftChestOpen] = useState(false);
+  const [witchCameoActive, setWitchCameoActive] = useState(false);
   const [drowningFloatPos, setDrowningFloatPos] = useState<Point2D | null>(null);
   const [fishingCatch, setFishingCatch] = useState<{
     fish: SchoolFishState;
@@ -754,6 +757,8 @@ export function GameInstance({
       setAlertEntityId(null);
       setAttachedEntityId(null);
       setOutOfAirModal(null);
+      setIsRaftChestOpen(false);
+      setWitchCameoActive(false);
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -791,6 +796,8 @@ export function GameInstance({
       setAlertEntityId(null);
       setAttachedEntityId(null);
       setOutOfAirModal(null);
+      setIsRaftChestOpen(false);
+      setWitchCameoActive(false);
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -1046,6 +1053,28 @@ export function GameInstance({
     setShowTrophy(true);
     setShowVictoryMsg(true);
   }, []);
+
+  const triggerUnderwaterGoalVictory = useCallback(() => {
+    if (level.id === 'underwater' && !isTransformedRef.current) {
+      setWitchCameoActive(true);
+      setIsMagicAnimating(true);
+      setIsAnimatingLoot(true);
+      scheduleTimeout(() => {
+        isTransformedRef.current = true;
+        setIsTransformed(true);
+        hasUnlockedMermanRef.current = true;
+        setHasUnlockedMerman(true);
+      }, 850);
+      scheduleTimeout(() => {
+        setWitchCameoActive(false);
+        setIsMagicAnimating(false);
+        setIsAnimatingLoot(false);
+        triggerVictory();
+      }, 1700);
+      return;
+    }
+    triggerVictory();
+  }, [level.id, scheduleTimeout, triggerVictory]);
 
   const navigateTo = useCallback((
     targetX: number,
@@ -1509,6 +1538,7 @@ export function GameInstance({
     if (historyStack.length === 0 || isDemonstrating || isAnimatingLoot || Boolean(outOfAirModal) || Boolean(fishingCatch)) return;
     clearManagedTimeouts();
     setOutOfAirModal(null);
+    setWitchCameoActive(false);
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -1550,6 +1580,8 @@ export function GameInstance({
     if (!puzzle) return;
     clearManagedTimeouts();
     setOutOfAirModal(null);
+    setIsRaftChestOpen(false);
+    setWitchCameoActive(false);
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -2067,7 +2099,7 @@ export function GameInstance({
     const { nextInventory, droppedFloatingItems } = resolveOutOfAirDrop(
       outOfAirModal.items,
       keepItemId,
-      level.id === 'underwater' ? effectiveCampPos : outOfAirModal.dropPos,
+      outOfAirModal.dropPos,
       Date.now(),
       getOutOfAirDropBounds(level)
     );
@@ -2506,13 +2538,111 @@ export function GameInstance({
     }, swimDuration);
   };
 
-  const handleCampClick = async (e: MouseEvent) => {
+  const raftChestItems = useMemo(
+    () => (level.id === 'underwater' ? campItems.filter((ci) => !ci.isFloating) : []),
+    [level.id, campItems]
+  );
+
+  const handleStoreToRaftChest = useCallback((itemId: string, moveAll = false) => {
+    if (level.id !== 'underwater' || isVictorious || isDemonstrating || isAnimatingLoot) return;
+    const curInv = inventoryRef.current;
+    if (!curInv.includes(itemId)) return;
+    saveHistory();
+    const removedCount = moveAll ? curInv.filter((id) => id === itemId).length : 1;
+    let remainingToRemove = removedCount;
+    const nextInv = curInv.filter((id) => {
+      if (id === itemId && remainingToRemove > 0) {
+        remainingToRemove -= 1;
+        return false;
+      }
+      return true;
+    });
+    inventoryRef.current = nextInv;
+    setInventory(nextInv);
+    const nowTs = Date.now();
+    const newEntries: CampItemState[] = Array.from({ length: removedCount }, (_, idx) => ({
+      id: itemId,
+      x: effectiveCampPos.x,
+      y: effectiveCampPos.y,
+      uid: nowTs + idx + Math.random(),
+      isFloating: false
+    }));
+    setCampItems((prev) => [...prev, ...newEntries]);
+    if (!nextInv.includes(itemId)) {
+      setSelectedItemTypes((prev) => prev.filter((t) => t !== itemId));
+    }
+  }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, saveHistory, effectiveCampPos]);
+
+  const handleTakeFromRaftChest = useCallback((itemId: string, moveAll = false): boolean => {
+    if (level.id !== 'underwater' || isVictorious || isDemonstrating || isAnimatingLoot) return false;
+    const matching = (stateRefs.current.campItems || []).filter((ci) => !ci.isFloating && ci.id === itemId);
+    if (matching.length === 0) return false;
+    const takeCount = moveAll ? matching.length : 1;
+    const { fits } = canFitInInventory(inventoryRef.current, [], itemId, undefined, takeCount);
+    if (!fits) return false;
+
+    saveHistory();
+    const removedUids = new Set(matching.slice(0, takeCount).map((m) => m.uid));
+    setCampItems((prev) => prev.filter((ci) => !removedUids.has(ci.uid)));
+    const nextInv = [...inventoryRef.current, ...Array.from({ length: takeCount }, () => itemId)];
+    inventoryRef.current = nextInv;
+    setInventory(nextInv);
+    return true;
+  }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, saveHistory]);
+
+  const handleDropItemInWater = useCallback((itemId: string) => {
+    if (level.id !== 'underwater' || isVictorious || isDemonstrating || isAnimatingLoot || outOfAirModal || fishingCatch) return;
+    const curInv = inventoryRef.current;
+    const idx = curInv.indexOf(itemId);
+    if (idx < 0) return;
+
+    saveHistory();
+    const nextInv = [...curInv];
+    nextInv.splice(idx, 1);
+    inventoryRef.current = nextInv;
+    setInventory(nextInv);
+    if (!nextInv.includes(itemId)) {
+      setSelectedItemTypes((prev) => prev.filter((t) => t !== itemId));
+    }
+
+    const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    if (curPos.y <= 20) {
+      setCampItems((prev) => [
+        ...prev,
+        { id: itemId, x: effectiveCampPos.x, y: effectiveCampPos.y, uid: Date.now() + Math.random(), isFloating: false }
+      ]);
+      return;
+    }
+
+    if (isFishItem(itemId)) {
+      triggerAirLossBubbles(curPos.x, curPos.y, false, 6);
+      return;
+    }
+
+    const dropX = Number(Math.max(14, Math.min(86, curPos.x)).toFixed(2));
+    const dropY = Number(Math.max(24, Math.min(88, curPos.y)).toFixed(2));
+    setCampItems((prev) => [
+      ...prev,
+      { id: itemId, x: dropX, y: dropY, uid: Date.now() + Math.random(), isFloating: true }
+    ]);
+  }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, outOfAirModal, fishingCatch, saveHistory, pathHistory, effectiveCampPos, triggerAirLossBubbles]);
+
+  const swimToCamp = async (e: MouseEvent, openChestOnArrival = false) => {
     if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
-    const itemToDrop = selectedItemTypes[0];
-    if (!itemToDrop && !level.mechanics.hasAir) return;
+    const itemToDrop = openChestOnArrival ? undefined : selectedItemTypes[0];
+    if (!openChestOnArrival && !itemToDrop && !level.mechanics.hasAir) return;
 
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir) return;
+
+    const lastPos = pathHistory[pathHistory.length - 1];
+    if (level.id === 'underwater' && !itemToDrop && lastPos && lastPos.y <= 20) {
+      revertMermanOnSurface();
+      airRef.current = maxAir;
+      setAir(maxAir);
+      setIsRaftChestOpen(true);
+      return;
+    }
 
     const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
@@ -2521,7 +2651,6 @@ export function GameInstance({
       : ACTION_ANIM_MS;
 
     const isCaveOrWalled = Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls);
-    const lastPos = pathHistory[pathHistory.length - 1];
     let newPath = navigateTo(effectiveCampPos.x, effectiveCampPos.y, 1, effectiveCampPos.depth || 3, false);
     if (!newPath || newPath.length === 0) {
       if (isCaveOrWalled) {
@@ -2549,9 +2678,13 @@ export function GameInstance({
         if (idx > -1) nextInv.splice(idx, 1);
         inventoryRef.current = nextInv;
         setInventory(nextInv);
-        const offsetX = effectiveCampPos.x + (Math.random() * 14 - 7);
-        const offsetY = effectiveCampPos.y + (useIsotropic ? (Math.random() * 8 + 4) : (Math.random() * 8 - 4));
-        setCampItems(prev => [...prev, { id: itemToDrop, x: offsetX, y: offsetY, uid: Date.now() + Math.random() }]);
+        if (level.id === 'underwater') {
+          setCampItems(prev => [...prev, { id: itemToDrop, x: effectiveCampPos.x, y: effectiveCampPos.y, uid: Date.now() + Math.random(), isFloating: false }]);
+        } else {
+          const offsetX = effectiveCampPos.x + (Math.random() * 14 - 7);
+          const offsetY = effectiveCampPos.y + (useIsotropic ? (Math.random() * 8 + 4) : (Math.random() * 8 - 4));
+          setCampItems(prev => [...prev, { id: itemToDrop, x: offsetX, y: offsetY, uid: Date.now() + Math.random() }]);
+        }
         setSelectedItemTypes([]);
       }
       setIsAnimatingLoot(false);
@@ -2559,6 +2692,9 @@ export function GameInstance({
       if (level.mechanics.hasAir) {
         airRef.current = maxAir;
         setAir(maxAir);
+      }
+      if (openChestOnArrival && level.id === 'underwater') {
+        setIsRaftChestOpen(true);
       }
     };
 
@@ -2586,6 +2722,9 @@ export function GameInstance({
 
     scheduleTimeout(applyCampArrival, swimDuration);
   };
+
+  const handleCampClick = (e: MouseEvent) => swimToCamp(e, false);
+  const handleOpenRaftChest = (e: MouseEvent) => swimToCamp(e, true);
 
   const spawnAutoDroppedItems = (
     itemId: string,
@@ -3510,7 +3649,10 @@ export function GameInstance({
           } else {
             handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
           }
-          if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) triggerVictory();
+          if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+            if (level.id === 'underwater') triggerUnderwaterGoalVictory();
+            else triggerVictory();
+          }
         }, postActionDelay);
       } else {
         setIsAnimatingLoot(false);
@@ -3525,7 +3667,10 @@ export function GameInstance({
           setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
         }
-        if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) triggerVictory();
+        if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+          if (level.id === 'underwater') triggerUnderwaterGoalVictory();
+          else triggerVictory();
+        }
       }
 
     } else {
@@ -3789,6 +3934,18 @@ export function GameInstance({
               className={`relative w-full h-full overflow-hidden ${isPanning ? 'cursor-grabbing' : zoomState.zoom > 1 ? 'cursor-grab' : ''}`}
               style={{ touchAction: isLevelEditor ? 'auto' : 'none' }}
               onPointerDown={handleZoomPointerDown}
+              onDragOver={(e) => {
+                if (level.id === 'underwater') e.preventDefault();
+              }}
+              onDrop={(e) => {
+                if (level.id !== 'underwater') return;
+                const dropItemId = e.dataTransfer?.getData('application/x-gt-water-drop');
+                if (dropItemId) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleDropItemInWater(dropItemId);
+                }
+              }}
               onClickCapture={(e) => {
                 if (suppressNextClickRef.current) {
                   suppressNextClickRef.current = false;
@@ -3850,6 +4007,9 @@ export function GameInstance({
               visibleCampItemsSet={effectiveVisibleCampItemsSet}
               handleCampItemClick={handleCampItemClick}
               handleCampClick={handleCampClick}
+              raftChestCount={raftChestItems.length}
+              onOpenRaftChest={level.id === 'underwater' ? handleOpenRaftChest : undefined}
+              witchCameoActive={witchCameoActive}
               selectedItemTypes={selectedItemTypes}
               flyingItem={flyingItem}
               massFlyingTreasures={massFlyingTreasures}
@@ -4007,6 +4167,31 @@ export function GameInstance({
             />
           )}
 
+          {level.id === 'underwater' && isRaftChestOpen && (
+            <RaftChestModal
+              inventory={inventory}
+              chestItems={raftChestItems}
+              level={level}
+              dict={dict}
+              lang={lang}
+              onStoreItem={handleStoreToRaftChest}
+              onTakeItem={handleTakeFromRaftChest}
+              onClose={() => setIsRaftChestOpen(false)}
+            />
+          )}
+
+          {level.id === 'underwater' && witchCameoActive && (
+            <div
+              data-testid="witch-cameo-banner"
+              dir={lang === 'he' ? 'rtl' : 'ltr'}
+              className="absolute top-16 inset-x-4 z-[245] mx-auto max-w-xs bg-purple-950/95 border-2 border-purple-300 text-purple-100 px-3 py-2 rounded-2xl shadow-2xl text-center font-sans animate-bounce"
+            >
+              <span className="text-xs sm:text-sm font-bold">
+                😈 {dict.witchCameoMsg || "You proved your courage! Take the Merman's gift to enter the wreck!"}
+              </span>
+            </div>
+          )}
+
           {saveVersionWarning && dict.saveVersionMismatch && (
             <div
               data-testid="save-version-warning"
@@ -4039,6 +4224,8 @@ export function GameInstance({
           level={level}
           dict={dict}
           isInventoryFullAlert={isInventoryFullAlert}
+          isSubmerged={isSubmerged}
+          onDropItemInWater={level.id === 'underwater' ? handleDropItemInWater : undefined}
         />
       </div>
 

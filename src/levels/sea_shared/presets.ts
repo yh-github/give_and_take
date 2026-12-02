@@ -32,23 +32,23 @@ export const SEA_PRESETS: Record<Exclude<SeaPresetId, 'custom'>, SeaPresetConfig
   normal: {
     id: 'normal',
     targetSteps: 6,
-    numDiggers: 1
+    numDiggers: 2
   },
   hard: {
     id: 'hard',
     targetSteps: 7,
-    numDiggers: 2
+    numDiggers: 3
   },
   expert: {
     id: 'expert',
     targetSteps: 8,
-    numDiggers: 3
+    numDiggers: 4
   }
 };
 
 export const SEA_KNOB_DEFS: Record<SeaKnobKey, SeaKnobDef> = {
   targetSteps: { min: 3, max: 8, step: 1 },
-  numDiggers: { min: 0, max: 3, step: 1 }
+  numDiggers: { min: 0, max: 4, step: 1 }
 };
 
 export const DEFAULT_SEA_SETTINGS: SeaSettings = {

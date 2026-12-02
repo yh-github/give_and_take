@@ -65,7 +65,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
             return { ...ent, id: 'clam_0', requires: ['sea_kelp'], reqType: 'OR', reward: 'pearl', x: 36, y: 90, zone: 3 };
           }
           if (clamSeen === 2) {
-            return { ...ent, id: 'giant_clam_1', requires: ['starfish'], reqType: 'OR', reward: 'trident', x: 22, y: 93, zone: 3 };
+            return { ...ent, id: 'giant_clam_1', requires: ['starfish'], reqType: 'OR', reward: 'trident', x: 28, y: 92, zone: 3 };
           }
           return { ...ent, reward: 'shell', x: 78, y: 93, zone: 3 };
         }

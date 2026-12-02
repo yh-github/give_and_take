@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
+import { SEA_PRESETS } from '../src/levels/sea_shared/presets.ts';
 import STRINGS from '../src/strings.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
 import OutOfAirModal from '../src/components/OutOfAirModal.tsx';
@@ -15,6 +16,7 @@ import {
   BoatWakeEffect,
   GiantOctopusBreachSVG,
   RaftCampSVG,
+  SeabedSandMoundSVG,
   SunkenVaultSVG
 } from '../src/levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../src/levels/sea_shared/components.tsx';
@@ -74,8 +76,9 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
     it('enforces 0 vents, strict item provenance, 3 circling mermaids, Giant Octopus 8-item goal & Merman transform across difficulties', () => {
       const underwater = LEVEL_REGISTRY.underwater;
 
-      for (const targetSteps of [4, 6, 7, 8]) {
-        const puzzle = generateUnderwaterPuzzle(underwater, targetSteps, targetSteps >= 7 ? 2 : 1, `uw-overhaul-${targetSteps}`);
+      for (const preset of [SEA_PRESETS.easy, SEA_PRESETS.normal, SEA_PRESETS.hard, SEA_PRESETS.expert]) {
+        const { targetSteps, numDiggers } = preset;
+        const puzzle = generateUnderwaterPuzzle(underwater, targetSteps, numDiggers, `uw-overhaul-${targetSteps}`);
           expect(puzzle).not.toBeNull();
           expect(puzzle.startItems).toEqual([]);
           expect(puzzle.goalEntityId).toBe('giant_octopus');
@@ -121,6 +124,19 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
           expect(puzzle.solution.some(step => step.entityId === 'sea_witch')).toBe(true);
           expect(puzzle.solution.some(step => step.entityId === 'giant_octopus')).toBe(true);
 
+          // Grounded half-buried sand mounds (2 per map) & real + decoy Clams on Normal+
+          const mounds = puzzle.puzzleEntities.filter(e => e.isPreset === 'sand_mound');
+          expect(mounds.length).toBe(2);
+          if (targetSteps >= 6) {
+            const clams = puzzle.puzzleEntities.filter(e => e.id.startsWith('clam_'));
+            expect(clams.length).toBeGreaterThanOrEqual(2);
+            const allReqs = new Set(puzzle.puzzleEntities.flatMap(e => e.requires || []));
+            const realClam = clams.some(c => c.reward && allReqs.has(c.reward));
+            const decoyClam = clams.some(c => !c.reward || !allReqs.has(c.reward));
+            expect(realClam).toBe(true);
+            expect(decoyClam).toBe(true);
+          }
+
           const airCheck = verifyUnderwaterAirSolvability(underwater, puzzle);
           expect(airCheck.unreachableEntities).toEqual([]);
           expect(airCheck.solvable).toBe(true);
@@ -129,13 +145,13 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
   });
 
   describe('Pure Underwater Helpers (src/logic/underwater.ts)', () => {
-    it('charges 1 + inventory.length air, marks >= 4 items heavy for Humans, and scales movement duration', () => {
+    it('charges 1 air for 0-3 items and 1 + (items - 3) air for 4+ items, marks >= 4 heavy, and scales duration', () => {
       const underwater = LEVEL_REGISTRY.underwater;
       expect(getUnderwaterAirCost([])).toBe(1);
-      expect(getUnderwaterAirCost(['fish', 'pearl', 'comb'])).toBe(4);
-      expect(getUnderwaterAirCost(['mermaid_voice', 'mermaid_voice', 'mermaid_voice'])).toBe(4);
-      expect(getUnderwaterAirCost(['pearl', 'shell', 'comb', 'mirror'])).toBe(5);
-      expect(getUnderwaterAirCost(['fish', 'fish', 'pearl', 'pearl', 'comb', 'comb', 'starfish', 'gem'])).toBe(9);
+      expect(getUnderwaterAirCost(['fish', 'pearl', 'comb'])).toBe(1);
+      expect(getUnderwaterAirCost(['mermaid_voice', 'mermaid_voice', 'mermaid_voice'])).toBe(1);
+      expect(getUnderwaterAirCost(['pearl', 'shell', 'comb', 'mirror'])).toBe(2);
+      expect(getUnderwaterAirCost(['fish', 'fish', 'pearl', 'pearl', 'comb', 'comb', 'starfish', 'gem'])).toBe(6);
 
       expect(isHeavyDivingLoad(underwater, ['fish', 'pearl', 'comb'], false)).toBe(false);
       expect(isHeavyDivingLoad(underwater, ['fish', 'fish', 'pearl', 'comb'], false)).toBe(true);
@@ -147,7 +163,7 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       );
     });
 
-    it('keeps 0-1 items unchanged, floats dropped non-fish to Raft in underwater, and discards dropped fish', () => {
+    it('keeps 0-1 items unchanged, floats dropped non-fish in open ocean bounds in underwater, and discards dropped fish', () => {
       expect(resolveOutOfAirDrop([], null, { x: 50, y: 40 }, 100)).toEqual({
         nextInventory: [],
         droppedFloatingItems: [],
@@ -161,11 +177,11 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       });
 
       const underwaterBounds = getOutOfAirDropBounds(LEVEL_REGISTRY.underwater);
-      expect(underwaterBounds).toEqual({ min: 13, max: 17 });
+      expect(underwaterBounds).toEqual({ min: 24, max: 88 });
       const multi = resolveOutOfAirDrop(
         ['comb', 'fish', 'blowfish', 'pearl'],
         'comb',
-        { x: 50, y: 14 },
+        { x: 50, y: 60 },
         1000,
         underwaterBounds
       );
@@ -173,8 +189,8 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(multi.discardedFishCount).toBe(2);
       expect(multi.droppedFloatingItems).toHaveLength(1);
       expect(multi.droppedFloatingItems[0].id).toBe('pearl');
-      expect(multi.droppedFloatingItems[0].y).toBeGreaterThanOrEqual(13);
-      expect(multi.droppedFloatingItems[0].y).toBeLessThanOrEqual(17);
+      expect(multi.droppedFloatingItems[0].y).toBeGreaterThanOrEqual(24);
+      expect(multi.droppedFloatingItems[0].y).toBeLessThanOrEqual(88);
       expect(multi.droppedFloatingItems[0].isFloating).toBe(true);
     });
 
@@ -229,11 +245,22 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       ).toBe(true);
 
       expect(
-        isEntityMurkyFar(underwaterLevel, { id: 'sunken_vault' }, { x: 50, y: 95 }, heroPos, {
+        isEntityMurkyFar(underwaterLevel, { id: 'giant_octopus' }, { x: 50, y: 95 }, heroPos, {
           inventory: [],
           wildLightSources: [{ x: 50, y: 93 }]
         })
       ).toBe(false);
+
+      // Zone 3 tight murky radius (13): entity at dist 16 is murky unlit, revealed with 1 Lanternfish (radius 25)
+      expect(
+        isEntityMurkyFar(underwaterLevel, { id: 'clam_0' }, { x: 66, y: 80 }, { x: 50, y: 80 }, { inventory: [] })
+      ).toBe(true);
+      expect(
+        isEntityMurkyFar(underwaterLevel, { id: 'clam_0' }, { x: 66, y: 80 }, { x: 50, y: 80 }, { inventory: ['blowfish'] })
+      ).toBe(false);
+      expect(
+        isEntityMurkyFar(underwaterLevel, { id: 'preset_sand_mound_0', isPreset: 'sand_mound' }, { x: 66, y: 92 }, { x: 50, y: 92 }, { inventory: [] })
+      ).toBe(true);
 
       // Lanternfish light sphere fades out in sunlit surface waters and glows at full strength in the murky depths
       expect(getLanternfishGlowOpacity(underwaterLevel, { x: 50, y: 14 })).toBe(0);
@@ -427,13 +454,17 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(screen.queryByTestId('heavy-air-badge')).toBeNull();
     });
 
-    it('renders GiantOctopusBreachSVG and legacy SunkenVaultSVG cleanly', () => {
+    it('renders GiantOctopusBreachSVG, SeabedSandMoundSVG, and legacy SunkenVaultSVG cleanly', () => {
       const { rerender } = render(
         <GiantOctopusBreachSVG emoji="🐙" isDefeated={false} isMurkyFar={true} />
       );
       expect(screen.getByTestId('giant-octopus')).toBeDefined();
       expect(screen.getByTestId('giant-octopus').querySelector('svg')).not.toBeNull();
       expect(screen.getByText('🐙')).toBeDefined();
+
+      rerender(<SeabedSandMoundSVG rewardId="doubloon" rewardEmoji="🪙" isMurkyFar={true} />);
+      expect(screen.getByTestId('seabed-sand-mound')).toBeDefined();
+      expect(screen.getByText('?')).toBeDefined();
 
       rerender(
         <SunkenVaultSVG reqEmojis={['⚪', '⭐']} isDefeated={true} isMurkyFar={false} />

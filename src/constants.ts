@@ -2,6 +2,7 @@
 export const MAX_UNIQUE_ITEMS = 4;
 export const MAX_AIR = 20;
 export const UNDERWATER_SURFACE_Y = 15.5;
+export const UNDERWATER_FREE_CARRY_ITEMS = 3;
 export const UNDERWATER_HEAVY_ITEM_THRESHOLD = 4;
 export const SURFACING_REVERTS_MERMAN = true;
 export const RESERVED_TOOL_ITEMS = ['pickaxe', 'key'] as const;
@@ -26,6 +27,7 @@ export const GENERATOR_MAX_ATTEMPTS = 5000;
 // === Navigation & Layout ===
 export const NAV_OFFSET = 6.0;
 export const UNDERWATER_INSPECT_RADIUS = 22;
+export const UNDERWATER_ABYSS_INSPECT_RADIUS = 13;
 export const UNDERWATER_INSPECT_MOVES_HERO = true;
 export const LANTERNFISH_MAX_LIGHT_STACKS = 3;
 export const LANTERNFISH_HELD_RADIUS_STEP = 12;

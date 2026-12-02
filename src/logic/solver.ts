@@ -205,6 +205,9 @@ export function solvePuzzle(
     let total = 0;
     for (const ent of puzzleEntities) {
       if (defIds.includes(ent.id)) continue;
+      if (!ent.isGatekeeper && !ent.isGoal && ent.id !== goalEntityId && ent.id !== 'sea_witch') {
+        if (!ent.reward || !allRequiredItems.has(ent.reward)) continue;
+      }
       if (ent.requires) {
         for (const req of ent.requires) if (req === itemId) total++;
       }

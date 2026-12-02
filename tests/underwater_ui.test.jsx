@@ -114,8 +114,8 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(1600);
       });
 
-      expect(screen.getByTestId('heavy-air-badge').textContent).toContain('-5');
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('15/20');
+      expect(screen.getByTestId('heavy-air-badge').textContent).toContain('-2');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('18/20');
     });
 
     it('opens Out-of-Air modal on 0 air, drops non-fish as floating items, deletes fish, and lets hero recover floating items', async () => {
@@ -204,10 +204,10 @@ describe('Underwater GameInstance UI Integration', () => {
 
       expect(screen.queryByTestId('floating-item-pearl')).toBeNull();
       expect(screen.getByText('2/4')).toBeDefined();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
     });
 
-    it('charges item-count air across underwater depths and floats dropped non-fish back to Raft on 0 air', async () => {
+    it('charges Option A air across underwater depths and floats dropped non-fish where drowned', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'abyss-drown-seed');
@@ -217,7 +217,7 @@ describe('Underwater GameInstance UI Integration', () => {
         numDiggers: 0,
         puzzle,
         inventory: ['comb', 'pearl'],
-        air: 9,
+        air: 3,
         isTransformed: false,
         pathHistory: [{ x: 50, y: 60, zone: 2 }]
       });
@@ -250,7 +250,7 @@ describe('Underwater GameInstance UI Integration', () => {
         toJSON: () => {}
       });
 
-      // Click directly onto the seabed (y = 85) with 9 air and 2 items -> 3 air/move leaves 6/20 -> 3/20 -> 0
+      // Click onto seabed with 3 air and 2 items -> 1 air/move leaves 2/20 -> 1/20 -> 0
       await act(async () => {
         fireEvent.click(innerMap, { clientX: 200, clientY: 850 });
       });
@@ -258,7 +258,7 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(900);
       });
       expect(screen.queryByTestId('out-of-air-modal')).toBeNull();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('6/20');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('2/20');
       expect(screen.queryByTestId('abyss-air-badge')).toBeNull();
 
       await act(async () => {
@@ -267,7 +267,7 @@ describe('Underwater GameInstance UI Integration', () => {
       await act(async () => {
         vi.advanceTimersByTime(500);
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('3/20');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('1/20');
 
       await act(async () => {
         fireEvent.click(innerMap, { clientX: 200, clientY: 910 });
@@ -311,7 +311,8 @@ describe('Underwater GameInstance UI Integration', () => {
 
       const floatingPearl = screen.getByTestId('floating-item-pearl');
       const wrapperTop = parseFloat(floatingPearl.parentElement.style.top || '0');
-      expect(wrapperTop).toBeLessThanOrEqual(18);
+      expect(wrapperTop).toBeGreaterThanOrEqual(24);
+      expect(wrapperTop).toBeLessThanOrEqual(88);
     });
 
     it('renders tent raft camp, waterless boat SVGs with separate BoatWakeEffect on far/near isometric lanes', async () => {
@@ -607,7 +608,7 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(800);
       });
       expect(screen.getByText('1/4')).toBeDefined();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('18/20');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
 
       // Select fish and click dolphin -> consumes fish, rides down, returns 0 items
       await act(async () => {
@@ -737,18 +738,18 @@ describe('Underwater GameInstance UI Integration', () => {
         />
       );
 
-      // Inspect Sea Witch (moves & costs 4 air with 3 items), then click again to dismiss tooltip (0 extra air)
+      // Inspect Sea Witch (moves & costs 1 air with <=3 items), then click again to dismiss tooltip (0 extra air)
       await act(async () => {
         fireEvent.click(screen.getByTestId('sea-witch-grotto'));
       });
       await act(async () => {
         vi.advanceTimersByTime(800);
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('16/20');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
       await act(async () => {
         fireEvent.click(screen.getByTestId('sea-witch-grotto'));
       });
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('16/20');
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
 
       // Select 3x Mermaid Song and trigger Sea Witch transformation -> witch-cast-fx animates
       await act(async () => {
@@ -783,6 +784,174 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(1600);
       });
       expect(screen.getByText('🧜‍♂️')).toBeDefined();
+    });
+
+    it('opens Raft Storage Chest to store and retrieve single or stacked items without scattering them on the raft', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const underwater = LEVEL_REGISTRY.underwater;
+      const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'raft-chest-seed');
+      const savedState = createSavePayload({
+        levelId: 'underwater',
+        targetSteps: 4,
+        numDiggers: 0,
+        puzzle,
+        inventory: ['fish', 'fish', 'pearl'],
+        air: MAX_AIR,
+        pathHistory: [{ x: 50, y: 14, zone: 1 }]
+      });
+
+      render(
+        <GameInstance
+          level={underwater}
+          targetSteps={4}
+          numDiggers={0}
+          onGenerateNew={() => {}}
+          onLoadState={() => {}}
+          savedState={savedState}
+          lang="en"
+          setLang={() => {}}
+        />
+      );
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('raft-chest-btn'));
+      });
+      expect(screen.getByTestId('raft-chest-modal')).toBeDefined();
+
+      // Store 1 pearl + All fish (2) into unlimited Raft Chest
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('chest-backpack-item-pearl'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('chest-move-all-backpack-fish'));
+      });
+      expect(screen.getByTestId('raft-chest-count').textContent).toBe('3');
+      expect(screen.queryByTestId('floating-item-pearl')).toBeNull();
+
+      // Take 1 fish back from chest
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('chest-chest-item-fish'));
+      });
+      expect(screen.getByTestId('raft-chest-count').textContent).toBe('2');
+
+      // Undo puts fish back into chest
+      await act(async () => {
+        fireEvent.click(screen.getByTitle('Undo'));
+      });
+      expect(screen.getByTestId('raft-chest-count').textContent).toBe('3');
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('raft-chest-close'));
+      });
+      expect(screen.queryByTestId('raft-chest-modal')).toBeNull();
+    });
+
+    it('lets submerged hero drop selected non-fish into water and discard selected fish via Drop 1 pill', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const underwater = LEVEL_REGISTRY.underwater;
+      const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'water-drop-seed');
+      const savedState = createSavePayload({
+        levelId: 'underwater',
+        targetSteps: 4,
+        numDiggers: 0,
+        puzzle,
+        inventory: ['pearl', 'fish'],
+        air: MAX_AIR,
+        pathHistory: [{ x: 50, y: 45, zone: 2 }]
+      });
+
+      render(
+        <GameInstance
+          level={underwater}
+          targetSteps={4}
+          numDiggers={0}
+          onGenerateNew={() => {}}
+          onLoadState={() => {}}
+          savedState={savedState}
+          lang="en"
+          setLang={() => {}}
+        />
+      );
+
+      // Select pearl -> drop in water -> spawns floating-item-pearl cleanly
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /⚪/ }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('drop-in-water-btn'));
+      });
+      expect(screen.getByTestId('floating-item-pearl')).toBeDefined();
+
+      // Select fish -> drop in water -> swims away (not left floating!)
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /🐟/ }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('drop-in-water-btn'));
+      });
+      expect(screen.queryByTestId('floating-item-fish')).toBeNull();
+      expect(screen.getByText('0/4')).toBeDefined();
+    });
+
+    it('plays Sea Witch cameo ending when Human clears Giant Octopus with enough air', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const underwater = LEVEL_REGISTRY.underwater;
+      const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'witch-cameo-seed');
+      const kraken = puzzle.puzzleEntities.find((e) => e.id === 'giant_octopus');
+      const uniqueReqs = Array.from(new Set(kraken.requires));
+
+      const savedState = createSavePayload({
+        levelId: 'underwater',
+        targetSteps: 4,
+        numDiggers: 0,
+        puzzle,
+        inventory: [...kraken.requires],
+        isTransformed: false,
+        air: 10,
+        pathHistory: [{ x: 50, y: 84, zone: 3 }]
+      });
+
+      render(
+        <GameInstance
+          level={underwater}
+          targetSteps={4}
+          numDiggers={0}
+          onGenerateNew={() => {}}
+          onLoadState={() => {}}
+          savedState={savedState}
+          lang="en"
+          setLang={() => {}}
+        />
+      );
+
+      for (const reqId of uniqueReqs) {
+        const itemDef = underwater.items.find((i) => i.id === reqId);
+        const itemLabel = STRINGS.en.items?.[reqId] || itemDef?.name || reqId;
+        const dockBtns = Array.from(document.querySelectorAll('button[draggable="true"]'));
+        const btn =
+          dockBtns.find((b) => b.querySelector(`img[alt="${itemLabel}"], [data-sprite-id="${reqId}"]`)) ||
+          screen.getAllByText(itemDef.emoji).map((e) => e.closest('button')).find(Boolean);
+        await act(async () => {
+          fireEvent.click(btn);
+        });
+      }
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('giant-octopus'));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
+
+      // Witch swims in for cameo ending before VictoryCelebration appears
+      expect(screen.getByTestId('witch-cameo-ending')).toBeDefined();
+      expect(screen.getByTestId('witch-cameo-banner')).toBeDefined();
+
+      await act(async () => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(screen.getByText('🧜‍♂️')).toBeDefined();
+      expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
     });
   });
 });

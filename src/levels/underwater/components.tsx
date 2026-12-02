@@ -1,4 +1,5 @@
 import React from 'react';
+import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import {
   SeaWitchSVG,
   InteractiveKelpSVG,
@@ -140,16 +141,31 @@ export const UnderwaterBackground = () => (
         {/* Natural Abyssal Trench Dropoff Haze (y ~ 68-76% in world space, purely visual depth warning) */}
         <rect x="0" y="182" width="100" height="32" fill="url(#abyssRimHaze)" />
 
-        {/* Zone 3 Abyssal Trench Cliffs */}
+        {/* Zone 3 Abyssal Trench Cliffs & Terraced Reef Shelves for Grounded Traders */}
         <path
-          d="M 0 195 L 22 198 Q 14 218 12 240 Q 16 262 10 285 L 0 300 Z"
+          d="M 0 195 L 22 198 Q 16 214 26 226 Q 38 234 32 246 Q 42 254 38 268 L 28 282 L 0 300 Z"
           fill="url(#abyssWallGrad)"
-          opacity="0.92"
+          opacity="0.94"
         />
         <path
-          d="M 100 195 L 78 198 Q 86 218 88 240 Q 84 262 90 285 L 100 300 Z"
+          d="M 0 226 Q 16 222 27 228 Q 19 233 0 232 Z"
+          fill="#1e293b"
+          opacity="0.85"
+        />
+        <path
+          d="M 10 256 Q 28 251 40 258 Q 28 263 10 262 Z"
+          fill="#334155"
+          opacity="0.72"
+        />
+        <path
+          d="M 100 195 L 78 198 Q 84 214 74 226 Q 66 236 74 250 Q 68 264 76 282 L 100 300 Z"
           fill="url(#abyssWallGrad)"
-          opacity="0.92"
+          opacity="0.94"
+        />
+        <path
+          d="M 100 228 Q 84 224 74 230 Q 82 235 100 234 Z"
+          fill="#1e293b"
+          opacity="0.85"
         />
 
         {/* Swaying Algae & Seaweed Ribbons Along Reef Shelves */}
@@ -339,7 +355,8 @@ export interface GiantOctopusBreachSVGProps {
 
 /**
  * Giant Octopus guardian blocking the exterior hull breach of the sunken shipwreck
- * at the bottom of Under the Sea. Slides aside on defeat to reveal the open breach.
+ * at the bottom of Under the Sea. Half of its body rests tucked behind the torn hull
+ * timbers so it clearly blocks the breach until cleared.
  */
 export const GiantOctopusBreachSVG = ({
   isDefeated = false,
@@ -350,29 +367,82 @@ export const GiantOctopusBreachSVG = ({
     data-testid="giant-octopus"
     className={`relative flex items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
   >
-    {/* Exterior Shipwreck Hull Breach backdrop */}
-    <div className="pointer-events-none">
-      <ShipwreckExteriorHullBreachSVG isOpen={isDefeated} />
-    </div>
-
-    {/* Giant Octopus guarding the hull breach */}
-    <div
-      className={`absolute inset-0 flex items-center justify-center transition-all duration-700 ease-in-out ${
-        isDefeated
-          ? 'translate-x-14 translate-y-4 rotate-12 opacity-45 scale-75'
-          : isMurkyFar
-            ? 'opacity-80 scale-95'
-            : 'animate-bob'
-      }`}
-    >
-      <span
-        role="img"
-        aria-label="Giant Octopus"
-        className="text-[18cqw] leading-none drop-shadow-[0_6px_18px_rgba(168,85,247,0.65)] select-none"
+    <ShipwreckExteriorHullBreachSVG isOpen={isDefeated}>
+      <div
+        className={`flex items-center justify-center transition-all duration-700 ease-in-out ${
+          isDefeated
+            ? 'translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
+            : isMurkyFar
+              ? 'translate-y-[8%] opacity-80 scale-95'
+              : 'translate-y-[8%] animate-bob'
+        }`}
       >
-        🐙
-      </span>
-    </div>
+        <span
+          role="img"
+          aria-label="Giant Octopus"
+          className="text-[16cqw] leading-none drop-shadow-[0_4px_14px_rgba(168,85,247,0.75)] select-none"
+        >
+          🐙
+        </span>
+      </div>
+    </ShipwreckExteriorHullBreachSVG>
+  </div>
+);
+
+export interface SeabedSandMoundSVGProps {
+  rewardId?: string | null;
+  rewardEmoji?: string | null;
+  rewardSpriteSrc?: string | null;
+  isDefeated?: boolean;
+  isMurkyFar?: boolean;
+}
+
+/**
+ * Half-buried seabed sand mound concealing classic sunken salvage (doubloon / starfish).
+ * Reveals only a faint sand glint in deep murky darkness until you swim close or carry a Lanternfish.
+ */
+export const SeabedSandMoundSVG = ({
+  rewardId = null,
+  rewardEmoji = '🪙',
+  rewardSpriteSrc = null,
+  isDefeated = false,
+  isMurkyFar = false
+}: SeabedSandMoundSVGProps) => (
+  <div data-testid="seabed-sand-mound" className="relative flex flex-col items-center justify-center">
+    <svg viewBox="0 0 90 64" className="w-16 h-12 sm:w-20 sm:h-14 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] overflow-visible">
+      <ellipse cx="45" cy="54" rx="38" ry="8" fill="#020617" opacity="0.65" />
+      <path
+        d="M 8 54 Q 24 28 46 30 Q 68 32 82 54 Q 46 60 8 54 Z"
+        fill="#334155"
+        stroke="#475569"
+        strokeWidth="1.8"
+      />
+      <path d="M 18 48 Q 44 38 70 48" fill="none" stroke="#64748b" strokeWidth="1.2" opacity="0.6" />
+      {!isDefeated && (
+        <circle
+          cx="46"
+          cy="34"
+          r={isMurkyFar ? 5 : 9}
+          fill={isMurkyFar ? '#38bdf8' : '#fde047'}
+          opacity={isMurkyFar ? 0.35 : 0.45}
+        />
+      )}
+    </svg>
+    {!isDefeated && (
+      <div
+        className={`absolute top-1.5 left-1/2 -translate-x-1/2 pointer-events-none flex items-center justify-center transition-all ${
+          isMurkyFar ? 'text-sm opacity-75 text-cyan-200' : 'text-xl sm:text-2xl -rotate-12'
+        }`}
+      >
+        {isMurkyFar ? (
+          <span className="bg-slate-900/85 border border-cyan-400/50 rounded-full w-6 h-6 flex items-center justify-center text-xs font-black">
+            ?
+          </span>
+        ) : (
+          <SpriteIcon id={rewardId || 'doubloon'} spriteSrc={rewardSpriteSrc} emoji={rewardEmoji || '🪙'} />
+        )}
+      </div>
+    )}
   </div>
 );
 
