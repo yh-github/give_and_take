@@ -2958,6 +2958,10 @@ export function GameInstance({
 
   const toggleInventoryType = (itemId: string) => {
     if (isDemonstrating || isRefillingAir || outOfAirModal || fishingCatch) return;
+    if (level.id === 'underwater' && isRaftChestOpen) {
+      handleStoreToRaftChest(itemId, false);
+      return;
+    }
     if (selectedItemTypes.includes(itemId)) setSelectedItemTypes(prev => prev.filter(i => i !== itemId));
     else setSelectedItemTypes(prev => [...prev, itemId]);
   };
@@ -4169,7 +4173,6 @@ export function GameInstance({
 
           {level.id === 'underwater' && isRaftChestOpen && (
             <RaftChestModal
-              inventory={inventory}
               chestItems={raftChestItems}
               level={level}
               dict={dict}
@@ -4226,6 +4229,12 @@ export function GameInstance({
           isInventoryFullAlert={isInventoryFullAlert}
           isSubmerged={isSubmerged}
           onDropItemInWater={level.id === 'underwater' ? handleDropItemInWater : undefined}
+          isRaftChestOpen={level.id === 'underwater' && isRaftChestOpen}
+          onChestDropToBackpack={(itemId) => {
+            const ok = handleTakeFromRaftChest(itemId, false);
+            if (!ok) triggerInventoryFullAlert('raft_chest');
+          }}
+          onStoreAllToChest={(itemId) => handleStoreToRaftChest(itemId, true)}
         />
       </div>
 

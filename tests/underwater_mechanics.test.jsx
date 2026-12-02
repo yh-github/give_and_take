@@ -436,7 +436,9 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
           onSwimToSurface={() => {}}
         />
       );
+      expect(screen.getByTestId('air-indicator').querySelector('svg')).toBeNull();
       expect(screen.getByRole('progressbar')).toBeDefined();
+      expect(screen.getByRole('progressbar').contains(screen.getByTestId('air-count-badge'))).toBe(true);
       expect(screen.getByTestId('air-gauge-fill')).toBeDefined();
       expect(screen.getByTestId('air-count-badge').textContent).toBe('12/20');
       expect(screen.getByTestId('heavy-air-badge').textContent).toContain('-5');

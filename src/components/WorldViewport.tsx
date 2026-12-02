@@ -789,16 +789,19 @@ export function WorldViewport({
 
       {!isLevelEditor && level.id === 'underwater' && (() => {
         const murkRx = lanternfishLightCount <= 0 ? 28 : lanternfishLightCount === 1 ? 50 : lanternfishLightCount === 2 ? 70 : 90;
-        const murkRy = Math.round(murkRx * 0.42);
-        const relY = ((displayPlayerPos.y - 68) / 32) * 100;
+        const murkRy = Math.round(murkRx * 0.28);
+        const relY = ((displayPlayerPos.y - 48) / 52) * 100;
+        const verticalMask = 'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.16) 28%, rgba(0,0,0,0.62) 60%, black 92%)';
         return (
           <div
             data-testid="abyssal-murk-veil"
             aria-hidden="true"
             className="absolute left-0 right-0 bottom-0 pointer-events-none z-[95] transition-all duration-300"
             style={{
-              top: '68%',
-              background: `radial-gradient(ellipse ${murkRx}% ${murkRy}% at ${toCssX(displayPlayerPos.x)}% ${relY}%, rgba(2,6,23,0) 0%, rgba(2,12,27,0.42) 55%, rgba(2,6,23,0.78) 100%)`
+              top: '48%',
+              maskImage: verticalMask,
+              WebkitMaskImage: verticalMask,
+              background: `radial-gradient(ellipse ${murkRx}% ${murkRy}% at ${toCssX(displayPlayerPos.x)}% ${relY}%, rgba(5,28,44,0) 0%, rgba(5,28,44,0.42) 55%, rgba(4,18,34,0.70) 100%)`
             }}
           />
         );

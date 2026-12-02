@@ -17,6 +17,9 @@ export interface InventoryBarProps {
   isInventoryFullAlert?: boolean;
   isSubmerged?: boolean;
   onDropItemInWater?: (itemId: string) => void;
+  isRaftChestOpen?: boolean;
+  onChestDropToBackpack?: (itemId: string) => void;
+  onStoreAllToChest?: (itemId: string) => void;
 }
 
 export function InventoryBar({
@@ -32,7 +35,10 @@ export function InventoryBar({
   dict,
   isInventoryFullAlert = false,
   isSubmerged = false,
-  onDropItemInWater
+  onDropItemInWater,
+  isRaftChestOpen = false,
+  onChestDropToBackpack,
+  onStoreAllToChest
 }: InventoryBarProps) {
   const uniqueInventoryItems = Array.from(new Set(inventory));
   const uniqueCount = uniqueInventoryItems.length;
@@ -49,12 +55,28 @@ export function InventoryBar({
         ↩️
       </button>
       
-      <div className={`relative flex gap-[2cqw] p-[1.5cqw] rounded-[3cqw] border-[0.5cqw] transition-all duration-300 ${
+      <div
+        data-testid="inventory-backpack-dock"
+        onDragOver={(e) => {
+          if (isRaftChestOpen) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (!isRaftChestOpen || !onChestDropToBackpack) return;
+          const chestItemId = e.dataTransfer?.getData('application/x-gt-chest-item');
+          if (chestItemId) {
+            e.preventDefault();
+            e.stopPropagation();
+            onChestDropToBackpack(chestItemId);
+          }
+        }}
+        className={`relative flex gap-[2cqw] p-[1.5cqw] rounded-[3cqw] border-[0.5cqw] transition-all duration-300 ${
         isInventoryFullAlert
           ? 'bg-red-950/70 border-red-500 animate-inventory-shake shadow-[0_0_20px_rgba(239,68,68,0.8)]'
-          : isFull
-            ? 'bg-stone-900/80 border-amber-500/80 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
-            : 'bg-stone-900/50 border-stone-900'
+          : isRaftChestOpen
+            ? 'bg-stone-900/90 border-amber-400/90 shadow-[0_0_16px_rgba(245,158,11,0.4)]'
+            : isFull
+              ? 'bg-stone-900/80 border-amber-500/80 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+              : 'bg-stone-900/50 border-stone-900'
       }`}>
         {/* Visual Backpack Capacity Pill (Dots for pre-reading kids) */}
         <div 
@@ -112,6 +134,7 @@ export function InventoryBar({
 
         {level.id === 'underwater' &&
           isSubmerged &&
+          !isRaftChestOpen &&
           selectedItemTypes.length === 1 &&
           onDropItemInWater &&
           !isDemonstrating &&
@@ -169,9 +192,31 @@ export function InventoryBar({
                 ) : ''}
               </span>
               {count > 1 && (
-                <div className="absolute -bottom-[1cqw] -right-[1cqw] bg-blue-700 text-white text-[3cqw] font-black rounded-full px-[1.5cqw] py-0 border-[0.4cqw] border-blue-400 shadow-md">
-                  {count}
-                </div>
+                isRaftChestOpen && onStoreAllToChest ? (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    data-testid={`backpack-move-all-${itemId}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStoreAllToChest(itemId);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onStoreAllToChest(itemId);
+                      }
+                    }}
+                    className="absolute -bottom-[1cqw] -right-[1cqw] bg-amber-600 hover:bg-amber-500 text-white text-[3cqw] font-black rounded-full px-[1.5cqw] py-0 border-[0.4cqw] border-amber-300 shadow-md cursor-pointer"
+                  >
+                    {count}
+                  </span>
+                ) : (
+                  <div className="absolute -bottom-[1cqw] -right-[1cqw] bg-blue-700 text-white text-[3cqw] font-black rounded-full px-[1.5cqw] py-0 border-[0.4cqw] border-blue-400 shadow-md">
+                    {count}
+                  </div>
+                )
               )}
             </button>
           );

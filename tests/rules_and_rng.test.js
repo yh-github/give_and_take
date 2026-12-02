@@ -155,26 +155,23 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
     }
   });
 
-  it('scales quest chain length with targetSteps (3, 5, 8) and respects numDiggers (0..3) across all 4 levels', () => {
-    for (const levelId of ['river_crossing', 'underground', 'underwater', 'shipwreck']) {
+  it('scales quest chain length and respects numDiggers (fast check; full 4-level matrix in generator_fuzz.full.test.js)', () => {
+    for (const levelId of ['river_crossing', 'underwater']) {
       const level = LEVEL_REGISTRY[levelId];
       const easy = generateLevelPuzzle(level, 3, 0, 'scale-seed');
-      const medium = generateLevelPuzzle(level, 5, 2, 'scale-seed');
       const hard = generateLevelPuzzle(level, 8, 3, 'scale-seed');
 
       expect(easy.steps).toBeGreaterThanOrEqual(3);
-      expect(medium.steps).toBeGreaterThanOrEqual(5);
       expect(hard.steps).toBeGreaterThanOrEqual(7);
       expect(hard.steps).toBeGreaterThan(easy.steps);
 
-      // Verify digger counts match numDiggers setting (0, 2, 3)
+      // Verify digger counts match numDiggers setting (0, 3)
       const countDiggers = (p) =>
         p.puzzleEntities.filter(
           e => level.specialEntityTemplate && e.id?.startsWith(level.specialEntityTemplate) && !e.isGoal
         ).length;
 
       expect(countDiggers(easy)).toBe(0);
-      expect(countDiggers(medium)).toBe(2);
       expect(countDiggers(hard)).toBe(3);
     }
   });
@@ -204,10 +201,10 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   });
 
   it('strictly enforces across all levels and seeds that no entity ever asks for the item it guards/rewards', () => {
-    // Fast suite checks 3 seeds per level; extended 15-seed fuzz lives in tests/generator_fuzz.full.test.js
+    // Fast suite checks 1 seed per level; extended 15-seed fuzz lives in tests/generator_fuzz.full.test.js
     for (const levelId of ['river_crossing', 'underground', 'underwater', 'shipwreck']) {
       const level = LEVEL_REGISTRY[levelId];
-      for (let s = 1; s <= 3; s++) {
+      for (let s = 1; s <= 1; s++) {
         const seed = `invariant-test-${levelId}-${s}`;
         const puzzle = generateLevelPuzzle(level, 5, 1, seed);
 

@@ -75,4 +75,27 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
       }
     }
   }, 15000);
+
+  it('scales quest chain length with targetSteps (3, 5, 8) and respects numDiggers (0..3) across all 4 levels', () => {
+    for (const levelId of ['river_crossing', 'underground', 'underwater', 'shipwreck']) {
+      const level = LEVEL_REGISTRY[levelId];
+      const easy = generateLevelPuzzle(level, 3, 0, 'scale-seed');
+      const medium = generateLevelPuzzle(level, 5, 2, 'scale-seed');
+      const hard = generateLevelPuzzle(level, 8, 3, 'scale-seed');
+
+      expect(easy.steps).toBeGreaterThanOrEqual(3);
+      expect(medium.steps).toBeGreaterThanOrEqual(5);
+      expect(hard.steps).toBeGreaterThanOrEqual(7);
+      expect(hard.steps).toBeGreaterThan(easy.steps);
+
+      const countDiggers = (p) =>
+        p.puzzleEntities.filter(
+          e => level.specialEntityTemplate && e.id?.startsWith(level.specialEntityTemplate) && !e.isGoal
+        ).length;
+
+      expect(countDiggers(easy)).toBe(0);
+      expect(countDiggers(medium)).toBe(2);
+      expect(countDiggers(hard)).toBe(3);
+    }
+  }, 15000);
 });

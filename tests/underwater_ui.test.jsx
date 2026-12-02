@@ -817,31 +817,41 @@ describe('Underwater GameInstance UI Integration', () => {
         fireEvent.click(screen.getByTestId('raft-chest-btn'));
       });
       expect(screen.getByTestId('raft-chest-modal')).toBeDefined();
+      expect(screen.queryByTestId('raft-chest-backpack-zone')).toBeNull();
 
-      // Store 1 pearl + All fish (2) into unlimited Raft Chest
+      // Store 1 pearl + All fish (2) directly from the real InventoryBar dock
       await act(async () => {
-        fireEvent.click(screen.getByTestId('chest-backpack-item-pearl'));
+        fireEvent.click(screen.getByRole('button', { name: /⚪/ }));
       });
       await act(async () => {
-        fireEvent.click(screen.getByTestId('chest-move-all-backpack-fish'));
+        fireEvent.click(screen.getByTestId('backpack-move-all-fish'));
       });
       expect(screen.getByTestId('raft-chest-count').textContent).toBe('3');
       expect(screen.queryByTestId('floating-item-pearl')).toBeNull();
 
-      // Take 1 fish back from chest
+      // Take 1 fish back from chest into real Backpack
       await act(async () => {
         fireEvent.click(screen.getByTestId('chest-chest-item-fish'));
       });
       expect(screen.getByTestId('raft-chest-count').textContent).toBe('2');
 
-      // Undo puts fish back into chest
+      // Drag pearl back from chest onto real InventoryBar dock
+      await act(async () => {
+        fireEvent.drop(screen.getByTestId('inventory-backpack-dock'), {
+          dataTransfer: { getData: (type) => (type === 'application/x-gt-chest-item' ? 'pearl' : '') }
+        });
+      });
+      expect(screen.getByTestId('raft-chest-count').textContent).toBe('1');
+
+      // Undo puts pearl back into chest
       await act(async () => {
         fireEvent.click(screen.getByTitle('Undo'));
       });
-      expect(screen.getByTestId('raft-chest-count').textContent).toBe('3');
+      expect(screen.getByTestId('raft-chest-count').textContent).toBe('2');
 
+      // Pressing Escape closes the Raft Chest overlay cleanly
       await act(async () => {
-        fireEvent.click(screen.getByTestId('raft-chest-close'));
+        fireEvent.keyDown(window, { key: 'Escape' });
       });
       expect(screen.queryByTestId('raft-chest-modal')).toBeNull();
     });
