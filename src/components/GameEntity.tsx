@@ -115,6 +115,7 @@ export function GameEntity({
   const isDefeated = defeated.includes(ent.id);
   const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
   const isContainerOpened = Boolean(openingCrateIds[ent.id]);
+  if (level.id === 'ninja_garden' && ent.id.startsWith('ninja_')) return null;
   if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
@@ -422,7 +423,7 @@ export function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated) 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch') 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
@@ -759,9 +760,14 @@ export function GameEntity({
             {dict.blocked}
           </div>
         )}
-        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && !isAquaticLevel && (
+        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && !isAquaticLevel && level.id !== 'ninja_garden' && (
           <div className="absolute -bottom-6 left-1/2 transform -translate-x-1/2 text-purple-950 font-black tracking-widest text-lg drop-shadow-md z-30 bg-amber-100/80 px-2 rounded">
             {dict.exit}
+          </div>
+        )}
+        {level.id === 'ninja_garden' && ent.id === 'zen_cairn' && (
+          <div className="absolute -bottom-5 left-1/2 transform -translate-x-1/2 bg-slate-950/90 border border-cyan-300/60 text-cyan-100 text-[1.2cqw] font-bold px-2 py-0.5 rounded-full shadow-md whitespace-nowrap z-30">
+            🪨 {phaseProgress}/{maxPhases}
           </div>
         )}
       </div>

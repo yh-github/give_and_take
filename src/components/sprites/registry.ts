@@ -42,10 +42,20 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     kind: 'image',
     src: './sprites/chalice.png',
     alt: 'Dwarven Chalice'
+  },
+  ninja_revealed: {
+    kind: 'image',
+    src: './sprites/ninja_revealed.png',
+    alt: 'Shadow Ninja'
+  },
+  zen_cairn: {
+    kind: 'image',
+    src: './sprites/zen_cairn.png',
+    alt: 'Zen Balance Cairn'
   }
 };
 
-const ENTITY_SPRITE_PREFIXES = ['miner'] as const;
+const ENTITY_SPRITE_PREFIXES = ['miner', 'ninja'] as const;
 
 export function resolveSpriteAsset(id?: string | null, spriteSrc?: string | null): SpriteAsset | null {
   if (spriteSrc) {

@@ -10,6 +10,7 @@ import {
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
+import { NinjaGardenOverlay, type NinjaGardenOverlayProps } from '../levels/ninja_garden/components.tsx';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
 import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
@@ -134,6 +135,7 @@ export interface WorldViewportProps {
   isHeavyUnderwater?: boolean;
   onFlushKelp?: (habitat: ReefKelpHabitat, e: MouseEvent) => void;
   rustlingKelpId?: string | null;
+  ninjaGardenProps?: NinjaGardenOverlayProps | null;
   showTrophy: boolean;
   onCellClick: (e: MouseEvent<HTMLDivElement>) => void;
 }
@@ -391,6 +393,7 @@ export function WorldViewport({
   isHeavyUnderwater = false,
   onFlushKelp,
   rustlingKelpId = null,
+  ninjaGardenProps = null,
   showTrophy,
   onCellClick,
 }: WorldViewportProps) {
@@ -461,6 +464,9 @@ export function WorldViewport({
 
       {level.id === 'underwater' && <UnderwaterWaterOverlay />}
       {level.id === 'shipwreck' && <ShipwreckWaterOverlay isTransformed={isTransformed} />}
+      {level.id === 'ninja_garden' && !isLevelEditor && ninjaGardenProps && (
+        <NinjaGardenOverlay {...ninjaGardenProps} />
+      )}
 
       <FogOverlay 
         level={level} 

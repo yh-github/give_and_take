@@ -24,6 +24,11 @@ import {
   normalizeSeaSettings,
   type SeaKnobKey
 } from '../levels/sea_shared/presets.ts';
+import {
+  NINJA_GARDEN_PRESETS,
+  resolveNinjaGardenSettings,
+  type NinjaGardenPresetId
+} from '../levels/ninja_garden/presets.ts';
 import type {
   ActiveGameSettings,
   DeepCaveKnobKey,
@@ -425,6 +430,10 @@ export function GameMenu({
       `${dict.stepsLabel || 'Steps'}: ${sea.targetSteps}`,
       ...(sea.numDiggers > 0 ? [`🐙 ${sea.numDiggers}`] : [])
     ];
+  } else if (activeLevelId === 'ninja_garden') {
+    const ng = resolveNinjaGardenSettings(currentSource.steps);
+    activeDiffId = ng.presetId;
+    currentSummaryChips = [`🥷 ${ng.ninjaCount}`, `🦉 ${ng.critterCount}`];
   }
 
   return (
@@ -811,6 +820,41 @@ export function GameMenu({
                         ))}
                       </div>
                     )}
+                  </div>
+                </div>
+              ) : menuSettings.levelId === 'ninja_garden' ? (
+                <div className="space-y-4 pt-1">
+                  <div className="flex flex-col gap-2">
+                    <div className="font-bold text-base">
+                      <span>{dict.difficultyPreset || 'Difficulty Preset:'}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(Object.keys(NINJA_GARDEN_PRESETS) as NinjaGardenPresetId[]).map((presetId) => {
+                        const preset = NINJA_GARDEN_PRESETS[presetId];
+                        const isSelected = resolveNinjaGardenSettings(menuSettings.steps).presetId === presetId;
+                        const label = dict.presets?.[presetId] || presetId;
+                        return (
+                          <button
+                            key={presetId}
+                            type="button"
+                            data-testid={`ninja-preset-${presetId}`}
+                            onClick={() => setMenuSettings({
+                              ...menuSettings,
+                              steps: preset.targetSteps,
+                              diggers: preset.critterCount
+                            })}
+                            className={`py-2 px-2 rounded-lg font-bold text-sm border-2 transition-all flex flex-col items-center ${
+                              isSelected
+                                ? 'bg-amber-600 border-amber-400 text-white shadow-md'
+                                : 'bg-stone-900 border-stone-600 text-stone-300 hover:border-stone-400'
+                            }`}
+                          >
+                            <span>{label}</span>
+                            <span className="text-[11px] opacity-85">🥷 {preset.ninjaCount}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               ) : (

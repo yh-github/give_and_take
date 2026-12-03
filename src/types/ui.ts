@@ -81,6 +81,10 @@ export type GameHistoryEntry = {
   inkFogEntities: Set<string>;
   dolphinState: string;
   dolphinYPos: number;
+  ninjaLanternOn?: boolean;
+  ninjaAdaptationMoves?: number;
+  ninjaHidingSlots?: Record<string, string>;
+  ninjaCritters?: Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>;
 };
 
 export interface FlyingItemState {

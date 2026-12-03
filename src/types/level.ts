@@ -22,6 +22,7 @@ export type LevelId =
   | 'underwater'
   | 'deep_cave'
   | 'shipwreck'
+  | 'ninja_garden'
   | (string & {});
 
 export type DarknessType = 'horizontal' | 'radial';
@@ -35,6 +36,8 @@ export interface LevelMechanics {
   hasPickaxe?: boolean;
   hasDarkness?: boolean;
   hasFog?: boolean;
+  hasNinjas?: boolean;
+  hasEyeAdaptation?: boolean;
   isVertical?: boolean;
   useIsotropicCoords?: boolean;
   supportsProceduralWorker?: boolean;

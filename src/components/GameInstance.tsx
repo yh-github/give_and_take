@@ -118,6 +118,24 @@ import TopBar from './TopBar.tsx';
 import WorldViewport from './WorldViewport.tsx';
 import OutOfAirModal from './OutOfAirModal.tsx';
 import RaftChestModal from './RaftChestModal.tsx';
+import { NinjaGardenHud } from '../levels/ninja_garden/components.tsx';
+import {
+  GARDEN_BRAZIERS,
+  HIDING_SPOTS,
+  type GardenBrazierSpec,
+  type GardenPropSpec,
+  type HidingSpotSpec
+} from '../levels/ninja_garden/data.ts';
+import {
+  createInitialCritters,
+  hopCritters,
+  isNinjaCatchableAtSpot,
+  isPointLitByGardenLight,
+  scatterHiddenNinjas,
+  type NinjaCritterState,
+  type NinjaScatterArc
+} from '../levels/ninja_garden/logic.ts';
+import { resolveNinjaGardenSettings } from '../levels/ninja_garden/presets.ts';
 import FishingCatchOverlay from './FishingCatchOverlay.tsx';
 import { DrowningVignetteOverlay, MagicTransformationOverlay, VictoryCelebration } from './EffectsOverlay.tsx';
 import LevelEditorOverlay from './LevelEditorOverlay.tsx';
@@ -347,6 +365,24 @@ export function GameInstance({
   const [breakingRockSegment, setBreakingRockSegment] = useState<Record<string, number | null>>({});
   const [openingCrateIds, setOpeningCrateIds] = useState<Record<string, boolean>>({});
   const [bridgingChasmIds, setBridgingChasmIds] = useState<Record<string, boolean>>({});
+  const [ninjaLanternOn, setNinjaLanternOn] = useState(true);
+  const [ninjaAdaptationMoves, setNinjaAdaptationMoves] = useState(0);
+  const [ninjaHidingSlots, setNinjaHidingSlots] = useState<Record<string, string>>({});
+  const [ninjaCritters, setNinjaCritters] = useState<NinjaCritterState[]>([]);
+  const [ninjaScatterArcs, setNinjaScatterArcs] = useState<NinjaScatterArc[]>([]);
+  const [ninjaDecoyLogs, setNinjaDecoyLogs] = useState<Array<{ id: string; x: number; y: number }>>([]);
+  const [ninjaRevealingId, setNinjaRevealingId] = useState<string | null>(null);
+  const [ninjaSpookedSpotId, setNinjaSpookedSpotId] = useState<string | null>(null);
+  const [ninjaTappedPropId, setNinjaTappedPropId] = useState<string | null>(null);
+  const ninjaLanternRef = useRef(ninjaLanternOn); ninjaLanternRef.current = ninjaLanternOn;
+  const ninjaAdaptRef = useRef(ninjaAdaptationMoves); ninjaAdaptRef.current = ninjaAdaptationMoves;
+  const ninjaSlotsRef = useRef(ninjaHidingSlots); ninjaSlotsRef.current = ninjaHidingSlots;
+  const ninjaCrittersRef = useRef(ninjaCritters); ninjaCrittersRef.current = ninjaCritters;
+  const ninjaScatterNonceRef = useRef(0);
+  const resolvedNinjaGardenSettings = useMemo(
+    () => resolveNinjaGardenSettings(targetSteps, puzzle?.settings as Record<string, any> | undefined),
+    [targetSteps, puzzle?.settings]
+  );
   const dolphinStateRef = useRef('idle_surface');
   const dolphinYPosRef = useRef(22);
   useEffect(() => { dolphinStateRef.current = dolphinState; }, [dolphinState]);
@@ -764,6 +800,23 @@ export function GameInstance({
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
+      if (level.id === 'ninja_garden') {
+        const initSlots: Record<string, string> = {};
+        loadedPuzzle.puzzleEntities.forEach(e => {
+          if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
+            initSlots[e.id] = e.hidingSpotId;
+          }
+        });
+        setNinjaHidingSlots(initSlots);
+        const ngSet = resolveNinjaGardenSettings(targetSteps, loadedPuzzle.settings as Record<string, any> | undefined);
+        setNinjaCritters(createInitialCritters(ngSet.critterCount, loadedPuzzle.seed || 'ng'));
+        setNinjaLanternOn(true);
+        setNinjaAdaptationMoves(0);
+        setNinjaScatterArcs([]);
+        setNinjaDecoyLogs([]);
+        setNinjaRevealingId(null);
+        setNinjaSpookedSpotId(null);
+      }
     };
 
     const applyFreshPuzzle = (generated: PuzzleData) => {
@@ -804,6 +857,23 @@ export function GameInstance({
       setFishingCatch(null);
       setRustlingKelpId(null);
       kelpCooldownsRef.current = {};
+      if (level.id === 'ninja_garden') {
+        const initSlots: Record<string, string> = {};
+        generated.puzzleEntities.forEach(e => {
+          if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
+            initSlots[e.id] = e.hidingSpotId;
+          }
+        });
+        setNinjaHidingSlots(initSlots);
+        const ngSet = resolveNinjaGardenSettings(targetSteps, generated.settings as Record<string, any> | undefined);
+        setNinjaCritters(createInitialCritters(ngSet.critterCount, generated.seed || 'ng'));
+        setNinjaLanternOn(true);
+        setNinjaAdaptationMoves(0);
+        setNinjaScatterArcs([]);
+        setNinjaDecoyLogs([]);
+        setNinjaRevealingId(null);
+        setNinjaSpookedSpotId(null);
+      }
     };
 
     if (savedState && savedState.puzzle) {
@@ -1532,7 +1602,11 @@ export function GameInstance({
       hasDeepTreasure: stateRefs.current.hasDeepTreasure,
       inkFogEntities: new Set(stateRefs.current.inkFogEntities),
       dolphinState: dolphinStateRef.current,
-      dolphinYPos: dolphinYPosRef.current
+      dolphinYPos: dolphinYPosRef.current,
+      ninjaLanternOn: ninjaLanternRef.current,
+      ninjaAdaptationMoves: ninjaAdaptRef.current,
+      ninjaHidingSlots: { ...ninjaSlotsRef.current },
+      ninjaCritters: ninjaCrittersRef.current.map(c => ({ ...c }))
     }]);
   }, []);
 
@@ -1572,6 +1646,16 @@ export function GameInstance({
     if (prevState.dolphinState) {
       setDolphinState(prevState.dolphinState);
       setDolphinYPos(prevState.dolphinYPos ?? (prevState.dolphinState === 'idle_deep' ? 58 : 22));
+    }
+    if (level.id === 'ninja_garden') {
+      if (prevState.ninjaLanternOn !== undefined) setNinjaLanternOn(prevState.ninjaLanternOn);
+      if (prevState.ninjaAdaptationMoves !== undefined) setNinjaAdaptationMoves(prevState.ninjaAdaptationMoves);
+      if (prevState.ninjaHidingSlots) setNinjaHidingSlots(prevState.ninjaHidingSlots);
+      if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
+      setNinjaScatterArcs([]);
+      setNinjaDecoyLogs([]);
+      setNinjaRevealingId(null);
+      setNinjaSpookedSpotId(null);
     }
     setHistoryStack(prev => prev.slice(0, -1)); setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
     setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
@@ -1643,6 +1727,22 @@ export function GameInstance({
     setAttachedEntityId(null);
     setIsMagicAnimating(false);
     setHeroBubbleBursts([]);
+    if (level.id === 'ninja_garden') {
+      const initSlots: Record<string, string> = {};
+      puzzle.puzzleEntities.forEach(e => {
+        if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
+          initSlots[e.id] = e.hidingSpotId;
+        }
+      });
+      setNinjaHidingSlots(initSlots);
+      setNinjaCritters(createInitialCritters(resolvedNinjaGardenSettings.critterCount, puzzle.seed || 'ng'));
+      setNinjaLanternOn(true);
+      setNinjaAdaptationMoves(0);
+      setNinjaScatterArcs([]);
+      setNinjaDecoyLogs([]);
+      setNinjaRevealingId(null);
+      setNinjaSpookedSpotId(null);
+    }
   };
 
   const triggerInventoryFullAlert = useCallback((targetId: string | number) => {
@@ -1926,8 +2026,17 @@ export function GameInstance({
       if (!demoWalkPath) {
         const lastSimPos = currentPath[currentPath.length - 1];
         const prevPoint = waypoints.length > 0 ? waypoints[waypoints.length - 1] : lastSimPos;
-        let targetX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
-        let targetY = entity.y;
+        const liveNinjaSpot = level.id === 'ninja_garden' && entity.id.startsWith('ninja_')
+          ? HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[entity.id] || entity.hidingSpotId))
+          : null;
+        if (level.id === 'ninja_garden') {
+          setNinjaLanternOn(false);
+          setNinjaAdaptationMoves(resolvedNinjaGardenSettings.adaptMoves);
+        }
+        let targetX = liveNinjaSpot
+          ? liveNinjaSpot.x
+          : (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
+        let targetY = liveNinjaSpot ? liveNinjaSpot.y : entity.y;
 
         if (!entity.roamClass) {
           const dx = targetX - prevPoint.x;
@@ -2891,11 +3000,199 @@ export function GameInstance({
     }, 1800);
   }, [pathHistory, navigateTo, scheduleTimeout, triggerWaterSplash]);
 
+  const triggerNinjaScatter = useCallback((excludeSpotIds: string[] = [], extraDecoySpot?: { x: number; y: number } | null) => {
+    if (!puzzle || level.id !== 'ninja_garden') return;
+    const unfoundIds = puzzle.puzzleEntities
+      .filter(e => e.id.startsWith('ninja_') && !stateRefs.current.defeated.includes(e.id))
+      .map(e => e.id);
+    if (unfoundIds.length === 0) return;
+
+    ninjaScatterNonceRef.current += 1;
+    const { nextSlotMap, arcs } = scatterHiddenNinjas(
+      unfoundIds,
+      ninjaSlotsRef.current,
+      stateRefs.current.litBraziers,
+      `${puzzle.seed || 'ng'}_scatter_${ninjaScatterNonceRef.current}`,
+      excludeSpotIds
+    );
+    setNinjaHidingSlots(nextSlotMap);
+    setNinjaScatterArcs(arcs);
+    scheduleTimeout(() => setNinjaScatterArcs([]), 850);
+
+    if (resolvedNinjaGardenSettings.hasKawarimiDecoy) {
+      const decoyPoints = [
+        ...(extraDecoySpot ? [extraDecoySpot] : []),
+        ...arcs.slice(0, 2).map(a => ({ x: a.fromX, y: a.fromY }))
+      ];
+      const nextLogs = decoyPoints.map((pt, idx) => ({
+        id: `log_${ninjaScatterNonceRef.current}_${idx}`,
+        x: pt.x,
+        y: pt.y
+      }));
+      setNinjaDecoyLogs(nextLogs);
+      scheduleTimeout(() => setNinjaDecoyLogs([]), 2200);
+    }
+  }, [puzzle, level.id, resolvedNinjaGardenSettings.hasKawarimiDecoy, scheduleTimeout]);
+
+  const updateGardenAdaptationAt = useCallback((pos: Point2D, nextLanternOn: boolean, nextBraziers: readonly string[]) => {
+    if (level.id !== 'ninja_garden') return;
+    const inLight = isPointLitByGardenLight(pos, pos, nextLanternOn, nextBraziers);
+    if (nextLanternOn || inLight) {
+      setNinjaAdaptationMoves(0);
+    } else {
+      setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
+    }
+  }, [level.id, resolvedNinjaGardenSettings.adaptMoves]);
+
+  // Gentle passive dark-adaptation recovery when standing in moonlight with Lantern OFF
+  useEffect(() => {
+    if (level.id !== 'ninja_garden' || ninjaLanternOn) return;
+    if (ninjaAdaptationMoves >= resolvedNinjaGardenSettings.adaptMoves) return;
+    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
+    const curPos = pathHistory[pathHistory.length - 1];
+    if (curPos && isPointLitByGardenLight(curPos, curPos, false, litBraziers)) return;
+    const timer = window.setTimeout(() => {
+      setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [level.id, ninjaLanternOn, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, litBraziers]);
+
+  const handleToggleNinjaLantern = () => {
+    if (level.id !== 'ninja_garden' || isAnimatingLoot || isDemonstrating) return;
+    saveHistory();
+    const nextOn = !ninjaLanternRef.current;
+    setNinjaLanternOn(nextOn);
+    if (nextOn) {
+      setNinjaAdaptationMoves(0);
+      const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+      // Switching Lantern ON right beside a shadow-hiding ninja spooks them
+      const spookedSpotIds = (puzzle?.puzzleEntities || [])
+        .filter(e => e.id.startsWith('ninja_') && !defeated.includes(e.id))
+        .map(e => HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[e.id] || e.hidingSpotId)))
+        .filter((s): s is HidingSpotSpec => Boolean(s && s.kind === 'shadow' && Math.hypot(s.x - curPos.x, s.y - curPos.y) <= 20))
+        .map(s => s.id);
+      if (spookedSpotIds.length > 0) {
+        triggerNinjaScatter(spookedSpotIds);
+      }
+    }
+  };
+
+  const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    saveHistory();
+    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    const moveDist = Math.hypot(brazier.x - lastPos.x, brazier.y - lastPos.y);
+    setMoveDurationMs(Math.min(600, Math.max(180, Math.round(moveDist * 12))));
+    setPathHistory(prev => [...prev, { x: brazier.x, y: brazier.y, depth: 3, zone: 1 }]);
+
+    const alreadyLit = litBraziers.includes(brazier.id);
+    const nextBraziers = alreadyLit
+      ? litBraziers.filter(id => id !== brazier.id)
+      : [...litBraziers, brazier.id];
+    setLitBraziers(nextBraziers);
+    updateGardenAdaptationAt({ x: brazier.x, y: brazier.y }, ninjaLanternRef.current, nextBraziers);
+
+    if (!alreadyLit && puzzle) {
+      const flushedSpotIds = puzzle.puzzleEntities
+        .filter(e => e.id.startsWith('ninja_') && !stateRefs.current.defeated.includes(e.id))
+        .map(e => HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[e.id] || e.hidingSpotId)))
+        .filter((s): s is HidingSpotSpec => Boolean(s && s.kind === 'shadow' && Math.hypot(s.x - brazier.x, s.y - brazier.y) <= brazier.radius))
+        .map(s => s.id);
+      if (flushedSpotIds.length > 0) {
+        triggerNinjaScatter(flushedSpotIds);
+      }
+    }
+  };
+
+  const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    if (defeated.includes(ninja.id)) return;
+
+    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    const inBrazier = GARDEN_BRAZIERS.some(b => litBraziers.includes(b.id) && Math.hypot(spot.x - b.x, spot.y - b.y) <= b.radius);
+    const nextAdapt = (ninjaLanternRef.current || inBrazier)
+      ? 0
+      : Math.min(resolvedNinjaGardenSettings.adaptMoves, ninjaAdaptRef.current + 1);
+
+    const catchable = isNinjaCatchableAtSpot(
+      spot,
+      ninjaLanternRef.current,
+      nextAdapt,
+      resolvedNinjaGardenSettings.adaptMoves,
+      litBraziers
+    );
+
+    saveHistory();
+    const moveDist = Math.hypot(spot.x - lastPos.x, spot.y - lastPos.y);
+    setMoveDurationMs(Math.min(600, Math.max(180, Math.round(moveDist * 12))));
+    setPathHistory(prev => [...prev, { x: spot.x, y: spot.y, depth: 3, zone: 1 }]);
+    setNinjaAdaptationMoves(nextAdapt);
+
+    if (!catchable) {
+      // Spooked by bright Lantern or lit Brazier!
+      setNinjaSpookedSpotId(spot.id);
+      scheduleTimeout(() => setNinjaSpookedSpotId(null), 650);
+      triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
+      return;
+    }
+
+    // Caught! Reveal pose -> bow -> stone_token -> honor line-up -> remaining ninjas Smoke-Scatter!
+    setIsAnimatingLoot(true);
+    setNinjaRevealingId(ninja.id);
+    setFlyingItem({ itemId: 'stone_token', emoji: '🪨', x: spot.x, y: spot.y, zIndex: 160 });
+
+    scheduleTimeout(() => {
+      const nextDefeated = stateRefs.current.defeated.includes(ninja.id)
+        ? stateRefs.current.defeated
+        : [...stateRefs.current.defeated, ninja.id];
+      stateRefs.current.defeated = nextDefeated;
+      setDefeated(nextDefeated);
+
+      const nextInv = [...inventoryRef.current, 'stone_token'];
+      inventoryRef.current = nextInv;
+      setInventory(nextInv);
+
+      setFlyingItem(null);
+      setNinjaRevealingId(null);
+      setIsAnimatingLoot(false);
+
+      // Scatter all remaining unfound ninjas across the garden
+      const remainingUnfound = (puzzle?.puzzleEntities || [])
+        .filter(e => e.id.startsWith('ninja_') && !nextDefeated.includes(e.id))
+        .map(e => e.id);
+      if (remainingUnfound.length > 0) {
+        triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
+      }
+    }, 440);
+  };
+
+  const handleClickGardenCritter = (critter: NinjaCritterState, _e: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    saveHistory();
+    ninjaScatterNonceRef.current += 1;
+    setNinjaCritters(prev => hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id));
+    if (resolvedNinjaGardenSettings.critterTriggersScatter) {
+      triggerNinjaScatter();
+    }
+  };
+
+  const handleRingGardenGong = () => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    saveHistory();
+    triggerNinjaScatter();
+  };
+
+  const handleTapGardenProp = (prop: GardenPropSpec, _e: MouseEvent) => {
+    if (level.id !== 'ninja_garden') return;
+    setNinjaTappedPropId(prop.id);
+    scheduleTimeout(() => setNinjaTappedPropId(prev => (prev === prop.id ? null : prev)), 260);
+  };
+
   const handleCellClick = async (e: MouseEvent, targetX: number, targetY: number) => {
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
 
-    if (screens > 1 || screensX > 1 || useIsotropic) {
+    if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden') {
       let isValidClick = true;
 
       if (level.mechanics.isCaveType && polyPoints) {
@@ -2960,6 +3257,13 @@ export function GameInstance({
 
       if (level.mechanics.hasAir) {
         handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: lastP });
+      }
+      if (level.id === 'ninja_garden') {
+        updateGardenAdaptationAt(lastP, ninjaLanternRef.current, stateRefs.current.litBraziers);
+        ninjaScatterNonceRef.current += 1;
+        if (ninjaScatterNonceRef.current % 3 === 0) {
+          setNinjaCritters(prev => hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`));
+        }
       }
     } else {
       if (level.mechanics.hasAir && Math.abs(targetY - level.campPos.y) < 5) {
@@ -3771,7 +4075,7 @@ export function GameInstance({
   const displayPlayerPos = tempPlayerPos || playerPos;
   const playerScale = 'scale-100';
   const playerFilter = '';
-  const playerZ = 35;
+  const playerZ = level.id === 'ninja_garden' ? Math.round(displayPlayerPos.y) * 2 : 35;
 
   const totalMapWidth = screensX > 1 ? `${screensX * 100}%` : '100%';
   const totalMapHeight = (level.mechanics.isVertical || useIsotropic) ? `${screens * 100}%` : '100%';
@@ -4069,6 +4373,32 @@ export function GameInstance({
               isHeavyUnderwater={isHeavyUnderwater}
               onFlushKelp={handleFlushKelp}
               rustlingKelpId={rustlingKelpId}
+              ninjaGardenProps={
+                level.id === 'ninja_garden' && puzzle
+                  ? {
+                      puzzleEntities: puzzle.puzzleEntities,
+                      defeated,
+                      heroPos: displayPlayerPos,
+                      litBraziers,
+                      lanternOn: ninjaLanternOn,
+                      adaptationMoves: ninjaAdaptationMoves,
+                      settings: resolvedNinjaGardenSettings,
+                      hidingSlots: ninjaHidingSlots,
+                      critters: ninjaCritters,
+                      scatterArcs: ninjaScatterArcs,
+                      decoyLogs: ninjaDecoyLogs,
+                      revealingNinjaId: ninjaRevealingId,
+                      spookedSpotId: ninjaSpookedSpotId,
+                      tappedPropId: ninjaTappedPropId,
+                      gameTime,
+                      hintedEntityId: selectedEntityId,
+                      onCatchNinja: handleCatchGardenNinja,
+                      onClickCritter: handleClickGardenCritter,
+                      onToggleBrazier: handleToggleGardenBrazier,
+                      onTapProp: handleTapGardenProp
+                    }
+                  : null
+              }
               showTrophy={showTrophy}
               onCellClick={(e) => {
                 if (!innerMapRef.current) return;
@@ -4105,6 +4435,36 @@ export function GameInstance({
           <TopBar 
             onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
           />
+
+          {level.id === 'ninja_garden' && !isLevelEditor && puzzle && (() => {
+            const ninjaList = puzzle.puzzleEntities.filter(e => e.id.startsWith('ninja_'));
+            const totalN = ninjaList.length;
+            const foundN = ninjaList.filter(e => defeated.includes(e.id)).length;
+            const goalEnt = puzzle.puzzleEntities.find(e => e.id === puzzle.goalEntityId);
+            let cairnP = 0;
+            if (goalEnt) {
+              if (defeated.includes(goalEnt.id)) cairnP = totalN;
+              else {
+                for (let k = 1; k < totalN; k++) {
+                  if (defeated.includes(`${goalEnt.id}#p${k}`)) cairnP = k;
+                  else break;
+                }
+              }
+            }
+            return (
+              <NinjaGardenHud
+                lanternOn={ninjaLanternOn}
+                adaptationMoves={ninjaAdaptationMoves}
+                requiredAdaptMoves={resolvedNinjaGardenSettings.adaptMoves}
+                foundCount={foundN}
+                totalNinjas={totalN}
+                cairnPhases={cairnP}
+                onToggleLantern={handleToggleNinjaLantern}
+                onRingGong={handleRingGardenGong}
+                dict={dict}
+              />
+            );
+          })()}
 
           <VictoryCelebration
             showVictoryMsg={showVictoryMsg}

@@ -5,12 +5,13 @@ import underground from '../src/levels/underground/index.js';
 import underwater from '../src/levels/underwater/index.js';
 import deepCave from '../src/levels/deep_cave/index.js';
 import shipwreck from '../src/levels/shipwreck/index.js';
+import ninjaGarden from '../src/levels/ninja_garden/index.js';
 
 describe('Levels Registry & Schema Regression Suite', () => {
-  const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck];
+  const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck, ninjaGarden];
 
-  it('contains all 5 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck']);
+  it('contains all 6 registered levels in LEVEL_REGISTRY', () => {
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden']);
   });
 
   registeredLevels.forEach(level => {
@@ -113,6 +114,17 @@ describe('Levels Registry & Schema Regression Suite', () => {
       expect(shipwreck.mechanics.screensX).toBeGreaterThan(1);
       expect(shipwreck.mechanics.yScaleOverride).toBe(1);
       expect(typeof shipwreck.getObstacleSegments).toBe('function');
+    });
+  });
+
+  describe('Ninja Stone Garden specific mechanics integrity', () => {
+    it('configures 3/5/7 ninja presets, eye adaptation, and puzzle generator', () => {
+      expect(ninjaGarden.mechanics.hasNinjas).toBe(true);
+      expect(ninjaGarden.mechanics.hasEyeAdaptation).toBe(true);
+      expect(ninjaGarden.presets.easy.ninjaCount).toBe(3);
+      expect(ninjaGarden.presets.normal.ninjaCount).toBe(5);
+      expect(ninjaGarden.presets.hard.ninjaCount).toBe(7);
+      expect(typeof ninjaGarden.generatePuzzle).toBe('function');
     });
   });
 });
