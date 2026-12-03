@@ -454,6 +454,23 @@
   animation: witchSparkOrbit 1.3s linear infinite;
 }
 
+@keyframes witchDescend {
+  0% {
+    transform: translate3d(-4cqw, -72cqw, 0) scale(0.84);
+    opacity: 0.2;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+.animate-witch-descend {
+  animation: witchDescend 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @keyframes magicParticle {
   0% { transform: translate(-50%, -50%) scale(0); opacity: 1; filter: brightness(2); }
   100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--rot)) scale(1.5); opacity: 0; filter: brightness(1); }

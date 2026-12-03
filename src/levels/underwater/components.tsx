@@ -402,7 +402,7 @@ export const GiantOctopusBreachSVG = ({
           <span
             role="img"
             aria-label="Giant Octopus"
-            className={`text-[44cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
+            className={`text-[42cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
               isAlerting ? 'animate-troll-mad' : ''
             }`}
           >

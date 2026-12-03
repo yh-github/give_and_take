@@ -718,11 +718,11 @@ export const ShipwreckExteriorHullBreachSVG = ({
       />
     </svg>
 
-    {/* Clipped Breach Interior Layer: keeps bobbing Giant Octopus strictly above the ship's bottom keel */}
+    {/* Clipped Breach Interior Layer: keeps bobbing Giant Octopus strictly above the ship's bottom keel without clipping top or sides */}
     {children && (
       <div
         data-testid="shipwreck-breach-clip"
-        className="absolute left-[10%] top-[16%] bottom-[16%] w-[48%] flex items-end justify-center z-10 overflow-hidden"
+        className="absolute left-[-16%] top-[-25%] bottom-[16%] w-[100%] flex items-end justify-center z-10 overflow-hidden"
       >
         {children}
       </div>

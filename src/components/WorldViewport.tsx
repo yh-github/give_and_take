@@ -92,6 +92,7 @@ export interface WorldViewportProps {
   raftChestCount?: number;
   onOpenRaftChest?: (e: MouseEvent) => void;
   witchCameoActive?: boolean;
+  witchCameoPhase?: 'idle' | 'descending' | 'casting' | 'entering';
   selectedItemTypes: string[];
   flyingItem: FlyingItemState | null;
   massFlyingTreasures: FlyingItemState[];
@@ -350,6 +351,7 @@ export function WorldViewport({
   raftChestCount = 0,
   onOpenRaftChest,
   witchCameoActive = false,
+  witchCameoPhase = 'idle',
   selectedItemTypes,
   flyingItem,
   massFlyingTreasures,
@@ -739,6 +741,7 @@ export function WorldViewport({
       )}
 
       {!isLevelEditor && puzzle?.puzzleEntities.map(ent => (
+        (level.id === 'underwater' && witchCameoActive && ent.id === 'sea_witch') ? null : (
         <GameEntity 
           key={ent.id}
           ent={ent}
@@ -774,6 +777,7 @@ export function WorldViewport({
           toCssY={toCssY}
           yScale={yScale}
         />
+        )
       ))}
 
       <Hero 
@@ -822,13 +826,17 @@ export function WorldViewport({
       {!isLevelEditor && level.id === 'underwater' && witchCameoActive && (
         <div
           data-testid="witch-cameo-ending"
-          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[170] flex flex-col items-center animate-bob"
-          style={{ left: '28%', top: '88%' }}
+          data-cameo-phase={witchCameoPhase}
+          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[170] flex flex-col items-center"
+          style={{ left: `${toCssX(56)}%`, top: `${toCssY(88)}%` }}
         >
-          <div className="mb-1 bg-purple-950/95 border-2 border-purple-300 text-purple-100 rounded-2xl px-2.5 py-1 text-xs font-black shadow-2xl whitespace-nowrap">
-            😈 ✨ ➔ 🧜‍♂️
+          <div className="animate-witch-descend">
+            <SeaWitchSVG
+              variant="underwater"
+              isTransformed={false}
+              isCastingMagic={witchCameoPhase === 'casting'}
+            />
           </div>
-          <SeaWitchSVG variant="underwater" isTransformed={false} isCastingMagic={true} />
         </div>
       )}
 

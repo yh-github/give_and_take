@@ -915,7 +915,7 @@ describe('Underwater GameInstance UI Integration', () => {
       expect(screen.getByText('0/4')).toBeDefined();
     });
 
-    it('plays Sea Witch cameo ending when Human clears Giant Octopus with enough air', async () => {
+    it('plays Sea Witch descent, transformation, and ship-entry animation without wordy banner when Human or Merman clears Giant Octopus', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'witch-cameo-seed');
@@ -965,14 +965,80 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(400);
       });
 
-      // Witch swims in for cameo ending before VictoryCelebration appears
-      expect(screen.getByTestId('witch-cameo-ending')).toBeDefined();
-      expect(screen.getByTestId('witch-cameo-banner')).toBeDefined();
+      // Witch descends for cameo ending with NO wordy popup banner
+      const cameoEl = screen.getByTestId('witch-cameo-ending');
+      expect(cameoEl).toBeDefined();
+      expect(cameoEl.getAttribute('data-cameo-phase')).toBe('descending');
+      expect(screen.queryByTestId('witch-cameo-banner')).toBeNull();
 
+      // Advances through casting -> human->merman transform -> entering shipwreck
       await act(async () => {
-        vi.advanceTimersByTime(1500);
+        vi.advanceTimersByTime(900);
       });
       expect(screen.getByText('🧜‍♂️')).toBeDefined();
+      expect(screen.getByTestId('witch-cameo-ending').getAttribute('data-cameo-phase')).toBe('casting');
+
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.getByTestId('witch-cameo-ending').getAttribute('data-cameo-phase')).toBe('entering');
+
+      await act(async () => {
+        vi.advanceTimersByTime(800);
+      });
+      expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
+
+      // Also verify Witch still descends when already transformed as Merman
+      cleanup();
+      const mermanSaved = createSavePayload({
+        levelId: 'underwater',
+        targetSteps: 4,
+        numDiggers: 0,
+        puzzle,
+        inventory: [...kraken.requires],
+        isTransformed: true,
+        hasUnlockedMerman: true,
+        air: 20,
+        pathHistory: [{ x: 50, y: 84, zone: 3 }]
+      });
+
+      render(
+        <GameInstance
+          level={underwater}
+          targetSteps={4}
+          numDiggers={0}
+          onGenerateNew={() => {}}
+          onLoadState={() => {}}
+          savedState={mermanSaved}
+          lang="en"
+          setLang={() => {}}
+        />
+      );
+
+      for (const reqId of uniqueReqs) {
+        const itemDef = underwater.items.find((i) => i.id === reqId);
+        const itemLabel = STRINGS.en.items?.[reqId] || itemDef?.name || reqId;
+        const dockBtns = Array.from(document.querySelectorAll('button[draggable="true"]'));
+        const btn =
+          dockBtns.find((b) => b.querySelector(`img[alt="${itemLabel}"], [data-sprite-id="${reqId}"]`)) ||
+          screen.getAllByText(itemDef.emoji).map((e) => e.closest('button')).find(Boolean);
+        await act(async () => {
+          fireEvent.click(btn);
+        });
+      }
+
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('giant-octopus'));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.getByTestId('witch-cameo-ending').getAttribute('data-cameo-phase')).toBe('descending');
+      expect(screen.queryByTestId('witch-cameo-banner')).toBeNull();
+
+      await act(async () => {
+        vi.advanceTimersByTime(1900);
+      });
       expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
     });
   });

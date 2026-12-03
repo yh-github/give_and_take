@@ -340,7 +340,9 @@ export function GameInstance({
   const [roamingBoats, setRoamingBoats] = useState<RoamingBoatState[]>([]);
   const [outOfAirModal, setOutOfAirModal] = useState<{ items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null>(null);
   const [isRaftChestOpen, setIsRaftChestOpen] = useState(false);
-  const [witchCameoActive, setWitchCameoActive] = useState(false);
+  const [witchCameoPhase, setWitchCameoPhase] = useState<'idle' | 'descending' | 'casting' | 'entering'>('idle');
+  const [heroEnteredShip, setHeroEnteredShip] = useState(false);
+  const witchCameoActive = witchCameoPhase !== 'idle';
   const [drowningFloatPos, setDrowningFloatPos] = useState<Point2D | null>(null);
   const [fishingCatch, setFishingCatch] = useState<{
     fish: SchoolFishState;
@@ -796,7 +798,8 @@ export function GameInstance({
       setAttachedEntityId(null);
       setOutOfAirModal(null);
       setIsRaftChestOpen(false);
-      setWitchCameoActive(false);
+      setWitchCameoPhase('idle');
+      setHeroEnteredShip(false);
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -852,7 +855,8 @@ export function GameInstance({
       setAttachedEntityId(null);
       setOutOfAirModal(null);
       setIsRaftChestOpen(false);
-      setWitchCameoActive(false);
+      setWitchCameoPhase('idle');
+      setHeroEnteredShip(false);
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -1127,22 +1131,38 @@ export function GameInstance({
   }, []);
 
   const triggerUnderwaterGoalVictory = useCallback(() => {
-    if (level.id === 'underwater' && !isTransformedRef.current) {
-      setWitchCameoActive(true);
-      setIsMagicAnimating(true);
+    if (level.id === 'underwater') {
+      const needsTransform = !isTransformedRef.current;
+      setWitchCameoPhase('descending');
       setIsAnimatingLoot(true);
+
       scheduleTimeout(() => {
-        isTransformedRef.current = true;
-        setIsTransformed(true);
-        hasUnlockedMermanRef.current = true;
-        setHasUnlockedMerman(true);
-      }, 850);
+        setWitchCameoPhase('casting');
+        setIsMagicAnimating(true);
+      }, 700);
+
+      if (needsTransform) {
+        scheduleTimeout(() => {
+          isTransformedRef.current = true;
+          setIsTransformed(true);
+          hasUnlockedMermanRef.current = true;
+          setHasUnlockedMerman(true);
+        }, 1100);
+      }
+
       scheduleTimeout(() => {
-        setWitchCameoActive(false);
         setIsMagicAnimating(false);
+        setWitchCameoPhase('entering');
+        setMoveDurationMs(650);
+        setTempPlayerPos({ x: 74, y: 88, zone: 3 });
+        setHeroEnteredShip(true);
+      }, 1450);
+
+      scheduleTimeout(() => {
+        setWitchCameoPhase('idle');
         setIsAnimatingLoot(false);
         triggerVictory();
-      }, 1700);
+      }, 2150);
       return;
     }
     triggerVictory();
@@ -1614,7 +1634,8 @@ export function GameInstance({
     if (historyStack.length === 0 || isDemonstrating || isAnimatingLoot || Boolean(outOfAirModal) || Boolean(fishingCatch)) return;
     clearManagedTimeouts();
     setOutOfAirModal(null);
-    setWitchCameoActive(false);
+    setWitchCameoPhase('idle');
+    setHeroEnteredShip(false);
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -1667,7 +1688,8 @@ export function GameInstance({
     clearManagedTimeouts();
     setOutOfAirModal(null);
     setIsRaftChestOpen(false);
-    setWitchCameoActive(false);
+    setWitchCameoPhase('idle');
+    setHeroEnteredShip(false);
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -1725,6 +1747,8 @@ export function GameInstance({
     setInkFogEntities(new Set());
     setRoamingBoats([]);
     setAttachedEntityId(null);
+    setWitchCameoPhase('idle');
+    setHeroEnteredShip(false);
     setIsMagicAnimating(false);
     setHeroBubbleBursts([]);
     if (level.id === 'ninja_garden') {
@@ -4074,7 +4098,7 @@ export function GameInstance({
 
   const playerPos = pathHistory[pathHistory.length - 1];
   const displayPlayerPos = tempPlayerPos || playerPos;
-  const playerScale = 'scale-100';
+  const playerScale = heroEnteredShip ? 'scale-50 opacity-0' : 'scale-100';
   const playerFilter = '';
   const playerZ = level.id === 'ninja_garden' ? Math.round(displayPlayerPos.y) * 2 : 35;
 
@@ -4331,6 +4355,7 @@ export function GameInstance({
               raftChestCount={raftChestItems.length}
               onOpenRaftChest={level.id === 'underwater' ? handleOpenRaftChest : undefined}
               witchCameoActive={witchCameoActive}
+              witchCameoPhase={witchCameoPhase}
               selectedItemTypes={selectedItemTypes}
               flyingItem={flyingItem}
               massFlyingTreasures={massFlyingTreasures}
@@ -4554,18 +4579,6 @@ export function GameInstance({
               onTakeItem={handleTakeFromRaftChest}
               onClose={() => setIsRaftChestOpen(false)}
             />
-          )}
-
-          {level.id === 'underwater' && witchCameoActive && (
-            <div
-              data-testid="witch-cameo-banner"
-              dir={lang === 'he' ? 'rtl' : 'ltr'}
-              className="absolute top-16 inset-x-4 z-[245] mx-auto max-w-xs bg-purple-950/95 border-2 border-purple-300 text-purple-100 px-3 py-2 rounded-2xl shadow-2xl text-center font-sans animate-bounce"
-            >
-              <span className="text-xs sm:text-sm font-bold">
-                😈 {dict.witchCameoMsg || "You proved your courage! Take the Merman's gift to enter the wreck!"}
-              </span>
-            </div>
           )}
 
           {saveVersionWarning && dict.saveVersionMismatch && (
