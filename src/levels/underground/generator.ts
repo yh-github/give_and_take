@@ -748,7 +748,7 @@ export function generateUndergroundPuzzle(
       const crateZone = nonOreInputs.length % 2 === 0 ? zA1 : zB1;
       extraLootRequests.push({
         zone: crateZone,
-        fallbackZones: [1, zA1, zB1],
+        fallbackZones: [zA1, zB1, 1],
         itemId: lootItem
       });
       nonOreInputs.push(lootItem);
@@ -789,7 +789,7 @@ export function generateUndergroundPuzzle(
     for (let ti = 0; ti < toolZonePlan.length; ti++) {
       const tp = toolZonePlan[ti];
       let curReq: string | string[] = tp.needsOre ? oreOutputs[oreIdx++].item : nonOreInputs[nonOreIdx++];
-      let curReqType: 'AND' | 'OR' = 'OR';
+      let curReqType: 'AND' | 'OR' = Array.isArray(curReq) && curReq.length > 1 ? 'AND' : 'OR';
 
       // Occasionally turn an upper-mine surface-food request into a 2x stack completed via a Zone 1-3 Explorer Crate
       const canPlaceUpperCrate =
@@ -799,6 +799,7 @@ export function generateUndergroundPuzzle(
       if (
         wantCoreFoodCrate &&
         !coreFoodCrateAdded &&
+        extraLootRequests.length === 0 &&
         !tp.needsOre &&
         ti !== mushTargetTi &&
         typeof curReq === 'string' &&
@@ -956,7 +957,7 @@ export function generateUndergroundPuzzle(
     const gatekeepers = Array.from(gateById.values());
 
     const coreEntities = sanitizePuzzleEntities([...gatekeepers, ...presets, ...coreActors], items);
-    const coreSol = solvePuzzle(startItems, coreEntities, 'vault_rock', levelStub, { maxStates: 25000 });
+    const coreSol = solvePuzzle(startItems, coreEntities, 'vault_rock', levelStub, { maxStates: 75000 });
     if (!coreSol || coreSol.steps < targetSteps || coreSol.steps > targetSteps + 1) {
       continue;
     }
@@ -1160,13 +1161,6 @@ export function generateUndergroundPuzzle(
         extraExplorerCrates.push(
           buildContainerLootPreset({ x: crateSlot.x, y: crateSlot.y, zone: crateSlot.zone }, explorerFood, 99)
         );
-        if (!finalUsedItems.has(explorerFood)) {
-          const upperRh = redHerrings.find(r => r.zone <= 3);
-          if (upperRh) {
-            upperRh.requires = [explorerFood];
-            upperRh.reqType = 'AND';
-          }
-        }
       }
     }
 
@@ -1196,7 +1190,7 @@ export function generateUndergroundPuzzle(
       items
     );
 
-    const sol = solvePuzzle(startItems, allEntities, 'vault_rock', levelStub, { maxStates: 25000 });
+    const sol = solvePuzzle(startItems, allEntities, 'vault_rock', levelStub, { maxStates: 75000 });
     if (!sol || sol.steps < targetSteps || sol.steps > targetSteps + 1) {
       continue;
     }
@@ -1230,7 +1224,7 @@ export function generateUndergroundPuzzle(
             : { ...e, reward: null, rewardCount: 1 };
         });
         const peekSol = solvePuzzle(startItems, peekEntities, 'vault_rock', levelStub, {
-          maxStates: 25000,
+          maxStates: 75000,
           initialDef: [`${peekTargetRockId}#s1`]
         });
         peekVerified = Boolean(peekSol);

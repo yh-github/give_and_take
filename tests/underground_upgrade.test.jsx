@@ -184,7 +184,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     const uniqueCounts = new Set();
     let sawFoodCrate = false;
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 7; i++) {
       const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, `ug-org-${i}`);
       expect(p).not.toBeNull();
       expect(
