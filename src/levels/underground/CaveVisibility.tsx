@@ -33,7 +33,7 @@ const CaveVisibility = ({
 }: CaveVisibilityProps) => {
   const {
     radius = 50,
-    blur = 1.2,
+    blur = 0.45,
     darknessColor = '#080604',
     darknessOpacity = 0.95,
     ambientColor = '#ffaa3c',

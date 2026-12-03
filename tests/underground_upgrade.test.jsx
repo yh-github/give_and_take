@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import { UNDERGROUND_PRESETS } from '../src/levels/cave_shared/presets.js';
+import { UNDERGROUND_SURFACE_ITEMS } from '../src/levels/cave_shared/data.js';
 import { generateUndergroundPuzzle } from '../src/levels/underground/generator.js';
 import {
   getUndergroundObstaclePolygons,
@@ -83,6 +84,10 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
         expect(outerVault).toBeUndefined();
       }
 
+      // Surface food/provision starting items only (`apple`, `cheese`, `meat`, `egg`, `bread`, `flower`)
+      expect(p.startItems.length).toBe(3);
+      expect(p.startItems.every(id => UNDERGROUND_SURFACE_ITEMS.includes(id))).toBe(true);
+
       // Crystal Ball (`🔮`) is excluded from underground upper-mine barter & embedded rock ore pools
       expect(p.startItems).not.toContain('crystal');
       expect(
@@ -119,13 +124,23 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(p.puzzleEntities.some(e => e.isTreasure && e.zone === 9)).toBe(false);
     }
 
-    // Normal, Hard, Expert: both wings, embedded rock gems/nuggets, ⛏️ x2+ Master Miners
+    // Normal, Hard, Expert: both wings, embedded rock gems/nuggets, ⛏️ x2+ Master Miners, stacked mushroom requirement
     for (const p of [normal, hard, expert]) {
       expect(p.diagnostics.visitsBothWings).toBe(true);
       expect(p.puzzleEntities.some(e => e.rockSegments?.some(s => Boolean(s.reward)))).toBe(true);
       expect(p.puzzleEntities.some(e => e.reward === 'pickaxe' && (e.rewardCount || 1) >= 2)).toBe(true);
       expect(p.difficulty.multiReqGateCount).toBeGreaterThanOrEqual(1);
+      expect(p.puzzleEntities.filter(e => e.isPreset === 'mushroom').length).toBeGreaterThanOrEqual(3);
+      expect(
+        p.puzzleEntities.some(
+          e => (e.requires || []).filter(r => r === 'mushroom').length >= 2
+        )
+      ).toBe(true);
     }
+
+    // Different seeds vary landmark decoration placements
+    const normalAlt = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, 'ug-preset-alt');
+    expect(JSON.stringify(normal.geometry.landmarks)).not.toBe(JSON.stringify(normalAlt.geometry.landmarks));
 
     expect(hard.difficulty.score).toBeGreaterThan(easy.difficulty.score);
     expect(expert.steps).toBeGreaterThan(normal.steps);
@@ -143,12 +158,15 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
   it('varies loop-wins vs shortcut-wins side passage modes across seeds', () => {
     const level = LEVEL_REGISTRY.underground;
-    const loopPuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, 'ug-route-0');
-    const shortcutPuzzle = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, 'ug-route-4');
-    expect(loopPuzzle).not.toBeNull();
-    expect(shortcutPuzzle).not.toBeNull();
-    expect(loopPuzzle.diagnostics.routeMode).toBe('loop_wins');
-    expect(shortcutPuzzle.diagnostics.routeMode).toBe('shortcut_wins');
+    const modes = new Set(
+      Array.from({ length: 8 }, (_, i) => {
+        const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, `ug-route-${i}`);
+        expect(p).not.toBeNull();
+        return p.diagnostics.routeMode;
+      })
+    );
+    expect(modes.has('loop_wins')).toBe(true);
+    expect(modes.has('shortcut_wins')).toBe(true);
   });
 
   it('opens sight through peekable rocks and cracked Phase-1 boulders while keeping movement blocked', () => {

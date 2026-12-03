@@ -15,12 +15,13 @@ import {
   type ChasmSVGProps
 } from '../cave_shared/components.tsx';
 import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
-import { calculateFacetLighting, hashSeed } from '../../logic/geometry.ts';
+import { calculateFacetLighting, getCorridorBounds, hashSeed } from '../../logic/geometry.ts';
 import type {
   CaveBrazier,
   CaveLandmark,
   CaveWallVertices,
-  Point2D
+  Point2D,
+  ProceduralGeometry
 } from '../../types/index.ts';
 
 export { AbyssalExitSVG, CampIcon };
@@ -78,19 +79,67 @@ export const UNDERGROUND_BRAZIERS: CaveBrazier[] = [];
 
 // Sparse upper-mine landmarks in SVG viewBox space (0..100 x 0..250, i.e. y * 2.5)
 // Bioluminescent mushrooms, ruins, and braziers are reserved exclusively for `deep_cave`.
-export const UNDERGROUND_LANDMARKS: CaveLandmark[] = [
-  { id: 'ug_lm_timber_z1l', kind: 'mine_timbers', x: 35, y: 48, scale: 0.92, rotation: -3 },
-  { id: 'ug_lm_timber_z1r', kind: 'mine_timbers', x: 74, y: 49, scale: 0.92, rotation: 3 },
-  { id: 'ug_lm_rubble_z2', kind: 'rubble_pile', x: 25, y: 84, scale: 0.95 },
-  { id: 'ug_lm_rubble_z3', kind: 'rubble_pile', x: 76, y: 98, scale: 0.9 },
-  { id: 'ug_lm_timber_z6', kind: 'mine_timbers', x: 52, y: 174, scale: 1.05 },
-  { id: 'ug_lm_rubble_z7', kind: 'rubble_pile', x: 59, y: 218, scale: 0.85 },
-  { id: 'ug_lm_urn_z1', kind: 'broken_urn', x: 22.5, y: 34, scale: 0.92, rotation: -8 },
-  { id: 'ug_lm_debris_z4', kind: 'ruin_debris', x: 77.5, y: 138, scale: 0.95, rotation: 6 },
-  { id: 'ug_lm_urn_z5', kind: 'broken_urn', x: 23.5, y: 162, scale: 0.88, rotation: 9 },
-  { id: 'ug_lm_debris_z8', kind: 'ruin_debris', x: 82.5, y: 212, scale: 0.92, rotation: -5 },
-  { id: 'ug_lm_exit_z9', kind: 'abyss_exit_sanctum', x: 68, y: 244.5, scale: 1 }
+interface LandmarkCandidateSlot {
+  id: string;
+  kind: CaveLandmark['kind'];
+  yMin: number;
+  yMax: number;
+  isRight: boolean;
+  edgeBias: 'left' | 'right' | 'center';
+  baseScale: number;
+}
+
+const UNDERGROUND_LANDMARK_SLOTS: readonly LandmarkCandidateSlot[] = [
+  { id: 'ug_lm_timber_z1l', kind: 'mine_timbers', yMin: 42, yMax: 52, isRight: false, edgeBias: 'center', baseScale: 0.92 },
+  { id: 'ug_lm_timber_z1r', kind: 'mine_timbers', yMin: 43, yMax: 53, isRight: true, edgeBias: 'center', baseScale: 0.92 },
+  { id: 'ug_lm_rubble_z2', kind: 'rubble_pile', yMin: 74, yMax: 96, isRight: false, edgeBias: 'left', baseScale: 0.95 },
+  { id: 'ug_lm_rubble_z3', kind: 'rubble_pile', yMin: 82, yMax: 104, isRight: true, edgeBias: 'right', baseScale: 0.9 },
+  { id: 'ug_lm_timber_z6', kind: 'mine_timbers', yMin: 168, yMax: 184, isRight: true, edgeBias: 'center', baseScale: 1.05 },
+  { id: 'ug_lm_rubble_z7', kind: 'rubble_pile', yMin: 212, yMax: 224, isRight: true, edgeBias: 'left', baseScale: 0.85 },
+  { id: 'ug_lm_urn_z1', kind: 'broken_urn', yMin: 22, yMax: 38, isRight: false, edgeBias: 'left', baseScale: 0.92 },
+  { id: 'ug_lm_debris_z4', kind: 'ruin_debris', yMin: 132, yMax: 152, isRight: true, edgeBias: 'right', baseScale: 0.95 },
+  { id: 'ug_lm_urn_z5', kind: 'broken_urn', yMin: 148, yMax: 168, isRight: false, edgeBias: 'left', baseScale: 0.88 },
+  { id: 'ug_lm_debris_z8', kind: 'ruin_debris', yMin: 204, yMax: 222, isRight: true, edgeBias: 'right', baseScale: 0.92 }
 ];
+
+/**
+ * Generates deterministic upper-mine landmarks safely inside cavern corridor bounds
+ * so each seed varies decorative mine timbers, rubble piles, urns, and debris.
+ */
+export function buildUndergroundLandmarks(seedStr = 'default'): CaveLandmark[] {
+  const landmarks: CaveLandmark[] = [];
+  for (let i = 0; i < UNDERGROUND_LANDMARK_SLOTS.length; i++) {
+    const slot = UNDERGROUND_LANDMARK_SLOTS[i];
+    const h = hashSeed(`${seedStr}_ug_lm_${slot.id}_${i}`);
+    const tY = (h % 100) / 100;
+    const svgY = Math.round((slot.yMin + tY * (slot.yMax - slot.yMin)) * 10) / 10;
+    const bounds = getCorridorBounds(svgY / 2.5, CAVE_WALL_VERTICES, slot.isRight);
+    const pad = 4.2;
+    const minX = bounds.xLeft + pad;
+    const maxX = Math.max(minX + 1, bounds.xRight - pad);
+    const tX = ((h >> 4) % 100) / 100;
+    let x: number;
+    if (slot.edgeBias === 'left') {
+      x = minX + tX * Math.min(6, (maxX - minX) * 0.35);
+    } else if (slot.edgeBias === 'right') {
+      x = maxX - tX * Math.min(6, (maxX - minX) * 0.35);
+    } else {
+      x = minX + (0.25 + tX * 0.5) * (maxX - minX);
+    }
+    landmarks.push({
+      id: slot.id,
+      kind: slot.kind,
+      x: Math.round(x * 10) / 10,
+      y: svgY,
+      scale: Math.round((slot.baseScale * (0.88 + (((h >> 8) % 100) / 100) * 0.24)) * 100) / 100,
+      rotation: ((h >> 12) % 24) - 12
+    });
+  }
+  landmarks.push({ id: 'ug_lm_exit_z9', kind: 'abyss_exit_sanctum', x: 68, y: 244.5, scale: 1 });
+  return landmarks;
+}
+
+export const UNDERGROUND_LANDMARKS: CaveLandmark[] = buildUndergroundLandmarks('default');
 
 function verticesToSvgPath(pts: readonly Point2D[], yScale = 2.5): string {
   if (!pts || pts.length === 0) return '';
@@ -143,6 +192,13 @@ function buildUndergroundFloorDecor(yScale = 2.5) {
 const LEFT_WALL_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.leftWall || [], 2.5);
 const RIGHT_WALL_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.rightWall || [], 2.5);
 const PILLAR_PATH = verticesToSvgPath(CAVE_WALL_VERTICES.centralPillar || [], 2.5);
+const PILLAR_CREST_PATH = verticesToSvgPath(
+  (CAVE_WALL_VERTICES.centralPillar || []).map(pt => ({
+    x: 50 + (pt.x - 50) * 0.45,
+    y: 45 + (pt.y - 45) * 0.9
+  })),
+  2.5
+);
 const EDGE_PATHS = [LEFT_WALL_PATH, RIGHT_WALL_PATH, PILLAR_PATH];
 const UNDERGROUND_FLOOR_DECOR = buildUndergroundFloorDecor(2.5);
 
@@ -213,7 +269,13 @@ function buildEndlessBottomRockRows(): DecorativeBottomRow[] {
 
 const ENDLESS_BOTTOM_ROCK_ROWS = buildEndlessBottomRockRows();
 
-export const CaveBackground = memo(() => (
+export interface CaveBackgroundProps {
+  geometry?: ProceduralGeometry | null;
+}
+
+export const CaveBackground = memo(({ geometry }: CaveBackgroundProps) => {
+  const landmarks = geometry?.landmarks && geometry.landmarks.length > 0 ? geometry.landmarks : UNDERGROUND_LANDMARKS;
+  return (
   <div className="absolute inset-0 bg-[#352820] pointer-events-none z-0 overflow-visible">
     <div
       className="absolute inset-0 opacity-20"
@@ -240,6 +302,14 @@ export const CaveBackground = memo(() => (
           <stop offset="84%" stopColor="#141016" stopOpacity="0.68" />
           <stop offset="100%" stopColor="#0b0908" stopOpacity="0.92" />
         </linearGradient>
+        <linearGradient id="ugPillarRockFill" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#46362b" />
+          <stop offset="50%" stopColor="#31251d" />
+          <stop offset="100%" stopColor="#1d1511" />
+        </linearGradient>
+        <clipPath id="ugPillarClip">
+          <path d={PILLAR_PATH} />
+        </clipPath>
         <pattern id="ugBottomStoneGrain" width="10" height="10" patternUnits="userSpaceOnUse">
           <circle cx="2.5" cy="3" r="0.8" fill="#0d0a08" opacity="0.28" />
           <circle cx="7" cy="6.5" r="0.9" fill="#e7e5e4" opacity="0.1" />
@@ -267,7 +337,7 @@ export const CaveBackground = memo(() => (
       <circle cx="50" cy="4" r="32" fill="url(#ugMineDaylight)" />
 
       {/* Cavern landmarks */}
-      <g>{UNDERGROUND_LANDMARKS.map(lm => renderCaveLandmarkSVG(lm, 'ug'))}</g>
+      <g>{landmarks.map(lm => renderCaveLandmarkSVG(lm, 'ug'))}</g>
 
       {/* Subtle subterranean floor shelves & pebbles */}
       <g opacity="0.48">
@@ -399,10 +469,27 @@ export const CaveBackground = memo(() => (
         />
       ))}
 
-      {/* Sedimentary rock walls & central pillar */}
+      {/* Sedimentary rock walls & sculpted central pillar */}
       <path d={LEFT_WALL_PATH} fill="url(#ugRockStrata)" />
       <path d={RIGHT_WALL_PATH} fill="url(#ugRockStrata)" />
-      <path d={PILLAR_PATH} fill="url(#ugRockStrata)" />
+      <g clipPath="url(#ugPillarClip)">
+        <path d={PILLAR_PATH} fill="url(#ugPillarRockFill)" />
+        <path d={PILLAR_CREST_PATH} fill="#534033" opacity="0.62" />
+        <path
+          d="M 46 62 L 54 58 M 47 84 L 53 89 M 46 112 L 54 106 M 47 136 L 53 142 M 46 162 L 54 157"
+          stroke="#18120e"
+          strokeWidth="0.9"
+          opacity="0.7"
+          fill="none"
+        />
+        <path
+          d="M 48 64 L 53 60 M 48 114 L 53 108 M 48 164 L 53 159"
+          stroke="#6d5646"
+          strokeWidth="0.6"
+          opacity="0.45"
+          fill="none"
+        />
+      </g>
 
       {/* Crisp inner cliff bevel borders */}
       {EDGE_PATHS.map((d, idx) => (
@@ -418,10 +505,11 @@ export const CaveBackground = memo(() => (
       ))}
     </svg>
     <div className="absolute inset-0 pointer-events-none">
-      <CaveLandmarkSpritesLayer landmarks={UNDERGROUND_LANDMARKS} worldWidth={100} worldHeight={250} />
+      <CaveLandmarkSpritesLayer landmarks={landmarks} worldWidth={100} worldHeight={250} />
     </div>
   </div>
-));
+  );
+});
 
 export const RockSVG = memo((props: CaveRockSVGProps) => (
   <CaveRockSVG {...props} fallbackWallVertices={props.fallbackWallVertices ?? CAVE_WALL_VERTICES} />

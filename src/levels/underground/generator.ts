@@ -1,4 +1,6 @@
-import { createRNG, shuffle, type SeedInput } from '../../logic/rng.ts';
+import { getCorridorBounds } from '../../logic/geometry.ts';
+import { isPointInPolygon } from '../../logic/pathfinding.ts';
+import { createRNG, shuffle, type RNG, type SeedInput } from '../../logic/rng.ts';
 import { pickValidReplacementReq, sanitizePuzzleEntities } from '../../logic/rules.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import {
@@ -6,7 +8,8 @@ import {
   CAVE_ITEMS,
   createRockSegments,
   getContainerForFreeItem,
-  ORE_REWARD_CANDIDATES
+  ORE_REWARD_CANDIDATES,
+  UNDERGROUND_SURFACE_ITEMS
 } from '../cave_shared/data.ts';
 import {
   deriveUndergroundSettingsFromSteps,
@@ -14,9 +17,10 @@ import {
   type UndergroundSettings
 } from '../cave_shared/presets.ts';
 import {
+  buildUndergroundLandmarks,
+  CAVE_WALL_VERTICES,
   getUndergroundObstaclePolygons,
-  UNDERGROUND_BRAZIERS,
-  UNDERGROUND_LANDMARKS
+  UNDERGROUND_BRAZIERS
 } from './components.tsx';
 import { mapNodes as DEFAULT_MAP_NODES } from './data.ts';
 import type {
@@ -29,10 +33,13 @@ import type {
   PuzzleEntity
 } from '../../types/index.ts';
 
-// Pure pickaxe mine: exclude rope/pickaxe/mushroom/crystal ball from upper-mine pools
+const SURFACE_SET = new Set<string>(UNDERGROUND_SURFACE_ITEMS);
+const SURFACE_START_ITEMS: readonly string[] = [...UNDERGROUND_SURFACE_ITEMS];
+
+// Pure pickaxe mine: exclude surface foods, rope, pickaxe, mushroom, and crystal ball from subterranean pools
 const BARTER_ITEMS = CAVE_ITEMS
   .map(i => i.id)
-  .filter(id => id !== 'pickaxe' && id !== 'rope' && id !== 'mushroom' && id !== 'crystal');
+  .filter(id => !SURFACE_SET.has(id) && id !== 'pickaxe' && id !== 'rope' && id !== 'mushroom' && id !== 'crystal');
 
 const ITEM_META = Object.fromEntries(CAVE_ITEMS.map(i => [i.id, i]));
 
@@ -55,7 +62,8 @@ interface ActionSpec {
   kind: 'trade' | 'ore_vein';
   zone: number;
   fallbackZones: number[];
-  req: string;
+  req: string | string[];
+  reqType?: 'AND' | 'OR';
   reward: string;
   rewardCount: number;
   preferMiner?: boolean;
@@ -247,6 +255,31 @@ function meetsUndergroundDifficulty(
   return true;
 }
 
+function jitterCaveSpot(
+  node: MapNode,
+  rng: RNG,
+  occupied: ReadonlyArray<{ x: number; y: number }>,
+  gatekeepers: ReadonlyArray<PuzzleEntity>,
+  obstaclePolygons: ReadonlyArray<readonly { x: number; y: number }[]>
+): { x: number; y: number } {
+  const isRight = node.x >= 50;
+  for (let tries = 0; tries < 10; tries++) {
+    const dx = (rng() - 0.5) * 11;
+    const dy = (rng() - 0.5) * 4.2;
+    const candX = Math.round((node.x + dx) * 10) / 10;
+    const candY = Math.round((node.y + dy) * 10) / 10;
+    const bounds = getCorridorBounds(candY, CAVE_WALL_VERTICES, isRight);
+    if (candX < bounds.xLeft + 4.4 || candX > bounds.xRight - 4.4) continue;
+    if (candY < 4.5 || candY > 89.5) continue;
+    if (Math.hypot(candX - 50, (candY - 2) * 2.5) < 9.5) continue;
+    if (obstaclePolygons.some(poly => isPointInPolygon({ x: candX, y: candY * 2.5 }, poly))) continue;
+    if (gatekeepers.some(gk => Math.abs(candY - gk.y) < 3.1 && ((candX < 50) === (gk.x < 50) || gk.y >= 70))) continue;
+    if (occupied.some(o => Math.hypot(candX - o.x, (candY - o.y) * 2.5) < 8.5)) continue;
+    return { x: candX, y: candY };
+  }
+  return { x: node.x, y: node.y };
+}
+
 function buildPostExitBottomRocks(): PuzzleEntity[] {
   const rowYs = [102.0, 105.0, 108.0, 111.0, 114.0];
   return rowYs.map((y, idx) => ({
@@ -314,10 +347,11 @@ export function generateUndergroundPuzzle(
 
   let bestFallback: { puzzle: PuzzleData; rankScore: number } | null = null;
 
+  const obstaclePolygons = getUndergroundObstaclePolygons(2.5);
+
   for (let attempt = 0; attempt < 40; attempt++) {
-    const startPool = shuffle(BARTER_ITEMS, rng);
-    const startItems = startPool.slice(0, 3);
-    const chainItems = startPool.slice(3); // 8 distinct barter items
+    const startItems = shuffle(SURFACE_START_ITEMS, rng).slice(0, 3);
+    const chainItems = shuffle(BARTER_ITEMS, rng); // 10 distinct subterranean barter items
 
     // Randomize primary wing (Left vs Right) and Loop-vs-Shortcut asymmetry per seed/attempt
     const wingA: 'left' | 'right' = (attempt % 2 === 0 ? rng() < 0.5 : rng() >= 0.5) ? 'left' : 'right';
@@ -674,18 +708,14 @@ export function generateUndergroundPuzzle(
     }
     let chainBudget = Math.max(0, tAvail - toolZonePlan.length);
 
-    // Assign inputs: ore traders get oreOutputs; non-ore traders get startItems / deep mushroom / mounds
+    // Assign inputs: ore traders get oreOutputs; non-ore traders get startItems / mounds
     let sIdx = 0;
     let oreIdx = 0;
-    let usedMushroom = false;
     const nonOreInputs: string[] = [];
     const totalNonOreNeeded = toolZonePlan.filter(t => !t.needsOre).length;
     while (nonOreInputs.length < totalNonOreNeeded) {
       if (sIdx < startItems.length) {
         nonOreInputs.push(startItems[sIdx++]);
-      } else if (targetSteps >= 6 && !usedMushroom) {
-        usedMushroom = true;
-        nonOreInputs.push('mushroom');
       } else {
         const lootItem = startItems[nonOreInputs.length % startItems.length];
         const moundZ = nonOreInputs.length % 2 === 0 ? zA1 : zB1;
@@ -699,21 +729,21 @@ export function generateUndergroundPuzzle(
     }
 
     let nonOreIdx = 0;
-    // Keep 'mushroom' off Zone 4 & Zone 6 trades when another non-ore slot exists outside Z4/Z6
-    const nonOrePlans = toolZonePlan.filter(t => !t.needsOre);
-    const mushIdx = nonOreInputs.indexOf('mushroom');
-    if (mushIdx >= 0 && (nonOrePlans[mushIdx]?.zone === 4 || nonOrePlans[mushIdx]?.zone === 6)) {
-      const safeTargetIdx = nonOrePlans.findIndex((p, idx) => idx > 0 && p.zone !== 4 && p.zone !== 6);
-      if (safeTargetIdx >= 0) {
-        const tmp = nonOreInputs[safeTargetIdx];
-        nonOreInputs[safeTargetIdx] = nonOreInputs[mushIdx];
-        nonOreInputs[mushIdx] = tmp;
+    const mushStackReq = targetSteps >= 6 ? 3 : targetSteps === 5 ? 2 : 0;
+    let mushTargetTi = -1;
+    if (mushStackReq >= 2) {
+      for (let ti = toolZonePlan.length - 1; ti >= 0; ti--) {
+        if (!toolZonePlan[ti].needsOre) {
+          mushTargetTi = ti;
+          break;
+        }
       }
     }
 
     for (let ti = 0; ti < toolZonePlan.length; ti++) {
       const tp = toolZonePlan[ti];
-      let curReq = tp.needsOre ? oreOutputs[oreIdx++].item : nonOreInputs[nonOreIdx++];
+      let curReq: string | string[] = tp.needsOre ? oreOutputs[oreIdx++].item : nonOreInputs[nonOreIdx++];
+      let curReqType: 'AND' | 'OR' = 'OR';
 
       // Distribute chain hops across distinct tiers so no single zone runs out of slots
       const remTrades = toolZonePlan.length - ti;
@@ -732,11 +762,19 @@ export function generateUndergroundPuzzle(
           zone: pickedHop.z,
           fallbackZones: pickedHop.fb,
           req: curReq,
+          reqType: curReqType,
           reward: mid,
           rewardCount: 1
         });
         curReq = mid;
+        curReqType = 'OR';
         chainBudget--;
+      }
+
+      if (ti === mushTargetTi && mushStackReq >= 2) {
+        const baseReqs = Array.isArray(curReq) ? curReq : [curReq];
+        curReq = [...baseReqs, ...Array(mushStackReq).fill('mushroom')];
+        curReqType = 'AND';
       }
 
       actionSpecs.push({
@@ -744,6 +782,7 @@ export function generateUndergroundPuzzle(
         zone: tp.zone,
         fallbackZones: tp.fb,
         req: curReq,
+        reqType: curReqType,
         reward: 'pickaxe',
         rewardCount: tp.count,
         preferMiner: tp.count >= 2,
@@ -778,9 +817,10 @@ export function generateUndergroundPuzzle(
         continue;
       }
 
-      let reqItem = spec.req;
-      if (reqItem === 'mushroom' && (slot.zone === 4 || slot.zone === 6)) {
-        reqItem = startItems.find(s => s !== reqItem) || startItems[0];
+      let reqArr = Array.isArray(spec.req) ? [...spec.req] : [spec.req];
+      let reqType: 'AND' | 'OR' = spec.reqType || (reqArr.length > 1 ? 'AND' : 'OR');
+      if (reqArr.length === 1 && reqArr[0] === 'mushroom' && (slot.zone === 4 || slot.zone === 6)) {
+        reqArr = [startItems.find(s => s !== 'mushroom') || startItems[0]];
       }
       const tpl = spec.preferMiner
         ? MINER_TEMPLATE
@@ -790,8 +830,8 @@ export function generateUndergroundPuzzle(
           slot,
           tpl,
           `${tpl.id}_core_${entitySeq++}`,
-          [reqItem],
-          'OR',
+          reqArr,
+          reqType,
           spec.reward,
           spec.rewardCount
         )
@@ -832,8 +872,19 @@ export function generateUndergroundPuzzle(
       diggersAssigned++;
     }
 
+    const extraMushroomNodes: MapNode[] = [];
+    if (mushStackReq >= 2) {
+      extraMushroomNodes.push({ x: wingB === 'left' ? 28 : 74, y: 34, zone: zB1, isPreset: 'mushroom' });
+    }
+    if (mushStackReq >= 3) {
+      extraMushroomNodes.push({ x: wingA === 'left' ? 30 : 72, y: 31, zone: zA1, isPreset: 'mushroom' });
+      if (visitB2 && zB2 === 5) {
+        extraMushroomNodes.push({ x: 75, y: 54, zone: 5, isPreset: 'mushroom' });
+      }
+    }
+
     const presets = [
-      ...presetNodes.map(buildPresetEntity).filter((e): e is PuzzleEntity => Boolean(e)),
+      ...[...presetNodes, ...extraMushroomNodes].map(buildPresetEntity).filter((e): e is PuzzleEntity => Boolean(e)),
       ...extraContainerEntities
     ];
     const gatekeepers = Array.from(gateById.values());
@@ -906,6 +957,19 @@ export function generateUndergroundPuzzle(
         const usedKeys = new Set<string>();
 
         for (let d = 0; d < remainingDecoys; d++) {
+          // On puzzles with a mushroom stack requirement, make one decoy a 1-mushroom temptation trap
+          if (d === 0 && mushStackReq >= 2) {
+            const mushTrapSlot = popSlot([zB1, zA1, 1]);
+            if (mushTrapSlot) {
+              const needMole = diggersAssigned < resolvedDiggers;
+              const tpl = needMole ? MOLE_TEMPLATE : shuffledTemplates[(entitySeq + d + 2) % shuffledTemplates.length];
+              const id = needMole ? `mole_${diggersAssigned++}` : `${tpl.id}_decoy_mush_${entitySeq++}`;
+              decoyTraders.push(
+                makeEntityFromSlot(mushTrapSlot, tpl, id, ['mushroom'], 'AND', sinkReward, 1, needMole)
+              );
+              continue;
+            }
+          }
           const shuffledCands = shuffle(
             candidates.filter(c => !usedKeys.has(`${c.zone}:${c.item}`)),
             rng
@@ -1010,6 +1074,27 @@ export function generateUndergroundPuzzle(
       }
     }
 
+    // Randomize crate and mushroom positions safely inside corridor bounds without overlapping traders or gatekeepers
+    const occupiedSpots: Array<{ x: number; y: number }> = [
+      ...coreActors.map(e => ({ x: e.x, y: e.y })),
+      ...decoyTraders.map(e => ({ x: e.x, y: e.y })),
+      ...redHerrings.map(e => ({ x: e.x, y: e.y }))
+    ];
+    for (const ent of [...presets, ...emptyCrates]) {
+      if (ent.containerType === 'crate' || ent.isPreset === 'mushroom') {
+        const nextPt = jitterCaveSpot(
+          { x: ent.x, y: ent.y, zone: ent.zone },
+          rng,
+          occupiedSpots,
+          gatekeepers,
+          obstaclePolygons
+        );
+        ent.x = nextPt.x;
+        ent.y = nextPt.y;
+        occupiedSpots.push(nextPt);
+      }
+    }
+
     const allEntities = sanitizePuzzleEntities(
       [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates, ...buildPostExitBottomRocks()],
       items
@@ -1077,8 +1162,8 @@ export function generateUndergroundPuzzle(
       geometry: {
         campPos,
         braziers: UNDERGROUND_BRAZIERS,
-        landmarks: UNDERGROUND_LANDMARKS,
-        obstaclePolygons: getUndergroundObstaclePolygons(2.5),
+        landmarks: buildUndergroundLandmarks(seed),
+        obstaclePolygons,
         torchRadius: settings.torchRadius
       },
       diagnostics: {

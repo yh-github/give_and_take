@@ -71,6 +71,10 @@ function pushBoxSegments(
  * Pushes an inset chamfered-octagon hull inside `[minX, maxX] x [yTop, yBottom]`
  * so sight-blocking shadows wrap organically around boulders instead of forming a rectangular halo.
  */
+const ROCK_CROSS_INSET = 0.24;
+const ROCK_SEGMENTED_CROSS_INSET = 0.15;
+const ROCK_END_INSET = 0.04;
+
 function pushChamferedOctagonSegments(
   segments: ObstacleSegment[],
   minX: number,
@@ -82,15 +86,19 @@ function pushChamferedOctagonSegments(
 ): void {
   const w = Math.max(0.2, maxX - minX);
   const h = Math.max(0.2, yBottom - yTop);
-  const x0 = minX + w * (insets.left ?? 0.06);
-  const x3 = maxX - w * (insets.right ?? 0.06);
-  const y0 = yTop + h * (insets.top ?? 0.15);
-  const y3 = yBottom - h * (insets.bottom ?? 0.15);
+  const leftInset = insets.left ?? 0.06;
+  const rightInset = insets.right ?? 0.06;
+  const topInset = insets.top ?? ROCK_CROSS_INSET;
+  const botInset = insets.bottom ?? ROCK_CROSS_INSET;
+  const x0 = minX + w * leftInset;
+  const x3 = maxX - w * rightInset;
+  const y0 = yTop + h * topInset;
+  const y3 = yBottom - h * botInset;
   const frac = insets.chamferFrac ?? 0.14;
-  const cwLeft = (insets.left ?? 0.06) > 0 ? Math.max(0, (x3 - x0) * frac) : 0;
-  const cwRight = (insets.right ?? 0.06) > 0 ? Math.max(0, (x3 - x0) * frac) : 0;
-  const chTop = (insets.top ?? 0.15) > 0 ? Math.max(0, (y3 - y0) * frac) : 0;
-  const chBot = (insets.bottom ?? 0.15) > 0 ? Math.max(0, (y3 - y0) * frac) : 0;
+  const cwLeft = leftInset > 0 ? Math.max(0, (x3 - x0) * frac) : 0;
+  const cwRight = rightInset > 0 ? Math.max(0, (x3 - x0) * frac) : 0;
+  const chTop = topInset > 0 ? Math.max(0, (y3 - y0) * frac) : 0;
+  const chBot = botInset > 0 ? Math.max(0, (y3 - y0) * frac) : 0;
 
   pushClosedPolygonSegments(
     segments,
@@ -177,10 +185,10 @@ function pushSegmentedRockObstacles(
           yBottom: segMaxY
         },
         {
-          left: 0.15,
-          right: 0.15,
-          top: startExposed ? 0.04 : 0,
-          bottom: endExposed ? 0.04 : 0
+          left: ROCK_SEGMENTED_CROSS_INSET,
+          right: ROCK_SEGMENTED_CROSS_INSET,
+          top: startExposed ? ROCK_END_INSET : 0,
+          bottom: endExposed ? ROCK_END_INSET : 0
         }
       );
     } else {
@@ -205,10 +213,10 @@ function pushSegmentedRockObstacles(
           yBottom
         },
         {
-          left: startExposed ? 0.04 : 0,
-          right: endExposed ? 0.04 : 0,
-          top: 0.15,
-          bottom: 0.15
+          left: startExposed ? ROCK_END_INSET : 0,
+          right: endExposed ? ROCK_END_INSET : 0,
+          top: ROCK_SEGMENTED_CROSS_INSET,
+          bottom: ROCK_SEGMENTED_CROSS_INSET
         }
       );
     }
@@ -329,7 +337,7 @@ export function getObstacleSegments(
           yBottom,
           { isRock: true, gateType: gateType || 'rock', rockId: node.id, yNode: node.y },
           isBlockingSight,
-          { left: 0, right: 0, top: 0.2, bottom: 0.2 }
+          { left: 0, right: 0, top: ROCK_CROSS_INSET, bottom: ROCK_CROSS_INSET }
         );
       } else if (node.isExtraRock && !defeated.includes(nodeId)) {
         const sizeX = 2.5;
@@ -437,10 +445,10 @@ export function getProceduralObstacleSegments(
       const isBlockingSight = gateType !== 'chasm' && gateType !== 'guardian' && !isPeekable && !isCracked;
       const isVerticalCollar = cb?.orientation === 'vertical';
       const corridorInsets: ChamferInsets = node.isExtraRock
-        ? { left: 0.08, right: 0.08, top: 0.2, bottom: 0.2 }
+        ? { left: 0.08, right: 0.08, top: ROCK_CROSS_INSET, bottom: ROCK_CROSS_INSET }
         : isVerticalCollar
-          ? { left: 0.2, right: 0.2, top: 0, bottom: 0 }
-          : { left: 0, right: 0, top: 0.2, bottom: 0.2 };
+          ? { left: ROCK_CROSS_INSET, right: ROCK_CROSS_INSET, top: 0, bottom: 0 }
+          : { left: 0, right: 0, top: ROCK_CROSS_INSET, bottom: ROCK_CROSS_INSET };
 
       pushRockObstacle(
         segments,

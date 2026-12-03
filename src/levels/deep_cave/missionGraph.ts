@@ -5,7 +5,8 @@ import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import {
   createRockSegments,
   getContainerForFreeItem,
-  ORE_REWARD_CANDIDATES
+  ORE_REWARD_CANDIDATES,
+  UNDERGROUND_SURFACE_ITEMS
 } from '../cave_shared/data.ts';
 import { items as UNDERGROUND_ITEMS, entities as UNDERGROUND_ENTITIES } from './data.ts';
 import { pickOne } from './spaceBlueprint.ts';
@@ -32,9 +33,10 @@ export function getItemMeta(itemId: string, fallbackName = 'Item'): { name: stri
   };
 }
 
+const SURFACE_ITEM_SET = new Set<string>(UNDERGROUND_SURFACE_ITEMS);
 export const TRADE_ITEMS = UNDERGROUND_ITEMS
   .map(i => i.id)
-  .filter(id => id !== 'pickaxe' && id !== 'rope');
+  .filter(id => id !== 'pickaxe' && id !== 'rope' && !SURFACE_ITEM_SET.has(id));
 
 export const TRADER_TEMPLATES = UNDERGROUND_ENTITIES.filter(e => e.id !== 'mole' && e.id !== 'troll');
 export const MINER_TEMPLATE = UNDERGROUND_ENTITIES.find(e => e.id === 'miner') || {

@@ -377,6 +377,7 @@ export function solvePuzzle(
 
     const simUnlockedZones = computeSimulatedUnlockedZones(puzzleEntities, curr.def, hasTransformation);
     const forcedMoves: SolverResult[] = [];
+    const seenUnlockedPresetRewards = new Set<string>();
 
     for (const entity of puzzleEntities) {
       if (isNonEssentialExtraRock(entity, goalEntityId)) continue;
@@ -465,6 +466,11 @@ export function solvePuzzle(
       if (entity.isPreset && entity.reqType === 'AND' && (!entity.requires || entity.requires.length === 0)) {
         if (!entity.reward && !entity.isGoal) continue;
         if (entity.reward && !entity.isGoal && !allRequiredItems.has(entity.reward)) continue;
+        // Canonicalize identical free preset pickups (e.g. multiple floor mushrooms) in unlocked zones to prevent N! BFS branching
+        if (entity.reward === 'mushroom') {
+          if (seenUnlockedPresetRewards.has(entity.reward)) continue;
+          seenUnlockedPresetRewards.add(entity.reward);
+        }
         const { fits, nextInventory } = canFitInInventory(curr.inv, [], entity.reward ?? null, undefined, entity.rewardCount ?? 1);
         if (fits) {
           const nextState: SolverResult = {

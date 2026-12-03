@@ -13,6 +13,7 @@ import type {
 
 export const ORE_REWARD_CANDIDATES = ['gold_nugget', 'emerald', 'gem'] as const;
 export const MOUND_ITEMS = new Set<string>(['bone', 'relic', 'gold_nugget', 'gem', 'emerald']);
+export const UNDERGROUND_SURFACE_ITEMS = ['apple', 'cheese', 'meat', 'egg', 'bread', 'flower'] as const;
 
 export function getContainerForFreeItem(itemId: string): ContainerType {
   return MOUND_ITEMS.has(itemId) ? 'mound' : 'crate';
@@ -23,6 +24,12 @@ export function createRockSegments(count = 4): RockSegmentSpec[] {
 }
 
 export const CAVE_ITEMS: ItemDefinition[] = [
+  { id: 'apple', name: 'Apple', emoji: '🍎' },
+  { id: 'cheese', name: 'Cheese', emoji: '🧀' },
+  { id: 'meat', name: 'Meat', emoji: '🍖' },
+  { id: 'egg', name: 'Egg', emoji: '🥚' },
+  { id: 'bread', name: 'Bread', emoji: '🥖' },
+  { id: 'flower', name: 'Flower', emoji: '🌸' },
   { id: 'crystal', name: 'Crystal Ball', emoji: '🔮' },
   { id: 'gold_nugget', name: 'Gold Nugget', emoji: '🪙' },
   { id: 'mushroom', name: 'Mushroom', emoji: '🍄' },
