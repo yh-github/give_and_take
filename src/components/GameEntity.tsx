@@ -440,7 +440,7 @@ export function GameEntity({
                 </>
               ) : (!isDefeated && rewardItem && !isBuried) ? (
                 <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 drop-shadow-md pointer-events-none transition-all duration-500 ease-out ${isSelected ? `${rewardOffsetSelected} -translate-y-3 rotate-12 scale-110 z-0` : `${rewardOffsetIdle} translate-y-0 rotate-0 scale-90 opacity-95 -z-10`}`}>
-                  <div className={isSelected ? '' : 'animate-bob'}>
+                  <div className={(isSelected || isCrab) ? '' : 'animate-bob'}>
                     {isMurkyFar ? (
                       <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
                         ❓
@@ -641,10 +641,7 @@ export function GameEntity({
                         isMurkyFar={isMurkyFar}
                       />
                     ) : isCrab ? (
-                      <div className="relative inline-flex flex-col items-center">
-                        <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                        <div className="w-9 h-2 rounded-full bg-slate-950/80 blur-[1px] -mt-1.5 pointer-events-none" />
-                      </div>
+                      <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     ) : (
                       <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     )
@@ -695,10 +692,7 @@ export function GameEntity({
                         isMurkyFar={isMurkyFar}
                       />
                     ) : isCrab ? (
-                      <div className="relative inline-flex flex-col items-center">
-                        <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                        <div className="w-9 h-2 rounded-full bg-slate-950/80 blur-[1px] -mt-1.5 pointer-events-none" />
-                      </div>
+                      <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     ) : (
                       <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     )

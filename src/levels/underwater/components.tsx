@@ -141,23 +141,11 @@ export const UnderwaterBackground = () => (
         {/* Natural Abyssal Trench Dropoff Haze (y ~ 68-76% in world space, purely visual depth warning) */}
         <rect x="0" y="182" width="100" height="32" fill="url(#abyssRimHaze)" />
 
-        {/* Zone 3 Abyssal Trench Cliffs, Mid-Trench Shelf & Grounded Left/Right Walls */}
+        {/* Zone 3 Abyssal Trench Cliffs Framing Left Edge & Right Cliff Wall Pinning Bow */}
         <path
           d="M 0 195 L 22 198 Q 16 214 26 226 Q 38 234 32 246 Q 42 254 38 268 L 28 282 L 0 300 Z"
           fill="url(#abyssWallGrad)"
           opacity="0.94"
-        />
-        {/* Left Shelf under (18, 80) */}
-        <path
-          d="M 0 228 Q 18 224 31 232 Q 21 240 0 238 Z"
-          fill="#1e293b"
-          opacity="0.92"
-        />
-        {/* Center-Mid Rocky Outcrop under (46, 78) */}
-        <path
-          d="M 38 224 Q 46 219 56 224 Q 52 232 42 231 Z"
-          fill="#1e293b"
-          opacity="0.88"
         />
         <path
           d="M 10 256 Q 28 251 40 258 Q 28 263 10 262 Z"
@@ -250,64 +238,99 @@ export const UnderwaterBackground = () => (
       ))}
     </div>
 
-    {/* === 4. Abyssal Seabed Dunes, Coral Spurs & Sunken Pirate Galleon SVG (y: 81% - 100%) === */}
-    <svg className="absolute bottom-0 left-0 w-full h-[19%] z-10" viewBox="0 0 200 100" preserveAspectRatio="none">
+    {/* === 4. Warm Sandy Ocean Floor, Ripples, Stones & Seabed Life (y: 76% - 100%) === */}
+    <svg className="absolute bottom-0 left-0 w-full h-[24%] z-10" viewBox="0 0 200 100" preserveAspectRatio="none">
       <defs>
         <linearGradient id="deepSandBack" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#0f172a" />
-          <stop offset="100%" stopColor="#050814" />
+          <stop offset="0%" stopColor="#5b4e3b" />
+          <stop offset="100%" stopColor="#3c3326" />
         </linearGradient>
         <linearGradient id="deepSandMid" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#1e293b" />
-          <stop offset="50%" stopColor="#0f172a" />
-          <stop offset="100%" stopColor="#060b19" />
+          <stop offset="0%" stopColor="#726249" />
+          <stop offset="50%" stopColor="#4e4231" />
+          <stop offset="100%" stopColor="#332b20" />
         </linearGradient>
         <linearGradient id="deepSandFront" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor="#334155" />
-          <stop offset="45%" stopColor="#1e293b" />
-          <stop offset="100%" stopColor="#090d16" />
+          <stop offset="0%" stopColor="#897658" />
+          <stop offset="48%" stopColor="#63553f" />
+          <stop offset="100%" stopColor="#3d3427" />
         </linearGradient>
       </defs>
 
+      {/* Back sandy floor horizon clearly marking where blue water meets ocean bottom */}
       <path
-        d="M -10 26 Q 35 14 85 24 Q 135 34 175 18 Q 192 14 210 22 L 210 100 L -10 100 Z"
+        d="M -10 22 Q 35 12 84 20 Q 132 28 176 16 Q 194 12 210 18 L 210 100 L -10 100 Z"
         fill="url(#deepSandBack)"
-        opacity="0.92"
+      />
+      <path
+        d="M -6 22 Q 35 12 84 20 Q 132 28 176 16 Q 194 12 206 18"
+        fill="none"
+        stroke="#a89472"
+        strokeWidth="1.1"
+        opacity="0.45"
       />
 
-      {/* Seabed Kelp Clumps */}
-      <g opacity="0.65">
-        <path d="M 136 62 Q 134 50 138 42 Q 141 52 139 62 Z" fill="#065f46" />
-        <path d="M 52 54 Q 50 44 54 36 Q 57 46 55 54 Z" fill="#064e3b" />
-        <path d="M 18 58 Q 16 46 20 38 Q 23 48 21 58 Z" fill="#065f46" />
-      </g>
-
+      {/* Mid sandy dunes */}
       <path
-        d="M -10 54 Q 30 38 72 48 Q 115 58 154 40 Q 182 30 210 44 L 210 100 L -10 100 Z"
+        d="M -10 44 Q 32 30 78 40 Q 124 48 164 34 Q 188 26 210 38 L 210 100 L -10 100 Z"
         fill="url(#deepSandMid)"
       />
 
+      {/* Weathered seafloor stone ledges, seagrass clumps & coral fans rooted on back dunes */}
+      <g opacity="0.88">
+        <ellipse cx="30" cy="41" rx="8" ry="2.8" fill="#4b4338" stroke="#645948" strokeWidth="0.6" />
+        <ellipse cx="98" cy="45" rx="7" ry="2.4" fill="#4b4338" stroke="#645948" strokeWidth="0.6" />
+        {/* Low seabed seagrass tufts */}
+        <path d="M 14 43 Q 11 32 15 24 Q 17 34 17 43 Z" fill="#0d9488" opacity="0.85" />
+        <path d="M 17 43 Q 20 33 23 26 Q 21 36 20 43 Z" fill="#0f766e" opacity="0.8" />
+        <path d="M 88 47 Q 85 37 89 30 Q 91 39 91 47 Z" fill="#0f766e" opacity="0.8" />
+        {/* Small coral fan & seafloor star */}
+        <path d="M 60 44 Q 56 36 53 31 M 60 44 L 60 29 M 60 44 Q 64 36 67 32" fill="none" stroke="#b45309" strokeWidth="1.3" strokeLinecap="round" opacity="0.85" />
+        <circle cx="112" cy="52" r="1.8" fill="#e11d48" opacity="0.75" />
+      </g>
+
+      {/* Foreground seabed sand */}
       <path
-        d="M -10 66 Q 38 54 84 62 Q 132 70 172 56 Q 194 50 210 58 L 210 100 L -10 100 Z"
+        d="M -10 64 Q 38 52 84 60 Q 132 68 172 54 Q 194 48 210 56 L 210 100 L -10 100 Z"
         fill="url(#deepSandFront)"
       />
 
+      {/* Soft sand-ripple curves & scattered pebbles */}
       <path
-        d="M 12 60 Q 45 50 82 58 Q 124 66 164 52"
+        d="M 10 52 Q 44 44 82 50 Q 118 56 154 46"
         fill="none"
-        stroke="#38bdf8"
-        strokeWidth="0.9"
-        opacity="0.3"
+        stroke="#a89472"
+        strokeWidth="1"
+        opacity="0.48"
         strokeLinecap="round"
       />
       <path
-        d="M 18 76 Q 62 68 108 74 Q 152 80 190 68"
+        d="M 16 74 Q 58 66 104 72 Q 146 78 186 66"
         fill="none"
-        stroke="#64748b"
-        strokeWidth="1"
+        stroke="#968364"
+        strokeWidth="1.1"
+        opacity="0.52"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 28 88 Q 74 82 122 87"
+        fill="none"
+        stroke="#a89472"
+        strokeWidth="0.9"
         opacity="0.4"
         strokeLinecap="round"
       />
+
+      {/* Scattered bottom-of-the-sea stones, pebbles & small buried shell */}
+      <g opacity="0.85">
+        <ellipse cx="22" cy="70" rx="3.4" ry="1.6" fill="#645948" />
+        <ellipse cx="27" cy="72" rx="2.1" ry="1.1" fill="#4b4338" />
+        <ellipse cx="64" cy="80" rx="4.2" ry="1.9" fill="#7c6e58" />
+        <ellipse cx="70" cy="82" rx="2.4" ry="1.2" fill="#4b4338" />
+        <ellipse cx="94" cy="69" rx="3.2" ry="1.5" fill="#645948" />
+        <ellipse cx="108" cy="86" rx="3.8" ry="1.7" fill="#4b4338" />
+        <path d="M 42 78 Q 45 73 48 78 Z" fill="#cbd5e1" opacity="0.55" />
+      </g>
     </svg>
   </div>
 );
@@ -352,96 +375,44 @@ export interface GiantOctopusBreachSVGProps {
 }
 
 /**
- * Oversized Giant Octopus guardian blocking the exterior hull breach of the huge
- * cliff-wedged galleon at the bottom-right of Under the Sea. Huge tentacles reach
- * out of the breach across the upper rail, outer planks, and seabed sand.
+ * Enlarged Giant Octopus guardian blocking the exterior hull breach of the huge
+ * cliff-wedged galleon at the bottom-right of Under the Sea. Its lower portion stays
+ * tucked and clipped inside the hull breach so bobbing never shows through the keel.
  */
 export const GiantOctopusBreachSVG = ({
   isDefeated = false,
   isAlerting = false,
   isMurkyFar = false
-}: GiantOctopusBreachSVGProps) => {
-  const tentacleLayer = (
-    <svg
-      data-testid="giant-octopus-tentacles"
-      viewBox="0 0 260 170"
-      className={`w-full h-full overflow-visible pointer-events-none transition-all duration-700 ease-in-out ${
-        isDefeated
-          ? 'opacity-0 scale-75 translate-x-10'
-          : isMurkyFar
-            ? 'opacity-75'
-            : 'opacity-100'
-      } ${isAlerting ? 'animate-troll-mad' : ''}`}
-    >
-      {/* Upper tentacles gripping over the broken deck railing & base of snapped mainmast */}
-      <g stroke="#881337" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-        <path
-          d="M 96 96 C 102 68, 122 50, 148 56 C 164 60, 170 72, 158 76 C 150 78, 146 66, 134 66 C 118 66, 108 82, 104 100 Z"
-          fill="#e11d48"
-        />
-        <path
-          d="M 78 96 C 74 72, 60 60, 42 70 C 30 76, 28 90, 40 90 C 48 90, 48 80, 56 78 C 66 76, 70 86, 72 100 Z"
-          fill="#be123c"
-        />
-        {/* Side tentacle curling across outer hull planks toward porthole */}
-        <path
-          d="M 114 114 C 138 112, 162 110, 178 96 C 186 88, 180 76, 170 82 C 164 86, 166 94, 154 98 C 140 102, 128 104, 114 106 Z"
-          fill="#e11d48"
-        />
-        {/* Two lower tentacles draping out over the splintered breach lip onto the seabed */}
-        <path
-          d="M 76 128 C 54 134, 30 144, 14 134 C 6 128, 12 116, 22 122 C 28 126, 26 132, 40 130 C 56 128, 66 122, 78 120 Z"
-          fill="#e11d48"
-        />
-        <path
-          d="M 104 130 C 122 142, 148 152, 172 144 C 184 140, 182 126, 170 130 C 162 132, 162 138, 148 138 C 132 138, 118 128, 108 122 Z"
-          fill="#be123c"
-        />
-      </g>
-      {/* Suction cup highlights along the gripping arms */}
-      {[
-        [124, 62], [139, 62], [153, 66],
-        [52, 74], [64, 78],
-        [142, 106], [160, 100],
-        [30, 134], [48, 132], [64, 127],
-        [124, 138], [142, 143], [160, 142]
-      ].map(([cx, cy], idx) => (
-        <circle key={`cup-${idx}`} cx={cx} cy={cy} r="2.1" fill="#fda4af" opacity="0.9" />
-      ))}
-    </svg>
-  );
-
-  return (
-    <div
-      data-testid="giant-octopus"
-      className="relative flex items-center justify-center pointer-events-none"
-    >
-      <div className="translate-x-[17%] -translate-y-[15%] pointer-events-none">
-        <ShipwreckExteriorHullBreachSVG isOpen={isDefeated} foregroundOverlay={tentacleLayer}>
-          <div
-            className={`flex items-center justify-center transition-all duration-700 ease-in-out ${
-              isDefeated
-                ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
-                : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[6%] ${
-                    isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
-                  }`
+}: GiantOctopusBreachSVGProps) => (
+  <div
+    data-testid="giant-octopus"
+    className="relative flex items-center justify-center pointer-events-none"
+  >
+    <div className="translate-x-[17%] -translate-y-[15%] pointer-events-none">
+      <ShipwreckExteriorHullBreachSVG isOpen={isDefeated}>
+        <div
+          className={`flex items-end justify-center transition-all duration-700 ease-in-out ${
+            isDefeated
+              ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
+              : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[18%] ${
+                  isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
+                }`
+          }`}
+        >
+          <span
+            role="img"
+            aria-label="Giant Octopus"
+            className={`text-[34cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
+              isAlerting ? 'animate-troll-mad' : ''
             }`}
           >
-            <span
-              role="img"
-              aria-label="Giant Octopus"
-              className={`text-[25cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
-                isAlerting ? 'animate-troll-mad' : ''
-              }`}
-            >
-              🐙
-            </span>
-          </div>
-        </ShipwreckExteriorHullBreachSVG>
-      </div>
+            🐙
+          </span>
+        </div>
+      </ShipwreckExteriorHullBreachSVG>
     </div>
-  );
-};
+  </div>
+);
 
 export interface SeabedSandMoundSVGProps {
   rewardId?: string | null;
@@ -464,11 +435,11 @@ export const SeabedSandMoundSVG = ({
 }: SeabedSandMoundSVGProps) => (
   <div data-testid="seabed-sand-mound" className="relative flex flex-col items-center justify-center">
     <svg viewBox="0 0 90 56" className="w-16 h-10 sm:w-20 sm:h-12 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] overflow-visible">
-      <ellipse cx="45" cy="48" rx="36" ry="7" fill="#020617" opacity="0.6" />
+      <ellipse cx="45" cy="48" rx="36" ry="7" fill="#2a2319" opacity="0.55" />
       {/* Back sand swell */}
       <path
         d="M 10 48 Q 28 30 46 31 Q 64 32 80 48 Z"
-        fill="#1e293b"
+        fill="#524634"
       />
 
       {/* Buried salvage item tucked deep inside sand so only the top corner peeks out */}
@@ -488,11 +459,11 @@ export const SeabedSandMoundSVG = ({
       {/* Foreground seabed sand crest overlapping lower ~65-70% of the buried item */}
       <path
         d="M 8 48 Q 24 31 46 33 Q 68 34 82 48 Q 46 54 8 48 Z"
-        fill="#334155"
-        stroke="#475569"
+        fill="#6f5f46"
+        stroke="#8c7a5c"
         strokeWidth="1.5"
       />
-      <path d="M 18 44 Q 44 37 70 44" fill="none" stroke="#64748b" strokeWidth="1" opacity="0.45" />
+      <path d="M 18 44 Q 44 37 70 44" fill="none" stroke="#a18d6c" strokeWidth="1" opacity="0.5" />
     </svg>
   </div>
 );

@@ -72,15 +72,15 @@ export const mapNodes: MapNode[] = [
   { x: 70, y: 42, zone: 2, orbit: { rx: 24, ry: 9, duration: 8.5, delay: -2.2 } },
   { x: 32, y: 53, zone: 2, orbit: { rx: 22, ry: 8, duration: 9.2, delay: -4.5 } },
   { x: 50, y: 63, zone: 2, id: 'sea_witch' },
-  /* Zone 3: Abyssal Trench & Seabed -> Left/Center-Left Seabed Facing Huge Right-Cliff Shipwreck */
-  { x: 10, y: 95, zone: 3, isPreset: 'sand_mound' },
-  { x: 46, y: 95, zone: 3, isPreset: 'sand_mound' },
-  { x: 18, y: 80, zone: 3, isClamNode: true },
-  { x: 46, y: 78, zone: 3, isClamNode: true },
-  { x: 16, y: 90, zone: 3, isClamNode: true },
-  { x: 35, y: 92, zone: 3, isClamNode: true },
-  { x: 28, y: 84, zone: 3 },
-  { x: 70, y: 90, zone: 3, isGoalNode: true }
+  /* Zone 3: Abyssal Trench & Seabed -> All Grounded Creatures & Sand Mounds Solidly on the Sandy Seafloor */
+  { x: 26, y: 96, zone: 3, isPreset: 'sand_mound' },
+  { x: 50, y: 96, zone: 3, isPreset: 'sand_mound' },
+  { x: 16, y: 85, zone: 3, isClamNode: true },
+  { x: 40, y: 85, zone: 3, isClamNode: true },
+  { x: 14, y: 94, zone: 3, isClamNode: true },
+  { x: 38, y: 94, zone: 3, isClamNode: true },
+  { x: 26, y: 89, zone: 3 },
+  { x: 72, y: 90, zone: 3, isGoalNode: true }
 ];
 
 // === Underwater: Scenery ===

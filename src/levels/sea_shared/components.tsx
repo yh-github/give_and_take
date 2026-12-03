@@ -600,7 +600,6 @@ export interface ShipwreckExteriorHullBreachSVGProps {
   isOpen?: boolean;
   className?: string;
   children?: ReactNode;
-  foregroundOverlay?: ReactNode;
 }
 
 /**
@@ -608,15 +607,13 @@ export interface ShipwreckExteriorHullBreachSVGProps {
  * weathered wood palette and bow-up-right cliff-wedged profile (exterior only).
  * Layers:
  *   z-0 : seabed shadow, snapped mast, right canyon cliff wedge, outer hull & dark breach cavity
- *   z-10: recessed breach occupant (`children`, half inside hull)
+ *   z-10: strictly clipped breach cavity occupant (`children`, bottom clipped above ship keel)
  *   z-20: overlapping lower keel planks, splintered breach frame & right-cliff boulders
- *   z-30: optional `foregroundOverlay` (tentacles gripping over the outer timbers & rail)
  */
 export const ShipwreckExteriorHullBreachSVG = ({
   isOpen = false,
   className = 'w-[96cqw] h-[64cqw]',
-  children,
-  foregroundOverlay
+  children
 }: ShipwreckExteriorHullBreachSVGProps) => (
   <div className={`relative ${className} select-none pointer-events-none`}>
     <svg
@@ -647,7 +644,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
       </defs>
 
       {/* Broad Seabed Shadow */}
-      <ellipse cx="144" cy="152" rx="108" ry="14" fill="#020617" opacity="0.78" />
+      <ellipse cx="144" cy="152" rx="108" ry="14" fill="#020617" opacity="0.72" />
 
       {/* Snapped Mainmast Leaning Up-Left & Ragged Ghostly Sailcloth (matches Ship Wreck) */}
       <g opacity="0.94">
@@ -676,7 +673,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
 
       {/* Massive Tilted Galleon Outer Hull Backplate (cracked stern -> high bow wedged right) */}
       <path
-        d="M 48 112 L 66 96 L 94 100 L 148 76 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
+        d="M 46 110 L 66 90 L 94 74 L 148 74 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
         fill="url(#extHullTimber)"
         stroke="#78350f"
         strokeWidth="2.8"
@@ -687,7 +684,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
 
       {/* Deep Dark Exterior Breach Cavity (behind recessed Guardian) */}
       <path
-        d="M 58 142 L 54 110 L 70 92 L 94 84 L 116 90 L 128 112 L 120 132 L 124 142 Z"
+        d="M 52 142 L 49 102 L 66 80 L 94 72 L 122 82 L 132 108 L 124 132 L 126 142 Z"
         fill="url(#extBreachGlow)"
         stroke={isOpen ? '#67e8f9' : '#78350f'}
         strokeWidth={isOpen ? '2.6' : '2'}
@@ -695,9 +692,12 @@ export const ShipwreckExteriorHullBreachSVG = ({
       />
     </svg>
 
-    {/* Recessed Breach Interior Layer (Giant Octopus sits half-tucked inside the hull) */}
+    {/* Clipped Breach Interior Layer: keeps bobbing Giant Octopus strictly above the ship's bottom keel */}
     {children && (
-      <div className="absolute left-[18%] top-[44%] w-[32%] h-[46%] flex items-center justify-center z-10 overflow-visible">
+      <div
+        data-testid="shipwreck-breach-clip"
+        className="absolute left-[14%] top-[28%] bottom-[16%] w-[42%] flex items-end justify-center z-10 overflow-hidden"
+      >
         {children}
       </div>
     )}
@@ -709,7 +709,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
     >
       {/* Left shattered stern frame, overlapping lower keel & unbroken right hull wall */}
       <path
-        d="M 48 112 L 64 102 L 58 116 L 68 124 L 62 135 L 92 138 L 120 132 L 116 121 L 126 109 L 118 92 L 148 76 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
+        d="M 46 110 L 62 96 L 54 108 L 63 121 L 58 135 L 92 138 L 122 132 L 118 118 L 128 104 L 120 84 L 148 74 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
         fill="url(#extHullForeLip)"
         stroke="#78350f"
         strokeWidth="2.4"
@@ -731,7 +731,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
 
       {/* Jagged Splintered Breach Timbers */}
       <path
-        d="M 59 109 L 72 113 M 126 108 L 111 112 M 62 128 L 74 126 M 122 127 L 109 124 M 88 139 L 91 129"
+        d="M 57 104 L 70 109 M 128 102 L 113 107 M 60 126 L 72 124 M 124 125 L 111 122 M 88 139 L 91 129"
         stroke="#b45309"
         strokeWidth="2.2"
         strokeLinecap="round"
@@ -747,12 +747,5 @@ export const ShipwreckExteriorHullBreachSVG = ({
       <ellipse cx="222" cy="146" rx="14" ry="8" fill="#1e293b" stroke="#475569" strokeWidth="1.2" />
       <ellipse cx="204" cy="150" rx="10" ry="6" fill="#0f172a" stroke="#334155" strokeWidth="1.1" />
     </svg>
-
-    {/* Foreground Tentacle Overlay Layer (Wraps over outer hull timbers & deck rail) */}
-    {foregroundOverlay && (
-      <div className="absolute inset-0 pointer-events-none z-30 overflow-visible">
-        {foregroundOverlay}
-      </div>
-    )}
   </div>
 );

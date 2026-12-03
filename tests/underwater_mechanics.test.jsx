@@ -477,7 +477,8 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       );
       expect(screen.getByTestId('giant-octopus')).toBeDefined();
       expect(screen.getByTestId('giant-octopus').querySelector('svg')).not.toBeNull();
-      expect(screen.getByTestId('giant-octopus-tentacles')).toBeDefined();
+      const breachClip = screen.getByTestId('shipwreck-breach-clip');
+      expect(breachClip.className).toContain('overflow-hidden');
       expect(screen.getByText('🐙')).toBeDefined();
 
       rerender(<SeabedSandMoundSVG rewardId="doubloon" rewardEmoji="🪙" isMurkyFar={true} />);
