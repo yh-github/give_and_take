@@ -191,23 +191,23 @@ describe('Underwater GameInstance UI Integration', () => {
       });
 
       expect(screen.getByText('1/4')).toBeDefined();
-      const floatingPearl = screen.getByTestId('floating-item-pearl');
-      expect(floatingPearl).toBeDefined();
+      const sunkenPearl = screen.getByTestId('sunken-item-pearl');
+      expect(sunkenPearl).toBeDefined();
       expect(screen.queryByTestId('floating-item-fish')).toBeNull();
 
       await act(async () => {
-        fireEvent.click(floatingPearl);
+        fireEvent.click(sunkenPearl);
       });
       await act(async () => {
         vi.advanceTimersByTime(ACTION_ANIM_MS + 200);
       });
 
-      expect(screen.queryByTestId('floating-item-pearl')).toBeNull();
+      expect(screen.queryByTestId('sunken-item-pearl')).toBeNull();
       expect(screen.getByText('2/4')).toBeDefined();
       expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
     });
 
-    it('charges Option A air across underwater depths and floats dropped non-fish where drowned', async () => {
+    it('charges Option A air across underwater depths and sinks dropped non-fish to seabed', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'abyss-drown-seed');
@@ -309,10 +309,9 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(DROWNING_RETURN_DELAY_MS);
       });
 
-      const floatingPearl = screen.getByTestId('floating-item-pearl');
-      const wrapperTop = parseFloat(floatingPearl.parentElement.style.top || '0');
-      expect(wrapperTop).toBeGreaterThanOrEqual(24);
-      expect(wrapperTop).toBeLessThanOrEqual(88);
+      const sunkenPearl = screen.getByTestId('sunken-item-pearl');
+      const wrapperTop = parseFloat(sunkenPearl.parentElement.style.top || '0');
+      expect(wrapperTop).toBeGreaterThanOrEqual(91);
     });
 
     it('renders tent raft camp, waterless boat SVGs with separate BoatWakeEffect on far/near isometric lanes', async () => {
@@ -766,24 +765,27 @@ describe('Underwater GameInstance UI Integration', () => {
       expect(screen.queryByTestId('witch-cast-fx')).toBeNull();
       expect(screen.getByText('🧜‍♂️')).toBeDefined();
 
-      // Swim back to Raft -> Surfacing reverts Merman to Human with 20/20 air!
+      // Swim back to Raft -> Merman form persists on surfacing (no revert to Human)
       await act(async () => {
         fireEvent.click(screen.getByTestId('player-raft-camp'));
       });
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
-      expect(screen.queryByText('🧜‍♂️')).toBeNull();
-      expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
-
-      // Revisit Sea Witch without paying any items -> re-transforms to Merman for free!
-      await act(async () => {
-        fireEvent.click(screen.getByTestId('sea-witch-grotto'));
-      });
-      await act(async () => {
-        vi.advanceTimersByTime(1600);
-      });
       expect(screen.getByText('🧜‍♂️')).toBeDefined();
+
+      // Shipwreck exterior hull wrapper stays static background (no hover:scale-110 bulge)
+      const krakenWrapper = screen.getByTestId('entity-giant_octopus');
+      expect(krakenWrapper.className).not.toContain('hover:scale-110');
+      expect(krakenWrapper.className).toContain('pointer-events-none');
+
+      // Hermit Crab renders its guarded reward behind it (either reward sprite or murky ❓)
+      const crabEl = screen.getByTestId('entity-crab_z3_0');
+      const crabEnt = puzzle.puzzleEntities.find(e => e.id === 'crab_z3_0');
+      const crabRewardDef = underwater.items.find(i => i.id === crabEnt?.reward);
+      expect(
+        crabEl.textContent.includes(crabRewardDef?.emoji || '') || crabEl.textContent.includes('❓')
+      ).toBe(true);
     });
 
     it('opens Raft Storage Chest to store and retrieve single or stacked items without scattering them on the raft', async () => {
@@ -856,7 +858,7 @@ describe('Underwater GameInstance UI Integration', () => {
       expect(screen.queryByTestId('raft-chest-modal')).toBeNull();
     });
 
-    it('lets submerged hero drop selected non-fish into water and discard selected fish via Drop 1 pill', async () => {
+    it('lets submerged hero drop non-fish to seabed, float mermaid_voice, and discard fish via Drop 1 pill', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
       const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'water-drop-seed');
@@ -865,7 +867,7 @@ describe('Underwater GameInstance UI Integration', () => {
         targetSteps: 4,
         numDiggers: 0,
         puzzle,
-        inventory: ['pearl', 'fish'],
+        inventory: ['pearl', 'mermaid_voice', 'fish'],
         air: MAX_AIR,
         pathHistory: [{ x: 50, y: 45, zone: 2 }]
       });
@@ -883,16 +885,25 @@ describe('Underwater GameInstance UI Integration', () => {
         />
       );
 
-      // Select pearl -> drop in water -> spawns floating-item-pearl cleanly
+      // Select pearl -> drop in water -> sinks to seabed (sunken-item-pearl)
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /⚪/ }));
       });
       await act(async () => {
         fireEvent.click(screen.getByTestId('drop-in-water-btn'));
       });
-      expect(screen.getByTestId('floating-item-pearl')).toBeDefined();
+      expect(screen.getByTestId('sunken-item-pearl')).toBeDefined();
 
-      // Select fish -> drop in water -> swims away (not left floating!)
+      // Select mermaid_voice -> drop in water -> floats mid-water (floating-item-mermaid_voice)
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /🎵/ }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('drop-in-water-btn'));
+      });
+      expect(screen.getByTestId('floating-item-mermaid_voice')).toBeDefined();
+
+      // Select fish -> drop in water -> swims away (not left floating or sunken!)
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /🐟/ }));
       });
@@ -900,6 +911,7 @@ describe('Underwater GameInstance UI Integration', () => {
         fireEvent.click(screen.getByTestId('drop-in-water-btn'));
       });
       expect(screen.queryByTestId('floating-item-fish')).toBeNull();
+      expect(screen.queryByTestId('sunken-item-fish')).toBeNull();
       expect(screen.getByText('0/4')).toBeDefined();
     });
 

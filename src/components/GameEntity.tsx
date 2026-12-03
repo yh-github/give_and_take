@@ -125,6 +125,8 @@ export function GameEntity({
 
   const isDigger = Boolean(level.specialEntityTemplate && ent.id?.startsWith(level.specialEntityTemplate) && !ent.isGoal);
   const isClam = Boolean(ent.id?.startsWith('clam') || ent.id?.startsWith('giant_clam'));
+  const isCrab = Boolean(ent.id?.startsWith('crab'));
+  const isGiantOctopus = ent.id === 'giant_octopus';
   const isAquaticLevel = level.id === 'underwater' || level.id === 'shipwreck';
   const isChasm = Boolean(ent.isGatekeeper && ent.gateType === 'chasm');
   const isGuardian = Boolean(ent.isGatekeeper && ent.gateType === 'guardian');
@@ -166,7 +168,9 @@ export function GameEntity({
             ? 'cursor-default'
             : (isRock && isDefeated && segmentedRock)
               ? 'pointer-events-none'
-              : (isRock || isChasm) ? 'cursor-pointer' : 'hover:scale-110 cursor-pointer';
+              : isGiantOctopus
+                ? 'pointer-events-none'
+                : (isRock || isChasm) ? 'cursor-pointer' : 'hover:scale-110 cursor-pointer';
 
   const hasCustomCollar = Boolean((isRock || isChasm || ent.isExtraRock) && ent.collarBounds);
   const isGatekeeperRock =
@@ -301,7 +305,7 @@ export function GameEntity({
 
         {(!isDefeated || (segmentedRock && hasIntactSegments)) && isSelected && !ent.isPreset && !inInkFog && (
           <div
-            className={`absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} z-[100]`}
+            className={`pointer-events-auto absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} z-[100]`}
             style={segTooltipLeftPct !== null ? { left: `${segTooltipLeftPct}%`, transform: 'translateX(-50%)' } : undefined}
           >
             <div dir="ltr" className={`relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold animate-bounce gap-1 ${Object.keys(groupedReqs).length >= 4 ? 'flex-wrap justify-center max-w-[78cqw]' : 'whitespace-nowrap'}`}>
@@ -418,12 +422,12 @@ export function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated) 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch') 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
 
-            {!isAquaticLevel && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && (
+            {(!isAquaticLevel || isCrab) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && (
               isClam ? (
                 (!isDefeated && rewardItem && isBuried && isSelected) ? (
                   <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-[7cqw] drop-shadow-md pointer-events-none z-20 animate-bounce">❓</div>
@@ -635,6 +639,11 @@ export function GameEntity({
                         rewardEmoji={!isDefeated && !isBuried ? rewardItem?.emoji : null}
                         isMurkyFar={isMurkyFar}
                       />
+                    ) : isCrab ? (
+                      <div className="relative inline-flex flex-col items-center">
+                        <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
+                        <div className="w-9 h-2 rounded-full bg-slate-950/80 blur-[1px] -mt-1.5 pointer-events-none" />
+                      </div>
                     ) : (
                       <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     )
@@ -684,6 +693,11 @@ export function GameEntity({
                         rewardEmoji={!isDefeated && !isBuried ? rewardItem?.emoji : null}
                         isMurkyFar={isMurkyFar}
                       />
+                    ) : isCrab ? (
+                      <div className="relative inline-flex flex-col items-center">
+                        <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
+                        <div className="w-9 h-2 rounded-full bg-slate-950/80 blur-[1px] -mt-1.5 pointer-events-none" />
+                      </div>
                     ) : (
                       <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     )

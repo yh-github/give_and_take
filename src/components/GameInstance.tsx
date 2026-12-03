@@ -61,6 +61,7 @@ import {
 } from '../logic/rules.ts';
 import {
   canDirectGrabFish,
+  computeSeabedSinkPos,
   createSpookedFishState,
   findInterceptedFish,
   getAquaticHeroFace,
@@ -79,6 +80,7 @@ import {
   isAtAirRefillZone,
   isDivingLevel,
   isFishItem,
+  isFloatingUnderwaterItem,
   isHeavyDivingLoad,
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
@@ -2101,7 +2103,8 @@ export function GameInstance({
       keepItemId,
       outOfAirModal.dropPos,
       Date.now(),
-      getOutOfAirDropBounds(level)
+      getOutOfAirDropBounds(level),
+      { sinkToSeabed: level.id === 'underwater' }
     );
 
     inventoryRef.current = nextInventory;
@@ -2539,7 +2542,7 @@ export function GameInstance({
   };
 
   const raftChestItems = useMemo(
-    () => (level.id === 'underwater' ? campItems.filter((ci) => !ci.isFloating) : []),
+    () => (level.id === 'underwater' ? campItems.filter((ci) => !ci.isFloating && !ci.isSunken) : []),
     [level.id, campItems]
   );
 
@@ -2575,7 +2578,7 @@ export function GameInstance({
 
   const handleTakeFromRaftChest = useCallback((itemId: string, moveAll = false): boolean => {
     if (level.id !== 'underwater' || isVictorious || isDemonstrating || isAnimatingLoot) return false;
-    const matching = (stateRefs.current.campItems || []).filter((ci) => !ci.isFloating && ci.id === itemId);
+    const matching = (stateRefs.current.campItems || []).filter((ci) => !ci.isFloating && !ci.isSunken && ci.id === itemId);
     if (matching.length === 0) return false;
     const takeCount = moveAll ? matching.length : 1;
     const { fits } = canFitInInventory(inventoryRef.current, [], itemId, undefined, takeCount);
@@ -2619,11 +2622,20 @@ export function GameInstance({
       return;
     }
 
-    const dropX = Number(Math.max(14, Math.min(86, curPos.x)).toFixed(2));
-    const dropY = Number(Math.max(24, Math.min(88, curPos.y)).toFixed(2));
+    if (isFloatingUnderwaterItem(itemId)) {
+      const dropX = Number(Math.max(14, Math.min(86, curPos.x)).toFixed(2));
+      const dropY = Number(Math.max(24, Math.min(88, curPos.y)).toFixed(2));
+      setCampItems((prev) => [
+        ...prev,
+        { id: itemId, x: dropX, y: dropY, uid: Date.now() + Math.random(), isFloating: true, isSunken: false }
+      ]);
+      return;
+    }
+
+    const sinkPos = computeSeabedSinkPos(curPos.x, 0);
     setCampItems((prev) => [
       ...prev,
-      { id: itemId, x: dropX, y: dropY, uid: Date.now() + Math.random(), isFloating: true }
+      { id: itemId, x: sinkPos.x, y: sinkPos.y, uid: Date.now() + Math.random(), isFloating: false, isSunken: true }
     ]);
   }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, outOfAirModal, fishingCatch, saveHistory, pathHistory, effectiveCampPos, triggerAirLossBubbles]);
 

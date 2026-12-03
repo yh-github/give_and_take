@@ -280,7 +280,7 @@ export function evaluateEntityTrade(
 
   if (isSeaWitchUnderwater) {
     if (state.isTransformed) {
-      // Already Merman: cannot transform again (only surfacing reverts Merman -> Human)
+      // Already Merman: persists across surfacing unless a custom returnRequires path exists
       if (!Array.isArray(entity.returnRequires) || entity.returnRequires.length === 0) {
         return {
           canDefeat: false,

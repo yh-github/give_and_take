@@ -65,6 +65,7 @@ export interface TranslationDictionary {
   outOfAirRestartBtn: string;
   outOfAirKeepBadge: string;
   outOfAirDropFloat: string;
+  outOfAirDropSink?: string;
   outOfAirFishGone: string;
   outOfAirSurfaceBtn: string;
   fishingTapNow: string;

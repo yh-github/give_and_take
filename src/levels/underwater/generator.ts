@@ -24,11 +24,11 @@ const SAND_MOUND_ITEMS: ReadonlyArray<{ id: string; emoji: string; name: string 
  *   surface boats for human trinkets, trades trinkets to 3 circling Mermaids
  *   for 3x Mermaid Song (`mermaid_voice`), and pays the Sea Witch (`sea_witch`)
  *   to unlock Merman form (infinite air, zero weight slowdown).
- * - Act 2: Surfacing reverts Merman -> Human (free re-transform at Sea Witch).
- *   In the Abyssal Trench (y > 72), player gathers seabed catalysts (`sea_kelp`,
- *   `starfish`, `doubloon`) and trades with Giant Clams & Hermit Crabs to gather
- *   the 8-item offering (across 4 unique slots) demanded by the Giant Octopus
- *   (`giant_octopus`) blocking the exterior Shipwreck hull breach.
+ * - Act 2: Merman form persists on surfacing (free air refill, no re-transform tax).
+ *   In the Abyssal Trench (y > 72), player gathers seabed catalysts or trades directly
+ *   with Giant Clams & Hermit Crabs (optional buried sand mounds hide doubloon/starfish
+ *   shortcuts) to gather the 8-item offering (across 4 unique slots) demanded by the
+ *   Giant Octopus (`giant_octopus`) blocking the exterior Shipwreck hull breach.
  */
 export function generateUnderwaterPuzzle(
   level: LevelDefinition,
@@ -119,12 +119,14 @@ export function generateUnderwaterPuzzle(
       : (isHard || isExpert)
         ? t3[0]
         : t2[0];
+    const extraEasyTrinket = isEasy ? (t1[1] || t1[0]) : null;
     const expertTraderTrinket = isExpert ? (t2[1] || t2[0]) : null;
 
     const boatOfferedItems = Array.from(
       new Set([
         ...shuffledMermaidReqs.flat(),
         krakenBoatTrinket,
+        ...(extraEasyTrinket ? [extraEasyTrinket] : []),
         ...(expertTraderTrinket ? [expertTraderTrinket] : [])
       ])
     );
@@ -221,9 +223,14 @@ export function generateUnderwaterPuzzle(
       });
     }
 
-    const fallbackCreatureNodes = [
+    // Crabs prefer grounded seabed floor nodes (y >= 88) before rocky side ledges
+    const rawFallbackNodes = [
       ...shuffledClamNodes.slice(Math.min(clampedDiggers, shuffledClamNodes.length)),
       ...z3CreatureNodes
+    ];
+    const fallbackCreatureNodes = [
+      ...rawFallbackNodes.filter((n) => n.y >= 88),
+      ...rawFallbackNodes.filter((n) => n.y < 88)
     ];
     const crabTraders: PuzzleEntity[] = [];
     fallbackCreatureNodes.slice(0, 5 - clamTraders.length).forEach((node, idx) => {
@@ -256,8 +263,8 @@ export function generateUnderwaterPuzzle(
     let krakenReqs: string[];
 
     if (isEasy) {
-      // Easy: 3x Fish + 2x T1 Boat Trinket + 1x Doubloon (sand mound) + 2x Relic A (1-step fish -> relic) = 8 items
-      realPool[0].requires = ['fish'];
+      // Easy (solvable without mounds): realPool[0] takes fish OR optional doubloon -> 2x Relic A
+      realPool[0].requires = ['fish', 'doubloon'];
       realPool[0].reqType = 'OR';
       realPool[0].reward = finalRelicA;
       realPool[0].rewardCount = 2;
@@ -273,17 +280,17 @@ export function generateUnderwaterPuzzle(
       krakenReqs = [
         'fish', 'fish', 'fish',
         krakenBoatTrinket, krakenBoatTrinket,
-        'doubloon',
+        extraEasyTrinket || t1[0],
         finalRelicA, finalRelicA
       ];
     } else if (isHard) {
-      // Hard: 3x Lanternfish + 2x T3 Boat Trinket + 2x Relic A (blowfish -> A) + 1x 2-step Relic B (doubloon -> mid -> B) = 8 items
-      realPool[0].requires = ['blowfish'];
+      // Hard (solvable without mounds): optional doubloon/starfish mounds skip Lanternfish/Goldfish steps
+      realPool[0].requires = ['blowfish', 'doubloon'];
       realPool[0].reqType = 'OR';
       realPool[0].reward = finalRelicA;
       realPool[0].rewardCount = 2;
 
-      realPool[1].requires = ['doubloon'];
+      realPool[1].requires = ['gold_fish', 'starfish'];
       realPool[1].reqType = 'OR';
       realPool[1].reward = midRelicB;
       realPool[1].rewardCount = 1;
@@ -300,7 +307,7 @@ export function generateUnderwaterPuzzle(
         decoyClam.rewardCount = 1;
       }
       if (secondDecoyClam) {
-        secondDecoyClam.requires = ['doubloon'];
+        secondDecoyClam.requires = ['gold_fish'];
         secondDecoyClam.reqType = 'OR';
         secondDecoyClam.reward = unusedDecoyReward;
         secondDecoyClam.rewardCount = 1;
@@ -319,8 +326,8 @@ export function generateUnderwaterPuzzle(
         finalRelicB
       ];
     } else if (isExpert) {
-      // Expert: 2x Lanternfish + 2x T3 Boat Trinket + 2x Relic A (2-step boat trinket -> midA -> 2x A) + 2x Relic B (2-step doubloon -> midB -> 2x B) = 8 items
-      realPool[0].requires = [expertTraderTrinket || krakenBoatTrinket];
+      // Expert (solvable without mounds): optional doubloon/starfish mounds shortcut 2-step relic chains
+      realPool[0].requires = [expertTraderTrinket || krakenBoatTrinket, 'doubloon'];
       realPool[0].reqType = 'OR';
       realPool[0].reward = midRelicA;
       realPool[0].rewardCount = 1;
@@ -330,7 +337,7 @@ export function generateUnderwaterPuzzle(
       realPool[1].reward = finalRelicA;
       realPool[1].rewardCount = 2;
 
-      realPool[2].requires = ['doubloon'];
+      realPool[2].requires = ['blowfish', 'starfish'];
       realPool[2].reqType = 'OR';
       realPool[2].reward = midRelicB;
       realPool[2].rewardCount = 1;
@@ -366,8 +373,8 @@ export function generateUnderwaterPuzzle(
         finalRelicB, finalRelicB
       ];
     } else {
-      // Normal: 3x Goldfish + 2x T2 Boat Trinket + 1x Doubloon (sand mound) + 2x Relic A (2-step goldfish -> midA -> 2x A) = 8 items
-      realPool[0].requires = ['gold_fish'];
+      // Normal (solvable without mounds): optional doubloon/starfish mounds skip Goldfish trades
+      realPool[0].requires = ['gold_fish', 'doubloon'];
       realPool[0].reqType = 'OR';
       realPool[0].reward = midRelicA;
       realPool[0].rewardCount = 1;
@@ -376,6 +383,11 @@ export function generateUnderwaterPuzzle(
       realPool[1].reqType = 'OR';
       realPool[1].reward = finalRelicA;
       realPool[1].rewardCount = 2;
+
+      realPool[2].requires = ['gold_fish', 'starfish'];
+      realPool[2].reqType = 'OR';
+      realPool[2].reward = finalRelicB;
+      realPool[2].rewardCount = 1;
 
       if (decoyClam) {
         decoyClam.requires = ['gold_fish'];
@@ -389,7 +401,7 @@ export function generateUnderwaterPuzzle(
         secondDecoyClam.reward = unusedDecoyReward;
         secondDecoyClam.rewardCount = 1;
       }
-      for (let i = 2; i < realPool.length; i++) {
+      for (let i = 3; i < realPool.length; i++) {
         realPool[i].requires = ['starfish'];
         realPool[i].reqType = 'OR';
         realPool[i].reward = unusedDecoyReward;
@@ -399,8 +411,8 @@ export function generateUnderwaterPuzzle(
       krakenReqs = [
         'gold_fish', 'gold_fish', 'gold_fish',
         krakenBoatTrinket, krakenBoatTrinket,
-        'doubloon',
-        finalRelicA, finalRelicA
+        finalRelicA, finalRelicA,
+        finalRelicB
       ];
     }
 
@@ -426,7 +438,15 @@ export function generateUnderwaterPuzzle(
     sanitizedEntities.boatOfferedItems = boatOfferedItems;
     sanitizedEntities.boatTradeMap = boatTradeMap;
 
-    const solved = solvePuzzle(startItems, sanitizedEntities, 'giant_octopus', level, {
+    // Buried sand mounds are strictly optional shortcuts: verify solvability on non-mound entities
+    const nonMoundEntities: PuzzleEntityArray = sanitizedEntities.filter(
+      (e) => e.isPreset !== 'sand_mound'
+    );
+    nonMoundEntities.boatOfferedItem = boatOfferedItems[0];
+    nonMoundEntities.boatOfferedItems = boatOfferedItems;
+    nonMoundEntities.boatTradeMap = boatTradeMap;
+
+    const solved = solvePuzzle(startItems, nonMoundEntities, 'giant_octopus', level, {
       boatOfferedItems,
       boatTradeMap
     });

@@ -98,8 +98,8 @@ export function Hero({
               height: `${24 + lanternfishLightCount * 12}cqw`,
               opacity: heroGlowOpacity,
               background:
-                'radial-gradient(circle, rgba(254,240,138,0.46) 0%, rgba(103,232,249,0.26) 48%, rgba(34,211,238,0.08) 78%, rgba(34,211,238,0) 100%)',
-              boxShadow: `0 0 ${14 + lanternfishLightCount * 8}px rgba(103,232,249,0.4)`
+                'radial-gradient(circle, rgba(254,240,138,0.56) 0%, rgba(103,232,249,0.34) 48%, rgba(34,211,238,0.12) 78%, rgba(34,211,238,0) 100%)',
+              boxShadow: `0 0 ${16 + lanternfishLightCount * 8}px rgba(103,232,249,0.5)`
             }}
           />
         )}

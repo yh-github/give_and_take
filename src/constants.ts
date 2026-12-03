@@ -4,7 +4,7 @@ export const MAX_AIR = 20;
 export const UNDERWATER_SURFACE_Y = 15.5;
 export const UNDERWATER_FREE_CARRY_ITEMS = 3;
 export const UNDERWATER_HEAVY_ITEM_THRESHOLD = 4;
-export const SURFACING_REVERTS_MERMAN = true;
+export const SURFACING_REVERTS_MERMAN = false;
 export const RESERVED_TOOL_ITEMS = ['pickaxe', 'key'] as const;
 export const NON_STANDARD_START_ITEMS = ['fish', 'pickaxe', 'key'] as const;
 

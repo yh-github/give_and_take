@@ -236,11 +236,28 @@ export function getWaterlineSplashPoint(
   return null;
 }
 
+export function isFloatingUnderwaterItem(itemId: string): boolean {
+  return itemId === 'mermaid_voice';
+}
+
+export function computeSeabedSinkPos(x: number, idx = 0): Point2D {
+  let sinkX = clamp(x, 14, 86);
+  if (sinkX >= 41 && sinkX <= 59) {
+    sinkX = sinkX < 50 ? 37 : 63;
+  }
+  const sinkY = 92.5 + (idx % 2) * 1.8;
+  return {
+    x: Number(sinkX.toFixed(2)),
+    y: Number(sinkY.toFixed(2))
+  };
+}
+
 export function isCampItemFloating(
   level: Pick<LevelDefinition, 'id'> | null | undefined,
-  item: Pick<CampItemState, 'x' | 'y' | 'isFloating'>,
+  item: Pick<CampItemState, 'x' | 'y' | 'isFloating' | 'isSunken'>,
   campPos: Point2D
 ): boolean {
+  if (item.isSunken) return false;
   if (item.isFloating) return true;
   if (level?.id === 'underwater') {
     return item.y > campPos.y + 4;
@@ -604,14 +621,16 @@ export function shouldSpookFishFromPoint(
  * when running out of air underwater:
  * - If holding 0 or 1 item, nothing is dropped.
  * - If holding 2+ items, the chosen item stays in inventory, dropped fish swim away
- *   (removed from game), and remaining non-fish items float where they were dropped.
+ *   (removed from game), unique Mermaid Songs float where dropped, and all other
+ *   non-fish items sink to the seabed when `options.sinkToSeabed` is enabled.
  */
 export function resolveOutOfAirDrop(
   inventory: readonly string[],
   keepItemId: string | null,
   dropPos: Point2D,
   uidBase = Date.now(),
-  yBounds: { min: number; max: number } = { min: 22, max: 68 }
+  yBounds: { min: number; max: number } = { min: 22, max: 68 },
+  options?: { sinkToSeabed?: boolean }
 ): OutOfAirDropResolution {
   if (inventory.length <= 1) {
     return {
@@ -640,16 +659,29 @@ export function resolveOutOfAirDrop(
   const baseX = clamp(dropPos?.x ?? 50, 14, 86);
   const baseY = clamp(dropPos?.y ?? 35, yBounds.min, yBounds.max);
   const count = nonFishDropped.length;
+  const sinkToSeabed = Boolean(options?.sinkToSeabed);
 
   const droppedFloatingItems: CampItemState[] = nonFishDropped.map((itemId, idx) => {
     const spreadX = (idx - (count - 1) / 2) * 8;
     const staggerY = count > 1 ? (idx % 2 === 0 ? -2 : 2) : 0;
+    if (sinkToSeabed && !isFloatingUnderwaterItem(itemId)) {
+      const sinkPos = computeSeabedSinkPos(baseX + spreadX, idx);
+      return {
+        uid: uidBase + idx + 1,
+        id: itemId,
+        x: sinkPos.x,
+        y: sinkPos.y,
+        isFloating: false,
+        isSunken: true
+      };
+    }
     return {
       uid: uidBase + idx + 1,
       id: itemId,
       x: Number(clamp(baseX + spreadX, 14, 86).toFixed(2)),
       y: Number(clamp(baseY + staggerY, yBounds.min, yBounds.max).toFixed(2)),
-      isFloating: true
+      isFloating: true,
+      ...(sinkToSeabed ? { isSunken: false } : {})
     };
   });
 

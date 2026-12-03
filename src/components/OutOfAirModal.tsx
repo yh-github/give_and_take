@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { isFishItem } from '../logic/underwater.ts';
+import { isFishItem, isFloatingUnderwaterItem } from '../logic/underwater.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import type { LanguageCode, LevelDefinition, TranslationDictionary } from '../types/index.ts';
 
@@ -159,23 +159,34 @@ export function OutOfAirModal({
                     </span>
                     <span className="text-xs sm:text-sm font-bold text-white leading-tight">{entry.name}</span>
 
-                    {selectedKeepId !== null && (
-                      <span
-                        className={`mt-0.5 text-[10px] font-black px-2 py-0.5 rounded-full ${
-                          isSelected
-                            ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/60'
+                    {selectedKeepId !== null && (() => {
+                      const sinksHere =
+                        level.id === 'underwater' &&
+                        !isSelected &&
+                        !entry.isFish &&
+                        !isFloatingUnderwaterItem(entry.itemId);
+                      return (
+                        <span
+                          className={`mt-0.5 text-[10px] font-black px-2 py-0.5 rounded-full ${
+                            isSelected
+                              ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/60'
+                              : entry.isFish
+                                ? 'bg-rose-900/60 text-rose-200 border border-rose-500/50'
+                                : sinksHere
+                                  ? 'bg-slate-800/85 text-amber-200 border border-amber-400/40'
+                                  : 'bg-sky-900/70 text-cyan-200 border border-cyan-400/40'
+                          }`}
+                        >
+                          {isSelected
+                            ? `✓ ${dict.outOfAirKeepBadge}`
                             : entry.isFish
-                              ? 'bg-rose-900/60 text-rose-200 border border-rose-500/50'
-                              : 'bg-sky-900/70 text-cyan-200 border border-cyan-400/40'
-                        }`}
-                      >
-                        {isSelected
-                          ? `✓ ${dict.outOfAirKeepBadge}`
-                          : entry.isFish
-                            ? `💨 ${dict.outOfAirFishGone}`
-                            : `🫧 ${dict.outOfAirDropFloat}`}
-                      </span>
-                    )}
+                              ? `💨 ${dict.outOfAirFishGone}`
+                              : sinksHere
+                                ? `⚓ ${dict.outOfAirDropSink || dict.outOfAirDropFloat}`
+                                : `🫧 ${dict.outOfAirDropFloat}`}
+                        </span>
+                      );
+                    })()}
                   </button>
                 );
               })}

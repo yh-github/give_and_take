@@ -613,10 +613,10 @@ export const ShipwreckExteriorHullBreachSVG = ({
   className = 'w-56 h-36 sm:w-64 sm:h-40',
   children
 }: ShipwreckExteriorHullBreachSVGProps) => (
-  <div className={`relative ${className} select-none`}>
+  <div className={`relative ${className} select-none pointer-events-none`}>
     <svg
       viewBox="0 0 180 110"
-      className="w-full h-full overflow-visible drop-shadow-[0_10px_20px_rgba(2,6,23,0.9)]"
+      className="w-full h-full overflow-visible pointer-events-none drop-shadow-[0_10px_20px_rgba(2,6,23,0.9)]"
     >
       <defs>
         <linearGradient id="extHullTimber" x1="0%" y1="0%" x2="100%" y2="100%">

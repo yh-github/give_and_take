@@ -255,10 +255,8 @@ describe('Solver Comprehensive Regression Suite', () => {
     expect(boatCombTrades.length).toBeGreaterThanOrEqual(2);
     expect(sol.path.some(p => p.entityId === 'sea_witch')).toBe(true);
     expect(sol.path[sol.path.length - 1].entityId).toBe('giant_octopus');
-    // Final delivery happens while transformed as Merman (even if a boat trade occurred earlier)
-    const lastBoatIdx = sol.path.map(p => Boolean(p.isBoatTrade)).lastIndexOf(true);
-    const lastWitchIdx = sol.path.map(p => p.entityId === 'sea_witch').lastIndexOf(true);
-    expect(lastWitchIdx).toBeGreaterThan(lastBoatIdx);
+    // Surfacing for boat trades preserves unlocked/transformed Merman form without extra Witch revisits
+    expect(sol.path.filter(p => p.entityId === 'sea_witch')).toHaveLength(1);
   });
 
   it('unlocks gatekeeper source zone on reverse access across loops (matching computeUnlockedZones)', () => {

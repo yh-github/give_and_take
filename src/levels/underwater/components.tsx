@@ -1,5 +1,5 @@
 import React from 'react';
-import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
+import { SpriteIcon, SvgEmbeddedSprite } from '../../components/sprites/SpriteIcon.tsx';
 import {
   SeaWitchSVG,
   InteractiveKelpSVG,
@@ -148,9 +148,9 @@ export const UnderwaterBackground = () => (
           opacity="0.94"
         />
         <path
-          d="M 0 226 Q 16 222 27 228 Q 19 233 0 232 Z"
+          d="M 0 232 Q 16 228 29 235 Q 19 242 0 240 Z"
           fill="#1e293b"
-          opacity="0.85"
+          opacity="0.9"
         />
         <path
           d="M 10 256 Q 28 251 40 258 Q 28 263 10 262 Z"
@@ -163,9 +163,9 @@ export const UnderwaterBackground = () => (
           opacity="0.94"
         />
         <path
-          d="M 100 228 Q 84 224 74 230 Q 82 235 100 234 Z"
+          d="M 100 232 Q 84 228 71 235 Q 81 242 100 240 Z"
           fill="#1e293b"
-          opacity="0.85"
+          opacity="0.9"
         />
 
         {/* Swaying Algae & Seaweed Ribbons Along Reef Shelves */}
@@ -242,8 +242,8 @@ export const UnderwaterBackground = () => (
       ))}
     </div>
 
-    {/* === 4. Abyssal Seabed Dunes, Coral Spurs & Sunken Pirate Galleon SVG (y: 85% - 100%) === */}
-    <svg className="absolute bottom-0 left-0 w-full h-[15%] z-10" viewBox="0 0 200 100" preserveAspectRatio="none">
+    {/* === 4. Abyssal Seabed Dunes, Coral Spurs & Sunken Pirate Galleon SVG (y: 81% - 100%) === */}
+    <svg className="absolute bottom-0 left-0 w-full h-[19%] z-10" viewBox="0 0 200 100" preserveAspectRatio="none">
       <defs>
         <linearGradient id="deepSandBack" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#0f172a" />
@@ -262,9 +262,9 @@ export const UnderwaterBackground = () => (
       </defs>
 
       <path
-        d="M -10 42 Q 35 24 85 38 Q 135 50 175 28 Q 192 22 210 34 L 210 100 L -10 100 Z"
+        d="M -10 26 Q 35 14 85 24 Q 135 34 175 18 Q 192 14 210 22 L 210 100 L -10 100 Z"
         fill="url(#deepSandBack)"
-        opacity="0.9"
+        opacity="0.92"
       />
 
       {/* Distant Underwater Wreck Silhouette on the Left Ridge */}
@@ -365,22 +365,24 @@ export const GiantOctopusBreachSVG = ({
 }: GiantOctopusBreachSVGProps) => (
   <div
     data-testid="giant-octopus"
-    className={`relative flex items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
+    className="relative flex items-center justify-center pointer-events-none"
   >
     <ShipwreckExteriorHullBreachSVG isOpen={isDefeated}>
       <div
         className={`flex items-center justify-center transition-all duration-700 ease-in-out ${
           isDefeated
-            ? 'translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
-            : isMurkyFar
-              ? 'translate-y-[8%] opacity-80 scale-95'
-              : 'translate-y-[8%] animate-bob'
+            ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
+            : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[8%] ${
+                isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
+              }`
         }`}
       >
         <span
           role="img"
           aria-label="Giant Octopus"
-          className="text-[16cqw] leading-none drop-shadow-[0_4px_14px_rgba(168,85,247,0.75)] select-none"
+          className={`text-[16cqw] leading-none drop-shadow-[0_4px_14px_rgba(168,85,247,0.75)] select-none ${
+            isAlerting ? 'animate-troll-mad' : ''
+          }`}
         >
           🐙
         </span>
@@ -398,8 +400,8 @@ export interface SeabedSandMoundSVGProps {
 }
 
 /**
- * Half-buried seabed sand mound concealing classic sunken salvage (doubloon / starfish).
- * Reveals only a faint sand glint in deep murky darkness until you swim close or carry a Lanternfish.
+ * Half-buried seabed sand mound mostly covering an optional sunken shortcut item
+ * so only a small tilted corner peeks above the sand crest with no '?' or glowing marker.
  */
 export const SeabedSandMoundSVG = ({
   rewardId = null,
@@ -409,40 +411,37 @@ export const SeabedSandMoundSVG = ({
   isMurkyFar = false
 }: SeabedSandMoundSVGProps) => (
   <div data-testid="seabed-sand-mound" className="relative flex flex-col items-center justify-center">
-    <svg viewBox="0 0 90 64" className="w-16 h-12 sm:w-20 sm:h-14 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] overflow-visible">
-      <ellipse cx="45" cy="54" rx="38" ry="8" fill="#020617" opacity="0.65" />
+    <svg viewBox="0 0 90 56" className="w-16 h-10 sm:w-20 sm:h-12 drop-shadow-[0_4px_10px_rgba(0,0,0,0.8)] overflow-visible">
+      <ellipse cx="45" cy="48" rx="36" ry="7" fill="#020617" opacity="0.6" />
+      {/* Back sand swell */}
       <path
-        d="M 8 54 Q 24 28 46 30 Q 68 32 82 54 Q 46 60 8 54 Z"
+        d="M 10 48 Q 28 30 46 31 Q 64 32 80 48 Z"
+        fill="#1e293b"
+      />
+
+      {/* Buried salvage item tucked deep inside sand so only the top corner peeks out */}
+      {!isDefeated && rewardEmoji && (
+        <g transform="rotate(-22 46 35)" opacity={isMurkyFar ? 0.38 : 0.84}>
+          <SvgEmbeddedSprite
+            id={rewardId || 'doubloon'}
+            spriteSrc={rewardSpriteSrc}
+            emoji={rewardEmoji || '🪙'}
+            x={46}
+            y={35}
+            size={21}
+          />
+        </g>
+      )}
+
+      {/* Foreground seabed sand crest overlapping lower ~65-70% of the buried item */}
+      <path
+        d="M 8 48 Q 24 31 46 33 Q 68 34 82 48 Q 46 54 8 48 Z"
         fill="#334155"
         stroke="#475569"
-        strokeWidth="1.8"
+        strokeWidth="1.5"
       />
-      <path d="M 18 48 Q 44 38 70 48" fill="none" stroke="#64748b" strokeWidth="1.2" opacity="0.6" />
-      {!isDefeated && (
-        <circle
-          cx="46"
-          cy="34"
-          r={isMurkyFar ? 5 : 9}
-          fill={isMurkyFar ? '#38bdf8' : '#fde047'}
-          opacity={isMurkyFar ? 0.35 : 0.45}
-        />
-      )}
+      <path d="M 18 44 Q 44 37 70 44" fill="none" stroke="#64748b" strokeWidth="1" opacity="0.45" />
     </svg>
-    {!isDefeated && (
-      <div
-        className={`absolute top-1.5 left-1/2 -translate-x-1/2 pointer-events-none flex items-center justify-center transition-all ${
-          isMurkyFar ? 'text-sm opacity-75 text-cyan-200' : 'text-xl sm:text-2xl -rotate-12'
-        }`}
-      >
-        {isMurkyFar ? (
-          <span className="bg-slate-900/85 border border-cyan-400/50 rounded-full w-6 h-6 flex items-center justify-center text-xs font-black">
-            ?
-          </span>
-        ) : (
-          <SpriteIcon id={rewardId || 'doubloon'} spriteSrc={rewardSpriteSrc} emoji={rewardEmoji || '🪙'} />
-        )}
-      </div>
-    )}
   </div>
 );
 

@@ -21,6 +21,7 @@ import {
 } from '../src/levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../src/levels/sea_shared/components.tsx';
 import { generateUnderwaterPuzzle } from '../src/levels/underwater/generator.ts';
+import { solvePuzzle } from '../src/logic/solver.ts';
 import {
   HUMAN_TRINKET_IDS,
   canDirectGrabFish,
@@ -124,9 +125,17 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
           expect(puzzle.solution.some(step => step.entityId === 'sea_witch')).toBe(true);
           expect(puzzle.solution.some(step => step.entityId === 'giant_octopus')).toBe(true);
 
-          // Grounded half-buried sand mounds (2 per map) & real + decoy Clams on Normal+
+          // Grounded half-buried sand mounds (2 per map, strictly optional shortcuts) & real + decoy Clams on Normal+
           const mounds = puzzle.puzzleEntities.filter(e => e.isPreset === 'sand_mound');
           expect(mounds.length).toBe(2);
+          const nonMoundSol = solvePuzzle(
+            puzzle.startItems,
+            puzzle.puzzleEntities.filter(e => e.isPreset !== 'sand_mound'),
+            'giant_octopus',
+            underwater,
+            { boatOfferedItems: puzzle.boatOfferedItems, boatTradeMap: puzzle.boatTradeMap }
+          );
+          expect(nonMoundSol).not.toBeNull();
           if (targetSteps >= 6) {
             const clams = puzzle.puzzleEntities.filter(e => e.id.startsWith('clam_'));
             expect(clams.length).toBeGreaterThanOrEqual(2);
@@ -179,19 +188,24 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       const underwaterBounds = getOutOfAirDropBounds(LEVEL_REGISTRY.underwater);
       expect(underwaterBounds).toEqual({ min: 24, max: 88 });
       const multi = resolveOutOfAirDrop(
-        ['comb', 'fish', 'blowfish', 'pearl'],
+        ['comb', 'fish', 'blowfish', 'mermaid_voice', 'pearl'],
         'comb',
         { x: 50, y: 60 },
         1000,
-        underwaterBounds
+        underwaterBounds,
+        { sinkToSeabed: true }
       );
       expect(multi.nextInventory).toEqual(['comb']);
       expect(multi.discardedFishCount).toBe(2);
-      expect(multi.droppedFloatingItems).toHaveLength(1);
-      expect(multi.droppedFloatingItems[0].id).toBe('pearl');
-      expect(multi.droppedFloatingItems[0].y).toBeGreaterThanOrEqual(24);
-      expect(multi.droppedFloatingItems[0].y).toBeLessThanOrEqual(88);
-      expect(multi.droppedFloatingItems[0].isFloating).toBe(true);
+      expect(multi.droppedFloatingItems).toHaveLength(2);
+      const droppedVoice = multi.droppedFloatingItems.find(d => d.id === 'mermaid_voice');
+      const droppedPearl = multi.droppedFloatingItems.find(d => d.id === 'pearl');
+      expect(droppedVoice?.isFloating).toBe(true);
+      expect(droppedVoice?.y).toBeGreaterThanOrEqual(24);
+      expect(droppedVoice?.y).toBeLessThanOrEqual(88);
+      expect(droppedPearl?.isFloating).toBe(false);
+      expect(droppedPearl?.isSunken).toBe(true);
+      expect(droppedPearl?.y).toBeGreaterThanOrEqual(91);
     });
 
     it('evaluates timing-ring fishing catch windows accurately across tiers', () => {
@@ -368,11 +382,11 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
   });
 
   describe('OutOfAirModal, AirIndicator, FishingCatchOverlay & SunkenVaultSVG', () => {
-    it('requires selecting 1 item when holding multiple items and shows fish/float status', () => {
+    it('requires selecting 1 item when holding multiple items and shows fish/float/sink status', () => {
       const onConfirmKeep = vi.fn();
       render(
         <OutOfAirModal
-          items={['comb', 'fish', 'pearl']}
+          items={['comb', 'fish', 'mermaid_voice', 'pearl']}
           level={LEVEL_REGISTRY.underwater}
           dict={STRINGS.en}
           lang="en"
@@ -388,6 +402,7 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(screen.getByText(`✓ ${STRINGS.en.outOfAirKeepBadge}`)).toBeDefined();
       expect(screen.getByText(`💨 ${STRINGS.en.outOfAirFishGone}`)).toBeDefined();
       expect(screen.getByText(`🫧 ${STRINGS.en.outOfAirDropFloat}`)).toBeDefined();
+      expect(screen.getByText(`⚓ ${STRINGS.en.outOfAirDropSink}`)).toBeDefined();
 
       fireEvent.click(confirmBtn);
       expect(onConfirmKeep).toHaveBeenCalledWith('comb');
@@ -465,8 +480,11 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(screen.getByText('🐙')).toBeDefined();
 
       rerender(<SeabedSandMoundSVG rewardId="doubloon" rewardEmoji="🪙" isMurkyFar={true} />);
-      expect(screen.getByTestId('seabed-sand-mound')).toBeDefined();
-      expect(screen.getByText('?')).toBeDefined();
+      const moundEl = screen.getByTestId('seabed-sand-mound');
+      expect(moundEl).toBeDefined();
+      expect(screen.queryByText('?')).toBeNull();
+      expect(moundEl.querySelector('svg')).not.toBeNull();
+      expect(moundEl.querySelector('svg text, svg [data-sprite-id]')).not.toBeNull();
 
       rerender(
         <SunkenVaultSVG reqEmojis={['⚪', '⭐']} isDefeated={true} isMurkyFar={false} />

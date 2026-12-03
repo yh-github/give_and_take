@@ -73,13 +73,13 @@ export const mapNodes: MapNode[] = [
   { x: 32, y: 53, zone: 2, orbit: { rx: 22, ry: 8, duration: 9.2, delay: -4.5 } },
   { x: 50, y: 63, zone: 2, id: 'sea_witch' },
   /* Zone 3: Abyssal Trench & Seabed -> Half-buried Sand Mounds, Shelf & Dune Clams/Crabs, Giant Octopus Breach */
-  { x: 14, y: 92, zone: 3, isPreset: 'sand_mound' },
-  { x: 86, y: 92, zone: 3, isPreset: 'sand_mound' },
-  { x: 18, y: 79, zone: 3, isClamNode: true },
-  { x: 82, y: 80, zone: 3, isClamNode: true },
-  { x: 25, y: 90, zone: 3, isClamNode: true },
-  { x: 75, y: 90, zone: 3, isClamNode: true },
-  { x: 34, y: 86, zone: 3 },
+  { x: 13, y: 94, zone: 3, isPreset: 'sand_mound' },
+  { x: 87, y: 94, zone: 3, isPreset: 'sand_mound' },
+  { x: 16, y: 82, zone: 3, isClamNode: true },
+  { x: 84, y: 82, zone: 3, isClamNode: true },
+  { x: 23, y: 91, zone: 3, isClamNode: true },
+  { x: 77, y: 91, zone: 3, isClamNode: true },
+  { x: 32, y: 88, zone: 3 },
   { x: 50, y: 93, zone: 3, isGoalNode: true }
 ];
 

@@ -220,7 +220,7 @@ function SchoolFishSprite({
       style={{
         top: `${initPos.y}%`,
         left: '0%',
-        zIndex: 45,
+        zIndex: fish.type === 'blowfish' ? 102 : 45,
         visibility: initHidden ? 'hidden' : 'visible',
         transform: `translate3d(${initPos.x}cqw, -50%, 0)`
       }}
@@ -278,12 +278,12 @@ function SchoolFishSprite({
                 height: `${LANTERNFISH_WILD_LIGHT_RADIUS * 2}cqw`,
                 opacity: initGlowOpacity,
                 background:
-                  'radial-gradient(circle, rgba(254,240,138,0.52) 0%, rgba(103,232,249,0.28) 48%, rgba(34,211,238,0.10) 78%, rgba(34,211,238,0) 100%)',
-                boxShadow: '0 0 18px rgba(103,232,249,0.25)'
+                  'radial-gradient(circle, rgba(254,240,138,0.68) 0%, rgba(103,232,249,0.40) 48%, rgba(34,211,238,0.16) 78%, rgba(34,211,238,0) 100%)',
+                boxShadow: '0 0 24px rgba(103,232,249,0.42)'
               }}
             />
           )}
-          <span className={`text-4xl inline-flex items-center justify-center ${fish.isRight ? 'scale-x-[-1]' : ''}`}>
+          <span className={`text-4xl inline-flex items-center justify-center ${fish.isRight ? 'scale-x-[-1]' : ''} ${fish.type === 'blowfish' ? 'drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]' : ''}`}>
             <SpriteIcon id={fish.type} emoji={emoji} />
           </span>
         </div>
@@ -626,11 +626,12 @@ export function WorldViewport({
       )}
 
       {!isLevelEditor && campItems.map(item => {
-        if (level.id === 'underwater' && !item.isFloating) return null;
+        if (level.id === 'underwater' && !item.isFloating && !item.isSunken) return null;
         const itemData = level.items.find(i => i.id === item.id);
         if (!itemData) return null;
         const isAlerting = alertEntityId === item.uid;
         const isUnderwaterFloating = isCampItemFloating(level, item, effectiveCampPos);
+        const isUnderwaterSunken = level.id === 'underwater' && Boolean(item.isSunken);
         const isHiddenInDark = Boolean(visibleCampItemsSet && !visibleCampItemsSet.has(String(item.uid)));
         return (
           <div key={item.uid} onClick={(e) => handleCampItemClick(e, item)} className={`absolute transform -translate-x-1/2 -translate-y-1/2 z-[120] transition-transform ${isHiddenInDark ? 'opacity-0 pointer-events-none' : 'cursor-pointer hover:scale-125'} ${isAlerting ? 'animate-troll-mad' : ''}`} style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%` }}>
@@ -642,6 +643,18 @@ export function WorldViewport({
                 {isAlerting ? (alertReason === 'inventory_full' ? '🎒' : '🚫') : (
                   <SpriteIcon id={itemData.spriteId || itemData.id} spriteSrc={itemData.spriteSrc} emoji={itemData.emoji} />
                 )}
+              </div>
+            ) : isUnderwaterSunken ? (
+              <div
+                data-testid={`sunken-item-${item.id}`}
+                className="relative flex flex-col items-center justify-center"
+              >
+                <div className="bg-slate-900/85 border border-slate-500/70 rounded-full w-10 h-10 flex items-center justify-center shadow-[0_4px_10px_rgba(0,0,0,0.85)] text-2xl rotate-[-10deg]">
+                  {isAlerting ? (alertReason === 'inventory_full' ? '🎒' : '🚫') : (
+                    <SpriteIcon id={itemData.spriteId || itemData.id} spriteSrc={itemData.spriteSrc} emoji={itemData.emoji} />
+                  )}
+                </div>
+                <div className="w-8 h-1.5 rounded-full bg-slate-950/85 blur-[1px] -mt-1 pointer-events-none" />
               </div>
             ) : (
               <div
