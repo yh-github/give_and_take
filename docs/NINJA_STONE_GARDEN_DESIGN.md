@@ -1,174 +1,213 @@
 # Ninja Stone Garden — Level & Art Design Specification
 
-**Status:** Finalized Concept & Pre-Implementation Spec (Design + Tech/Art Reviewed)  
-**Target Game:** *Give and Take* (Level 6 candidate)  
+**Status:** Finalized Concept & Art-Coupled Prototype Spec  
+**Target Game:** *Give and Take* (Standalone Island Sanctuary Level)  
 **Related Docs:** [GAME_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/GAME_DESIGN.md), [UNDERWATER_KRAKEN_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/UNDERWATER_KRAKEN_DESIGN.md), [cave_sprites_wiring_plan.md](file:///home/yoavh/code/antigravity/give_and_take/docs/cave_sprites_wiring_plan.md)
 
 ---
 
-## 1. Concept & Genre Fit
+## 1. Concept, Setting & Genre Fit
 
-**Ninja Stone Garden** is a shadowy, mystical moonlit Zen courtyard level (with a playful nod to classic stylized Oriental/shinobi tropes) built around two intertwined themes: **hidden ninjas** and **ancient stones**.
+**Ninja Stone Garden** is a standalone moonlit mountain-island sanctuary (playfully nodding to classic stylized Oriental/shinobi tropes) built around two intertwined themes: **hidden ninjas** and **ancient stones**. Because it sits on its own island, it needs no campaign coupling to other levels and is designed as a self-contained experience.
 
 ### Architectural Guardrail (Keeping It a *Give and Take* Logic Puzzle)
 *Give and Take* is a deterministic 4-slot trading puzzle verified by a BFS solver ([solver.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/solver.ts)). To ensure stealth and misdirection **enhance** deduction rather than fighting it:
 
 > **Hiding is the discovery layer; trading remains deterministic.**
-> 1. **Found = Unmasked & Stationary:** Once you successfully spot and catch a hidden ninja, they drop their disguise in a smoke burst and **stay put permanently** to offer their trade (or hand over an item). Players never lose a trade offer they already uncovered.
-> 2. **Zone-Locked Scattering:** When unfound ninjas frantically scatter, they only swap among preset hiding spots **within their own zone**. Zone reachability never changes, keeping the BFS solver and "Show Solution" guarantees 100% intact.
+> 1. **Found = Unmasked & Stationary:** Once you spot and catch a hidden ninja, they drop their disguise in a smoke burst and **stay put permanently** (bowing, meditating, or playing a bamboo flute) to offer their trade or hand over an item. Players never lose a trade offer they already uncovered.
+> 2. **Zone-Locked Scattering:** When unfound ninjas frantically scatter, they only swap among preset hiding spots **within their current terrace/zone**. Zone reachability never changes, keeping the BFS solver and "Show Solution" guarantees 100% intact.
+
+### Visual & Emotional Arc: Progressive Zen Restoration
+While staying faithful to the game's **cartoonish, bold-inked, cel-shaded charm** (matching [miner.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/miner.png) and [sea_witch.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/sea_witch.png)), the garden itself visually heals and becomes more serene as you progress:
+- **Beginning:** Moody twilight indigo mist, unlit stone lanterns, dark murky koi pond, dormant/bare cherry branches, scattered cairn stones, dull obelisk runes.
+- **As You Progress (Stacking Cairns, Lighting Lanterns, Befriending Ninjas & Statues):**
+  - Warm amber *tōrō* lanterns glow against cool silver moonlight.
+  - The koi pond clears with soft luminous ripples, lotus blooms, and drifting koi.
+  - Dormant sakura/maple trees blossom softly; carved obelisk runes glow faint jade/gold.
+  - Unmasked ninjas settle calmly into the scenery (sitting by the Tea Pavilion, meditating on boulders), transforming a tense stealth hunt into a heartwarming, serene Zen sanctuary at completion.
 
 ---
 
-## 2. Core Mechanics
+## 2. World Shape & 2.5D Perspective
 
-### 2.1 The 3-Light Tactical Loop (Lantern ↔ Moonlight ↔ Braziers)
-Unlike underground caves (total absence of light), this is an **above-ground moonlit courtyard** where managing *three* distinct light sources drives the stealth-puzzle loop:
+### Level Layout: 3 Stacked Island Terraces (Climbing *Up*)
+Unlike *Underground* and *Under the Sea* (which descend), **Ninja Stone Garden** ascends **3 stacked mountain-island terraces** (`~2.5–3` screens tall, or `3` linked single-screen courtyards with stone stairways/gates between them):
+- **Key Framing Rule:** Each **Zone ≈ 1 terrace/screen**, so whenever ninjas flush or Smoke-Scatter within their terrace, **all dashes stay visible inside the current screen** rather than running off-camera.
+
+1. **Terrace 1 — Outer Bamboo & Raked Sand Gate** *(Camp: Tea Pavilion)*  
+   Teaches 2.5D cover peeking, Lantern `ON/OFF` adaptation, and a 2-stone tutorial cairn.
+2. **Terrace 2 — Koi Pond & Terracotta Gallery** *(Unlocked by completing the Stepping-Stone Cairn)*  
+   Dense terracotta statue rows, pine/sakura trees, pond-side critters, and brazier anchors for mid-range eye scouting.
+3. **Terrace 3 — Obelisk Grove & Moonlit Summit Shrine** *(Unlocked by awakening the Twin Obelisk Gate)*  
+   Tall monoliths casting deep angular shadows; Master Ninjas; ends at the **Living Stone Shogun / Grand Moonstone Obelisk**.
+
+### 2.5D Isometric Occlusion ("Behind Objects" vs. "In Shadows")
+Sprites in *Give and Take* use a **front-angled 2.5D perspective** (you see the front face and top depth of objects, never their back). Making this explicit creates **two distinct hiding rules**:
+
+1. **Physical Cover ("Behind" 2.5D Props):**
+   - Sorted by **Y-depth (painter's order)**: trees, stone pillars, obelisks, lanterns, and terracotta statues visually occlude whatever stands behind them.
+   - Ninjas tucked *behind* solid cover only expose a sliver—a hood edge, shoulder corner, headband tip, or peeking eyes around the side/top.
+   - **Light does not pass through solid stone or wood:** Shining a lantern at the front of an obelisk won't magically reveal a ninja standing directly behind it; you discover them by **looking carefully** or **flushing** the area.
+2. **Shadow Hiding ("In Cast Shadows"):**
+   - Ninjas crouched in open cast shadow pools blend into the exact shadow color—**bringing light onto them exposes them** (causing them to flee/scatter to new cover, showing you what hiding spots exist nearby).
+
+---
+
+## 3. Core Mechanics
+
+### 3.1 The 3-Light Tactical Loop (Lantern ↔ Moonlight ↔ Braziers)
+Because this is an **above-ground moonlit courtyard**, managing three light tiers drives the puzzle:
 
 1. **Handheld Lantern (`ON`) — *Long-Range Scouting & Stone Reading***
-   - Illuminates nearby stone statues, cairn slots, and paths in full color, **and** projects faint stray light far enough across the courtyard to make **reflective eyes glint** in distant shadows.
-   - **Stealth & Dazzle Cost:** Carrying a lit lantern keeps your eyes **light-adjusted** (crushing subtle details in nearby dark) **and** warns ninjas away—if you approach a hidden ninja with the Lantern `ON`, they clamp their eyes shut and tuck completely inside cover.
+   - Illuminates nearby stone statues, cairn slots, and paths in full color, **and** projects faint stray light far enough across the terrace to make **reflective eyes glint** in distant shadows.
+   - **Stealth & Dazzle Cost:** Carrying a lit lantern keeps your eyes **light-adjusted** (suppressing subtle details in nearby dark) **and** warns ninjas away—if you approach a shadow-hiding ninja with the Lantern `ON`, they clamp their eyes shut or bolt before you can catch them.
 2. **Lantern `OFF` (Moonlight) — *Dark Adaptation & Stalking***
-   - Once you spot distant eyes (or a suspicious stone), turn the Lantern `OFF` (or park it at camp) and walk into the moonlit shadows.
-   - **Move-Based Eye Adaptation:** Instead of a real-time timer that encourages sitting idle, adaptation tracks **moves** (`adaptation` recovers over `1–3` moves in darkness, resetting when entering bright light). Entering darkness right after bright light temporarily obscures faint shadow silhouettes and eye blinks; once dark-adapted, ninjas feel safe enough to **peek again**, letting you approach and catch them.
+   - Turn the Lantern `OFF` (zero-cost toggle on the 1-slot item, or park it at Camp) and step into moonlight.
+   - **Move-Based Eye Adaptation:** Instead of a real-time timer that encourages sitting idle, adaptation recovers over `1–3` moves in darkness and resets when entering bright light. Once dark-adapted, nearby ninjas feel safe enough to **peek again**, letting you spot and catch them.
 3. **Third-Party Stationary Light (Braziers / Stone Lanterns) — *Anchors & Shadow Flushing***
-   - Lighting a fixed **Brazier** creates a permanent warm light pool without dazzling you everywhere you walk:
-     - **Reading Anchor:** Keeps stone-stacking shrines or terracotta galleries lit so you can inspect trades without holding a lantern.
+   - Lighting a fixed **Brazier** creates a permanent warm light pool without dazzling you across the whole map:
+     - **Reading Anchor:** Keeps stone-stacking shrines or terracotta rows lit so you can trade cleanly without holding a lantern.
      - **Distant Glint Beacon:** Illuminates across an obelisk row so you can sit safely in cool moonlit darkness (eyes adapted!) and watch distant ninja eyes catch the warm amber glow.
-     - **Shadow Flush:** Lighting a brazier directly beside a shadow monument eliminates that shadow pocket, forcing any ninja hiding there to **Smoke-Scatter** to darker cover.
+     - **Shadow Flush:** Lighting a brazier beside a shadow-hiding ninja **destroys that shadow**, flushing them out so you see them dart to another spot.
 
-### 2.2 Zero-Brightness-Dependency Camouflage & Identical Eyes
-Hidden ninjas must **never** rely on faint color/contrast differences (`#0b0e14` vs. `#080a0f`) that break across monitor brightness settings.
+### 3.2 "Noisy" Moonlight Darkness & Environmental Distractors
+Darkness in the Stone Garden must **never** be flat `#000` black, flat gray, or subtle `2%` contrast tricks that depend on monitor brightness:
 
-- **Rod-Vision Shadows:** Unlit courtyard regions render in desaturated, low-contrast moonlit grayscale with subtle ambient grain—turning up screen brightness reveals no hidden details.
-- **Exact Shadow Parity:** Until exposed, hiding ninjas render as **100% flat shadow-matched silhouettes** (`0%` contrast difference against their stone/shadow cover).
-- **Identical Eye-White Glints:** Both hidden ninjas and nocturnal wildlife critters use the **exact same crisp white eye-slit graphic**. Rather than relying on forced zooming (`1×–4×` remains available as a normal camera convenience, not a required chore), players distinguish ninjas from wildlife through **behavior and light reaction**:
-  - **The Lantern Test:** Shine your Handheld Lantern toward suspicious eyes from mid-range—**ninjas clamp shut and vanish**, whereas **frogs/owls keep blinking** unbothered.
-  - **Positional Tells:** Critters perch near grass, bamboo tips, and pond edges on a steady beat; ninjas hug **stones, obelisks, and terracotta statues** and occasionally shift/tilt their rounded hood silhouette.
+- **Noisy Moonlit Shadow Layer (Anti-Brightness-Cheat):**
+  - Dim/shadowed regions use desaturated, low-contrast moonlit tones overlaid with **textured nocturnal noise**—subtle drifting mist wisps, ambient shadow grain, and occasional firefly/dust motes—so cranking monitor brightness reveals only textured night atmosphere, never hidden ninja shading.
+- **Exact Shadow Color Parity:**
+  - Hidden ninjas inside shadows render as **100% flat shadow-matched silhouettes** (`0%` internal shading or contrast difference). Only **silhouette breaks**, **rare micro-movements** (slight head turn/tilt), and **brief eye-white glints** give them away.
+- **Wind, Drifting Leaves & Swaying Foliage (Ambient Distractors):**
+  - Dry autumn/bamboo leaves blow across the courtyard, and bamboo stalks, grass tufts, and lantern tassels sway gently (soft vs. gusty wind), creating natural organic movement that masks subtle ninja head-shifts in dim light. *(Purely visual; never blocks clicks or obscures found traders.)*
+- **Nocturnal Wildlife Critters (Frogs / Owls / Garden Cats):**
+  - Share the **exact same eye-white slit graphic** as ninjas and shift perches every few moves:
+    - **The Lantern Test:** Shine light toward suspicious eyes from mid-range—**ninjas clamp shut or duck away**, whereas **frogs/owls keep blinking** unbothered.
+    - **Difficulty Escalation:** On **Easy/Normal**, clicking a critter triggers a harmless *croak/hoot* and hop. On **Hard/Expert**, startling a critter alerts the terrace and **triggers a Smoke-Scatter** among unfound ninjas.
 
-### 2.3 Environmental Noise & Misdirection
-- **Wind, Drifting Leaves & Swaying Plants:** Soft or gusty wind moves dry leaves and sways bamboo/grass across the dim courtyard, creating natural visual noise that masks faint ninja peeks. (Purely visual; never blocks clicks or obscures found traders.)
-- **Nocturnal Wildlife Critters (Frogs / Owls / Garden Cats):** Change perches every few moves with identical blinking eyes:
-  - **Easy / Normal:** Clicking a critter causes a harmless *croak/hoot* and hop.
-  - **Hard / Expert:** Startling a critter alerts the courtyard and **triggers a Smoke-Scatter** across all unfound ninjas.
-- **Smoke-Scatter & *Kawarimi* Misdirection:**
-  - **Triggers:** Completing any trade, lighting a brazier that flushes a spot, an optional free **Temple Gong** in Zone 1, or (on Hard+) startling a critter.
-  - **Effect:** Unfound ninjas pop smoke puffs and dash visibly (in their **Action/Leap** silhouette) along curved shadow arcs to new hiding spots in their same zone.
-  - **Hard-Mode Misdirection:** A lingering **Smoke Cloud** obscures the scatter zone for `1–2` moves, or a **Kawarimi wooden log / pebble decoy** appears briefly where a ninja just fled.
+### 3.3 Careful Looking, Flushing & Light Clues (80 / 20 Split)
+- **80% Looking & Flushing:** The heart of the garden is patient visual scanning around 2.5D edges/shadows and strategically flushing cover (with a brazier, lantern approach, trade scatter, or optional Zone 1 **Temple Gong**) so players learn the terrace's hiding spots.
+- **20% Fleeting Move Clues (No Forensic Homework):** When a ninja *does* dash during a flush/scatter, leave only a **brief `~1s` clue**—a few falling bamboo leaves, a faint dash arc, or a momentary sand/dust puff—plus optional Hard-mode **lingering Smoke Clouds (`1–2` moves)** or a cheeky ***Kawarimi* wooden log decoy** at the vacated spot.
 
-### 2.4 The "Stone" Half: Stacking Cairns, Living Statues & Inventory Rules
+### 3.4 The "Stone" Half: Stacking Cairns, Living Statues & Stealth Conditions
 - **Incremental Stone-Stacking Cairns (Zone Gates & Shrines):**
-  - Instead of breaking rocks with a pickaxe, players *assemble* collapsed Zen cairns and bridges across multiple visits (e.g., `Mossy Boulder` → `Balancing Stone` → `Jade Seal` → `Moonstone Capstone`).
-  - Uses multi-phase progression (`maxPhases` / incremental checklist slots): filled slots light up solidly while empty slots show carved stone outlines—zero text needed.
+  - Assemble collapsed Zen cairns and stepping-stone bridges across multiple visits (`Mossy Boulder` → `Balancing Stone` → `Jade Seal` → `Moonstone Capstone`). Filled slots light up solidly; empty slots show carved stone outlines.
 - **Living Stone & Terracotta Statues:**
-  - Real statues (`Stone Komainu`, `Terracotta Warrior`, `Mossy Tanuki`) are stationary stone traders that awaken (jade-lit eyes/runes) when given offerings (`Matcha Tea`, `Carved Chisel`, `Jade Seal`).
-  - A terracotta row may mix **real statues with a disguised ninja** blending in until dark-adapted observation reveals a blink or subtle head shift.
+  - Real statues (`Stone Komainu`, `Terracotta Warrior`, `Mossy Tanuki`) awaken with glowing jade eyes/runes when given offerings. A terracotta row can mix real statues with a disguised ninja mimicking their stiff stance.
 - **Carried-Item Stealth Conditions (`✗` / `✓`):**
-  - Certain shy Master Ninjas or Shadow Shrines display a **Lantern Prohibition (`✗ Lantern`)** (refusing to trade while lit light is carried—solved by turning the lantern off or parking it at camp), while stone gates may accept **Pass-Through (`✓ Jade Seal`)** checks without consuming the relic.
+  - Shy Master Ninjas / Shadow Shrines can enforce **`✗ Lantern`** (turn lantern off or park at camp), while stone gates can check **`✓ Jade Seal`** pass-through without consuming the relic.
 
 ---
 
-## 3. Difficulty Scaling Matrix
+## 4. Difficulty Scaling Matrix
 
 | Parameter | Easy | Normal | Hard / Expert |
 | :--- | :--- | :--- | :--- |
 | **Eye-Adaptation Cooldown** | `1` move | `2` moves | `3` moves |
 | **Ninja Eye-Glint Cadence** | Frequent & longer blink | Moderate | Rare, brief micro-glint |
-| **Wind & Drifting Leaves** | Gentle / sparse | Moderate breeze | Gusty / dense leaf noise |
+| **Wind Leaves & Foliage Noise** | Gentle / sparse | Moderate breeze | Gusty / dense leaf noise |
 | **Critter Misdirections** | `0–1` (harmless hop) | `1–2` (harmless hop) | `2–3` (**triggers Smoke-Scatter!**) |
-| **Smoke-Scatter Extras** | Clear arc dash | Brief smoke puff | Lingering 1–2 move smoke + *Kawarimi* log |
+| **Smoke-Scatter Extras** | Clear arc + leaf trail | Brief smoke puff | Lingering 1–2 move smoke + *Kawarimi* log |
 
 ---
 
-## 4. Game Design Edge-Case Rules (Pre-Implementation Decisions)
-
-1. **Walking Toward a Hidden Ninja with Lantern `ON`:**
-   - Clicking an unfound ninja while your Lantern is `ON` moves the hero toward them, **spooking** the ninja into ducking completely inside cover (or scattering within its zone) instead of unmasking—teaching *"turn off your lantern before sneaking up."*
-2. **Handheld Lantern Ergonomics:**
-   - **Recommended:** Treat the Lantern as a **1-slot inventory item with a zero-cost `ON/OFF` toggle** (click lantern in inventory or HUD toggle), and allow parking it at the Tea Pavilion Camp when a slot or strict stealth (`✗ Lantern`) requires an empty hand.
-3. **Undo & Save Parity:**
-   - Snapshot `discoveredNinjaIds`, `ninjaSlotMap`, `lanternOn`, `adaptationMoves`, and `smokeCloudIds` inside the existing move history (`historyStack`) and save state ([saveState.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/saveState.ts)) so Undo cleanly reverts Hard-mode critter scatters.
-4. **"Show Solution" Hints:**
-   - If the next solution step points to an undiscovered ninja, highlight the **stone prop holding that ninja's current hiding slot** (and pulse the Lantern `OFF` toggle if the player is currently holding light).
-
----
-
-## 5. Level Structure & Item Pool
-
-### Zones (`2.2 × 1.25` or `2.5 × 1` Courtyard)
-1. **Zone 1 — Bamboo & Raked Sand Courtyard** *(Camp: Tea Pavilion)*  
-   Teaches Lantern `ON/OFF`, eye adaptation, first obvious ninja peek, and a 2-stone tutorial cairn.
-2. **Zone 2 — Koi Pond & Terracotta Gallery** *(Unlocked by completing the Stepping-Stone Cairn)*  
-   Dense terracotta statue rows, pond-side frog critters, and brazier anchors for mid-range eye scouting.
-3. **Zone 3 — Obelisk Grove & Moonlit Shrine** *(Unlocked by awakening the Twin Obelisk Gate)*  
-   Tall sharp-edged monoliths casting deep angular shadows; Master Ninjas; ends at the **Living Stone Shogun / Grand Moonstone Obelisk**.
-
-### Item Pool (Ninja + Stone + Hybrid)
-- **Stone / Zen:** `Raked Pebble`, `Balancing Stone`, `Mossy Boulder`, `Terracotta Mask`, `Carved Chisel`, `Jade Seal`, `Moonstone`
-- **Ninja / Mystic:** `Shuriken`, `Smoke Bomb`, `Bamboo Flute`, `Origami Crane`, `Shadow Scroll`, `Matcha Tea`
-- **Hybrid / Light:** `Handheld Lantern`, `Flint & Steel`, `Obsidian Kunai`
+## 5. Game Design Edge-Case Rules
+1. **Walking Up with Lantern `ON`:** Clicking a shadow-hiding ninja while your Lantern is `ON` moves the hero toward them and **spooks** the ninja into ducking/scattering within their zone instead of unmasking.
+2. **Handheld Lantern Ergonomics:** 1-slot inventory item with a zero-cost `ON/OFF` toggle (and droppable at Camp).
+3. **Undo & Save Parity:** Snapshot `discoveredNinjaIds`, `ninjaSlotMap`, `lanternOn`, `adaptationMoves`, `terraceRestoration`, and `smokeCloudIds` inside `historyStack` and [saveState.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/saveState.ts).
+4. **"Show Solution" Hints:** Highlights the stone/tree prop holding an undiscovered ninja's current hiding slot (and pulses the Lantern `OFF` toggle if lit).
 
 ---
 
 ## 6. Art & Model Specification
 
-### 6.1 Proportions & Style Alignment
-Inspecting existing sprites ([miner.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/miner.png) and [sea_witch.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/sea_witch.png)) shows the game's house style uses **oversized expressive heads, bold ink outlines, and crisp cel-shading** (`~509×509` transparent PNGs).
-- **Keeping Ninjas Agile (Not Stout):** Keep the large stylized head and bold outlines so ninjas match the game and remain readable on the map, **but** use a slightly taller **~2.5–3 head** ratio with **narrow shoulders, slim tapered torso/wraps, and a trailing scarf/headband** (closer to `sea_witch.png`'s slender proportions than `miner.png`'s wide torso).
+### 6.1 Proportions & Aesthetic
+Match the game's house style seen in [miner.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/miner.png), [sea_witch.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/sea_witch.png), and [ruin_debris.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/ruin_debris.png): **bold crisp dark ink outlines, clean cel-shading, charming oversized expressive head, `~509×509` trimmed transparent PNGs**—while keeping the final sanctuary **mystical, luminous, and serene** without shifting into photorealism.
+- **Agile Ninja Proportions:** Keep the large expressive head (`~2.5–3` heads tall) for charm and silhouette readability, paired with **narrow shoulders, slim tapered shinobi wraps, and a flowing headband/scarf** (closer to `sea_witch.png`'s sleek build than `miner.png`'s broad torso).
 
-### 6.2 "Full-Color First → Alpha-Flattened Shadow Mask" Pipeline
-Creating hiding poses in **full color first** and deriving their **shadow-flattened mask** solves both polish and brightness-independence:
+### 6.2 Raster PNG + Alpha-Flattened Shadow Pipeline *(No Complex Character SVGs)*
+Complex organic characters should **not** be hand-drawn or rigged as stiff vector SVGs. Instead:
+1. **Generate Full-Color Raster PNGs** in Gemini Chat / Flow (attaching existing sprites as style references) for all ninja poses—with hiding/peeking poses generated **without baked-in white eyes** (eyes closed or shadowed).
+2. **Auto-Derive Exact Shadow Silhouettes:** A tiny build script (or SVG `<feColorMatrix>` tint) flattens the hiding PNG's opaque alpha channel into **100% solid shadow RGB**—matching the garden shadows identically while preserving crisp anti-aliased edges and allowing a split-second **full-color reveal flash** inside the smoke puff when caught!
+3. **Reserve Lightweight Code-SVGs Strictly For:** Shared `eyes_overlay` white eye slits, drifting mist/grain noise, wind leaves, water ripples, smoke puffs, and raycast shadow masks.
 
-1. **Draw/Generate Full-Color Sprite (`ninja_hide_*_color.png`):** Clean cel-shaded pose (crouched, peeking sideways, peeking over) with **no eyes baked in** (or eyes cleanly separate).
-2. **Derive Exact Shadow Silhouette (`ninja_hide_*_shadow`):** Flatten the sprite's opaque alpha pixels in-engine (CSS `brightness(0)` + shadow tint, SVG `<feColorMatrix>`, or a pre-processed alpha-mask PNG/SVG) to the **exact RGB of the garden shadow**.
-   - **Zero brightness-cheat risk:** Zero internal shading or highlights leak through while hidden.
-   - **Bonus Reveal Polish:** When caught, the shadow silhouette can flash briefly into the **full-color crouched/peeking sprite** inside the smoke puff for `~0.3s` before standing in the **full-color revealed bow pose**!
-
-### 6.3 Required Sprite & SVG Kit
-
-| Asset ID | Form / Tool | Purpose |
-| :--- | :--- | :--- |
-| **`ninja_revealed`** *(1–2 variants)* | Full-color PNG (Gemini / Flow) | Standing tall / respectful slight bow; optional *kasa* straw hat or Master sash variant. |
-| **`ninja_scatter`** | Full-color PNG + shadow-flattened mode | Mid-air tucked leap/dash with trailing scarf (translated along curved shadow arc). |
-| **`ninja_hide_over`** | Full-color PNG → flattened shadow mask (or SVG) | Rounded hood dome + headband knot peeking vertically over a horizontal edge. |
-| **`ninja_hide_side`** | Full-color PNG → flattened shadow mask (or SVG) | Vertical half-profile (hood edge, shoulder, tiny katana hilt) leaning out from an obelisk edge. |
-| **`ninja_hide_crouch`** | Full-color PNG → flattened shadow mask (or SVG) | Tightly tucked stone-mimic crouch blending into boulders/terracotta rows. |
-| **`eyes_overlay`** | **Inline React SVG** | **Single shared eye-white slit layer** used by both hidden ninjas and wildlife critters; opacity/blink animated cleanly by difficulty & Eye Adaptation. |
-| **Critters (`frog`, `owl`)** | Full-color PNG / SVG + shadow mask | Perched silhouettes around ponds/bamboo; share `eyes_overlay` when hidden in shadow. |
-| **Stone & Garden Props** | Full-color PNGs + SVG gates | Carved Obelisk, Stone Lantern/Brazier (lit/unlit), Terracotta Warrior, Stone Komainu, Stacked Cairn (phases `0–3`), Smoke Puff & *Kawarimi* Log. |
+### 6.3 Required Asset List
+- **Characters:** `ninja_revealed_bow`, `ninja_revealed_meditate` *(zen completion state)*, `ninja_scatter_leap`, `ninja_hide_peek_side`, `ninja_hide_peek_over`, `ninja_hide_crouch`, plus `critter_frog`, `critter_owl`.
+- **2.5D Cover & Interactive Props:** `tree_sakura_dormant` + `tree_sakura_blooming` *(or blossom crown overlay)*, `tree_pine_zen`, `obelisk_dormant` + `obelisk_lit`, `brazier_lantern` *(unlit / warm amber lit)*, `statue_terracotta_warrior`, `statue_komainu`, `cairn_plinth` + `cairn_stones` *(phases 1–3)*, `tea_pavilion`, `kawarimi_log`.
+- **Environment & Effects (SVG/CSS):** Raked zen sand terrace, koi pond (murky → clear glowing water + lotus), shared `eyes_overlay`, drifting dry leaves, smoke puffs, nocturnal grain/mist overlay.
 
 ---
 
-## 7. External Art Prompts (Gemini Chat / Flow)
+## 7. External Art Generation Prompts (Gemini Chat / Flow)
 
-> **Reference Upload Tip:** Always attach [miner.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/miner.png), [sea_witch.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/sea_witch.png), and [ruin_debris.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/ruin_debris.png) as visual style references when generating PNGs.
+> **Important:** Attach [miner.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/miner.png), [sea_witch.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/sea_witch.png), and [ruin_debris.png](file:///home/yoavh/code/antigravity/give_and_take/public/sprites/ruin_debris.png) as **style reference images** in every generation session so line weight, cel-shading, and proportions match the existing game seamlessly.
 
-### Shared Style Anchor
-> Stylized 2D adventure game sprite matching the attached reference images: bold crisp dark ink outlines, clean cel-shading, slightly enlarged expressive head (~2.5–3 heads tall) on a **lean, slender, agile body**, 3/4 top-down game perspective, centered, **pure transparent background (zero ground shadow, zero scenery)**.
-
-1. **Revealed Ninja (`ninja_revealed`):**  
-   > Full-body stylized mystical ninja standing in a calm, respectful half-bow (hands together or near katana hilt). Lean agile build, dark midnight-indigo shinobi wraps, subtle slate highlights, dark crimson headband ribbon, expressive sharp eyes. Clean outlines, transparent background.
-2. **Scatter Action Pose (`ninja_scatter`):**  
-   > Same lean stylized ninja in a dynamic mid-air acrobatic leap/dash pose, knees tucked, cloak and headband ribbon trailing backward for speed. Crisp silhouette, transparent background.
-3. **Full-Color Hiding / Peeking Poses (`ninja_hide_*_color` — mask-ready):**  
-   > Same lean stylized ninja in 3 separate full-color sprites **(keep eyes closed or covered by hood shadow so eye-glows are added separately in code)**:  
-   > (a) **Peeking Over:** Top rounded hood dome + headband tips peeking above a straight horizontal bottom edge.  
-   > (b) **Peeking Sideways:** Hooded head edge, one narrow shoulder, and katana hilt peeking rightward from a vertical left edge.  
-   > (c) **Crouched Stone-Mimic:** Tightly curled crouched pose shaped almost like a rounded garden boulder.
-4. **Stone & Garden Props:**  
-   > Separate clean props matching `ruin_debris.png`: (1) Tall sharp-edged granite **Obelisk** with faint moss/runes; (2) Traditional stone **Brazier / *Tōrō* Lantern**; (3) Stiff **Terracotta Warrior** statue; (4) **Stacked Zen Stone Cairn** (3 flat river stones + pale moonstone top).
+### Shared Style Anchor (Include in Every Prompt)
+> Stylized 2D adventure game sprite matching the attached reference art: bold crisp dark ink outlines, clean cel-shading, charming cartoonish proportions, 3/4 front-angled 2.5D game perspective (showing the front and slight top depth so objects sit solidly on the ground), centered, **isolated on a pure solid white `#FFFFFF` or clean transparent background, zero ground cast shadow, zero background scenery**.
 
 ---
 
-## 8. Technical Integration & Readiness Check
+### Stage 0 — Vertical Slice Test Kit *(Generate These 5 First to Prototype Occlusion & Hiding!)*
+
+#### Prompt 1 — Full-Body Revealed Ninja (`ninja_revealed_bow`)
+> Create a single 2D game character sprite matching the style of the attached references: a cute yet nimble mystical ninja standing in a calm, respectful slight bow (hands pressed together or resting calmly near a waist katana hilt). Large expressive head (~2.5–3 heads tall) like the reference characters, **but with a lean, slender, agile body**, narrow shoulders, and slim wrapped limbs. Wearing dark midnight-indigo shinobi wraps, subtle cool slate highlights, a flowing deep crimson-gold headband ribbon, and sharp calm eyes peeking above the mask. Bold crisp dark outlines, cel-shaded, transparent/white background, no ground shadow.
+
+#### Prompt 2 — Peeking / Crouched Ninja (`ninja_hide_peek_side` — *for alpha-mask shadow flattening*)
+> Create a single 2D game character sprite of the same lean stylized ninja in a cautious half-profile peeking/crouching pose—body tucked low and sideways as if peering around the edge of a tree trunk or stone pillar, one hand gripping the edge, headband ribbon tucked close. **Keep the eyes shadowed/closed under the hood (no bright white eyes drawn)** so eye glints can be layered separately in code. Same dark midnight-indigo outfit, bold crisp outlines, cel-shaded, clean silhouette edge, transparent/white background, no ground shadow.
+
+#### Prompt 3 — Fast Action / Scatter Leap Ninja (`ninja_scatter_leap`)
+> Create a single 2D game character sprite of the same lean stylized ninja mid-air in a fast acrobatic ninja leap/dash—knees tucked, body angled dynamically forward, dark cloak and crimson headband ribbon trailing behind for motion. Bold crisp outlines, cel-shaded, transparent/white background, no ground shadow.
+
+#### Prompt 4 — 2.5D Carved Stone Obelisk (`obelisk_dormant`)
+> Create a single 2.5D game prop sprite matching the mossy stone texture and ink-line weight of `ruin_debris.png`: a tall, sharp-edged weathered granite Japanese garden obelisk/monolith standing upright in 3/4 front-angled view (clear flat vertical side edges so a character can visibly hide behind it). Faint carved mystical runes on the front face and patches of soft green moss near the base. Bold outlines, cel-shaded, transparent/white background, no ground shadow.
+
+#### Prompt 5 — 2.5D Pine / Dormant Sakura Tree (`tree_sakura_dormant`)
+> Create a single 2.5D game prop sprite matching the game's stylized ink-outlined art style: a graceful, gnarled Japanese Zen garden cherry tree with a thick twisted dark trunk (wide enough to hide a small character behind!) and misty twilight branches holding only a few pale buds (mostly bare/dormant before blooming). 3/4 front-angled perspective, bold outlines, cel-shaded, transparent/white background, no ground shadow.
+
+---
+
+### Stage 1 — Full Sanctuary & Progressive Restoration Kit *(Generate After Vertical Slice Works)*
+
+#### Prompt 6 — Blooming Zen Sakura Tree (`tree_sakura_blooming` — *Restored State*)
+> Using the exact same trunk shape and perspective as the dormant garden tree, create the restored glowing version: lush, soft luminous pink-and-white cherry blossom clusters filling the canopy, warm golden-pink rim highlights, and a few loose petals gently drifting off the edges. Cheerful, serene, mystical storybook feel, matching the bold outlines and cel-shading of the reference sprites. Transparent/white background, no ground shadow.
+
+#### Prompt 7 — Meditating Peaceful Ninja (`ninja_revealed_meditate` — *Sanctuary Completion State*)
+> Create a single 2D game sprite of the same cute lean ninja sitting peacefully cross-legged in calm Zen meditation (or serenely playing a small bamboo flute), eyes gently closed with a peaceful expression. Same midnight-indigo outfit and crimson-gold headband, bold outlines, cel-shaded, transparent/white background, no ground shadow.
+
+#### Prompt 8 — Stone *Tōrō* Lantern / Brazier (`brazier_unlit` & `brazier_lit`)
+> Create 2 clean 2.5D prop sprites matching `ruin_debris.png`: a traditional mossy carved Japanese stone *tōrō* garden lantern on a sturdy pedestal (front-angled 3/4 view).  
+> Version A (Unlit): Dark empty carved firebox window, cool twilight slate stone.  
+> Version B (Lit): Warm glowing golden-amber flame inside the carved firebox casting soft warm highlights onto the stone rim and roof. Transparent/white background, no ground shadow.
+
+#### Prompt 9 — Living Terracotta & Stone Guardians (`statue_terracotta_warrior` & `statue_komainu`)
+> Create 2 separate 2.5D guardian statue sprites matching `miner.png` proportions and `ruin_debris.png` stone rendering:  
+> 1. **Terracotta Warrior:** Compact, stout weathered clay/terracotta samurai-style statue standing stiffly at attention with cracked stone texture and blank carved eyes.  
+> 2. **Stone *Komainu* Guardian:** Cute stylized mossy stone lion-dog statue seated proudly on a carved stone plinth.  
+> Bold dark outlines, cel-shaded, transparent/white background, no ground shadow.
+
+#### Prompt 10 — Zen Stacked Stone Cairn (`cairn_phases`) & *Kawarimi* Decoy Log
+> Create 2 separate 2.5D prop sprites matching `ruin_debris.png`:  
+> 1. **Zen Stacked Stone Cairn:** A low mossy stone plinth topped with three neatly balanced flat smooth river stones and a glowing pale-blue moonstone pebble crowning the top.  
+> 2. ***Kawarimi* Ninja Decoy Log:** A cute stylized small carved wooden log tied with a tiny ninja headband/leaf on top (classic shinobi substitution decoy).  
+> Bold outlines, cel-shaded, transparent/white background, no ground shadow.
+
+#### Prompt 11 — Nocturnal Garden Critters (`critter_frog` & `critter_owl`)
+> Create 2 separate cute stylized nocturnal critter sprites matching the game's bold-ink cel-shaded style (keep eyes closed/shadowed so shared eye-glint overlays fit cleanly):  
+> 1. **Garden Toad/Frog:** Plump dark mossy-slate pond frog crouching calmly.  
+> 2. **Little Bamboo Owl:** Compact dark indigo-brown horned owl perched stiffly with tucked wings.  
+> Transparent/white background, no ground shadow.
+
+---
+
+## 8. Technical Engine Integration & Vertical Slice Plan
 
 ### Existing Engine Hooks Ready to Reuse
 - **Braziers & Multi-Light Raycasting:** `puzzle.geometry?.braziers`, `litBraziers`, `extraLightSources`, and `extraLightPolygons` already exist in [GameInstance.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameInstance.tsx#L479-L516).
 - **Smoke / Fog Overlays & Undo Serialization:** `inkFogEntities` and `buriedEntities` are already wired across [GameEntity.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameEntity.tsx), [GameInstance.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameInstance.tsx), and [saveState.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/saveState.ts).
-- **Multi-Phase Cairns:** `getEntityMaxPhases` in [rules.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/rules.ts#L79-L83) already tracks phased entities cleanly in the BFS solver.
-- **Sprites:** [registry.ts](file:///home/yoavh/code/antigravity/give_and_take/src/components/sprites/registry.ts) supports mixing `kind: 'image'` and `kind: 'svg'` assets per entity ID.
+- **Multi-Phase Cairns:** `getEntityMaxPhases` in [rules.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/rules.ts#L79-L83) tracks phased entities cleanly in [solver.ts](file:///home/yoavh/code/antigravity/give_and_take/src/logic/solver.ts).
+- **Sprites:** [registry.ts](file:///home/yoavh/code/antigravity/give_and_take/src/components/sprites/registry.ts) supports mixing raster `image` sprites with SVG overlays.
 
-### Recommended Implementation Milestones
-1. **Milestone 1 — Level Skeleton & Solver:** Create `src/levels/ninja_garden/`, register in [src/levels/index.ts](file:///home/yoavh/code/antigravity/give_and_take/src/levels/index.ts), build 3 zones + item/trade pool + incremental stone-stacking cairns, and verify BFS solvability in Vitest.
-2. **Milestone 2 — 3-Light Loop & Eye Adaptation:** Wire Handheld Lantern `ON/OFF` + move-based `adaptation` + `litBraziers` + desaturated rod-vision shadow layer.
-3. **Milestone 3 — Stealth, Smoke-Scatter & Critters:** Add zone-locked hiding slots, shared `eyes_overlay`, Lantern-approach spook check, Smoke-Scatter arcs + *Kawarimi* logs, wind leaves, and Hard-mode critter alarms.
-4. **Milestone 4 — Art Polish:** Wire generated PNGs + alpha-flattened shadow masks into [registry.ts](file:///home/yoavh/code/antigravity/give_and_take/src/components/sprites/registry.ts).
+### Recommended Build Sequence
+1. **Step 0 — Art-Coupled Vertical Slice:** Generate **Stage 0 Prompts 1–5**, build a tiny 1-screen courtyard sandbox testing **Y-depth behind-prop occlusion + alpha-flattened shadow hiding + noisy moonlight + lantern toggle**.
+2. **Milestone 1 — Level Skeleton & Solver:** Create `src/levels/ninja_garden/`, register in [src/levels/index.ts](file:///home/yoavh/code/antigravity/give_and_take/src/levels/index.ts), build 3 terraces + item/trade pool + stone cairns, and verify BFS solvability in Vitest.
+3. **Milestone 2 — 3-Light Loop, Adaptation & Progressive Restoration:** Wire Lantern `ON/OFF`, move-based adaptation, `litBraziers`, noisy night layer, and dormant → blooming terrace states.
+4. **Milestone 3 — Stealth, Smoke-Scatter & Critters:** Add zone-locked hiding slots, shared `eyes_overlay`, wind leaves, *Kawarimi* logs, and Hard-mode critter alarms.
