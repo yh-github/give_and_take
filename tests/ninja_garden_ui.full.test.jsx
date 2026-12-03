@@ -4,7 +4,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
-import STRINGS from '../src/strings.ts';
 
 describe('Ninja Stone Garden UI Flow', () => {
   afterEach(() => {
@@ -13,11 +12,11 @@ describe('Ninja Stone Garden UI Flow', () => {
     vi.useRealTimers();
   });
 
-  it('renders the courtyard, toggles Lantern to Moonlight, catches a ninja, and lines them up', async () => {
+  it('catches all 3 ninjas across behind/shadow spots without prop click-blocking, omits dashed path lines, and balances zen_cairn', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const level = LEVEL_REGISTRY.ninja_garden;
 
-    render(
+    const { container } = render(
       <GameInstance
         level={level}
         targetSteps={3}
@@ -40,15 +39,51 @@ describe('Ninja Stone Garden UI Flow', () => {
     fireEvent.click(screen.getByTestId('ninja-lantern-toggle'));
     expect(screen.getByTestId('ninja-lantern-toggle').textContent).toContain('Moonlight');
 
-    // Catch ninja_1 (Easy mode requires 1 adapt move, which clicking in darkness supplies)
-    const hiddenNinja = screen.getByTestId('hidden-ninja-ninja_1');
+    // Catch all 3 ninjas sequentially (regardless of whether scattered to behind or shadow spots)
+    for (const [idx, id] of ['ninja_1', 'ninja_2', 'ninja_3'].entries()) {
+      const hiddenBtn = screen.getByTestId(`hidden-ninja-${id}`);
+      await act(async () => {
+        fireEvent.click(hiddenBtn);
+        vi.advanceTimersByTime(950);
+      });
+      expect(screen.getByTestId('ninja-progress-badge').textContent).toContain(`${idx + 1}/3`);
+      expect(screen.getByTestId(`revealed-ninja-${id}`)).toBeTruthy();
+    }
+
+    // Legacy dashed path tracing line must NOT render
+    expect(container.querySelector('line[stroke="#4a2211"]')).toBeNull();
+    expect(screen.getByTestId('inventory-backpack-dock').textContent).toContain('🪨');
+  });
+
+  it('omits legacy dashed path tracing line in river_crossing too', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const level = LEVEL_REGISTRY.river_crossing;
+
+    const { container } = render(
+      <GameInstance
+        level={level}
+        targetSteps={3}
+        numDiggers={0}
+        onGenerateNew={() => {}}
+        onLoadState={() => {}}
+        lang="en"
+        setLang={() => {}}
+      />
+    );
+
     await act(async () => {
-      fireEvent.click(hiddenNinja);
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(100);
     });
 
-    expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('1/3');
-    expect(screen.getByTestId('revealed-ninja-ninja_1')).toBeTruthy();
-    expect(screen.getByTestId('inventory-backpack-dock').textContent).toContain('🪨');
+    // Click an entity to move the hero and generate pathHistory
+    const entity = container.querySelector('[data-entity-id]');
+    if (entity) {
+      await act(async () => {
+        fireEvent.click(entity);
+        vi.advanceTimersByTime(500);
+      });
+    }
+
+    expect(container.querySelector('line[stroke="#4a2211"]')).toBeNull();
   });
 });

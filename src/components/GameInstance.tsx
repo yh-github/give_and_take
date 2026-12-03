@@ -1058,7 +1058,7 @@ export function GameInstance({
       if (pointers.size === 1 && dragAnchorRef.current && zoomStateRef.current.zoom > 1) {
         const dx = moveEvt.clientX - dragAnchorRef.current.x;
         const dy = moveEvt.clientY - dragAnchorRef.current.y;
-        if (!dragAnchorRef.current.moved && Math.hypot(dx, dy) > 5) {
+        if (!dragAnchorRef.current.moved && Math.hypot(dx, dy) > 8) {
           dragAnchorRef.current.moved = true;
           hadGestureRef.current = true;
           setIsPanning(true);
@@ -3479,6 +3479,7 @@ export function GameInstance({
       (!defeated.includes(entity.id) || (segmentedRock && targetSegIndex >= 0)) &&
       !entity.isPreset &&
       !tradeResult.isFreeUnTransform &&
+      !(level.id === 'ninja_garden' && entity.id === 'zen_cairn' && tradeResult.canDefeat) &&
       selectedItemTypes.length === 0 &&
       entity.requires &&
       entity.requires.length > 0;

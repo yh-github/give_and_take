@@ -96,132 +96,132 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
     kind: 'sakura',
     x: 24,
     y: 25,
-    widthCqw: 15,
-    heightCqw: 15,
-    shadowOffsetX: -3.5,
-    shadowOffsetY: 3.0,
-    shadowRx: 7.5,
-    shadowRy: 3.4
+    widthCqw: 22,
+    heightCqw: 22,
+    shadowOffsetX: -4.8,
+    shadowOffsetY: 3.5,
+    shadowRx: 9.2,
+    shadowRy: 4.2
   },
   {
     id: 'sakura_east',
     kind: 'sakura',
     x: 79,
     y: 24,
-    widthCqw: 15,
-    heightCqw: 15,
-    shadowOffsetX: 3.5,
-    shadowOffsetY: 3.0,
-    shadowRx: 7.5,
-    shadowRy: 3.4
+    widthCqw: 22,
+    heightCqw: 22,
+    shadowOffsetX: 4.8,
+    shadowOffsetY: 3.5,
+    shadowRx: 9.2,
+    shadowRy: 4.2
   },
   {
     id: 'sakura_south',
     kind: 'sakura',
     x: 34,
     y: 80,
-    widthCqw: 14.5,
-    heightCqw: 14.5,
-    shadowOffsetX: -3.2,
-    shadowOffsetY: 2.8,
-    shadowRx: 7.0,
-    shadowRy: 3.2
+    widthCqw: 21,
+    heightCqw: 21,
+    shadowOffsetX: -4.5,
+    shadowOffsetY: 3.2,
+    shadowRx: 8.8,
+    shadowRy: 4.0
   },
   {
     id: 'obelisk_nw',
     kind: 'obelisk',
     x: 39,
     y: 31,
-    widthCqw: 9.2,
-    heightCqw: 12.2,
-    shadowOffsetX: -3.4,
-    shadowOffsetY: 2.6,
-    shadowRx: 5.5,
-    shadowRy: 2.6
+    widthCqw: 13.5,
+    heightCqw: 17.5,
+    shadowOffsetX: -4.5,
+    shadowOffsetY: 3.0,
+    shadowRx: 7.2,
+    shadowRy: 3.2
   },
   {
     id: 'obelisk_ne',
     kind: 'obelisk',
     x: 62,
     y: 30,
-    widthCqw: 9.2,
-    heightCqw: 12.2,
-    shadowOffsetX: 3.4,
-    shadowOffsetY: 2.6,
-    shadowRx: 5.5,
-    shadowRy: 2.6
+    widthCqw: 13.5,
+    heightCqw: 17.5,
+    shadowOffsetX: 4.5,
+    shadowOffsetY: 3.0,
+    shadowRx: 7.2,
+    shadowRy: 3.2
   },
   {
     id: 'obelisk_center',
     kind: 'obelisk',
     x: 52,
     y: 52,
-    widthCqw: 9.6,
-    heightCqw: 12.8,
-    shadowOffsetX: 3.8,
-    shadowOffsetY: 2.8,
-    shadowRx: 5.8,
-    shadowRy: 2.8
+    widthCqw: 14.2,
+    heightCqw: 18.2,
+    shadowOffsetX: 4.8,
+    shadowOffsetY: 3.2,
+    shadowRx: 7.6,
+    shadowRy: 3.4
   },
   {
     id: 'obelisk_se',
     kind: 'obelisk',
     x: 84,
     y: 63,
-    widthCqw: 9.2,
-    heightCqw: 12.2,
-    shadowOffsetX: 3.4,
-    shadowOffsetY: 2.6,
-    shadowRx: 5.5,
-    shadowRy: 2.6
+    widthCqw: 13.5,
+    heightCqw: 17.5,
+    shadowOffsetX: 4.5,
+    shadowOffsetY: 3.0,
+    shadowRx: 7.2,
+    shadowRy: 3.2
   },
   {
     id: 'statue_pond',
     kind: 'terracotta_warrior',
     x: 42,
     y: 66,
-    widthCqw: 8.6,
-    heightCqw: 9.6,
-    shadowOffsetX: -2.8,
-    shadowOffsetY: 2.4,
-    shadowRx: 4.8,
-    shadowRy: 2.2
+    widthCqw: 12.5,
+    heightCqw: 14.0,
+    shadowOffsetX: -3.8,
+    shadowOffsetY: 2.8,
+    shadowRx: 6.4,
+    shadowRy: 2.9
   },
   {
     id: 'statue_east_mid',
     kind: 'terracotta_warrior',
     x: 69,
     y: 51,
-    widthCqw: 8.6,
-    heightCqw: 9.6,
-    shadowOffsetX: 2.8,
-    shadowOffsetY: 2.4,
-    shadowRx: 4.8,
-    shadowRy: 2.2
+    widthCqw: 12.5,
+    heightCqw: 14.0,
+    shadowOffsetX: 3.8,
+    shadowOffsetY: 2.8,
+    shadowRx: 6.4,
+    shadowRy: 2.9
   },
   {
     id: 'statue_far_east',
     kind: 'terracotta_warrior',
     x: 88,
     y: 44,
-    widthCqw: 8.6,
-    heightCqw: 9.6,
-    shadowOffsetX: 2.6,
-    shadowOffsetY: 2.4,
-    shadowRx: 4.8,
-    shadowRy: 2.2
+    widthCqw: 12.5,
+    heightCqw: 14.0,
+    shadowOffsetX: 3.6,
+    shadowOffsetY: 2.8,
+    shadowRx: 6.4,
+    shadowRy: 2.9
   },
   {
     id: 'statue_south_east',
     kind: 'terracotta_warrior',
     x: 77,
     y: 82,
-    widthCqw: 8.6,
-    heightCqw: 9.6,
-    shadowOffsetX: 2.8,
-    shadowOffsetY: 2.4,
-    shadowRx: 4.8,
-    shadowRy: 2.2
+    widthCqw: 12.5,
+    heightCqw: 14.0,
+    shadowOffsetX: 3.8,
+    shadowOffsetY: 2.8,
+    shadowRx: 6.4,
+    shadowRy: 2.9
   }
 ];
 
@@ -231,25 +231,25 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
  * - `shadow`: crouched inside cast shadow pools (exact shadow color, exposed/flushed by light)
  */
 export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
-  // Behind 2.5D props
-  { id: 'spot_sakura_w_left', propId: 'sakura_west', x: 20.6, y: 24.4, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.6, eyeOffsetY: -0.4 },
-  { id: 'spot_sakura_e_right', propId: 'sakura_east', x: 82.4, y: 23.4, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.6, eyeOffsetY: -0.4 },
-  { id: 'spot_sakura_s_right', propId: 'sakura_south', x: 37.6, y: 79.2, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.6, eyeOffsetY: -0.4 },
-  { id: 'spot_obelisk_nw_left', propId: 'obelisk_nw', x: 36.2, y: 30.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.5, eyeOffsetY: -0.3 },
-  { id: 'spot_obelisk_ne_right', propId: 'obelisk_ne', x: 64.8, y: 29.2, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.5, eyeOffsetY: -0.3 },
-  { id: 'spot_obelisk_c_left', propId: 'obelisk_center', x: 49.0, y: 51.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.5, eyeOffsetY: -0.3 },
-  { id: 'spot_obelisk_se_left', propId: 'obelisk_se', x: 81.2, y: 62.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.5, eyeOffsetY: -0.3 },
-  { id: 'spot_statue_pond_right', propId: 'statue_pond', x: 44.8, y: 65.2, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.5, eyeOffsetY: -0.3 },
-  { id: 'spot_statue_em_left', propId: 'statue_east_mid', x: 66.2, y: 50.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.5, eyeOffsetY: -0.3 },
-  { id: 'spot_statue_fe_left', propId: 'statue_far_east', x: 85.2, y: 43.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.5, eyeOffsetY: -0.3 },
+  // Behind 2.5D props (offset clearly around the trunk/obelisk/statue edge)
+  { id: 'spot_sakura_w_left', propId: 'sakura_west', x: 19.2, y: 24.4, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.9, eyeOffsetY: -0.5 },
+  { id: 'spot_sakura_e_right', propId: 'sakura_east', x: 83.8, y: 23.4, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.9, eyeOffsetY: -0.5 },
+  { id: 'spot_sakura_s_right', propId: 'sakura_south', x: 38.8, y: 79.2, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.9, eyeOffsetY: -0.5 },
+  { id: 'spot_obelisk_nw_left', propId: 'obelisk_nw', x: 34.8, y: 30.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.7, eyeOffsetY: -0.4 },
+  { id: 'spot_obelisk_ne_right', propId: 'obelisk_ne', x: 66.2, y: 29.2, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.7, eyeOffsetY: -0.4 },
+  { id: 'spot_obelisk_c_left', propId: 'obelisk_center', x: 47.6, y: 51.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.7, eyeOffsetY: -0.4 },
+  { id: 'spot_obelisk_se_left', propId: 'obelisk_se', x: 79.8, y: 62.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.7, eyeOffsetY: -0.4 },
+  { id: 'spot_statue_pond_right', propId: 'statue_pond', x: 46.2, y: 65.2, zone: 1, kind: 'behind', peekSide: 'right', eyeOffsetX: 0.7, eyeOffsetY: -0.4 },
+  { id: 'spot_statue_em_left', propId: 'statue_east_mid', x: 64.8, y: 50.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.7, eyeOffsetY: -0.4 },
+  { id: 'spot_statue_fe_left', propId: 'statue_far_east', x: 83.8, y: 43.2, zone: 1, kind: 'behind', peekSide: 'left', eyeOffsetX: -0.7, eyeOffsetY: -0.4 },
 
   // Cast shadow pools
-  { id: 'spot_shadow_sakura_w', propId: 'sakura_west', x: 18.8, y: 29.0, zone: 1, kind: 'shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: -0.3 },
-  { id: 'spot_shadow_obelisk_nw', propId: 'obelisk_nw', x: 34.8, y: 34.8, zone: 1, kind: 'shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: -0.3 },
-  { id: 'spot_shadow_obelisk_ne', propId: 'obelisk_ne', x: 66.8, y: 34.0, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.3 },
-  { id: 'spot_shadow_obelisk_c', propId: 'obelisk_center', x: 56.6, y: 56.2, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.3 },
-  { id: 'spot_shadow_obelisk_se', propId: 'obelisk_se', x: 88.2, y: 67.2, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.3 },
-  { id: 'spot_shadow_statue_se', propId: 'statue_south_east', x: 81.2, y: 86.0, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.3 }
+  { id: 'spot_shadow_sakura_w', propId: 'sakura_west', x: 17.6, y: 29.5, zone: 1, kind: 'shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: -0.4 },
+  { id: 'spot_shadow_obelisk_nw', propId: 'obelisk_nw', x: 33.8, y: 35.0, zone: 1, kind: 'shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: -0.4 },
+  { id: 'spot_shadow_obelisk_ne', propId: 'obelisk_ne', x: 67.6, y: 34.4, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.4 },
+  { id: 'spot_shadow_obelisk_c', propId: 'obelisk_center', x: 57.6, y: 56.4, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.4 },
+  { id: 'spot_shadow_obelisk_se', propId: 'obelisk_se', x: 89.2, y: 67.4, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.4 },
+  { id: 'spot_shadow_statue_se', propId: 'statue_south_east', x: 82.0, y: 86.2, zone: 1, kind: 'shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: -0.4 }
 ];
 
 export const CRITTER_PERCHES: readonly CritterPerchSpec[] = [

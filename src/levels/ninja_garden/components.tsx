@@ -26,7 +26,7 @@ export const SHADOW_FILL_HEX = '#0d1322';
 export function NinjaGardenCampIcon() {
   return (
     <div className="relative flex flex-col items-center pointer-events-none select-none">
-      <svg viewBox="0 0 64 54" className="w-[7cqw] h-[6cqw] drop-shadow-md">
+      <svg viewBox="0 0 64 54" className="w-[10.5cqw] h-[9cqw] drop-shadow-md">
         <path d="M8 22 Q32 8 56 22 L52 26 L12 26 Z" fill="#334155" stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
         <path d="M14 21 Q32 11 50 21" fill="none" stroke="#94a3b8" strokeWidth="1.4" opacity="0.6" />
         <rect x="15" y="26" width="5" height="18" fill="#5c3a21" stroke="#1e1b18" strokeWidth="2" />
@@ -46,7 +46,7 @@ function SharedEyeSlitsSVG({ opacity }: { opacity: number }) {
   return (
     <svg
       viewBox="0 0 28 10"
-      className="w-[2.4cqw] h-[0.9cqw] pointer-events-none"
+      className="w-[3.8cqw] h-[1.4cqw] pointer-events-none"
       style={{
         opacity,
         filter: 'drop-shadow(0 0 4px rgba(248, 250, 252, 0.9))'
@@ -62,7 +62,7 @@ function SharedEyeSlitsSVG({ opacity }: { opacity: number }) {
 function CritterSilhouetteSVG({ kind }: { kind: 'frog' | 'owl' }) {
   if (kind === 'owl') {
     return (
-      <svg viewBox="0 0 44 48" className="w-[4.6cqw] h-[5.0cqw] drop-shadow-md">
+      <svg viewBox="0 0 44 48" className="w-[7.2cqw] h-[7.8cqw] drop-shadow-md">
         <path
           d="M12 12 L9 5 L17 9 Q22 7 27 9 L35 5 L32 12 Q37 20 35 33 Q33 42 22 43 Q11 42 9 33 Q7 20 12 12 Z"
           fill="#1b2438"
@@ -75,7 +75,7 @@ function CritterSilhouetteSVG({ kind }: { kind: 'frog' | 'owl' }) {
     );
   }
   return (
-    <svg viewBox="0 0 48 36" className="w-[4.8cqw] h-[3.6cqw] drop-shadow-md">
+    <svg viewBox="0 0 48 36" className="w-[7.4cqw] h-[5.6cqw] drop-shadow-md">
       <path
         d="M10 27 Q6 20 13 15 Q16 9 20 11 Q24 10 28 11 Q32 9 35 15 Q42 20 38 27 Q39 32 32 32 L16 32 Q9 32 10 27 Z"
         fill="#1a2733"
@@ -89,7 +89,7 @@ function CritterSilhouetteSVG({ kind }: { kind: 'frog' | 'owl' }) {
 
 function KawarimiLogSVG() {
   return (
-    <svg viewBox="0 0 48 42" className="w-[5.2cqw] h-[4.6cqw] drop-shadow-lg">
+    <svg viewBox="0 0 48 42" className="w-[7.6cqw] h-[6.8cqw] drop-shadow-lg">
       <rect x="10" y="13" width="28" height="22" rx="6" fill="#78492a" stroke="#1c110a" strokeWidth="2.5" />
       <ellipse cx="24" cy="14" rx="14" ry="5" fill="#b07d52" stroke="#1c110a" strokeWidth="2.2" />
       <ellipse cx="24" cy="14" rx="8" ry="2.5" fill="none" stroke="#6b3e1f" strokeWidth="1.2" />
@@ -393,7 +393,7 @@ export function NinjaGardenOverlay({
         />
       ))}
 
-      {/* 2.5D Props sorted by Y-depth (trees, obelisks, terracotta statues) */}
+      {/* 2.5D Props sorted by Y-depth (trees, obelisks, terracotta statues) — pointer-events-none so transparent margins never swallow clicks */}
       {GARDEN_PROPS.map(prop => {
         const zIdx = Math.round(prop.y) * 2;
         const isTapped = tappedPropId === prop.id;
@@ -401,15 +401,10 @@ export function NinjaGardenOverlay({
           <div
             key={prop.id}
             data-testid={`garden-prop-${prop.id}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onTapProp(prop, e);
-            }}
-            className={`absolute transform -translate-x-1/2 -translate-y-[78%] cursor-pointer transition-transform duration-150 ${
+            className={`absolute transform -translate-x-1/2 -translate-y-[78%] pointer-events-none transition-transform duration-150 ${
               isTapped ? 'scale-[0.97]' : ''
             }`}
             style={{ left: `${prop.x}%`, top: `${prop.y}%`, zIndex: zIdx }}
-            title={prop.kind === 'sakura' ? 'Sakura Tree' : prop.kind === 'obelisk' ? 'Stone Obelisk' : 'Terracotta Guardian'}
           >
             <PropImage prop={prop} restorationProgress={restorationProgress} />
           </div>
@@ -443,14 +438,14 @@ export function NinjaGardenOverlay({
             <img
               src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
               alt={isLit ? 'Lit Stone Lantern' : 'Unlit Stone Lantern'}
-              className="w-[8.2cqw] h-[9.4cqw] object-contain select-none drop-shadow-lg"
+              className="w-[11.5cqw] h-[13cqw] object-contain select-none drop-shadow-lg"
               draggable={false}
             />
           </div>
         );
       })}
 
-      {/* Hidden Ninjas (2.5D behind-prop occlusion OR exact-shadow-color stealth) */}
+      {/* Hidden Ninjas: visual sprite sits behind 2.5D prop (Y-sorted), while tight peek hitbox sits above prop margins so clicks never get swallowed */}
       {ninjaEntities.map((ninja, idx) => {
         const isFound = defeated.includes(ninja.id);
         if (isFound) return null;
@@ -476,57 +471,77 @@ export function NinjaGardenOverlay({
               : 0;
 
         // Subtle periodic head peek shift for behind-cover ninjas
-        const peekWiggle = spot.kind === 'behind' ? Math.sin(effectiveTime * 0.002 + idx) * 1.4 : 0;
+        const peekWiggle = spot.kind === 'behind' ? Math.sin(effectiveTime * 0.002 + idx) * 1.6 : 0;
         const flipX = spot.peekSide === 'right' ? -1 : 1;
 
         return (
-          <div
-            key={ninja.id}
-            data-testid={`hidden-ninja-${ninja.id}`}
-            data-hiding-kind={spot.kind}
-            onClick={(e) => {
-              e.stopPropagation();
-              onCatchNinja(ninja, spot, e);
-            }}
-            className={`absolute transform -translate-x-1/2 -translate-y-[68%] cursor-pointer transition-transform duration-200 ${
-              isHinted ? 'ring-2 ring-amber-400 rounded-full animate-pulse' : ''
-            } ${isRevealing ? 'scale-110' : ''}`}
-            style={{
-              left: `${spot.x}%`,
-              top: `${spot.y}%`,
-              zIndex: isRevealing ? 140 : zIdx
-            }}
-            title="Suspicious Shadow"
-          >
-            {isRevealing && (
-              <div className="absolute inset-[-30%] flex items-center justify-center text-3xl animate-ping pointer-events-none">
-                💨
-              </div>
-            )}
-            <img
-              src={
-                isRevealing || spot.kind === 'behind'
-                  ? './sprites/ninja_hide_peek.png'
-                  : './sprites/ninja_hide_peek_shadow.png'
-              }
-              alt="Hidden Ninja"
-              className="w-[6.2cqw] h-[6.2cqw] object-contain select-none"
-              style={{
-                transform: `scaleX(${flipX}) translateX(${peekWiggle}px)`,
-                filter:
-                  !isRevealing && spot.kind === 'behind'
-                    ? 'brightness(0.42) contrast(1.08)'
-                    : 'none'
-              }}
-              draggable={false}
-            />
+          <React.Fragment key={ninja.id}>
             <div
-              className="absolute left-1/2 top-[34%] -translate-x-1/2 pointer-events-none"
-              style={{ marginLeft: `${spot.eyeOffsetX}cqw`, marginTop: `${spot.eyeOffsetY}cqw` }}
+              data-testid={`hidden-ninja-visual-${ninja.id}`}
+              className={`absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none transition-transform duration-200 ${
+                isHinted ? 'ring-2 ring-amber-400 rounded-full animate-pulse' : ''
+              } ${isRevealing ? 'scale-110' : ''}`}
+              style={{
+                left: `${spot.x}%`,
+                top: `${spot.y}%`,
+                zIndex: isRevealing ? 140 : zIdx
+              }}
             >
-              <SharedEyeSlitsSVG opacity={glintStrength} />
+              {isRevealing && (
+                <div className="absolute inset-[-30%] flex items-center justify-center text-4xl animate-ping pointer-events-none">
+                  💨
+                </div>
+              )}
+              {isSpooked && (
+                <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-amber-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-xs font-bold whitespace-nowrap shadow-lg pointer-events-none z-30">
+                  {lanternOn ? '🏮 Too bright!' : '🌒 Adapting...'}
+                </div>
+              )}
+              <img
+                src={
+                  isRevealing || spot.kind === 'behind'
+                    ? './sprites/ninja_hide_peek.png'
+                    : './sprites/ninja_hide_peek_shadow.png'
+                }
+                alt="Hidden Ninja"
+                className="w-[9.6cqw] h-[9.6cqw] object-contain select-none"
+                style={{
+                  transform: `scaleX(${flipX}) translateX(${peekWiggle}px)`,
+                  filter:
+                    !isRevealing && spot.kind === 'behind'
+                      ? 'brightness(0.42) contrast(1.08)'
+                      : 'none'
+                }}
+                draggable={false}
+              />
+              <div
+                className="absolute left-1/2 top-[34%] -translate-x-1/2 pointer-events-none"
+                style={{ marginLeft: `${spot.eyeOffsetX}cqw`, marginTop: `${spot.eyeOffsetY}cqw` }}
+              >
+                <SharedEyeSlitsSVG opacity={glintStrength} />
+              </div>
             </div>
-          </div>
+
+            {/* Dedicated exposed peek click target so foreground prop transparent padding never blocks catches */}
+            <button
+              type="button"
+              data-testid={`hidden-ninja-${ninja.id}`}
+              data-hiding-kind={spot.kind}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCatchNinja(ninja, spot, e);
+              }}
+              aria-label="Suspicious Shadow"
+              className="absolute transform -translate-x-1/2 -translate-y-[68%] bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
+              style={{
+                left: `${spot.x}%`,
+                top: `${spot.y}%`,
+                width: '9.6cqw',
+                height: '9.6cqw',
+                zIndex: 205
+              }}
+            />
+          </React.Fragment>
         );
       })}
 
@@ -548,7 +563,7 @@ export function NinjaGardenOverlay({
             <img
               src="./sprites/ninja_revealed.png"
               alt="Respectful Ninja"
-              className="w-[6.8cqw] h-[6.8cqw] object-contain select-none drop-shadow-md"
+              className="w-[10.5cqw] h-[10.5cqw] object-contain select-none drop-shadow-md"
               draggable={false}
             />
           </div>
@@ -605,7 +620,7 @@ export function NinjaGardenOverlay({
             <img
               src={arc.isShadow ? './sprites/ninja_scatter_shadow.png' : './sprites/ninja_scatter.png'}
               alt="Leaping Ninja"
-              className="w-[7.2cqw] h-[7.2cqw] object-contain select-none"
+              className="w-[10.5cqw] h-[10.5cqw] object-contain select-none"
               style={{
                 transform: arc.toX < arc.fromX ? 'scaleX(-1)' : 'none'
               }}
@@ -658,16 +673,15 @@ export function NinjaGardenOverlay({
           />
         ))}
 
-        {/* Textured nocturnal noise grain & wind-blown dry leaves / sakura petals */}
-        <svg viewBox="0 0 400 400" preserveAspectRatio="none" className="absolute inset-0 w-full h-full opacity-35">
-          <defs>
-            <filter id="ng-night-grain">
-              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" />
-              <feColorMatrix type="saturate" values="0" />
-            </filter>
-          </defs>
-          <rect width="400" height="400" filter="url(#ng-night-grain)" opacity="0.16" />
-        </svg>
+        {/* Lightweight textured nocturnal noise grain (CSS radial pattern — smooth at any zoom level!) */}
+        <div
+          className="absolute inset-0 pointer-events-none opacity-20"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(148,163,184,0.35) 1px, transparent 1px), radial-gradient(rgba(15,23,42,0.5) 1px, transparent 1px)',
+            backgroundSize: '14px 14px, 9px 9px',
+            backgroundPosition: '0 0, 5px 7px'
+          }}
+        />
 
         {Array.from({ length: leafCount }).map((_, idx) => {
           const speed = 0.004 + (idx % 3) * 0.002 * settings.windIntensity;

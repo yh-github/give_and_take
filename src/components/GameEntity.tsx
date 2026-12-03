@@ -473,11 +473,13 @@ export function GameEntity({
                 ? 'text-[18cqw]' 
                 : (isRock || isChasm || ent.isExtraRock) 
                   ? (rockBounds ? 'w-full h-full' : ((ent.size || (ent.isGatekeeper ? 'large' : 'small')) === 'small' ? 'w-[20cqw] text-[20cqw]' : (ent.size || (ent.isGatekeeper ? 'large' : 'small')) === 'medium' ? 'w-[28cqw] text-[28cqw]' : 'w-[36cqw] text-[36cqw]')) 
-                  : ent.isGatekeeper || isGoal 
-                    ? 'text-[15cqw]' 
-                    : isMinerSprite
-                      ? 'text-[12.5cqw]'
-                      : 'text-[9.5cqw]'
+                  : ent.id === 'zen_cairn'
+                    ? 'text-[16cqw]'
+                    : ent.isGatekeeper || isGoal 
+                      ? 'text-[15cqw]' 
+                      : isMinerSprite
+                        ? 'text-[12.5cqw]'
+                        : 'text-[9.5cqw]'
             }`}>
               {isChasm ? (
                 <div className={`flex justify-center items-center w-full h-full ${!isDefeated ? 'cursor-pointer' : 'pointer-events-none'}`}>
