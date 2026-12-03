@@ -384,7 +384,7 @@ export function GameEntity({
                       <span className="text-base">{visualY > 40 ? '⬆️' : '⬇️'}</span>
                     </span>
                   )}
-                  {(isAquaticLevel || rewardCount > 1 || ent.containerType === 'ore_vein') && !isGoal && !isWitch && rewardItem && (
+                  {(isAquaticLevel || (!isBuried && rewardCount > 1) || ent.containerType === 'ore_vein') && !isGoal && !isWitch && rewardItem && (
                     <span className="flex items-center gap-1 ml-1 text-sm font-black text-sky-900" style={{ textShadow: 'none' }}>
                       <span>➔</span>
                       <span className="emoji-shadow text-lg flex items-center">
@@ -397,7 +397,7 @@ export function GameEntity({
                           />
                         )}
                       </span>
-                      {rewardCount > 1 && <span className="text-sm font-black text-amber-600">x{rewardCount}</span>}
+                      {!isBuried && rewardCount > 1 && <span className="text-sm font-black text-amber-600">x{rewardCount}</span>}
                     </span>
                   )}
                 </>

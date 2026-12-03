@@ -6,6 +6,7 @@ import LEVEL_REGISTRY from '../src/levels/index.ts';
 import { SEA_PRESETS } from '../src/levels/sea_shared/presets.ts';
 import STRINGS from '../src/strings.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
+import GameEntity from '../src/components/GameEntity.tsx';
 import OutOfAirModal from '../src/components/OutOfAirModal.tsx';
 import AirIndicator from '../src/components/AirIndicator.tsx';
 import FishingCatchOverlay from '../src/components/FishingCatchOverlay.tsx';
@@ -519,6 +520,114 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       );
       expect(screen.getByTestId('sunken-vault')).toBeDefined();
       expect(screen.getByText('👑')).toBeDefined();
+    });
+
+    it('hides rewardCount xN multiplier on closed Giant Clams and buried diggers while showing only ?', () => {
+      const clamEnt = {
+        id: 'clam_0',
+        name: 'Giant Clam',
+        emoji: '🐚',
+        requires: ['blowfish'],
+        reqType: 'OR',
+        reward: 'doubloon',
+        rewardCount: 4,
+        x: 38,
+        y: 94,
+        zone: 3
+      };
+      const uwPuzzle = { puzzleEntities: [clamEnt], goalEntityId: 'giant_octopus', startItems: [], solution: [], steps: 1 };
+
+      const { rerender } = render(
+        <GameEntity
+          ent={clamEnt}
+          puzzle={uwPuzzle}
+          level={LEVEL_REGISTRY.underwater}
+          defeated={[]}
+          alertEntityId={null}
+          alertReason={null}
+          selectedEntityId="clam_0"
+          animatingEntities={[]}
+          buriedEntities={['clam_0']}
+          inkFogEntities={new Set()}
+          unlockedZones={[1, 2, 3]}
+          visibleEntitiesSet={null}
+          wallSegments={[]}
+          displayPlayerPos={{ x: 38, y: 94 }}
+          breakingRockIds={{}}
+          inventory={['blowfish']}
+          isTransformed={true}
+          hasDeepTreasure={false}
+          handleInteract={() => {}}
+          dict={STRINGS.en}
+        />
+      );
+      expect(screen.queryByText('x4')).toBeNull();
+      expect(screen.getAllByText('❓').length).toBeGreaterThanOrEqual(1);
+
+      rerender(
+        <GameEntity
+          ent={clamEnt}
+          puzzle={uwPuzzle}
+          level={LEVEL_REGISTRY.underwater}
+          defeated={[]}
+          alertEntityId={null}
+          alertReason={null}
+          selectedEntityId="clam_0"
+          animatingEntities={[]}
+          buriedEntities={[]}
+          inkFogEntities={new Set()}
+          unlockedZones={[1, 2, 3]}
+          visibleEntitiesSet={null}
+          wallSegments={[]}
+          displayPlayerPos={{ x: 38, y: 94 }}
+          breakingRockIds={{}}
+          inventory={['blowfish']}
+          isTransformed={true}
+          hasDeepTreasure={false}
+          handleInteract={() => {}}
+          dict={STRINGS.en}
+        />
+      );
+      expect(screen.getAllByText('x4').length).toBeGreaterThanOrEqual(1);
+
+      const diggerEnt = {
+        id: 'dog_1',
+        name: 'Hound',
+        emoji: '🐶',
+        requires: ['bone'],
+        reqType: 'OR',
+        reward: 'gem',
+        rewardCount: 3,
+        x: 50,
+        y: 50,
+        zone: 1
+      };
+      rerender(
+        <GameEntity
+          ent={diggerEnt}
+          puzzle={{ puzzleEntities: [diggerEnt], goalEntityId: 'troll', startItems: [], solution: [], steps: 1 }}
+          level={LEVEL_REGISTRY.river_crossing}
+          defeated={[]}
+          alertEntityId={null}
+          alertReason={null}
+          selectedEntityId="dog_1"
+          animatingEntities={[]}
+          buriedEntities={['dog_1']}
+          inkFogEntities={new Set()}
+          unlockedZones={[1]}
+          visibleEntitiesSet={null}
+          wallSegments={[]}
+          displayPlayerPos={{ x: 50, y: 50 }}
+          breakingRockIds={{}}
+          inventory={['bone']}
+          isTransformed={false}
+          hasDeepTreasure={false}
+          handleInteract={() => {}}
+          dict={STRINGS.en}
+        />
+      );
+      expect(screen.queryByText('x3')).toBeNull();
+      expect(screen.getByText('❓')).toBeDefined();
     });
 
     it('resolves FishingCatchOverlay as caught when tapped inside golden target timing window', async () => {

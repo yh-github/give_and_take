@@ -350,7 +350,14 @@ export function generateUndergroundPuzzle(
   const obstaclePolygons = getUndergroundObstaclePolygons(2.5);
 
   for (let attempt = 0; attempt < 40; attempt++) {
-    const startItems = shuffle(SURFACE_START_ITEMS, rng).slice(0, 3);
+    const shuffledSurface = shuffle(SURFACE_START_ITEMS, rng);
+    const startRoll = rng();
+    const startItems =
+      startRoll < 0.08
+        ? [shuffledSurface[0], shuffledSurface[0], shuffledSurface[0]]
+        : startRoll < 0.48
+          ? [shuffledSurface[0], shuffledSurface[0], shuffledSurface[1]]
+          : shuffledSurface.slice(0, 3);
     const chainItems = shuffle(BARTER_ITEMS, rng); // 10 distinct subterranean barter items
 
     // Randomize primary wing (Left vs Right) and Loop-vs-Shortcut asymmetry per seed/attempt
@@ -708,24 +715,43 @@ export function generateUndergroundPuzzle(
     }
     let chainBudget = Math.max(0, tAvail - toolZonePlan.length);
 
-    // Assign inputs: ore traders get oreOutputs; non-ore traders get startItems / mounds
-    let sIdx = 0;
+    // Assign inputs: ore traders get oreOutputs; non-ore traders get grouped startItems (2x/3x stacks when starters repeat) + upper-mine crates
     let oreIdx = 0;
-    const nonOreInputs: string[] = [];
+    const starterGroups: Array<{ item: string; count: number }> = [];
+    for (const st of startItems) {
+      const existing = starterGroups.find(g => g.item === st);
+      if (existing) existing.count += 1;
+      else starterGroups.push({ item: st, count: 1 });
+    }
+    const nonOreInputs: Array<string | string[]> = [];
     const totalNonOreNeeded = toolZonePlan.filter(t => !t.needsOre).length;
-    while (nonOreInputs.length < totalNonOreNeeded) {
-      if (sIdx < startItems.length) {
-        nonOreInputs.push(startItems[sIdx++]);
+    if (starterGroups.length === 1) {
+      const only = starterGroups[0];
+      if (totalNonOreNeeded === 1) {
+        nonOreInputs.push(Array(only.count).fill(only.item));
       } else {
-        const lootItem = startItems[nonOreInputs.length % startItems.length];
-        const moundZ = nonOreInputs.length % 2 === 0 ? zA1 : zB1;
-        extraLootRequests.push({
-          zone: moundZ,
-          fallbackZones: [zA1, zB1, 1, zA2, 6],
-          itemId: lootItem
-        });
-        nonOreInputs.push(lootItem);
+        nonOreInputs.push([only.item, only.item]);
+        nonOreInputs.push(only.item);
       }
+    } else {
+      for (const grp of starterGroups) {
+        nonOreInputs.push(grp.count > 1 ? Array(grp.count).fill(grp.item) : grp.item);
+      }
+    }
+    let extraSurfaceCursor = 0;
+    const unusedSurfacePool = shuffledSurface.filter(s => !startItems.includes(s));
+    while (nonOreInputs.length < totalNonOreNeeded) {
+      const lootItem =
+        unusedSurfacePool[extraSurfaceCursor % Math.max(1, unusedSurfacePool.length)] ||
+        shuffledSurface[extraSurfaceCursor % shuffledSurface.length];
+      extraSurfaceCursor++;
+      const crateZone = nonOreInputs.length % 2 === 0 ? zA1 : zB1;
+      extraLootRequests.push({
+        zone: crateZone,
+        fallbackZones: [1, zA1, zB1],
+        itemId: lootItem
+      });
+      nonOreInputs.push(lootItem);
     }
 
     let nonOreIdx = 0;
@@ -740,20 +766,61 @@ export function generateUndergroundPuzzle(
       }
     }
 
+    // Prioritize upper-mine (Zones 1-3) chain conversion for any deeper non-ore trader (`tp.zone > 3`)
+    const hopsByTi = new Array<number>(toolZonePlan.length).fill(0);
+    let remChainBudget = chainBudget;
+    for (let ti = 0; ti < toolZonePlan.length; ti++) {
+      const tp = toolZonePlan[ti];
+      if (!tp.needsOre && tp.zone > 3) {
+        hopsByTi[ti] = 1;
+        if (remChainBudget > 0) remChainBudget--;
+      }
+    }
+    for (let ti = 1; ti < toolZonePlan.length && remChainBudget > 0; ti++) {
+      const remTrades = toolZonePlan.length - ti;
+      const extraHops = ti === toolZonePlan.length - 1 ? remChainBudget : Math.ceil(remChainBudget / remTrades);
+      hopsByTi[ti] += extraHops;
+      remChainBudget -= extraHops;
+    }
+
+    let coreFoodCrateAdded = false;
+    const wantCoreFoodCrate = rng() < 0.45;
+
     for (let ti = 0; ti < toolZonePlan.length; ti++) {
       const tp = toolZonePlan[ti];
       let curReq: string | string[] = tp.needsOre ? oreOutputs[oreIdx++].item : nonOreInputs[nonOreIdx++];
       let curReqType: 'AND' | 'OR' = 'OR';
 
-      // Distribute chain hops across distinct tiers so no single zone runs out of slots
-      const remTrades = toolZonePlan.length - ti;
-      const hopsHere = chainBudget > 0 && ti > 0
-        ? (ti === toolZonePlan.length - 1 ? chainBudget : Math.ceil(chainBudget / remTrades))
-        : 0;
+      // Occasionally turn an upper-mine surface-food request into a 2x stack completed via a Zone 1-3 Explorer Crate
+      const canPlaceUpperCrate =
+        (emptyCrateSpotsByZone.get(1)?.length || 0) +
+        (freeTraderSlotsByZone.get(1)?.length || 0) +
+        (freeTraderSlotsByZone.get(zA1)?.length || 0) >= 2;
+      if (
+        wantCoreFoodCrate &&
+        !coreFoodCrateAdded &&
+        !tp.needsOre &&
+        ti !== mushTargetTi &&
+        typeof curReq === 'string' &&
+        SURFACE_SET.has(curReq) &&
+        canPlaceUpperCrate
+      ) {
+        coreFoodCrateAdded = true;
+        extraLootRequests.push({
+          zone: 1,
+          fallbackZones: [1, zA1],
+          itemId: curReq
+        });
+        curReq = [curReq, curReq];
+        curReqType = 'AND';
+      }
+
+      // Distribute upper-mine conversion hops so deep traders never directly ask for raw surface food
+      const hopsHere = hopsByTi[ti];
       const spreadHopZones = tp.needsOre
         ? [{ z: zA2, fb: [zA2, 6, zB1, zA1] }, { z: 6, fb: [6, zA2, 7, zB1] }, { z: 7, fb: [7, 6, zA2] }]
-        : [{ z: zB1, fb: [zB1, zA1, 1] }, { z: zA1, fb: [zA1, 1, zB1] }, { z: 1, fb: [1, zA1, zB1] }];
-      for (let h = 0; h < hopsHere && chainBudget > 0; h++) {
+        : [{ z: zA1, fb: [zA1, zB1, 1] }, { z: zB1, fb: [zB1, zA1, 1] }];
+      for (let h = 0; h < hopsHere; h++) {
         const mid = allocChainItem();
         if (!mid) break;
         const pickedHop = spreadHopZones[(ti + h) % spreadHopZones.length];
@@ -768,7 +835,6 @@ export function generateUndergroundPuzzle(
         });
         curReq = mid;
         curReqType = 'OR';
-        chainBudget--;
       }
 
       if (ti === mushTargetTi && mushStackReq >= 2) {
@@ -904,9 +970,12 @@ export function generateUndergroundPuzzle(
       let remainingDecoys = settings.decoyCount;
 
       if (doublePickTraders.length > 0 && remainingDecoys > 0) {
-        const victim = doublePickTraders[0];
+        const victim = doublePickTraders.find(e => (e.requires?.length || 0) === 1) || doublePickTraders[0];
         const reqItem = victim.requires?.[0];
-        const trapZoneOrder = [zB1, zA2, 6, zA1].filter(z => z !== victim.zone || (freeTraderSlotsByZone.get(z)?.length || 0) > 0);
+        const trapZonesBase = reqItem && SURFACE_SET.has(reqItem)
+          ? (victim.zone === zB1 ? [zB1, zA1] : [zA1, zB1])
+          : [zB1, zA2, 6, zA1];
+        const trapZoneOrder = trapZonesBase.filter(z => z !== victim.zone || (freeTraderSlotsByZone.get(z)?.length || 0) > 0);
         const trapSlot = reqItem ? popSlot(trapZoneOrder) : null;
         if (trapSlot && reqItem) {
           const needMole = diggersAssigned < resolvedDiggers;
@@ -931,8 +1000,9 @@ export function generateUndergroundPuzzle(
           if (!ent.isPreset && ent.id !== 'vault_rock') {
             for (const held of Array.from(new Set(simInv))) {
               if (held === 'pickaxe' || held === 'rope' || held === 'mushroom') continue;
+              const maxZoneForHeld = SURFACE_SET.has(held) ? 3 : 7;
               for (const uz of simUnlocked) {
-                if (uz <= 7 && (freeTraderSlotsByZone.get(uz)?.length || 0) > 0) {
+                if (uz <= maxZoneForHeld && (freeTraderSlotsByZone.get(uz)?.length || 0) > 0) {
                   candidates.push({ zone: uz, item: held });
                 }
               }
@@ -1007,7 +1077,10 @@ export function generateUndergroundPuzzle(
     ]);
     const safeRedHerringRewards = BARTER_ITEMS.filter(id => !allChainUsed.has(id));
     const fallbackRedRewards = BARTER_ITEMS.filter(id => id !== 'mushroom');
-    const redPool = safeRedHerringRewards.length > 0 ? safeRedHerringRewards : fallbackRedRewards;
+    const rawRedPool = safeRedHerringRewards.length > 0 ? safeRedHerringRewards : fallbackRedRewards;
+    // Split reward vs request pools so red herrings never form self-feeding loops in solver `allRequiredItems`
+    const redPool = rawRedPool.length >= 2 ? rawRedPool.slice(0, Math.ceil(rawRedPool.length / 2)) : rawRedPool;
+    const redRewardSet = new Set(redPool);
 
     const leftoverSlots: MapNode[] = [];
     for (const [, list] of freeTraderSlotsByZone.entries()) {
@@ -1031,12 +1104,13 @@ export function generateUndergroundPuzzle(
       const id = needMole ? `mole_${diggersAssigned++}` : `${tpl.id}_rh_${entitySeq++}`;
       const reward = redPool[redHerrings.length % redPool.length];
       const safeReqPool = BARTER_ITEMS.filter(
-        item => item !== reward && !allChainUsed.has(item)
+        item => item !== reward && !redRewardSet.has(item) && !allChainUsed.has(item)
       );
       const fallbackReqPool = BARTER_ITEMS.filter(
-        item => item !== reward && !(slot.zone === 4 || slot.zone === 6 ? item === 'mushroom' : false)
+        item => item !== reward && !redRewardSet.has(item) && !(slot.zone === 4 || slot.zone === 6 ? item === 'mushroom' : false)
       );
-      const activeReqPool = safeReqPool.length > 0 ? safeReqPool : fallbackReqPool;
+      const ultimateReqPool = BARTER_ITEMS.filter(item => item !== reward);
+      const activeReqPool = safeReqPool.length > 0 ? safeReqPool : (fallbackReqPool.length > 0 ? fallbackReqPool : ultimateReqPool);
       const safeAllowed = (tpl.allowedReqs || []).filter(r => r !== reward && activeReqPool.includes(r));
       const req = pickValidReplacementReq(reward, safeAllowed.length > 0 ? safeAllowed : activeReqPool, activeReqPool, redHerrings.length);
       redHerrings.push(
@@ -1074,13 +1148,35 @@ export function generateUndergroundPuzzle(
       }
     }
 
+    // Convert 1 upper-mine empty crate into an Explorer Ration Crate when plenty of empty crates remain,
+    // breaking the "only surface-start foods exist" tell without touching core solver complexity.
+    const extraExplorerCrates: PuzzleEntity[] = [];
+    const currentFilledCrateCount = presets.filter(e => e.containerType === 'crate' && Boolean(e.reward)).length;
+    if (!coreFoodCrateAdded && emptyCrates.length >= currentFilledCrateCount + 3) {
+      const upperEmptyIdx = emptyCrates.findIndex(c => c.zone <= 3);
+      if (upperEmptyIdx >= 0) {
+        const [crateSlot] = emptyCrates.splice(upperEmptyIdx, 1);
+        const explorerFood = shuffledSurface.find(s => !finalUsedItems.has(s)) || shuffledSurface[0];
+        extraExplorerCrates.push(
+          buildContainerLootPreset({ x: crateSlot.x, y: crateSlot.y, zone: crateSlot.zone }, explorerFood, 99)
+        );
+        if (!finalUsedItems.has(explorerFood)) {
+          const upperRh = redHerrings.find(r => r.zone <= 3);
+          if (upperRh) {
+            upperRh.requires = [explorerFood];
+            upperRh.reqType = 'AND';
+          }
+        }
+      }
+    }
+
     // Randomize crate and mushroom positions safely inside corridor bounds without overlapping traders or gatekeepers
     const occupiedSpots: Array<{ x: number; y: number }> = [
       ...coreActors.map(e => ({ x: e.x, y: e.y })),
       ...decoyTraders.map(e => ({ x: e.x, y: e.y })),
       ...redHerrings.map(e => ({ x: e.x, y: e.y }))
     ];
-    for (const ent of [...presets, ...emptyCrates]) {
+    for (const ent of [...presets, ...extraExplorerCrates, ...emptyCrates]) {
       if (ent.containerType === 'crate' || ent.isPreset === 'mushroom') {
         const nextPt = jitterCaveSpot(
           { x: ent.x, y: ent.y, zone: ent.zone },
@@ -1096,7 +1192,7 @@ export function generateUndergroundPuzzle(
     }
 
     const allEntities = sanitizePuzzleEntities(
-      [...gatekeepers, ...presets, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates, ...buildPostExitBottomRocks()],
+      [...gatekeepers, ...presets, ...extraExplorerCrates, ...coreActors, ...decoyTraders, ...redHerrings, ...emptyCrates, ...buildPostExitBottomRocks()],
       items
     );
 

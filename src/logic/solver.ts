@@ -466,8 +466,8 @@ export function solvePuzzle(
       if (entity.isPreset && entity.reqType === 'AND' && (!entity.requires || entity.requires.length === 0)) {
         if (!entity.reward && !entity.isGoal) continue;
         if (entity.reward && !entity.isGoal && !allRequiredItems.has(entity.reward)) continue;
-        // Canonicalize identical free preset pickups (e.g. multiple floor mushrooms) in unlocked zones to prevent N! BFS branching
-        if (entity.reward === 'mushroom') {
+        // Canonicalize identical free single-item preset pickups (e.g. mushrooms or surface ration crates) in unlocked zones to prevent N! BFS branching
+        if (entity.reward && (!entity.rewardCount || entity.rewardCount === 1) && (!entity.unlocksZones || entity.unlocksZones.length === 0)) {
           if (seenUnlockedPresetRewards.has(entity.reward)) continue;
           seenUnlockedPresetRewards.add(entity.reward);
         }

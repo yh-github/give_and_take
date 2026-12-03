@@ -88,6 +88,16 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       expect(p.startItems.length).toBe(3);
       expect(p.startItems.every(id => UNDERGROUND_SURFACE_ITEMS.includes(id))).toBe(true);
 
+      // Surface foods are strictly bartered in the Upper Mine (Zones 1-3), never deep in Zones 4-9
+      expect(
+        p.puzzleEntities.some(
+          e =>
+            !e.isPreset &&
+            (e.zone || 1) > 3 &&
+            e.requires?.some(r => UNDERGROUND_SURFACE_ITEMS.includes(r))
+        )
+      ).toBe(false);
+
       // Crystal Ball (`🔮`) is excluded from underground upper-mine barter & embedded rock ore pools
       expect(p.startItems).not.toContain('crystal');
       expect(
@@ -167,6 +177,38 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     );
     expect(modes.has('loop_wins')).toBe(true);
     expect(modes.has('shortcut_wins')).toBe(true);
+  });
+
+  it('keeps surface food barter in Zones 1-3 while allowing explorer food crates and organic starter stacks', () => {
+    const level = LEVEL_REGISTRY.underground;
+    const uniqueCounts = new Set();
+    let sawFoodCrate = false;
+
+    for (let i = 0; i < 10; i++) {
+      const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.normal, null, `ug-org-${i}`);
+      expect(p).not.toBeNull();
+      expect(
+        p.puzzleEntities.some(
+          e => !e.isPreset && (e.zone || 1) > 3 && e.requires?.some(r => UNDERGROUND_SURFACE_ITEMS.includes(r))
+        )
+      ).toBe(false);
+      uniqueCounts.add(new Set(p.startItems).size);
+      if (
+        p.puzzleEntities.some(
+          e =>
+            e.containerType === 'crate' &&
+            (e.zone || 1) <= 3 &&
+            e.reward &&
+            UNDERGROUND_SURFACE_ITEMS.includes(e.reward)
+        )
+      ) {
+        sawFoodCrate = true;
+      }
+    }
+
+    expect(uniqueCounts.has(3)).toBe(true);
+    expect(uniqueCounts.has(2) || uniqueCounts.has(1)).toBe(true);
+    expect(sawFoodCrate).toBe(true);
   });
 
   it('opens sight through peekable rocks and cracked Phase-1 boulders while keeping movement blocked', () => {
