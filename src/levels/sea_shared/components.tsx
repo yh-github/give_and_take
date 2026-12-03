@@ -600,112 +600,159 @@ export interface ShipwreckExteriorHullBreachSVGProps {
   isOpen?: boolean;
   className?: string;
   children?: ReactNode;
+  foregroundOverlay?: ReactNode;
 }
 
 /**
- * Shared exterior Shipwreck hull & jagged breach silhouette matching Ship Wreck's
- * weathered wood palette and tilted bow/mast profile (exterior only, no interior rooms).
- * Renders a layered foreground hull lip over `children` so the guardian inside the breach
- * looks partially tucked inside the ship timbers.
+ * Shared massive exterior Shipwreck hull & jagged breach silhouette matching Ship Wreck's
+ * weathered wood palette and bow-up-right cliff-wedged profile (exterior only).
+ * Layers:
+ *   z-0 : seabed shadow, snapped mast, right canyon cliff wedge, outer hull & dark breach cavity
+ *   z-10: recessed breach occupant (`children`, half inside hull)
+ *   z-20: overlapping lower keel planks, splintered breach frame & right-cliff boulders
+ *   z-30: optional `foregroundOverlay` (tentacles gripping over the outer timbers & rail)
  */
 export const ShipwreckExteriorHullBreachSVG = ({
   isOpen = false,
-  className = 'w-56 h-36 sm:w-64 sm:h-40',
-  children
+  className = 'w-[96cqw] h-[64cqw]',
+  children,
+  foregroundOverlay
 }: ShipwreckExteriorHullBreachSVGProps) => (
   <div className={`relative ${className} select-none pointer-events-none`}>
     <svg
-      viewBox="0 0 180 110"
-      className="w-full h-full overflow-visible pointer-events-none drop-shadow-[0_10px_20px_rgba(2,6,23,0.9)]"
+      viewBox="0 0 260 170"
+      className="w-full h-full overflow-visible pointer-events-none drop-shadow-[0_12px_26px_rgba(2,6,23,0.92)]"
     >
       <defs>
         <linearGradient id="extHullTimber" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#5c2d14" />
-          <stop offset="55%" stopColor="#3b1b0c" />
-          <stop offset="100%" stopColor="#1e0d06" />
+          <stop offset="0%" stopColor="#6b3416" />
+          <stop offset="52%" stopColor="#431d0c" />
+          <stop offset="100%" stopColor="#1b0b04" />
         </linearGradient>
         <linearGradient id="extHullForeLip" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#6d3518" />
-          <stop offset="60%" stopColor="#431d0c" />
+          <stop offset="0%" stopColor="#7c3b19" />
+          <stop offset="55%" stopColor="#4a200d" />
           <stop offset="100%" stopColor="#1e0d06" />
         </linearGradient>
-        <radialGradient id="extBreachGlow" cx="50%" cy="55%" r="55%">
+        <linearGradient id="extCliffWedge" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#1e293b" />
+          <stop offset="55%" stopColor="#0f172a" />
+          <stop offset="100%" stopColor="#020617" />
+        </linearGradient>
+        <radialGradient id="extBreachGlow" cx="50%" cy="55%" r="58%">
           <stop offset="0%" stopColor={isOpen ? '#22d3ee' : '#020617'} stopOpacity={isOpen ? '0.92' : '0.98'} />
           <stop offset="60%" stopColor={isOpen ? '#0284c7' : '#020617'} stopOpacity={isOpen ? '0.55' : '0.99'} />
           <stop offset="100%" stopColor="#020617" stopOpacity="1" />
         </radialGradient>
       </defs>
 
-      {/* Seabed shadow */}
-      <ellipse cx="90" cy="98" rx="80" ry="11" fill="#020617" opacity="0.75" />
+      {/* Broad Seabed Shadow */}
+      <ellipse cx="144" cy="152" rx="108" ry="14" fill="#020617" opacity="0.78" />
 
-      {/* Snapped Mainmast & Tattered Sail (matches Ship Wreck's diagonal mast angle) */}
-      <g opacity="0.92">
-        <path d="M 88 42 L 66 8 L 70 6.5 L 93 40 Z" fill="#451a03" stroke="#78350f" strokeWidth="1" />
-        <line x1="56" y1="22" x2="96" y2="14" stroke="#5c2d14" strokeWidth="2.4" strokeLinecap="round" />
+      {/* Snapped Mainmast Leaning Up-Left & Ragged Ghostly Sailcloth (matches Ship Wreck) */}
+      <g opacity="0.94">
+        <path d="M 146 84 L 112 20 L 118 18 L 154 80 Z" fill="#451a03" stroke="#78350f" strokeWidth="1.4" />
+        <polygon points="112,20 110,13 114.5,17.5 118,12 118,18" fill="#78350f" />
+        <line x1="92" y1="43" x2="146" y2="31" stroke="#5c2d14" strokeWidth="3.2" strokeLinecap="round" />
         <path
-          d="M 59 22 L 93 15 L 88 33 L 78 27 L 70 35 L 62 29 Z"
+          d="M 96 43 L 143 32 L 136 59 L 122 50 L 111 63 L 99 54 Z"
           fill="#475569"
-          opacity="0.58"
+          opacity="0.56"
         />
-        <line x1="138" y1="32" x2="170" y2="18" stroke="#451a03" strokeWidth="2.6" strokeLinecap="round" />
+        {/* Broken Foremast & Rigging Stump Toward Tilted Bow */}
+        <path d="M 198 54 L 178 24 L 182 22 L 204 51 Z" fill="#451a03" stroke="#78350f" strokeWidth="1.1" />
+        <line x1="168" y1="36" x2="205" y2="27" stroke="#5c2d14" strokeWidth="2.4" strokeLinecap="round" />
+        <line x1="120" y1="24" x2="149" y2="76" stroke="#475569" strokeWidth="0.9" strokeDasharray="3 3" opacity="0.5" />
       </g>
 
-      {/* Tilted Outer Wooden Galleon Hull Backplate */}
-      <g transform="rotate(-7 90 68)">
-        <path
-          d="M 14 40 L 28 32 L 46 42 L 136 40 L 154 26 L 166 32 L 146 86 C 118 96, 62 96, 24 86 Z"
-          fill="url(#extHullTimber)"
-          stroke="#78350f"
-          strokeWidth="2.2"
-          strokeLinejoin="round"
-        />
-        {/* Plank seams */}
-        <path d="M 22 52 Q 90 56 154 48" fill="none" stroke="#92400e" strokeWidth="1.2" opacity="0.65" />
-        {/* Deep Dark Hull Breach Cavity (behind children) */}
-        <path
-          d="M 54 84 L 50 60 L 62 46 L 82 38 L 98 42 L 118 39 L 128 54 L 124 72 L 126 84 Z"
-          fill="url(#extBreachGlow)"
-          stroke={isOpen ? '#67e8f9' : '#78350f'}
-          strokeWidth={isOpen ? '2.2' : '1.8'}
-          strokeLinejoin="round"
-        />
-      </g>
+      {/* Right Canyon Cliff Face Where the Sunken Bow Crashed & Wedged */}
+      <path
+        d="M 192 162 L 206 112 L 222 88 L 236 58 L 246 26 L 266 10 L 266 168 Z"
+        fill="url(#extCliffWedge)"
+        stroke="#334155"
+        strokeWidth="1.6"
+        opacity="0.96"
+      />
+
+      {/* Massive Tilted Galleon Outer Hull Backplate (cracked stern -> high bow wedged right) */}
+      <path
+        d="M 48 112 L 66 96 L 94 100 L 148 76 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
+        fill="url(#extHullTimber)"
+        stroke="#78350f"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      {/* Upper deck plank seams */}
+      <path d="M 60 108 Q 145 90 242 46" fill="none" stroke="#92400e" strokeWidth="1.5" opacity="0.65" />
+
+      {/* Deep Dark Exterior Breach Cavity (behind recessed Guardian) */}
+      <path
+        d="M 58 142 L 54 110 L 70 92 L 94 84 L 116 90 L 128 112 L 120 132 L 124 142 Z"
+        fill="url(#extBreachGlow)"
+        stroke={isOpen ? '#67e8f9' : '#78350f'}
+        strokeWidth={isOpen ? '2.6' : '2'}
+        strokeLinejoin="round"
+      />
     </svg>
 
-    {/* Recessed Breach Interior Layer (Giant Octopus sits here, half inside the hull) */}
+    {/* Recessed Breach Interior Layer (Giant Octopus sits half-tucked inside the hull) */}
     {children && (
-      <div className="absolute inset-0 flex items-center justify-center z-10 overflow-visible">
+      <div className="absolute left-[18%] top-[44%] w-[32%] h-[46%] flex items-center justify-center z-10 overflow-visible">
         {children}
       </div>
     )}
 
-    {/* Foreground Lower & Side Timber Mask Overlapping Lower Half of Breach Occupant */}
+    {/* Foreground Hull Timbers, Lower Breach Keel Lip & Cliff Wedge Rocks */}
     <svg
-      viewBox="0 0 180 110"
+      viewBox="0 0 260 170"
       className="absolute inset-0 w-full h-full pointer-events-none z-20 overflow-visible"
     >
-      <g transform="rotate(-7 90 68)">
-        {/* Left & Right unbroken outer plank bulwarks + lower belly keel masking inside breach bottom */}
-        <path
-          d="M 14 40 L 28 32 L 46 42 L 58 43 L 52 58 L 60 66 L 56 76 L 90 79 L 122 75 L 118 65 L 126 55 L 120 41 L 136 40 L 154 26 L 166 32 L 146 86 C 118 96, 62 96, 24 86 Z"
-          fill="url(#extHullForeLip)"
-          stroke="#78350f"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        />
-        <path d="M 24 68 Q 90 74 148 64" fill="none" stroke="#271004" strokeWidth="1.4" opacity="0.75" />
-        <path d="M 28 80 Q 90 86 144 77" fill="none" stroke="#92400e" strokeWidth="1.1" opacity="0.55" />
-        <circle cx="38" cy="58" r="3.4" fill="#0f172a" stroke="#b45309" strokeWidth="1.2" />
-        <circle cx="140" cy="55" r="3.4" fill="#0f172a" stroke="#b45309" strokeWidth="1.2" />
-        {/* Jagged splintered breach frame shards around opening */}
-        <path
-          d="M 55 54 L 66 57 M 124 53 L 112 57 M 58 70 L 68 68 M 121 69 L 111 67 M 86 78 L 88 70"
-          stroke="#b45309"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-        />
-      </g>
+      {/* Left shattered stern frame, overlapping lower keel & unbroken right hull wall */}
+      <path
+        d="M 48 112 L 64 102 L 58 116 L 68 124 L 62 135 L 92 138 L 120 132 L 116 121 L 126 109 L 118 92 L 148 76 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
+        fill="url(#extHullForeLip)"
+        stroke="#78350f"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      {/* Horizontal plank grain lines */}
+      <path d="M 122 104 Q 186 82 246 49" fill="none" stroke="#271004" strokeWidth="1.6" opacity="0.72" />
+      <path d="M 124 122 Q 184 98 238 69" fill="none" stroke="#92400e" strokeWidth="1.4" opacity="0.6" />
+      <path d="M 58 142 Q 124 146 186 118" fill="none" stroke="#271004" strokeWidth="1.8" opacity="0.75" />
+
+      {/* Iron-Rimmed Galleon Portholes Scaling the Hull (sets human-to-ship size contrast!) */}
+      {[
+        { cx: 146, cy: 96, r: 4.5 },
+        { cx: 174, cy: 84, r: 4.5 },
+        { cx: 202, cy: 69, r: 4.5 }
+      ].map((p, idx) => (
+        <circle key={`porthole-${idx}`} cx={p.cx} cy={p.cy} r={p.r} fill="#0c1527" stroke="#b45309" strokeWidth="1.6" />
+      ))}
+
+      {/* Jagged Splintered Breach Timbers */}
+      <path
+        d="M 59 109 L 72 113 M 126 108 L 111 112 M 62 128 L 74 126 M 122 127 L 109 124 M 88 139 L 91 129"
+        stroke="#b45309"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+
+      {/* Rock & Rubble Wedge Pinning the Right Bow Tightly Against the Cliff */}
+      <path
+        d="M 218 140 L 234 96 L 246 72 L 258 40 L 270 30 L 270 166 L 204 166 Z"
+        fill="url(#extCliffWedge)"
+        stroke="#334155"
+        strokeWidth="1.5"
+      />
+      <ellipse cx="222" cy="146" rx="14" ry="8" fill="#1e293b" stroke="#475569" strokeWidth="1.2" />
+      <ellipse cx="204" cy="150" rx="10" ry="6" fill="#0f172a" stroke="#334155" strokeWidth="1.1" />
     </svg>
+
+    {/* Foreground Tentacle Overlay Layer (Wraps over outer hull timbers & deck rail) */}
+    {foregroundOverlay && (
+      <div className="absolute inset-0 pointer-events-none z-30 overflow-visible">
+        {foregroundOverlay}
+      </div>
+    )}
   </div>
 );

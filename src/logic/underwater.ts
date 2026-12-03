@@ -241,10 +241,8 @@ export function isFloatingUnderwaterItem(itemId: string): boolean {
 }
 
 export function computeSeabedSinkPos(x: number, idx = 0): Point2D {
-  let sinkX = clamp(x, 14, 86);
-  if (sinkX >= 41 && sinkX <= 59) {
-    sinkX = sinkX < 50 ? 37 : 63;
-  }
+  const clamped = clamp(x, 14, 48);
+  const sinkX = x > 48 ? clamp(42 + (idx % 2) * 5, 14, 48) : clamped;
   const sinkY = 92.5 + (idx % 2) * 1.8;
   return {
     x: Number(sinkX.toFixed(2)),

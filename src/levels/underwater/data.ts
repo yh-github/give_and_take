@@ -60,7 +60,7 @@ export const reefKelpHabitats: readonly ReefKelpHabitat[] = [
   { id: 'kelp_shallow', x: 11, y: 26, fishType: 'fish' },
   { id: 'kelp_mid', x: 89, y: 39, fishType: 'gold_fish' },
   { id: 'kelp_deep', x: 11, y: 52, fishType: 'blowfish' },
-  { id: 'kelp_abyss', x: 90, y: 80, fishType: 'blowfish' }
+  { id: 'kelp_abyss', x: 10, y: 74, fishType: 'blowfish' }
 ];
 
 // === Underwater: Map Layout ===
@@ -72,15 +72,15 @@ export const mapNodes: MapNode[] = [
   { x: 70, y: 42, zone: 2, orbit: { rx: 24, ry: 9, duration: 8.5, delay: -2.2 } },
   { x: 32, y: 53, zone: 2, orbit: { rx: 22, ry: 8, duration: 9.2, delay: -4.5 } },
   { x: 50, y: 63, zone: 2, id: 'sea_witch' },
-  /* Zone 3: Abyssal Trench & Seabed -> Half-buried Sand Mounds, Shelf & Dune Clams/Crabs, Giant Octopus Breach */
-  { x: 13, y: 94, zone: 3, isPreset: 'sand_mound' },
-  { x: 87, y: 94, zone: 3, isPreset: 'sand_mound' },
-  { x: 16, y: 82, zone: 3, isClamNode: true },
-  { x: 84, y: 82, zone: 3, isClamNode: true },
-  { x: 23, y: 91, zone: 3, isClamNode: true },
-  { x: 77, y: 91, zone: 3, isClamNode: true },
-  { x: 32, y: 88, zone: 3 },
-  { x: 50, y: 93, zone: 3, isGoalNode: true }
+  /* Zone 3: Abyssal Trench & Seabed -> Left/Center-Left Seabed Facing Huge Right-Cliff Shipwreck */
+  { x: 10, y: 95, zone: 3, isPreset: 'sand_mound' },
+  { x: 46, y: 95, zone: 3, isPreset: 'sand_mound' },
+  { x: 18, y: 80, zone: 3, isClamNode: true },
+  { x: 46, y: 78, zone: 3, isClamNode: true },
+  { x: 16, y: 90, zone: 3, isClamNode: true },
+  { x: 35, y: 92, zone: 3, isClamNode: true },
+  { x: 28, y: 84, zone: 3 },
+  { x: 70, y: 90, zone: 3, isGoalNode: true }
 ];
 
 // === Underwater: Scenery ===

@@ -141,29 +141,37 @@ export const UnderwaterBackground = () => (
         {/* Natural Abyssal Trench Dropoff Haze (y ~ 68-76% in world space, purely visual depth warning) */}
         <rect x="0" y="182" width="100" height="32" fill="url(#abyssRimHaze)" />
 
-        {/* Zone 3 Abyssal Trench Cliffs & Terraced Reef Shelves for Grounded Traders */}
+        {/* Zone 3 Abyssal Trench Cliffs, Mid-Trench Shelf & Grounded Left/Right Walls */}
         <path
           d="M 0 195 L 22 198 Q 16 214 26 226 Q 38 234 32 246 Q 42 254 38 268 L 28 282 L 0 300 Z"
           fill="url(#abyssWallGrad)"
           opacity="0.94"
         />
+        {/* Left Shelf under (18, 80) */}
         <path
-          d="M 0 232 Q 16 228 29 235 Q 19 242 0 240 Z"
+          d="M 0 228 Q 18 224 31 232 Q 21 240 0 238 Z"
           fill="#1e293b"
-          opacity="0.9"
+          opacity="0.92"
+        />
+        {/* Center-Mid Rocky Outcrop under (46, 78) */}
+        <path
+          d="M 38 224 Q 46 219 56 224 Q 52 232 42 231 Z"
+          fill="#1e293b"
+          opacity="0.88"
         />
         <path
           d="M 10 256 Q 28 251 40 258 Q 28 263 10 262 Z"
           fill="#334155"
           opacity="0.72"
         />
+        {/* Right Trench Cliff Wall that pins the crashed galleon bow */}
         <path
-          d="M 100 195 L 78 198 Q 84 214 74 226 Q 66 236 74 250 Q 68 264 76 282 L 100 300 Z"
+          d="M 100 186 L 78 194 Q 70 212 66 232 Q 62 254 68 278 L 76 300 L 100 300 Z"
           fill="url(#abyssWallGrad)"
-          opacity="0.94"
+          opacity="0.96"
         />
         <path
-          d="M 100 232 Q 84 228 71 235 Q 81 242 100 240 Z"
+          d="M 100 222 Q 82 218 70 228 Q 80 236 100 234 Z"
           fill="#1e293b"
           opacity="0.9"
         />
@@ -267,21 +275,11 @@ export const UnderwaterBackground = () => (
         opacity="0.92"
       />
 
-      {/* Distant Underwater Wreck Silhouette on the Left Ridge */}
-      <g transform="translate(8, 22) rotate(-9)" opacity="0.45">
-        <rect x="24" y="-6" width="2.2" height="28" fill="#1e293b" rx="1" />
-        <line x1="14" y1="3" x2="36" y2="0.5" stroke="#1e293b" strokeWidth="1.6" strokeLinecap="round" />
-        <path
-          d="M 2 20 L 44 20 L 50 11 L 39 11 L 37 16 L 10 16 L 6 12 L 0 13 Z"
-          fill="#1e293b"
-        />
-      </g>
-
-      {/* Seabed Kelp Clumps & Fallen Anchor Silhouette */}
+      {/* Seabed Kelp Clumps */}
       <g opacity="0.65">
-        <path d="M 166 56 L 166 40 M 162 44 L 170 44 M 161 54 Q 166 60 171 54" fill="none" stroke="#475569" strokeWidth="1.5" strokeLinecap="round" />
         <path d="M 136 62 Q 134 50 138 42 Q 141 52 139 62 Z" fill="#065f46" />
-        <path d="M 62 58 Q 60 48 64 40 Q 67 50 65 58 Z" fill="#064e3b" />
+        <path d="M 52 54 Q 50 44 54 36 Q 57 46 55 54 Z" fill="#064e3b" />
+        <path d="M 18 58 Q 16 46 20 38 Q 23 48 21 58 Z" fill="#065f46" />
       </g>
 
       <path
@@ -354,42 +352,96 @@ export interface GiantOctopusBreachSVGProps {
 }
 
 /**
- * Giant Octopus guardian blocking the exterior hull breach of the sunken shipwreck
- * at the bottom of Under the Sea. Half of its body rests tucked behind the torn hull
- * timbers so it clearly blocks the breach until cleared.
+ * Oversized Giant Octopus guardian blocking the exterior hull breach of the huge
+ * cliff-wedged galleon at the bottom-right of Under the Sea. Huge tentacles reach
+ * out of the breach across the upper rail, outer planks, and seabed sand.
  */
 export const GiantOctopusBreachSVG = ({
   isDefeated = false,
   isAlerting = false,
   isMurkyFar = false
-}: GiantOctopusBreachSVGProps) => (
-  <div
-    data-testid="giant-octopus"
-    className="relative flex items-center justify-center pointer-events-none"
-  >
-    <ShipwreckExteriorHullBreachSVG isOpen={isDefeated}>
-      <div
-        className={`flex items-center justify-center transition-all duration-700 ease-in-out ${
-          isDefeated
-            ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
-            : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[8%] ${
-                isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
-              }`
-        }`}
-      >
-        <span
-          role="img"
-          aria-label="Giant Octopus"
-          className={`text-[16cqw] leading-none drop-shadow-[0_4px_14px_rgba(168,85,247,0.75)] select-none ${
-            isAlerting ? 'animate-troll-mad' : ''
-          }`}
-        >
-          🐙
-        </span>
+}: GiantOctopusBreachSVGProps) => {
+  const tentacleLayer = (
+    <svg
+      data-testid="giant-octopus-tentacles"
+      viewBox="0 0 260 170"
+      className={`w-full h-full overflow-visible pointer-events-none transition-all duration-700 ease-in-out ${
+        isDefeated
+          ? 'opacity-0 scale-75 translate-x-10'
+          : isMurkyFar
+            ? 'opacity-75'
+            : 'opacity-100'
+      } ${isAlerting ? 'animate-troll-mad' : ''}`}
+    >
+      {/* Upper tentacles gripping over the broken deck railing & base of snapped mainmast */}
+      <g stroke="#881337" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path
+          d="M 96 96 C 102 68, 122 50, 148 56 C 164 60, 170 72, 158 76 C 150 78, 146 66, 134 66 C 118 66, 108 82, 104 100 Z"
+          fill="#e11d48"
+        />
+        <path
+          d="M 78 96 C 74 72, 60 60, 42 70 C 30 76, 28 90, 40 90 C 48 90, 48 80, 56 78 C 66 76, 70 86, 72 100 Z"
+          fill="#be123c"
+        />
+        {/* Side tentacle curling across outer hull planks toward porthole */}
+        <path
+          d="M 114 114 C 138 112, 162 110, 178 96 C 186 88, 180 76, 170 82 C 164 86, 166 94, 154 98 C 140 102, 128 104, 114 106 Z"
+          fill="#e11d48"
+        />
+        {/* Two lower tentacles draping out over the splintered breach lip onto the seabed */}
+        <path
+          d="M 76 128 C 54 134, 30 144, 14 134 C 6 128, 12 116, 22 122 C 28 126, 26 132, 40 130 C 56 128, 66 122, 78 120 Z"
+          fill="#e11d48"
+        />
+        <path
+          d="M 104 130 C 122 142, 148 152, 172 144 C 184 140, 182 126, 170 130 C 162 132, 162 138, 148 138 C 132 138, 118 128, 108 122 Z"
+          fill="#be123c"
+        />
+      </g>
+      {/* Suction cup highlights along the gripping arms */}
+      {[
+        [124, 62], [139, 62], [153, 66],
+        [52, 74], [64, 78],
+        [142, 106], [160, 100],
+        [30, 134], [48, 132], [64, 127],
+        [124, 138], [142, 143], [160, 142]
+      ].map(([cx, cy], idx) => (
+        <circle key={`cup-${idx}`} cx={cx} cy={cy} r="2.1" fill="#fda4af" opacity="0.9" />
+      ))}
+    </svg>
+  );
+
+  return (
+    <div
+      data-testid="giant-octopus"
+      className="relative flex items-center justify-center pointer-events-none"
+    >
+      <div className="translate-x-[17%] -translate-y-[15%] pointer-events-none">
+        <ShipwreckExteriorHullBreachSVG isOpen={isDefeated} foregroundOverlay={tentacleLayer}>
+          <div
+            className={`flex items-center justify-center transition-all duration-700 ease-in-out ${
+              isDefeated
+                ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
+                : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[6%] ${
+                    isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
+                  }`
+            }`}
+          >
+            <span
+              role="img"
+              aria-label="Giant Octopus"
+              className={`text-[25cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
+                isAlerting ? 'animate-troll-mad' : ''
+              }`}
+            >
+              🐙
+            </span>
+          </div>
+        </ShipwreckExteriorHullBreachSVG>
       </div>
-    </ShipwreckExteriorHullBreachSVG>
-  </div>
-);
+    </div>
+  );
+};
 
 export interface SeabedSandMoundSVGProps {
   rewardId?: string | null;
