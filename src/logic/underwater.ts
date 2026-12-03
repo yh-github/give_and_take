@@ -54,6 +54,23 @@ export const HUMAN_TRINKET_BOAT_TIERS: Record<string, UnderwaterFishTier> = {
 
 export const HUMAN_TRINKET_IDS: readonly string[] = Object.keys(HUMAN_TRINKET_BOAT_TIERS);
 
+export const SEABED_TREASURE_IDS = [
+  'doubloon',
+  'starfish',
+  'sea_kelp',
+  'pearl',
+  'anchor_key',
+  'shell',
+  'trident',
+  'gem',
+  'abyssal_pearl',
+  'crown'
+] as const;
+
+export function isSeabedTreasureItem(itemId: string): boolean {
+  return (SEABED_TREASURE_IDS as readonly string[]).includes(itemId);
+}
+
 export interface OutOfAirDropResolution {
   nextInventory: string[];
   droppedFloatingItems: CampItemState[];
@@ -716,7 +733,9 @@ export function verifyUnderwaterAirSolvability(
       return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
     }
     if (ent.id.startsWith('mermaid')) {
-      const badMermaidReq = (ent.requires || []).some((r) => !isHumanTrinket(r));
+      const badMermaidReq = (ent.requires || []).some(
+        (r) => !isHumanTrinket(r) && !isSeabedTreasureItem(r)
+      );
       if (badMermaidReq) {
         return { solvable: false, maxMovesBetweenRefills, unreachableEntities: [ent.id] };
       }

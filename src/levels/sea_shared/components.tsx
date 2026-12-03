@@ -226,6 +226,7 @@ export interface GiantClamSVGProps {
   rewardId?: string | null;
   rewardEmoji?: string | null;
   rewardSpriteSrc?: string | null;
+  rewardCount?: number;
   isMurkyFar?: boolean;
 }
 
@@ -238,6 +239,7 @@ export const GiantClamSVG = ({
   rewardId = null,
   rewardEmoji,
   rewardSpriteSrc = null,
+  rewardCount = 1,
   isMurkyFar = false
 }: GiantClamSVGProps) => {
   const isOpen = isDefeated || !isBuried;
@@ -315,6 +317,30 @@ export const GiantClamSVG = ({
                     size={28}
                     className="drop-shadow-md"
                   />
+                  {rewardCount > 1 && (
+                    <g data-testid="clam-reward-count-badge">
+                      <rect
+                        x="63"
+                        y="56"
+                        width="23"
+                        height="15"
+                        rx="7.5"
+                        fill="#f59e0b"
+                        stroke="#1c1917"
+                        strokeWidth="1.6"
+                      />
+                      <text
+                        x="74.5"
+                        y="67"
+                        textAnchor="middle"
+                        fontSize="10.5"
+                        fontWeight="900"
+                        fill="#0c0a09"
+                      >
+                        x{rewardCount}
+                      </text>
+                    </g>
+                  )}
                 </>
               )}
             </g>
@@ -684,7 +710,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
 
       {/* Deep Dark Exterior Breach Cavity (behind recessed Guardian) */}
       <path
-        d="M 52 142 L 49 102 L 66 80 L 94 72 L 122 82 L 132 108 L 124 132 L 126 142 Z"
+        d="M 48 142 L 45 96 L 64 70 L 95 62 L 126 74 L 136 104 L 126 132 L 128 142 Z"
         fill="url(#extBreachGlow)"
         stroke={isOpen ? '#67e8f9' : '#78350f'}
         strokeWidth={isOpen ? '2.6' : '2'}
@@ -696,7 +722,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
     {children && (
       <div
         data-testid="shipwreck-breach-clip"
-        className="absolute left-[14%] top-[28%] bottom-[16%] w-[42%] flex items-end justify-center z-10 overflow-hidden"
+        className="absolute left-[10%] top-[16%] bottom-[16%] w-[48%] flex items-end justify-center z-10 overflow-hidden"
       >
         {children}
       </div>
@@ -709,7 +735,7 @@ export const ShipwreckExteriorHullBreachSVG = ({
     >
       {/* Left shattered stern frame, overlapping lower keel & unbroken right hull wall */}
       <path
-        d="M 46 110 L 62 96 L 54 108 L 63 121 L 58 135 L 92 138 L 122 132 L 118 118 L 128 104 L 120 84 L 148 74 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
+        d="M 46 110 L 62 96 L 54 102 L 62 119 L 57 135 L 92 138 L 123 132 L 119 116 L 130 98 L 121 76 L 148 74 L 196 48 L 226 24 L 248 34 L 252 60 L 236 86 L 194 120 L 144 144 L 60 148 L 44 132 Z"
         fill="url(#extHullForeLip)"
         stroke="#78350f"
         strokeWidth="2.4"

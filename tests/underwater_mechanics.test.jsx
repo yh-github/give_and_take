@@ -14,6 +14,7 @@ import { ClickIndicator } from '../src/components/EffectsOverlay.tsx';
 import {
   BoatSVG,
   BoatWakeEffect,
+  GiantClamSVG,
   GiantOctopusBreachSVG,
   RaftCampSVG,
   SeabedSandMoundSVG,
@@ -41,6 +42,7 @@ import {
   isEntityMurkyFar,
   isFishItem,
   isHeavyDivingLoad,
+  isSeabedTreasureItem,
   isSchoolFishExpired,
   resolveOutOfAirDrop,
   shouldSpookFishFromPoint,
@@ -98,14 +100,27 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
             }
           });
 
-          // Circling mermaids require only human trinkets and reward mermaid_voice
+          // Circling mermaids: Easy/Normal require human trinkets; Hard deepest mermaid requires seabed treasure;
+          // Expert deepest mermaid requires BOTH rare human trinket AND seabed treasure (AND).
           const mermaids = puzzle.puzzleEntities.filter(e => e.id.startsWith('mermaid_'));
           expect(mermaids.length).toBe(3);
           mermaids.forEach(m => {
             expect(m.reward).toBe('mermaid_voice');
             expect(m.orbit).toBeDefined();
-            m.requires.forEach(req => expect(HUMAN_TRINKET_IDS.includes(req)).toBe(true));
+            m.requires.forEach(req => {
+              expect(HUMAN_TRINKET_IDS.includes(req) || isSeabedTreasureItem(req)).toBe(true);
+            });
           });
+          const deepestMermaid = mermaids.find(m => m.id === 'mermaid_3');
+          if (targetSteps === SEA_PRESETS.hard.targetSteps) {
+            expect(deepestMermaid.requires.some(r => isSeabedTreasureItem(r))).toBe(true);
+          } else if (targetSteps >= SEA_PRESETS.expert.targetSteps) {
+            expect(deepestMermaid.reqType).toBe('AND');
+            expect(deepestMermaid.requires.some(r => HUMAN_TRINKET_IDS.includes(r))).toBe(true);
+            expect(deepestMermaid.requires.some(r => isSeabedTreasureItem(r))).toBe(true);
+          } else {
+            mermaids.forEach(m => m.requires.forEach(req => expect(HUMAN_TRINKET_IDS.includes(req)).toBe(true)));
+          }
 
           // Sea Witch requires 3x mermaid_voice and has no returnRequires
           const witch = puzzle.puzzleEntities.find(e => e.id === 'sea_witch');
@@ -113,12 +128,16 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
           expect(witch.requires).toEqual(['mermaid_voice', 'mermaid_voice', 'mermaid_voice']);
           expect(witch.returnRequires).toBeUndefined();
 
-          // Giant Octopus always requires 8 total items across 4 unique slots
+          // Giant Octopus always requires 8x Gold Doubloons
           const kraken = puzzle.puzzleEntities.find(e => e.id === 'giant_octopus');
           expect(kraken).toBeDefined();
           expect(kraken.isGoal).toBe(true);
-          expect(kraken.requires.length).toBe(8);
-          expect(new Set(kraken.requires).size).toBe(4);
+          expect(kraken.requires).toEqual(Array(8).fill('doubloon'));
+
+          if (targetSteps >= SEA_PRESETS.hard.targetSteps) {
+            expect(puzzle.puzzleEntities.some(e => (e.requires || []).includes('doubloon') && !e.isGoal)).toBe(true);
+            expect(puzzle.puzzleEntities.some(e => e.reward === 'doubloon' && (e.rewardCount || 1) >= 4)).toBe(true);
+          }
 
           // Solver path covers boats, sea_witch, and giant_octopus
           expect(puzzle.solution.some(step => step.isBoatTrade)).toBe(true);
@@ -487,6 +506,11 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(screen.queryByText('?')).toBeNull();
       expect(moundEl.querySelector('svg')).not.toBeNull();
       expect(moundEl.querySelector('svg text, svg [data-sprite-id]')).not.toBeNull();
+
+      rerender(
+        <GiantClamSVG rewardId="doubloon" rewardEmoji="🪙" rewardCount={4} isDefeated={false} isBuried={false} isMurkyFar={false} />
+      );
+      expect(screen.getByTestId('clam-reward-count-badge').textContent).toBe('x4');
 
       rerender(
         <SunkenVaultSVG reqEmojis={['⚪', '⭐']} isDefeated={true} isMurkyFar={false} />

@@ -455,6 +455,8 @@ export function solvePuzzle(
       if (hasTransformation) {
         if (startsTransformed) {
           if (entity.requiresHuman && curr.transformed) continue;
+        } else if (isKrakenMermanGoal) {
+          if ((entity.isGoal || entity.id === goalEntityId) && !curr.transformed) continue;
         } else if (entity.zone > witchZone && !curr.transformed) {
           continue;
         }

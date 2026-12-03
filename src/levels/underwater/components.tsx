@@ -394,7 +394,7 @@ export const GiantOctopusBreachSVG = ({
           className={`flex items-end justify-center transition-all duration-700 ease-in-out ${
             isDefeated
               ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
-              : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[18%] ${
+              : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[20%] ${
                   isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
                 }`
           }`}
@@ -402,7 +402,7 @@ export const GiantOctopusBreachSVG = ({
           <span
             role="img"
             aria-label="Giant Octopus"
-            className={`text-[34cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
+            className={`text-[44cqw] leading-none drop-shadow-[0_6px_18px_rgba(225,29,72,0.85)] select-none ${
               isAlerting ? 'animate-troll-mad' : ''
             }`}
           >

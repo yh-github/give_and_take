@@ -638,6 +638,7 @@ export function GameEntity({
                         rewardId={!isDefeated && !isBuried ? (rewardItem?.spriteId || rewardItem?.id) : null}
                         rewardSpriteSrc={!isDefeated && !isBuried ? rewardItem?.spriteSrc : null}
                         rewardEmoji={!isDefeated && !isBuried ? rewardItem?.emoji : null}
+                        rewardCount={rewardCount}
                         isMurkyFar={isMurkyFar}
                       />
                     ) : isCrab ? (
@@ -689,6 +690,7 @@ export function GameEntity({
                         rewardId={!isDefeated && !isBuried ? (rewardItem?.spriteId || rewardItem?.id) : null}
                         rewardSpriteSrc={!isDefeated && !isBuried ? rewardItem?.spriteSrc : null}
                         rewardEmoji={!isDefeated && !isBuried ? rewardItem?.emoji : null}
+                        rewardCount={rewardCount}
                         isMurkyFar={isMurkyFar}
                       />
                     ) : isCrab ? (
