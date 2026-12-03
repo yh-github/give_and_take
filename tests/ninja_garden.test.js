@@ -29,9 +29,11 @@ describe('Ninja Stone Garden Logic & Generator', () => {
       expect(goal?.maxPhases).toBe(expectedCount);
       expect(puzzle.solution.length).toBeGreaterThan(expectedCount);
 
-      // Verify mix of both 2.5D behind-prop cover and cast-shadow hiding spots
+      // Verify mix of both 2.5D behind-prop cover and cast-shadow hiding spots + varied methods
       expect(ninjas.some(n => n.hidingKind === 'behind')).toBe(true);
       expect(ninjas.some(n => n.hidingKind === 'shadow')).toBe(true);
+      const distinctMethods = new Set(ninjas.map(n => n.hidingMethod));
+      expect(distinctMethods.size).toBe(expectedCount >= 5 ? Math.min(6, expectedCount) : expectedCount);
     }
   });
 

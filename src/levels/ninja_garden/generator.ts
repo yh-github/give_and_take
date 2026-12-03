@@ -7,13 +7,14 @@ import type {
   PuzzleData,
   PuzzleEntityArray
 } from '../../types/index.ts';
-import { HIDING_SPOTS, ZEN_CAIRN_POS } from './data.ts';
+import { HIDING_SPOTS, ZEN_CAIRN_POS, type HidingMethod, type HidingSpotSpec } from './data.ts';
 import { resolveNinjaGardenSettings } from './presets.ts';
 
 /**
  * Procedural generator for Ninja Stone Garden (`ninja_garden`):
- * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas across a rich pool of 16
- *   2.5D behind-prop & cast-shadow hiding spots (guaranteeing a mix of both hiding methods).
+ * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas across 6 distinct hiding methods
+ *   (`edge_peek`, `top_peek`, `canopy_perch`, `statue_mimic`, `pond_reed`, `ground_shadow`).
+ * - Guarantees variety: pulls at least one spot per distinct method before repeating methods.
  * - Each ninja gives `1` `stone_token` (`Balancing Stone`) upon being spotted & revealed.
  * - The goal `zen_cairn` requires balancing all `N` stone tokens (`maxPhases: N`).
  */
@@ -27,19 +28,28 @@ export function generateNinjaGardenPuzzle(
   const settings = resolveNinjaGardenSettings(Number(targetSteps) || 5, explicitSettings);
   const rng = createRNG(seed);
 
-  const behindPool = shuffle(HIDING_SPOTS.filter(s => s.kind === 'behind'), rng);
-  const shadowPool = shuffle(HIDING_SPOTS.filter(s => s.kind === 'shadow'), rng);
+  const otherMethods = shuffle<HidingMethod>(
+    ['edge_peek', 'top_peek', 'canopy_perch', 'statue_mimic', 'pond_reed'],
+    rng
+  );
+  const methodOrder: HidingMethod[] = ['ground_shadow', ...otherMethods];
+  const spotsByMethod = new Map<HidingMethod, HidingSpotSpec[]>();
+  for (const method of methodOrder) {
+    spotsByMethod.set(method, shuffle(HIDING_SPOTS.filter(s => s.method === method), rng));
+  }
 
-  const desiredShadow = Math.max(1, Math.floor(settings.ninjaCount / 2));
-  const desiredBehind = settings.ninjaCount - desiredShadow;
+  const chosenSpots: HidingSpotSpec[] = [];
+  const chosenIds = new Set<string>();
 
-  const chosenSpots = [
-    ...shadowPool.slice(0, desiredShadow),
-    ...behindPool.slice(0, desiredBehind)
-  ];
+  for (const method of methodOrder) {
+    if (chosenSpots.length >= settings.ninjaCount) break;
+    const candidate = spotsByMethod.get(method)?.shift();
+    if (candidate && !chosenIds.has(candidate.id)) {
+      chosenSpots.push(candidate);
+      chosenIds.add(candidate.id);
+    }
+  }
 
-  // Fallback fill if needed
-  const chosenIds = new Set(chosenSpots.map(s => s.id));
   for (const s of shuffle([...HIDING_SPOTS], rng)) {
     if (chosenSpots.length >= settings.ninjaCount) break;
     if (!chosenIds.has(s.id)) {
@@ -64,6 +74,7 @@ export function generateNinjaGardenPuzzle(
     isGatekeeper: false,
     hidingSpotId: spot.id,
     hidingKind: spot.kind,
+    hidingMethod: spot.method,
     honorIndex: idx
   }));
 

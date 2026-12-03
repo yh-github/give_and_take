@@ -21,6 +21,7 @@ export interface NinjaScatterArc {
   toX: number;
   toY: number;
   isShadow: boolean;
+  startedAt?: number;
 }
 
 export const HERO_LANTERN_SCOUT_RADIUS = 26;
@@ -157,7 +158,8 @@ export function scatterHiddenNinjas(
         fromY: oldSpot.y,
         toX: candidate.x,
         toY: candidate.y,
-        isShadow: candidate.kind === 'shadow'
+        isShadow: candidate.kind === 'shadow',
+        startedAt: Date.now()
       });
     }
   }

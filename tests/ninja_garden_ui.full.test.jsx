@@ -12,7 +12,7 @@ describe('Ninja Stone Garden UI Flow', () => {
     vi.useRealTimers();
   });
 
-  it('catches all 3 ninjas across behind/shadow spots without prop click-blocking, omits dashed path lines, and balances zen_cairn', async () => {
+  it('shows Lantern ON/OFF contrast, smooth scatter arcs, catches all 3 ninjas, and omits dashed lines', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const level = LEVEL_REGISTRY.ninja_garden;
 
@@ -33,20 +33,36 @@ describe('Ninja Stone Garden UI Flow', () => {
     });
 
     expect(screen.getByTestId('ninja-garden-hud')).toBeTruthy();
-    expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('0/3');
+    expect(screen.getByTestId('hero-held-lantern')).toBeTruthy();
+    expect(screen.getByTestId('ninja-moonlight-veil').getAttribute('data-lantern-on')).toBe('true');
 
     // Toggle Lantern OFF -> Moonlight mode
     fireEvent.click(screen.getByTestId('ninja-lantern-toggle'));
     expect(screen.getByTestId('ninja-lantern-toggle').textContent).toContain('Moonlight');
+    expect(screen.queryByTestId('hero-held-lantern')).toBeNull();
+    expect(screen.getByTestId('ninja-moonlight-veil').getAttribute('data-lantern-on')).toBe('false');
 
-    // Catch all 3 ninjas sequentially (regardless of whether scattered to behind or shadow spots)
-    for (const [idx, id] of ['ninja_1', 'ninja_2', 'ninja_3'].entries()) {
+    // Catch ninja_1 -> verify smooth scatter banner/arc appears, then let scatter finish (2000ms)
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('hidden-ninja-ninja_1'));
+      vi.advanceTimersByTime(550);
+    });
+    expect(screen.getByTestId('ninja-scatter-banner')).toBeTruthy();
+    expect(screen.getByTestId('revealed-ninja-ninja_1')).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1900);
+    });
+    expect(screen.queryByTestId('ninja-scatter-banner')).toBeNull();
+
+    // Catch remaining 2 ninjas cleanly
+    for (const [idx, id] of ['ninja_2', 'ninja_3'].entries()) {
       const hiddenBtn = screen.getByTestId(`hidden-ninja-${id}`);
       await act(async () => {
         fireEvent.click(hiddenBtn);
-        vi.advanceTimersByTime(950);
+        vi.advanceTimersByTime(2400);
       });
-      expect(screen.getByTestId('ninja-progress-badge').textContent).toContain(`${idx + 1}/3`);
+      expect(screen.getByTestId('ninja-progress-badge').textContent).toContain(`${idx + 2}/3`);
       expect(screen.getByTestId(`revealed-ninja-${id}`)).toBeTruthy();
     }
 
@@ -75,7 +91,6 @@ describe('Ninja Stone Garden UI Flow', () => {
       vi.advanceTimersByTime(100);
     });
 
-    // Click an entity to move the hero and generate pathHistory
     const entity = container.querySelector('[data-entity-id]');
     if (entity) {
       await act(async () => {

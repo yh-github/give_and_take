@@ -3041,7 +3041,7 @@ export function GameInstance({
     );
     setNinjaHidingSlots(nextSlotMap);
     setNinjaScatterArcs(arcs);
-    scheduleTimeout(() => setNinjaScatterArcs([]), 850);
+    scheduleTimeout(() => setNinjaScatterArcs([]), 1850);
 
     if (resolvedNinjaGardenSettings.hasKawarimiDecoy) {
       const decoyPoints = [
