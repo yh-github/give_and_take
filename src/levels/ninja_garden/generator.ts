@@ -7,14 +7,25 @@ import type {
   PuzzleData,
   PuzzleEntityArray
 } from '../../types/index.ts';
-import { HIDING_SPOTS, ZEN_CAIRN_POS, type HidingMethod, type HidingSpotSpec } from './data.ts';
+import {
+  DEFAULT_LIT_BRAZIERS,
+  GARDEN_SCREENS,
+  HIDING_SPOTS,
+  ZEN_CAIRN_POS,
+  getNinjaGardenObstacleSegments,
+  type HidingMethod,
+  type HidingSpotSpec,
+  type NinjaTerraceId
+} from './data.ts';
+import { computeBrazierLightPolygons, isPointInBrazierLight } from './logic.ts';
 import { resolveNinjaGardenSettings } from './presets.ts';
 
 /**
  * Procedural generator for Ninja Stone Garden (`ninja_garden`):
- * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas across 6 distinct hiding methods
- *   (`edge_peek`, `top_peek`, `canopy_perch`, `statue_mimic`, `pond_reed`, `ground_shadow`).
- * - Guarantees variety: pulls at least one spot per distinct method before repeating methods.
+ * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas distributed across all
+ *   3 ascending terraces and 6 distinct hiding methods (`edge_peek`, `top_peek`, `canopy_perch`,
+ *   `statue_mimic`, `pond_reed`, `ground_shadow`).
+ * - Initial `ground_shadow` ninjas prefer unlit moon-shadows so turning Tōrō lanterns ON flushes them!
  * - Each ninja gives `1` `stone_token` (`Balancing Stone`) upon being spotted & revealed.
  * - The goal `zen_cairn` requires balancing all `N` stone tokens (`maxPhases: N`).
  */
@@ -28,34 +39,70 @@ export function generateNinjaGardenPuzzle(
   const settings = resolveNinjaGardenSettings(Number(targetSteps) || 5, explicitSettings);
   const rng = createRNG(seed);
 
+  const defaultSegments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
+  const defaultLitPolys = computeBrazierLightPolygons(DEFAULT_LIT_BRAZIERS, defaultSegments, GARDEN_SCREENS);
+
   const otherMethods = shuffle<HidingMethod>(
     ['edge_peek', 'top_peek', 'canopy_perch', 'statue_mimic', 'pond_reed'],
     rng
   );
   const methodOrder: HidingMethod[] = ['ground_shadow', ...otherMethods];
+  const terraceCycle: NinjaTerraceId[] = shuffle<NinjaTerraceId>([1, 2, 3], rng);
+
   const spotsByMethod = new Map<HidingMethod, HidingSpotSpec[]>();
   for (const method of methodOrder) {
-    spotsByMethod.set(method, shuffle(HIDING_SPOTS.filter(s => s.method === method), rng));
+    const candidates = HIDING_SPOTS.filter(s => {
+      if (s.method !== method) return false;
+      if (method === 'ground_shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS)) {
+        return false;
+      }
+      return true;
+    });
+    spotsByMethod.set(
+      method,
+      shuffle(candidates.length > 0 ? candidates : HIDING_SPOTS.filter(s => s.method === method), rng)
+    );
   }
 
   const chosenSpots: HidingSpotSpec[] = [];
   const chosenIds = new Set<string>();
+  const terraceCounts: Record<NinjaTerraceId, number> = { 1: 0, 2: 0, 3: 0 };
+
+  const pickBestForMethod = (list: HidingSpotSpec[]): HidingSpotSpec | undefined => {
+    // Prefer least-populated terrace so all 3 screens have ninjas
+    const sorted = [...list].sort((a, b) => terraceCounts[a.terrace] - terraceCounts[b.terrace]);
+    const pick = sorted.find(s => !chosenIds.has(s.id));
+    if (pick) {
+      const idx = list.findIndex(item => item.id === pick.id);
+      if (idx >= 0) list.splice(idx, 1);
+    }
+    return pick;
+  };
 
   for (const method of methodOrder) {
     if (chosenSpots.length >= settings.ninjaCount) break;
-    const candidate = spotsByMethod.get(method)?.shift();
-    if (candidate && !chosenIds.has(candidate.id)) {
+    const list = spotsByMethod.get(method) || [];
+    const candidate = pickBestForMethod(list);
+    if (candidate) {
       chosenSpots.push(candidate);
       chosenIds.add(candidate.id);
+      terraceCounts[candidate.terrace] += 1;
     }
   }
 
-  for (const s of shuffle([...HIDING_SPOTS], rng)) {
-    if (chosenSpots.length >= settings.ninjaCount) break;
-    if (!chosenIds.has(s.id)) {
-      chosenSpots.push(s);
-      chosenIds.add(s.id);
-    }
+  const remainingPool = shuffle([...HIDING_SPOTS], rng).filter(
+    s => !(s.kind === 'shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS))
+  );
+  for (let i = 0; chosenSpots.length < settings.ninjaCount && i < 30; i++) {
+    const targetTerrace = terraceCycle[i % terraceCycle.length];
+    const candidate =
+      remainingPool.find(s => !chosenIds.has(s.id) && s.terrace === targetTerrace) ||
+      remainingPool.find(s => !chosenIds.has(s.id)) ||
+      HIDING_SPOTS.find(s => !chosenIds.has(s.id));
+    if (!candidate) break;
+    chosenSpots.push(candidate);
+    chosenIds.add(candidate.id);
+    terraceCounts[candidate.terrace] += 1;
   }
 
   const orderedSpots = shuffle(chosenSpots, rng);

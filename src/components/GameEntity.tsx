@@ -10,6 +10,7 @@ import {
   InteractiveKelpSVG,
   InkCloudSVG
 } from '../levels/underwater/components.tsx';
+import { ZenCairnSVG } from '../levels/ninja_garden/components.tsx';
 import {
   ShipwreckWitchSVG,
   CaptainsTreasureSVG
@@ -202,7 +203,10 @@ export function GameEntity({
   }, {});
   const customMove = getCustomEntityMovement ? getCustomEntityMovement(ent) : null;
   const isCustomEntity = Boolean(customMove && customMove.isActiveMotion);
-  const wrapperClasses = `absolute transform flex flex-col items-center ${isCustomEntity ? 'transition-none' : 'transition-all duration-300'} ${(ent.roamClass && !ent.roamClass.includes('elevator')) ? ent.roamClass : ''} ${interactableHover}`;
+  const entityTransitionClass = isCustomEntity
+    ? 'transition-none'
+    : (customMove ? 'transition-all duration-500 ease-in-out' : 'transition-all duration-300');
+  const wrapperClasses = `absolute transform flex flex-col items-center ${entityTransitionClass} ${(ent.roamClass && !ent.roamClass.includes('elevator')) ? ent.roamClass : ''} ${interactableHover}`;
 
   let visualX = ent.x;
   let visualY = ent.y;
@@ -737,6 +741,13 @@ export function GameEntity({
                       isAlerting={isAlerting}
                       isSelected={isSelected}
                       isAnimating={isAnimating}
+                    />
+                  ) : level.id === 'ninja_garden' && ent.id === 'zen_cairn' ? (
+                    <ZenCairnSVG
+                      maxPhases={maxPhases}
+                      phaseProgress={phaseProgress}
+                      isDefeated={isDefeated}
+                      hasToken={inventory.includes('stone_token')}
                     />
                   ) : (
                     <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>

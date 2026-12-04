@@ -1,11 +1,17 @@
 import { createRNG, shuffle } from '../../logic/rng.ts';
-import type { Point2D } from '../../types/index.ts';
+import { getVisibilityPolygon, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
+import type { ObstacleSegment, Point2D } from '../../types/index.ts';
 import {
   CRITTER_PERCHES,
   GARDEN_BRAZIERS,
+  GARDEN_SCREENS,
   HIDING_SPOTS,
+  MOONLIGHT_ORIGIN,
+  MOONLIGHT_RADIUS,
   type CritterPerchSpec,
-  type HidingSpotSpec
+  type HidingMethod,
+  type HidingSpotSpec,
+  type PeekSide
 } from './data.ts';
 
 export interface NinjaCritterState {
@@ -14,36 +20,77 @@ export interface NinjaCritterState {
   perchId: string;
 }
 
-export interface NinjaScatterArc {
+export interface NinjaVanishGhost {
   id: string;
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
+  x: number;
+  y: number;
+  method: HidingMethod;
+  peekSide: PeekSide;
   isShadow: boolean;
-  startedAt?: number;
+  startedAt: number;
 }
 
-export const HERO_LANTERN_SCOUT_RADIUS = 26;
-export const HERO_LANTERN_SPOOK_RADIUS = 18;
+export interface BrazierLightPolygon {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  points: Point2D[];
+}
+
+export type NinjaPeekState = 'ducked' | 'hidden' | 'peeking' | 'exposed_light';
+
+export interface NinjaPeekPhase {
+  state: NinjaPeekState;
+  progress: number;
+}
 
 /**
- * Returns true if `(x, y)` lies inside any lit brazier's warm illumination pool
- * or inside the hero's handheld lantern pool when `lanternOn` is true.
+ * Computes real 2D raycast visibility polygons for every currently lit Tōrō stone lantern.
  */
-export function isPointLitByGardenLight(
-  point: Point2D,
-  heroPos: Point2D,
-  lanternOn: boolean,
-  litBraziers: readonly string[]
-): boolean {
-  if (lanternOn) {
-    const dHero = Math.hypot(point.x - heroPos.x, point.y - heroPos.y);
-    if (dHero <= HERO_LANTERN_SPOOK_RADIUS) return true;
-  }
+export function computeBrazierLightPolygons(
+  litBraziers: readonly string[],
+  segments: readonly ObstacleSegment[],
+  screens: number = GARDEN_SCREENS
+): BrazierLightPolygon[] {
+  const litSet = new Set(litBraziers);
+  const polys: BrazierLightPolygon[] = [];
   for (const b of GARDEN_BRAZIERS) {
-    if (!litBraziers.includes(b.id)) continue;
-    if (Math.hypot(point.x - b.x, point.y - b.y) <= b.radius) {
+    if (!litSet.has(b.id)) continue;
+    const raw = getVisibilityPolygon({ x: b.x, y: b.y }, segments, b.radius, screens);
+    polys.push({
+      id: b.id,
+      x: b.x,
+      y: b.y,
+      radius: b.radius,
+      points: raw.map(p => ({ x: p.x, y: p.y }))
+    });
+  }
+  return polys;
+}
+
+/**
+ * Computes overhead Moonlight raycast polygon across the terraced courtyard.
+ */
+export function computeMoonlightPolygon(
+  segments: readonly ObstacleSegment[],
+  screens: number = GARDEN_SCREENS
+): Point2D[] {
+  const raw = getVisibilityPolygon(MOONLIGHT_ORIGIN, segments, MOONLIGHT_RADIUS, screens);
+  return raw.map(p => ({ x: p.x, y: p.y }));
+}
+
+/**
+ * Returns true if unscaled `(x, y)` lies inside any lit Tōrō stone lantern's real raycast polygon.
+ */
+export function isPointInBrazierLight(
+  point: Point2D,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  screens: number = GARDEN_SCREENS
+): boolean {
+  const scaledPt: Point2D = { x: point.x, y: point.y * screens };
+  for (const poly of brazierPolygons) {
+    if (isPointInVisibilityPolygon(scaledPt, poly.points)) {
       return true;
     }
   }
@@ -51,120 +98,170 @@ export function isPointLitByGardenLight(
 }
 
 /**
- * Computes whether a hidden ninja at `spot` is currently catchable by clicking:
- * - Handheld lantern must be OFF (darkness stalking) AND player's eyes must be dark-adapted.
- * - A `shadow` ninja inside a lit brazier pool is flushed out (cannot stay hidden in light).
- * - A `behind` ninja stays physically occluded regardless of distant light, and can be
- *   caught once the player is dark-adapted with Lantern OFF.
+ * Computes the current hide/peek/exposed state of a hidden ninja:
+ * - Cover hiders (`behind`) duck completely whenever illuminated by nearby Tōrō light (`ducked`).
+ * - Shadow hiders (`shadow`) are immediately exposed when hit by real Tōrō light (`exposed_light`).
+ * - In darkness, ninjas stay hidden during their quiet post-scatter cooldown (`hideUntilMs`), then
+ *   alternate between concealed cover (`hidden`) and brief comic peeks (`peeking`).
+ */
+export function getNinjaPeekPhase(
+  ninjaId: string,
+  spot: HidingSpotSpec,
+  nowMs: number,
+  hideUntilMs: number,
+  inBrazierLight: boolean,
+  peekDurationMs = 2200,
+  hiddenDurationMs = 2400
+): NinjaPeekPhase {
+  if (inBrazierLight) {
+    if (spot.kind === 'shadow') {
+      return { state: 'exposed_light', progress: 1 };
+    }
+    return { state: 'ducked', progress: 0 };
+  }
+
+  if (nowMs < hideUntilMs) {
+    return { state: 'hidden', progress: 0 };
+  }
+
+  // Deterministic per-ninja stagger so peeking feels organic rather than synchronized
+  let hash = 0;
+  for (let i = 0; i < ninjaId.length; i++) {
+    hash = (hash * 31 + ninjaId.charCodeAt(i)) >>> 0;
+  }
+  const cycleMs = Math.max(1200, peekDurationMs + hiddenDurationMs);
+  const offset = (hash * 479) % cycleMs;
+  const elapsedInCycle = (nowMs + offset) % cycleMs;
+
+  if (elapsedInCycle < hiddenDurationMs) {
+    return { state: 'hidden', progress: 0 };
+  }
+  const peekElapsed = elapsedInCycle - hiddenDurationMs;
+  const progress = Math.sin((peekElapsed / Math.max(1, peekDurationMs)) * Math.PI);
+  return { state: 'peeking', progress: Math.max(0.15, progress) };
+}
+
+/**
+ * Computes whether a hidden ninja at `spot` can currently be caught by clicking:
+ * - `shadow` spots hit by a lit Tōrō's raycast polygon are immediately catchable (`exposed_light`)!
+ * - `behind` spots illuminated by Tōrō light duck behind cover and cannot be caught until turned OFF.
+ * - Unlit ninjas can be caught during their peek window once the player is dark-adapted.
  */
 export function isNinjaCatchableAtSpot(
   spot: HidingSpotSpec,
-  lanternOn: boolean,
+  brazierPolygons: readonly BrazierLightPolygon[],
   adaptationMoves: number,
   requiredAdaptMoves: number,
-  litBraziers: readonly string[]
+  isPeekingNow: boolean,
+  screens: number = GARDEN_SCREENS
 ): boolean {
-  if (lanternOn) return false;
-  if (adaptationMoves < requiredAdaptMoves) return false;
-  if (spot.kind === 'shadow') {
-    for (const b of GARDEN_BRAZIERS) {
-      if (litBraziers.includes(b.id) && Math.hypot(spot.x - b.x, spot.y - b.y) <= b.radius) {
-        return false;
-      }
-    }
+  const inLight = isPointInBrazierLight(spot, brazierPolygons, screens);
+  if (spot.kind === 'shadow' && inLight) {
+    return true;
   }
-  return true;
+  if (spot.kind === 'behind' && inLight) {
+    return false;
+  }
+  return isPeekingNow && adaptationMoves >= requiredAdaptMoves;
 }
 
 /**
- * Computes whether a hidden ninja's eyes should be able to glint right now:
- * - In handheld Lantern ON mode: distant eyes glint within scouting band (`18..56` units) so the
- *   player can spot suspicious eyes from afar, while close-range eyes clamp shut (`<= 18`).
- * - In Lantern OFF mode: dark-adapted eyes perceive glints clearly; dazzled eyes (`0` adaptation)
- *   suppress faint glints.
+ * Computes reflective eye glint strength (`0..1`):
+ * - Ducked cover ninjas show zero eyes (`0`).
+ * - Light-exposed shadow ninjas are fully visible (`1`).
+ * - Peeking ninjas in shadow catch subtle distant reflections from nearby lit lanterns OR full glints
+ *   when the hero's eyes are dark-adapted.
  */
 export function getNinjaEyeGlintStrength(
   spot: HidingSpotSpec,
-  heroPos: Point2D,
-  lanternOn: boolean,
+  brazierPolygons: readonly BrazierLightPolygon[],
   adaptationMoves: number,
   requiredAdaptMoves: number,
-  litBraziers: readonly string[]
+  peekState: NinjaPeekState,
+  screens: number = GARDEN_SCREENS
 ): number {
-  const dist = Math.hypot(spot.x - heroPos.x, spot.y - heroPos.y);
-  const nearLitBrazier = GARDEN_BRAZIERS.some(
-    b => litBraziers.includes(b.id) && Math.hypot(spot.x - b.x, spot.y - b.y) <= b.radius
-  );
+  if (peekState === 'ducked') return 0;
+  if (peekState === 'exposed_light') return 1;
 
-  // A shadow-hidden ninja exposed by a lit brazier cannot comfortably stay hidden there
-  if (spot.kind === 'shadow' && nearLitBrazier) return 0;
+  const nearBrazierGlow = brazierPolygons.some(poly => {
+    const d = Math.hypot(spot.x - poly.x, (spot.y - poly.y) * screens);
+    return d <= poly.radius * 1.45;
+  });
 
-  if (lanternOn) {
-    // Close approach with lantern ON spooks ninjas into clamping eyes shut
-    if (dist <= HERO_LANTERN_SPOOK_RADIUS) return 0;
-    // Medium/long range lantern light catches distant reflective eyes
-    return dist <= 58 ? 0.72 : 0.25;
+  if (peekState === 'peeking') {
+    const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
+    if (nearBrazierGlow) return Math.max(0.68, 0.45 + 0.55 * ratio);
+    return 0.35 + 0.65 * ratio;
   }
 
+  // Faint glint teaser occasionally visible to adapted eyes even right before peeking
   const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
-  if (ratio <= 0) return 0.14;
-  return 0.35 + 0.65 * ratio;
+  if (ratio >= 1) return nearBrazierGlow ? 0.52 : 0.32;
+  return nearBrazierGlow ? 0.24 : 0;
 }
 
 /**
- * Reassigns all still-undiscovered ninjas to unused hiding spots (excluding `excludeSpotIds`
- * and optionally shadow spots inside lit braziers) and returns the new slot map + leap arcs.
+ * Sleight-of-hand scatter:
+ * - Reassigns unfound ninjas to unused spots **within their current terrace** (`spot.terrace`)
+ *   whenever available, avoiding `excludeSpotIds` and lit shadow pools.
+ * - Returns `vanishGhosts` at the **OLD** positions ("where they WERE") with NO destination lines.
  */
 export function scatterHiddenNinjas(
   unfoundNinjaIds: readonly string[],
   currentSlotMap: Record<string, string>,
-  litBraziers: readonly string[],
+  brazierPolygons: readonly BrazierLightPolygon[],
   seedKey: string | number,
-  excludeSpotIds: readonly string[] = []
-): { nextSlotMap: Record<string, string>; arcs: NinjaScatterArc[] } {
+  excludeSpotIds: readonly string[] = [],
+  screens: number = GARDEN_SCREENS
+): { nextSlotMap: Record<string, string>; vanishGhosts: NinjaVanishGhost[] } {
   const rng = createRNG(seedKey);
   const excluded = new Set(excludeSpotIds);
   const nextSlotMap: Record<string, string> = { ...currentSlotMap };
-  const arcs: NinjaScatterArc[] = [];
+  const vanishGhosts: NinjaVanishGhost[] = [];
 
   const validSpots = HIDING_SPOTS.filter(spot => {
     if (excluded.has(spot.id)) return false;
-    if (spot.kind === 'shadow') {
-      const litByBrazier = GARDEN_BRAZIERS.some(
-        b => litBraziers.includes(b.id) && Math.hypot(spot.x - b.x, spot.y - b.y) <= b.radius
-      );
-      if (litByBrazier) return false;
+    if (spot.kind === 'shadow' && isPointInBrazierLight(spot, brazierPolygons, screens)) {
+      return false;
     }
     return true;
   });
 
-  const pool = shuffle(validSpots.length >= unfoundNinjaIds.length ? validSpots : [...HIDING_SPOTS], rng);
+  const allPool = shuffle(validSpots.length >= unfoundNinjaIds.length ? validSpots : [...HIDING_SPOTS], rng);
   const taken = new Set<string>();
+  const now = Date.now();
 
   for (const ninjaId of unfoundNinjaIds) {
     const oldSpotId = currentSlotMap[ninjaId];
     const oldSpot = HIDING_SPOTS.find(s => s.id === oldSpotId);
+    const sameTerracePool = oldSpot
+      ? allPool.filter(s => s.terrace === oldSpot.terrace)
+      : allPool;
+
     const candidate =
-      pool.find(s => !taken.has(s.id) && s.id !== oldSpotId) ||
-      pool.find(s => !taken.has(s.id)) ||
+      sameTerracePool.find(s => !taken.has(s.id) && s.id !== oldSpotId) ||
+      allPool.find(s => !taken.has(s.id) && s.id !== oldSpotId) ||
+      allPool.find(s => !taken.has(s.id)) ||
       oldSpot;
+
     if (!candidate) continue;
     taken.add(candidate.id);
     nextSlotMap[ninjaId] = candidate.id;
-    if (oldSpot && oldSpot.id !== candidate.id) {
-      arcs.push({
+
+    if (oldSpot) {
+      vanishGhosts.push({
         id: ninjaId,
-        fromX: oldSpot.x,
-        fromY: oldSpot.y,
-        toX: candidate.x,
-        toY: candidate.y,
-        isShadow: candidate.kind === 'shadow',
-        startedAt: Date.now()
+        x: oldSpot.x,
+        y: oldSpot.y,
+        method: oldSpot.method,
+        peekSide: oldSpot.peekSide,
+        isShadow: oldSpot.kind === 'shadow',
+        startedAt: now
       });
     }
   }
 
-  return { nextSlotMap, arcs };
+  return { nextSlotMap, vanishGhosts };
 }
 
 export function createInitialCritters(count: number, seedKey: string | number): NinjaCritterState[] {

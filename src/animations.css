@@ -456,10 +456,18 @@
 
 @keyframes witchDescend {
   0% {
-    transform: translate3d(-4cqw, -72cqw, 0) scale(0.84);
-    opacity: 0.2;
+    transform: translate3d(-10cqw, -112cqw, 0) scale(0.72);
+    opacity: 0;
   }
-  20% {
+  14% {
+    opacity: 1;
+  }
+  44% {
+    transform: translate3d(6cqw, -52cqw, 0) scale(0.92);
+    opacity: 1;
+  }
+  76% {
+    transform: translate3d(-2cqw, -12cqw, 0) scale(1.04);
     opacity: 1;
   }
   100% {
@@ -468,7 +476,7 @@
   }
 }
 .animate-witch-descend {
-  animation: witchDescend 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: witchDescend 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes magicParticle {
@@ -676,7 +684,7 @@
   }
 }
 .animate-octopus-flee {
-  animation: octopusFlee 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: octopusFlee 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes spellBoltMove {

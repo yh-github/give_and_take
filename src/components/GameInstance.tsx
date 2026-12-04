@@ -120,20 +120,25 @@ import OutOfAirModal from './OutOfAirModal.tsx';
 import RaftChestModal from './RaftChestModal.tsx';
 import { NinjaGardenHud } from '../levels/ninja_garden/components.tsx';
 import {
+  DEFAULT_LIT_BRAZIERS,
   GARDEN_BRAZIERS,
+  GARDEN_SCREENS,
   HIDING_SPOTS,
+  getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
   type GardenPropSpec,
   type HidingSpotSpec
 } from '../levels/ninja_garden/data.ts';
 import {
+  computeBrazierLightPolygons,
   createInitialCritters,
+  getNinjaPeekPhase,
   hopCritters,
   isNinjaCatchableAtSpot,
-  isPointLitByGardenLight,
+  isPointInBrazierLight,
   scatterHiddenNinjas,
   type NinjaCritterState,
-  type NinjaScatterArc
+  type NinjaVanishGhost
 } from '../levels/ninja_garden/logic.ts';
 import { resolveNinjaGardenSettings } from '../levels/ninja_garden/presets.ts';
 import FishingCatchOverlay from './FishingCatchOverlay.tsx';
@@ -252,7 +257,9 @@ export function GameInstance({
   const [inventory, setInventory] = useState<string[]>(() => savedState?.inventory || savedState?.puzzle?.startItems || []);
   const [unlockedZones, setUnlockedZones] = useState<number[]>(() => savedState?.unlockedZones || [1]);
   const [defeated, setDefeated] = useState<string[]>(() => savedState?.defeated || []);
-  const [litBraziers, setLitBraziers] = useState<string[]>(() => savedState?.litBraziers || []);
+  const [litBraziers, setLitBraziers] = useState<string[]>(() =>
+    savedState?.litBraziers ?? (level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : [])
+  );
   const [exploredPolygons, setExploredPolygons] = useState<string[]>(() => savedState?.exploredPolygons || []);
   const [exploredEntityIds, setExploredEntityIds] = useState<string[]>(() => savedState?.exploredEntityIds || []);
   const [exploredBrazierIds, setExploredBrazierIds] = useState<string[]>(() => savedState?.exploredBrazierIds || []);
@@ -357,8 +364,9 @@ export function GameInstance({
   const [gameTime, setGameTime] = useState(0);
   const [attachedEntityId, setAttachedEntityId] = useState<string | null>(null);
   const [isMagicAnimating, setIsMagicAnimating] = useState(false);
-  const [cinematicZoom, setCinematicZoom] = useState<{ scale: number; worldX: number; worldY: number } | null>(null);
+  const [cinematicZoom, setCinematicZoom] = useState<{ scale: number; worldX: number; worldY: number; durationMs?: number } | null>(null);
   const [transformCinematic, setTransformCinematic] = useState<TransformCinematicState | null>(null);
+  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic);
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -369,23 +377,31 @@ export function GameInstance({
   const [breakingRockSegment, setBreakingRockSegment] = useState<Record<string, number | null>>({});
   const [openingCrateIds, setOpeningCrateIds] = useState<Record<string, boolean>>({});
   const [bridgingChasmIds, setBridgingChasmIds] = useState<Record<string, boolean>>({});
-  const [ninjaLanternOn, setNinjaLanternOn] = useState(true);
   const [ninjaAdaptationMoves, setNinjaAdaptationMoves] = useState(0);
   const [ninjaHidingSlots, setNinjaHidingSlots] = useState<Record<string, string>>({});
   const [ninjaCritters, setNinjaCritters] = useState<NinjaCritterState[]>([]);
-  const [ninjaScatterArcs, setNinjaScatterArcs] = useState<NinjaScatterArc[]>([]);
+  const [ninjaVanishGhosts, setNinjaVanishGhosts] = useState<NinjaVanishGhost[]>([]);
+  const [ninjaHideUntilMap, setNinjaHideUntilMap] = useState<Record<string, number>>({});
   const [ninjaDecoyLogs, setNinjaDecoyLogs] = useState<Array<{ id: string; x: number; y: number }>>([]);
   const [ninjaRevealingId, setNinjaRevealingId] = useState<string | null>(null);
   const [ninjaSpookedSpotId, setNinjaSpookedSpotId] = useState<string | null>(null);
-  const [ninjaTappedPropId, setNinjaTappedPropId] = useState<string | null>(null);
-  const ninjaLanternRef = useRef(ninjaLanternOn); ninjaLanternRef.current = ninjaLanternOn;
+  const [ninjaSpookReason, setNinjaSpookReason] = useState<'bright' | 'adapting' | 'hidden' | null>(null);
   const ninjaAdaptRef = useRef(ninjaAdaptationMoves); ninjaAdaptRef.current = ninjaAdaptationMoves;
   const ninjaSlotsRef = useRef(ninjaHidingSlots); ninjaSlotsRef.current = ninjaHidingSlots;
   const ninjaCrittersRef = useRef(ninjaCritters); ninjaCrittersRef.current = ninjaCritters;
+  const ninjaHideUntilRef = useRef(ninjaHideUntilMap); ninjaHideUntilRef.current = ninjaHideUntilMap;
   const ninjaScatterNonceRef = useRef(0);
   const resolvedNinjaGardenSettings = useMemo(
     () => resolveNinjaGardenSettings(targetSteps, puzzle?.settings as Record<string, any> | undefined),
     [targetSteps, puzzle?.settings]
+  );
+  const ninjaObstacleSegments = useMemo(
+    () => (level.id === 'ninja_garden' ? getNinjaGardenObstacleSegments(GARDEN_SCREENS) : []),
+    [level.id]
+  );
+  const ninjaBrazierPolys = useMemo(
+    () => (level.id === 'ninja_garden' ? computeBrazierLightPolygons(litBraziers, ninjaObstacleSegments, GARDEN_SCREENS) : []),
+    [level.id, litBraziers, ninjaObstacleSegments]
   );
   const dolphinStateRef = useRef('idle_surface');
   const dolphinYPosRef = useRef(22);
@@ -764,7 +780,7 @@ export function GameInstance({
       );
       setUnlockedZones(saved.unlockedZones || [1]);
       setDefeated(saved.defeated || []);
-      setLitBraziers(saved.litBraziers || []);
+      setLitBraziers(saved.litBraziers ?? (level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []));
       lastExploredSampleRef.current = null;
       setExploredPolygons(saved.exploredPolygons || []);
       setExploredEntityIds(saved.exploredEntityIds || []);
@@ -815,12 +831,13 @@ export function GameInstance({
         setNinjaHidingSlots(initSlots);
         const ngSet = resolveNinjaGardenSettings(targetSteps, loadedPuzzle.settings as Record<string, any> | undefined);
         setNinjaCritters(createInitialCritters(ngSet.critterCount, loadedPuzzle.seed || 'ng'));
-        setNinjaLanternOn(true);
         setNinjaAdaptationMoves(0);
-        setNinjaScatterArcs([]);
+        setNinjaVanishGhosts([]);
+        setNinjaHideUntilMap({});
         setNinjaDecoyLogs([]);
         setNinjaRevealingId(null);
         setNinjaSpookedSpotId(null);
+        setNinjaSpookReason(null);
       }
     };
 
@@ -831,7 +848,7 @@ export function GameInstance({
       setPathHistory([{ ...startCamp, zone: 1 }]);
       setUnlockedZones([1]);
       setDefeated([]);
-      setLitBraziers([]);
+      setLitBraziers(level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []);
       lastExploredSampleRef.current = null;
       setExploredPolygons([]);
       setExploredEntityIds([]);
@@ -873,12 +890,13 @@ export function GameInstance({
         setNinjaHidingSlots(initSlots);
         const ngSet = resolveNinjaGardenSettings(targetSteps, generated.settings as Record<string, any> | undefined);
         setNinjaCritters(createInitialCritters(ngSet.critterCount, generated.seed || 'ng'));
-        setNinjaLanternOn(true);
         setNinjaAdaptationMoves(0);
-        setNinjaScatterArcs([]);
+        setNinjaVanishGhosts([]);
+        setNinjaHideUntilMap({});
         setNinjaDecoyLogs([]);
         setNinjaRevealingId(null);
         setNinjaSpookedSpotId(null);
+        setNinjaSpookReason(null);
       }
     };
 
@@ -998,7 +1016,7 @@ export function GameInstance({
   }, []);
 
   const handleZoomPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (isLevelEditor) return;
+    if (isLevelEditor || isCutsceneActive) return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     const container = zoomContainerRef.current;
     if (!container) return;
@@ -1140,14 +1158,21 @@ export function GameInstance({
       setWitchCameoPhase('descending');
       setIsAnimatingLoot(true);
       setCinematicZoom({
-        scale: 1.28,
-        worldX: 60,
-        worldY: 88
+        scale: 1.24,
+        worldX: 59,
+        worldY: 86,
+        durationMs: 1200
       });
 
       scheduleTimeout(() => {
         setWitchCameoPhase('casting');
         setIsMagicAnimating(true);
+        setCinematicZoom({
+          scale: 1.38,
+          worldX: 55,
+          worldY: 88,
+          durationMs: 750
+        });
         setTransformCinematic({
           stage: 'beam',
           fromX: witchPos.x,
@@ -1156,7 +1181,7 @@ export function GameInstance({
           heroY: heroPosAtShip.y,
           toMerman: true
         });
-      }, 1550);
+      }, 2650);
 
       scheduleTimeout(() => {
         setTransformCinematic({
@@ -1167,7 +1192,7 @@ export function GameInstance({
           heroY: heroPosAtShip.y,
           toMerman: true
         });
-      }, 2250);
+      }, 3400);
 
       if (needsTransform) {
         scheduleTimeout(() => {
@@ -1175,24 +1200,32 @@ export function GameInstance({
           setIsTransformed(true);
           hasUnlockedMermanRef.current = true;
           setHasUnlockedMerman(true);
-        }, 2600);
+        }, 3700);
       }
 
       scheduleTimeout(() => {
         setTransformCinematic(null);
         setIsMagicAnimating(false);
-        setCinematicZoom(null);
         setWitchCameoPhase('entering');
-        setMoveDurationMs(1350);
+        setCinematicZoom({
+          scale: 1.65,
+          worldX: 72,
+          worldY: 89,
+          durationMs: 1850
+        });
+        setMoveDurationMs(1600);
         setTempPlayerPos({ x: 74, y: 88, zone: 3 });
+      }, 4300);
+
+      scheduleTimeout(() => {
         setHeroEnteredShip(true);
-      }, 3200);
+      }, 5500);
 
       scheduleTimeout(() => {
         setWitchCameoPhase('idle');
         setIsAnimatingLoot(false);
         triggerVictory();
-      }, 4850);
+      }, 6500);
       return;
     }
     triggerVictory();
@@ -1653,7 +1686,6 @@ export function GameInstance({
       inkFogEntities: new Set(stateRefs.current.inkFogEntities),
       dolphinState: dolphinStateRef.current,
       dolphinYPos: dolphinYPosRef.current,
-      ninjaLanternOn: ninjaLanternRef.current,
       ninjaAdaptationMoves: ninjaAdaptRef.current,
       ninjaHidingSlots: { ...ninjaSlotsRef.current },
       ninjaCritters: ninjaCrittersRef.current.map(c => ({ ...c }))
@@ -1699,14 +1731,15 @@ export function GameInstance({
       setDolphinYPos(prevState.dolphinYPos ?? (prevState.dolphinState === 'idle_deep' ? 58 : 22));
     }
     if (level.id === 'ninja_garden') {
-      if (prevState.ninjaLanternOn !== undefined) setNinjaLanternOn(prevState.ninjaLanternOn);
       if (prevState.ninjaAdaptationMoves !== undefined) setNinjaAdaptationMoves(prevState.ninjaAdaptationMoves);
       if (prevState.ninjaHidingSlots) setNinjaHidingSlots(prevState.ninjaHidingSlots);
       if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
-      setNinjaScatterArcs([]);
+      setNinjaVanishGhosts([]);
+      setNinjaHideUntilMap({});
       setNinjaDecoyLogs([]);
       setNinjaRevealingId(null);
       setNinjaSpookedSpotId(null);
+      setNinjaSpookReason(null);
     }
     setHistoryStack(prev => prev.slice(0, -1)); setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
     setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
@@ -1741,7 +1774,7 @@ export function GameInstance({
     airRef.current = maxAir;
     setAir(maxAir);
     setDefeated([]);
-    setLitBraziers([]);
+    setLitBraziers(level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []);
     lastExploredSampleRef.current = null;
     setExploredPolygons([]);
     setExploredEntityIds([]);
@@ -1790,12 +1823,13 @@ export function GameInstance({
       });
       setNinjaHidingSlots(initSlots);
       setNinjaCritters(createInitialCritters(resolvedNinjaGardenSettings.critterCount, puzzle.seed || 'ng'));
-      setNinjaLanternOn(true);
       setNinjaAdaptationMoves(0);
-      setNinjaScatterArcs([]);
+      setNinjaVanishGhosts([]);
+      setNinjaHideUntilMap({});
       setNinjaDecoyLogs([]);
       setNinjaRevealingId(null);
       setNinjaSpookedSpotId(null);
+      setNinjaSpookReason(null);
     }
   };
 
@@ -2084,7 +2118,6 @@ export function GameInstance({
           ? HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[entity.id] || entity.hidingSpotId))
           : null;
         if (level.id === 'ninja_garden') {
-          setNinjaLanternOn(false);
           setNinjaAdaptationMoves(resolvedNinjaGardenSettings.adaptMoves);
         }
         let targetX = liveNinjaSpot
@@ -3062,21 +3095,27 @@ export function GameInstance({
     if (unfoundIds.length === 0) return;
 
     ninjaScatterNonceRef.current += 1;
-    const { nextSlotMap, arcs } = scatterHiddenNinjas(
+    const activePolys = computeBrazierLightPolygons(stateRefs.current.litBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
+    const { nextSlotMap, vanishGhosts } = scatterHiddenNinjas(
       unfoundIds,
       ninjaSlotsRef.current,
-      stateRefs.current.litBraziers,
+      activePolys,
       `${puzzle.seed || 'ng'}_scatter_${ninjaScatterNonceRef.current}`,
-      excludeSpotIds
+      excludeSpotIds,
+      GARDEN_SCREENS
     );
     setNinjaHidingSlots(nextSlotMap);
-    setNinjaScatterArcs(arcs);
-    scheduleTimeout(() => setNinjaScatterArcs([]), 1850);
+    setNinjaVanishGhosts(vanishGhosts);
+    const nextHideUntil = Date.now() + 1800;
+    const hideMap: Record<string, number> = {};
+    unfoundIds.forEach(id => { hideMap[id] = nextHideUntil; });
+    setNinjaHideUntilMap(hideMap);
+    scheduleTimeout(() => setNinjaVanishGhosts([]), 1150);
 
     if (resolvedNinjaGardenSettings.hasKawarimiDecoy) {
       const decoyPoints = [
         ...(extraDecoySpot ? [extraDecoySpot] : []),
-        ...arcs.slice(0, 2).map(a => ({ x: a.fromX, y: a.fromY }))
+        ...vanishGhosts.slice(0, 2).map(g => ({ x: g.x, y: g.y }))
       ];
       const nextLogs = decoyPoints.map((pt, idx) => ({
         id: `log_${ninjaScatterNonceRef.current}_${idx}`,
@@ -3086,57 +3125,38 @@ export function GameInstance({
       setNinjaDecoyLogs(nextLogs);
       scheduleTimeout(() => setNinjaDecoyLogs([]), 2200);
     }
-  }, [puzzle, level.id, resolvedNinjaGardenSettings.hasKawarimiDecoy, scheduleTimeout]);
+  }, [puzzle, level.id, ninjaObstacleSegments, resolvedNinjaGardenSettings.hasKawarimiDecoy, scheduleTimeout]);
 
-  const updateGardenAdaptationAt = useCallback((pos: Point2D, nextLanternOn: boolean, nextBraziers: readonly string[]) => {
+  const updateGardenAdaptationAt = useCallback((pos: Point2D, nextBraziers: readonly string[]) => {
     if (level.id !== 'ninja_garden') return;
-    const inLight = isPointLitByGardenLight(pos, pos, nextLanternOn, nextBraziers);
-    if (nextLanternOn || inLight) {
+    const polys = computeBrazierLightPolygons(nextBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
+    const inLight = isPointInBrazierLight(pos, polys, GARDEN_SCREENS);
+    if (inLight) {
       setNinjaAdaptationMoves(0);
     } else {
       setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
     }
-  }, [level.id, resolvedNinjaGardenSettings.adaptMoves]);
+  }, [level.id, ninjaObstacleSegments, resolvedNinjaGardenSettings.adaptMoves]);
 
-  // Gentle passive dark-adaptation recovery when standing in moonlight with Lantern OFF
+  // Gentle passive dark-adaptation recovery when standing in moonlight/shadows outside Tōrō light
   useEffect(() => {
-    if (level.id !== 'ninja_garden' || ninjaLanternOn) return;
+    if (level.id !== 'ninja_garden') return;
     if (ninjaAdaptationMoves >= resolvedNinjaGardenSettings.adaptMoves) return;
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
     const curPos = pathHistory[pathHistory.length - 1];
-    if (curPos && isPointLitByGardenLight(curPos, curPos, false, litBraziers)) return;
+    if (curPos && isPointInBrazierLight(curPos, ninjaBrazierPolys, GARDEN_SCREENS)) return;
     const timer = window.setTimeout(() => {
       setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
     }, 1800);
     return () => window.clearTimeout(timer);
-  }, [level.id, ninjaLanternOn, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, litBraziers]);
-
-  const handleToggleNinjaLantern = () => {
-    if (level.id !== 'ninja_garden' || isAnimatingLoot || isDemonstrating) return;
-    saveHistory();
-    const nextOn = !ninjaLanternRef.current;
-    setNinjaLanternOn(nextOn);
-    if (nextOn) {
-      setNinjaAdaptationMoves(0);
-      const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-      // Switching Lantern ON right beside a shadow-hiding ninja spooks them
-      const spookedSpotIds = (puzzle?.puzzleEntities || [])
-        .filter(e => e.id.startsWith('ninja_') && !defeated.includes(e.id))
-        .map(e => HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[e.id] || e.hidingSpotId)))
-        .filter((s): s is HidingSpotSpec => Boolean(s && s.kind === 'shadow' && Math.hypot(s.x - curPos.x, s.y - curPos.y) <= 20))
-        .map(s => s.id);
-      if (spookedSpotIds.length > 0) {
-        triggerNinjaScatter(spookedSpotIds);
-      }
-    }
-  };
+  }, [level.id, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, ninjaBrazierPolys]);
 
   const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const moveDist = Math.hypot(brazier.x - lastPos.x, brazier.y - lastPos.y);
-    setMoveDurationMs(Math.min(600, Math.max(180, Math.round(moveDist * 12))));
+    const moveDist = Math.hypot(brazier.x - lastPos.x, (brazier.y - lastPos.y) * GARDEN_SCREENS);
+    setMoveDurationMs(Math.min(750, Math.max(200, Math.round(moveDist * 10))));
     setPathHistory(prev => [...prev, { x: brazier.x, y: brazier.y, depth: 3, zone: 1 }]);
 
     const alreadyLit = litBraziers.includes(brazier.id);
@@ -3144,18 +3164,7 @@ export function GameInstance({
       ? litBraziers.filter(id => id !== brazier.id)
       : [...litBraziers, brazier.id];
     setLitBraziers(nextBraziers);
-    updateGardenAdaptationAt({ x: brazier.x, y: brazier.y }, ninjaLanternRef.current, nextBraziers);
-
-    if (!alreadyLit && puzzle) {
-      const flushedSpotIds = puzzle.puzzleEntities
-        .filter(e => e.id.startsWith('ninja_') && !stateRefs.current.defeated.includes(e.id))
-        .map(e => HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[e.id] || e.hidingSpotId)))
-        .filter((s): s is HidingSpotSpec => Boolean(s && s.kind === 'shadow' && Math.hypot(s.x - brazier.x, s.y - brazier.y) <= brazier.radius))
-        .map(s => s.id);
-      if (flushedSpotIds.length > 0) {
-        triggerNinjaScatter(flushedSpotIds);
-      }
-    }
+    updateGardenAdaptationAt({ x: brazier.x, y: brazier.y }, nextBraziers);
   };
 
   const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
@@ -3163,37 +3172,60 @@ export function GameInstance({
     if (defeated.includes(ninja.id)) return;
 
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const inBrazier = GARDEN_BRAZIERS.some(b => litBraziers.includes(b.id) && Math.hypot(spot.x - b.x, spot.y - b.y) <= b.radius);
-    const nextAdapt = (ninjaLanternRef.current || inBrazier)
+    const spotInLight = isPointInBrazierLight(spot, ninjaBrazierPolys, GARDEN_SCREENS);
+    const peekPhase = getNinjaPeekPhase(
+      ninja.id,
+      spot,
+      Date.now(),
+      ninjaHideUntilRef.current[ninja.id] || 0,
+      spotInLight,
+      resolvedNinjaGardenSettings.glintDurationMs + 1450,
+      resolvedNinjaGardenSettings.glintIntervalMs
+    );
+    const isPeekingNow = peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light';
+
+    const nextAdapt = spotInLight
       ? 0
       : Math.min(resolvedNinjaGardenSettings.adaptMoves, ninjaAdaptRef.current + 1);
 
     const catchable = isNinjaCatchableAtSpot(
       spot,
-      ninjaLanternRef.current,
+      ninjaBrazierPolys,
       nextAdapt,
       resolvedNinjaGardenSettings.adaptMoves,
-      litBraziers
+      isPeekingNow,
+      GARDEN_SCREENS
     );
 
     saveHistory();
-    const moveDist = Math.hypot(spot.x - lastPos.x, spot.y - lastPos.y);
-    setMoveDurationMs(Math.min(600, Math.max(180, Math.round(moveDist * 12))));
+    const moveDist = Math.hypot(spot.x - lastPos.x, (spot.y - lastPos.y) * GARDEN_SCREENS);
+    setMoveDurationMs(Math.min(800, Math.max(220, Math.round(moveDist * 10))));
     setPathHistory(prev => [...prev, { x: spot.x, y: spot.y, depth: 3, zone: 1 }]);
     setNinjaAdaptationMoves(nextAdapt);
 
     if (!catchable) {
-      // Spooked by bright Lantern or lit Brazier!
+      const reason =
+        spot.kind === 'behind' && spotInLight
+          ? 'bright'
+          : !isPeekingNow
+            ? 'hidden'
+            : 'adapting';
+      setNinjaSpookReason(reason);
       setNinjaSpookedSpotId(spot.id);
-      scheduleTimeout(() => setNinjaSpookedSpotId(null), 650);
-      triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
+      scheduleTimeout(() => {
+        setNinjaSpookedSpotId(prev => (prev === spot.id ? null : prev));
+        setNinjaSpookReason(null);
+      }, 1050);
+      if (reason === 'adapting') {
+        triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
+      }
       return;
     }
 
-    // Caught! Reveal pose -> bow -> stone_token -> honor line-up -> remaining ninjas Smoke-Scatter!
+    // Caught! Dramatic slower surrender (~1.45s): step out -> bow calmly -> toss Balancing Stone -> scatter others
     setIsAnimatingLoot(true);
     setNinjaRevealingId(ninja.id);
-    setFlyingItem({ itemId: 'stone_token', emoji: '🪨', x: spot.x, y: spot.y, zIndex: 160 });
+    setFlyingItem({ itemId: 'stone_token', emoji: '🪨', x: spot.x, y: spot.y, zIndex: 186 });
 
     scheduleTimeout(() => {
       const nextDefeated = stateRefs.current.defeated.includes(ninja.id)
@@ -3210,14 +3242,14 @@ export function GameInstance({
       setNinjaRevealingId(null);
       setIsAnimatingLoot(false);
 
-      // Scatter all remaining unfound ninjas across the garden
+      // Sleight-of-hand scatter of remaining unfound ninjas (shows ONLY where they WERE)
       const remainingUnfound = (puzzle?.puzzleEntities || [])
         .filter(e => e.id.startsWith('ninja_') && !nextDefeated.includes(e.id))
         .map(e => e.id);
       if (remainingUnfound.length > 0) {
         triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
       }
-    }, 440);
+    }, 1450);
   };
 
   const handleClickGardenCritter = (critter: NinjaCritterState, _e: MouseEvent) => {
@@ -3236,15 +3268,13 @@ export function GameInstance({
     triggerNinjaScatter();
   };
 
-  const handleTapGardenProp = (prop: GardenPropSpec, _e: MouseEvent) => {
-    if (level.id !== 'ninja_garden') return;
-    setNinjaTappedPropId(prop.id);
-    scheduleTimeout(() => setNinjaTappedPropId(prev => (prev === prop.id ? null : prev)), 260);
+  const handleTapGardenProp = (_prop: GardenPropSpec, _e: MouseEvent) => {
+    // Non-blocking prop taps pass cleanly to ground movement
   };
 
   const handleCellClick = async (e: MouseEvent, targetX: number, targetY: number) => {
     e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
 
     if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden') {
       let isValidClick = true;
@@ -3313,7 +3343,7 @@ export function GameInstance({
         handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: lastP });
       }
       if (level.id === 'ninja_garden') {
-        updateGardenAdaptationAt(lastP, ninjaLanternRef.current, stateRefs.current.litBraziers);
+        updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers);
         ninjaScatterNonceRef.current += 1;
         if (ninjaScatterNonceRef.current % 3 === 0) {
           setNinjaCritters(prev => hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`));
@@ -3327,7 +3357,7 @@ export function GameInstance({
   };
 
   const toggleInventoryType = (itemId: string) => {
-    if (isDemonstrating || isRefillingAir || outOfAirModal || fishingCatch) return;
+    if (isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || outOfAirModal || fishingCatch) return;
     if (level.id === 'underwater' && isRaftChestOpen) {
       handleStoreToRaftChest(itemId, false);
       return;
@@ -3337,6 +3367,15 @@ export function GameInstance({
   };
 
   const getCustomEntityMovement = (ent: PuzzleEntity): CustomEntityMovement | null => {
+    if (ent.id === 'sea_witch' && transformCinematic && !witchCameoActive) {
+      return {
+        x: transformCinematic.fromX,
+        y: transformCinematic.fromY,
+        rotate: 0,
+        flip: transformCinematic.fromX > transformCinematic.heroX,
+        isActiveMotion: false
+      };
+    }
     if (level.id !== 'underwater') return null;
     if (ent.id === 'dolphin_1') {
       const state = dolphinStateRef.current;
@@ -3409,7 +3448,7 @@ export function GameInstance({
 
   const handleInteract = async (entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => {
     e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     if (!puzzle) return;
 
     const preMoveItemCount = inventoryRef.current.length;
@@ -3807,51 +3846,63 @@ export function GameInstance({
       }
 
       let isSeaWitchTransform = false;
+      const startSeaWitchTransformCutscene = (toMerman: boolean, onFlipForm: () => void) => {
+        isSeaWitchTransform = true;
+        const heroStage = toMerman
+          ? { x: 36, y: 56, zone: 2 }
+          : { x: 26, y: 74, zone: 1 };
+        const witchStage = toMerman
+          ? { x: 64, y: 56 }
+          : { x: 10, y: 69 };
+
+        setIsMagicAnimating(true);
+        setMoveDurationMs(450);
+        setTempPlayerPos(heroStage);
+        setCinematicZoom({
+          scale: 1.42,
+          worldX: (witchStage.x + heroStage.x) / 2,
+          worldY: (witchStage.y + heroStage.y) / 2,
+          durationMs: 700
+        });
+        setTransformCinematic({
+          stage: 'pose',
+          fromX: witchStage.x,
+          fromY: witchStage.y,
+          heroX: heroStage.x,
+          heroY: heroStage.y,
+          toMerman
+        });
+        scheduleTimeout(() => {
+          setTransformCinematic((prev) => (prev ? { ...prev, stage: 'beam' } : null));
+        }, 420);
+        scheduleTimeout(() => {
+          setTransformCinematic((prev) => (prev ? { ...prev, stage: 'burst' } : null));
+        }, 1150);
+        scheduleTimeout(() => {
+          onFlipForm();
+        }, 1380);
+        scheduleTimeout(() => {
+          setCinematicZoom(null);
+          setTempPlayerPos(null);
+        }, 1850);
+        scheduleTimeout(() => {
+          setTransformCinematic(null);
+          setIsMagicAnimating(false);
+          setIsAnimatingLoot(false);
+          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+        }, 2350);
+      };
+
       if (level.id === 'underwater') {
         if (entity.id === 'sea_witch') {
           if (!isTransformedRef.current) {
-            isSeaWitchTransform = true;
-            const heroTarget = finalPos || { x: entity.x, y: targetY };
-            setIsMagicAnimating(true);
-            setCinematicZoom({
-              scale: 1.42,
-              worldX: (entity.x + heroTarget.x) / 2,
-              worldY: (entity.y + heroTarget.y) / 2
-            });
-            setTransformCinematic({
-              stage: 'beam',
-              fromX: entity.x,
-              fromY: entity.y,
-              heroX: heroTarget.x,
-              heroY: heroTarget.y,
-              toMerman: true
-            });
-            scheduleTimeout(() => {
-              setTransformCinematic({
-                stage: 'burst',
-                fromX: entity.x,
-                fromY: entity.y,
-                heroX: heroTarget.x,
-                heroY: heroTarget.y,
-                toMerman: true
-              });
-            }, 800);
-            scheduleTimeout(() => {
+            startSeaWitchTransformCutscene(true, () => {
               isTransformedRef.current = true;
               setIsTransformed(true);
               hasUnlockedMermanRef.current = true;
               setHasUnlockedMerman(true);
               hasTransformedOnceRef.current = true;
-            }, 1200);
-            scheduleTimeout(() => {
-              setCinematicZoom(null);
-            }, 1750);
-            scheduleTimeout(() => {
-              setTransformCinematic(null);
-              setIsMagicAnimating(false);
-              setIsAnimatingLoot(false);
-              setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-            }, 2350);
+            });
           } else {
             setAlertEntityId(entity.id);
             scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
@@ -3862,48 +3913,13 @@ export function GameInstance({
           setHasDeepTreasure(true);
         }
       } else if (level.id === 'shipwreck' && entity.id === 'sea_witch') {
-        isSeaWitchTransform = true;
-        const heroTarget = finalPos || { x: entity.x, y: targetY };
-        setIsMagicAnimating(true);
         transformedJustEnded = true;
-        setCinematicZoom({
-          scale: 1.42,
-          worldX: (entity.x + heroTarget.x) / 2,
-          worldY: (entity.y + heroTarget.y) / 2
-        });
-        setTransformCinematic({
-          stage: 'beam',
-          fromX: entity.x,
-          fromY: entity.y,
-          heroX: heroTarget.x,
-          heroY: heroTarget.y,
-          toMerman: false
-        });
-        scheduleTimeout(() => {
-          setTransformCinematic({
-            stage: 'burst',
-            fromX: entity.x,
-            fromY: entity.y,
-            heroX: heroTarget.x,
-            heroY: heroTarget.y,
-            toMerman: false
-          });
-        }, 800);
-        scheduleTimeout(() => {
+        startSeaWitchTransformCutscene(false, () => {
           isTransformedRef.current = false;
           setIsTransformed(false);
           airRef.current = maxAir;
           setAir(maxAir);
-        }, 1200);
-        scheduleTimeout(() => {
-          setCinematicZoom(null);
-        }, 1750);
-        scheduleTimeout(() => {
-          setTransformCinematic(null);
-          setIsMagicAnimating(false);
-          setIsAnimatingLoot(false);
-          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-        }, 2350);
+        });
       }
 
       setIsAnimatingLoot(true); saveHistory(historyPathOverride);
@@ -4291,7 +4307,7 @@ export function GameInstance({
 
   const handleSwimToSurface = (e?: MouseEvent) => {
     e?.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     const curPos = pathHistory[pathHistory.length - 1];
     if (level.id === 'shipwreck') {
       if (Math.hypot(curPos.x - level.campPos.x, curPos.y - level.campPos.y) <= 6) return;
@@ -4430,7 +4446,7 @@ export function GameInstance({
                 } : cinematicZoom ? {
                   transformOrigin: getCinematicZoomOrigin(cinematicZoom.worldX, cinematicZoom.worldY),
                   transform: `scale(${cinematicZoom.scale})`,
-                  transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)'
+                  transition: `transform ${cinematicZoom.durationMs ?? 700}ms cubic-bezier(0.22, 1, 0.36, 1)`
                 } : {
                   transformOrigin: '50% 50%',
                   transform: 'scale(1)',
@@ -4537,16 +4553,17 @@ export function GameInstance({
                       defeated,
                       heroPos: displayPlayerPos,
                       litBraziers,
-                      lanternOn: ninjaLanternOn,
                       adaptationMoves: ninjaAdaptationMoves,
                       settings: resolvedNinjaGardenSettings,
                       hidingSlots: ninjaHidingSlots,
                       critters: ninjaCritters,
-                      scatterArcs: ninjaScatterArcs,
+                      vanishGhosts: ninjaVanishGhosts,
+                      hideUntilMap: ninjaHideUntilMap,
                       decoyLogs: ninjaDecoyLogs,
                       revealingNinjaId: ninjaRevealingId,
                       spookedSpotId: ninjaSpookedSpotId,
-                      tappedPropId: ninjaTappedPropId,
+                      spookReason: ninjaSpookReason,
+                      tappedPropId: null,
                       gameTime,
                       hintedEntityId: selectedEntityId,
                       onCatchNinja: handleCatchGardenNinja,
@@ -4608,15 +4625,16 @@ export function GameInstance({
                 }
               }
             }
+            const heroInLight = isPointInBrazierLight(displayPlayerPos, ninjaBrazierPolys, GARDEN_SCREENS);
             return (
               <NinjaGardenHud
-                lanternOn={ninjaLanternOn}
                 adaptationMoves={ninjaAdaptationMoves}
                 requiredAdaptMoves={resolvedNinjaGardenSettings.adaptMoves}
                 foundCount={foundN}
                 totalNinjas={totalN}
                 cairnPhases={cairnP}
-                onToggleLantern={handleToggleNinjaLantern}
+                heroInLight={heroInLight}
+                isScattering={ninjaVanishGhosts.length > 0}
                 onRingGong={handleRingGardenGong}
                 dict={dict}
               />

@@ -45,7 +45,7 @@ import type {
 } from '../types/index.ts';
 
 export interface TransformCinematicState {
-  stage: 'beam' | 'burst';
+  stage: 'pose' | 'beam' | 'burst';
   fromX: number;
   fromY: number;
   heroX: number;

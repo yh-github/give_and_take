@@ -5,26 +5,29 @@ import {
   CRITTER_PERCHES,
   GARDEN_BRAZIERS,
   GARDEN_PROPS,
+  GARDEN_SCREENS,
   HIDING_SPOTS,
   HONOR_LINE_POSITIONS,
   LOW_COVER_PROPS,
   TEA_PAVILION_CAMP,
+  getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
   type GardenPropSpec,
   type HidingSpotSpec
 } from './data.ts';
 import {
+  computeBrazierLightPolygons,
+  computeMoonlightPolygon,
   getNinjaEyeGlintStrength,
-  HERO_LANTERN_SCOUT_RADIUS,
-  isPointLitByGardenLight,
+  getNinjaPeekPhase,
+  isPointInBrazierLight,
   type NinjaCritterState,
-  type NinjaScatterArc
+  type NinjaVanishGhost
 } from './logic.ts';
 import type { NinjaGardenSettings } from './presets.ts';
 
 export const SHADOW_FILL_HEX = '#0d1322';
-const SCATTER_FLIGHT_MS = 1450;
-const SCATTER_TOTAL_MS = 1850;
+const VANISH_GHOST_MS = 1150;
 
 export function NinjaGardenCampIcon() {
   return (
@@ -36,6 +39,156 @@ export function NinjaGardenCampIcon() {
         <rect x="44" y="26" width="5" height="18" fill="#5c3a21" stroke="#1e1b18" strokeWidth="2" />
         <rect x="10" y="42" width="44" height="7" rx="2" fill="#78350f" stroke="#1e1b18" strokeWidth="2" />
         <circle cx="32" cy="31" r="4" fill="#fbbf24" opacity="0.85" />
+      </svg>
+    </div>
+  );
+}
+
+const CAIRN_STONE_LAYERS: ReadonlyArray<{
+  rx: number;
+  ry: number;
+  tilt: number;
+  fill: string;
+  stroke: string;
+  hi: string;
+}> = [
+  { rx: 28, ry: 9.5, tilt: -2, fill: '#64748b', stroke: '#0f172a', hi: '#94a3b8' },
+  { rx: 24, ry: 8.5, tilt: 3, fill: '#57534e', stroke: '#1c1917', hi: '#a8a29e' },
+  { rx: 21, ry: 8.0, tilt: -3, fill: '#4b6b68', stroke: '#0f2926', hi: '#81a6a1' },
+  { rx: 18, ry: 7.2, tilt: 2, fill: '#78716c', stroke: '#1c1917', hi: '#d6d3d1' },
+  { rx: 15, ry: 6.5, tilt: -2, fill: '#475569', stroke: '#0f172a', hi: '#cbd5e1' },
+  { rx: 12.5, ry: 5.8, tilt: 2, fill: '#5c7c77', stroke: '#0f2926', hi: '#99f6e4' },
+  { rx: 10.5, ry: 5.2, tilt: -1, fill: '#94a3b8', stroke: '#0f172a', hi: '#e2e8f0' }
+];
+
+/**
+ * Progressive Zen Balance Cairn (`0/N` empty mossy stone plinth → stacked river stones →
+ * completed Moonstone spire on `N/N`).
+ */
+export function ZenCairnSVG({
+  maxPhases,
+  phaseProgress,
+  isDefeated,
+  hasToken = false
+}: {
+  maxPhases: number;
+  phaseProgress: number;
+  isDefeated: boolean;
+  hasToken?: boolean;
+}) {
+  const isComplete = isDefeated || (maxPhases > 0 && phaseProgress >= maxPhases);
+  if (isComplete) {
+    return (
+      <div
+        data-testid="zen-cairn-complete"
+        data-cairn-stones={maxPhases}
+        className="relative w-[16cqw] h-[16cqw] flex items-center justify-center pointer-events-none"
+      >
+        <div
+          className="absolute inset-[-12%] rounded-full pointer-events-none animate-pulse"
+          style={{ background: 'radial-gradient(circle, rgba(34,211,238,0.42) 0%, rgba(16,185,129,0.12) 55%, transparent 74%)' }}
+        />
+        <img
+          src="./sprites/zen_cairn.png"
+          alt="Balanced Zen Cairn"
+          className="w-full h-full object-contain select-none drop-shadow-[0_0_12px_rgba(34,211,238,0.65)]"
+          draggable={false}
+        />
+      </div>
+    );
+  }
+
+  const placedCount = Math.max(0, Math.min(maxPhases, phaseProgress));
+  // Stack stones upward from plinth surface y=98
+  let curY = 95;
+  const stacked = Array.from({ length: placedCount }).map((_, idx) => {
+    const spec = CAIRN_STONE_LAYERS[idx % CAIRN_STONE_LAYERS.length];
+    const shrink = maxPhases <= 3 ? idx * 2.2 : idx * 1.1;
+    const rx = Math.max(9, spec.rx - shrink);
+    const ry = Math.max(4.6, spec.ry - shrink * 0.25);
+    const y = curY - ry * 0.85;
+    curY = y - ry * 0.72;
+    return { ...spec, idx, x: 60 + (idx % 2 === 0 ? -1 : 1), y, rx, ry };
+  });
+
+  const nextSlotY = curY - 5;
+
+  return (
+    <div
+      data-testid="zen-cairn-progressive"
+      data-cairn-stones={placedCount}
+      className="relative w-[15.5cqw] h-[16cqw] flex items-center justify-center pointer-events-none"
+    >
+      <svg viewBox="0 0 120 130" className="w-full h-full overflow-visible drop-shadow-lg">
+        {/* Serene raked sand bed */}
+        <ellipse cx="60" cy="112" rx="48" ry="12" fill="#334155" stroke="#0f172a" strokeWidth="2.2" opacity="0.88" />
+        <ellipse cx="60" cy="112" rx="41" ry="8.5" fill="none" stroke="#94a3b8" strokeWidth="1" strokeDasharray="5 3" opacity="0.45" />
+
+        {/* Empty carved mossy plinth */}
+        <path
+          d="M22 104 Q24 94 60 93 Q96 94 98 104 L93 111 Q60 116 27 111 Z"
+          fill="#475569"
+          stroke="#0f172a"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <ellipse cx="60" cy="97" rx="31" ry="6.5" fill="#64748b" stroke="#1e293b" strokeWidth="1.8" />
+        {/* Moss accents on plinth */}
+        <path d="M27 104 Q32 97 41 103 Q33 107 27 104 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.2" />
+        <path d="M79 102 Q88 97 93 104 Q85 107 79 102 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.2" />
+
+        {placedCount === 0 && (
+          <ellipse
+            cx="60"
+            cy="97"
+            rx="16"
+            ry="3.6"
+            fill="#1e293b"
+            stroke="#38bdf8"
+            strokeWidth="1.2"
+            strokeDasharray="3 2"
+            opacity="0.7"
+          />
+        )}
+
+        {/* Balanced stacked river stones (1 per deposited stone_token) */}
+        {stacked.map(stone => (
+          <g key={stone.idx} transform={`rotate(${stone.tilt} ${stone.x} ${stone.y})`}>
+            <ellipse
+              cx={stone.x}
+              cy={stone.y}
+              rx={stone.rx}
+              ry={stone.ry}
+              fill={stone.fill}
+              stroke={stone.stroke}
+              strokeWidth="2.2"
+            />
+            <ellipse
+              cx={stone.x - stone.rx * 0.16}
+              cy={stone.y - stone.ry * 0.25}
+              rx={stone.rx * 0.56}
+              ry={stone.ry * 0.34}
+              fill={stone.hi}
+              opacity="0.48"
+            />
+          </g>
+        ))}
+
+        {/* Inviting ghost guide when carrying a Balancing Stone */}
+        {hasToken && (
+          <g>
+            <ellipse
+              cx="60"
+              cy={nextSlotY}
+              rx="14"
+              ry="5.5"
+              fill="rgba(34,211,238,0.18)"
+              stroke="#22d3ee"
+              strokeWidth="1.8"
+              strokeDasharray="4 3"
+            />
+          </g>
+        )}
       </svg>
     </div>
   );
@@ -64,11 +217,11 @@ function SharedEyeSlitsSVG({ opacity }: { opacity: number }) {
 
 /**
  * Full-color bold-ink cel-shaded nocturnal critters (eyes shadowed so SharedEyeSlitsSVG aligns cleanly).
- * Rendered dark in shadow and illuminated to vivid full color when lit by Lantern or Brazier!
+ * Rendered dark in shadow and illuminated to vivid full color when hit by real Tōrō raycast light!
  */
 function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolean }) {
   const lightFilter = isLit
-    ? 'brightness(1.05) saturate(1.1) drop-shadow(0 2px 6px rgba(251,191,36,0.4))'
+    ? 'brightness(1.06) saturate(1.12) drop-shadow(0 2px 6px rgba(251,191,36,0.45))'
     : 'brightness(0.24) saturate(0.25) contrast(1.05)';
 
   if (kind === 'owl') {
@@ -78,7 +231,6 @@ function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolea
         className="w-[8.2cqw] h-[8.8cqw] transition-all duration-300"
         style={{ filter: lightFilter }}
       >
-        {/* Body & ear tufts */}
         <path
           d="M14 14 L10 5 L20 10 Q26 8 32 10 L42 5 L38 14 Q44 23 41 38 Q38 48 26 49 Q14 48 11 38 Q8 23 14 14 Z"
           fill="#7c5238"
@@ -86,16 +238,12 @@ function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolea
           strokeWidth="2.8"
           strokeLinejoin="round"
         />
-        {/* Warm cream chest */}
         <ellipse cx="26" cy="34" rx="9" ry="11" fill="#e7d3b3" stroke="#3b2618" strokeWidth="1.6" />
         <path d="M22 31 Q24 33 26 31 M26 36 Q28 38 30 36" fill="none" stroke="#85583a" strokeWidth="1.5" strokeLinecap="round" />
-        {/* Wings */}
         <path d="M12 24 Q7 33 13 42 M40 24 Q45 33 39 42" fill="none" stroke="#422a1b" strokeWidth="2.4" strokeLinecap="round" />
-        {/* Facial disc & beak (dark eye sockets for shared glint) */}
         <circle cx="20" cy="21" r="5" fill="#543725" />
         <circle cx="32" cy="21" r="5" fill="#543725" />
         <path d="M23 23 L29 23 L26 28 Z" fill="#f59e0b" stroke="#1a110b" strokeWidth="1.8" strokeLinejoin="round" />
-        {/* Feet */}
         <path d="M20 48 L18 52 M22 48 L22 52 M30 48 L30 52 M32 48 L34 52" stroke="#d97706" strokeWidth="2.2" strokeLinecap="round" />
       </svg>
     );
@@ -107,7 +255,6 @@ function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolea
       className="w-[8.4cqw] h-[6.6cqw] transition-all duration-300"
       style={{ filter: lightFilter }}
     >
-      {/* Plump pond frog */}
       <path
         d="M12 31 Q6 23 14 17 Q17 9 23 12 Q28 11 33 12 Q39 9 42 17 Q50 23 44 31 Q46 37 36 38 L20 38 Q10 37 12 31 Z"
         fill="#4d8b31"
@@ -115,11 +262,9 @@ function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolea
         strokeWidth="2.8"
         strokeLinejoin="round"
       />
-      {/* Cream belly & spots */}
       <ellipse cx="28" cy="31" rx="11" ry="6" fill="#d9f99d" stroke="#365314" strokeWidth="1.4" />
       <circle cx="17" cy="24" r="2.2" fill="#365314" opacity="0.65" />
       <circle cx="39" cy="23" r="2.5" fill="#365314" opacity="0.65" />
-      {/* Eye bumps (dark shadowed lids so shared glint pops) */}
       <circle cx="21" cy="14" r="3.6" fill="#2f571d" />
       <circle cx="35" cy="14" r="3.6" fill="#2f571d" />
       <path d="M22 23 Q28 26 34 23" fill="none" stroke="#1a2e05" strokeWidth="2" strokeLinecap="round" />
@@ -225,49 +370,83 @@ function PropImage({
 }
 
 /**
- * Base Moonlit Zen Courtyard Background (`zIndex: 0`).
- * Renders raked sand ripples, stone sanctuary dais, Tea Pavilion veranda, and mountain skyline.
+ * 2.5-Screen Moonlit Zen Garden Terraces Background (`zIndex: 0`):
+ * - Terrace 3 (Summit, y: 0..35%): Moonlit Shrine Peaks & Zen Cairn Dais
+ * - Terrace 2 (Middle, y: 36..67%): Raked Sand Courtyard, Koi Pond & Terracotta Gallery
+ * - Terrace 1 (Lower, y: 68..100%): Tea Pavilion Entry, Honor Walkway & Ascending Stone Steps
  */
 export function NinjaGardenBackground() {
   return (
-    <div className="absolute inset-0 pointer-events-none overflow-hidden select-none" style={{ background: 'linear-gradient(180deg, #0b1326 0%, #15223b 45%, #192942 100%)' }}>
-      <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="absolute inset-0 w-full h-full opacity-90">
+    <div
+      className="absolute inset-0 pointer-events-none overflow-hidden select-none"
+      style={{ background: 'linear-gradient(180deg, #091020 0%, #132038 42%, #172740 100%)' }}
+    >
+      <svg viewBox="0 0 1000 2500" preserveAspectRatio="none" className="absolute inset-0 w-full h-full opacity-92">
         <defs>
-          <radialGradient id="ng-moon-glow" cx="50%" cy="10%" r="36%">
+          <radialGradient id="ng-moon-glow" cx="50%" cy="6%" r="32%">
             <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.28" />
             <stop offset="55%" stopColor="#7dd3fc" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#0b1326" stopOpacity="0" />
+            <stop offset="100%" stopColor="#091020" stopOpacity="0" />
           </radialGradient>
-          <pattern id="ng-sand-ripples" width="48" height="24" patternUnits="userSpaceOnUse">
-            <path d="M0 12 Q12 6 24 12 T48 12" fill="none" stroke="#94a3b8" strokeWidth="1.2" opacity="0.16" />
+          <pattern id="ng-sand-ripples" width="54" height="28" patternUnits="userSpaceOnUse">
+            <path d="M0 14 Q13.5 7 27 14 T54 14" fill="none" stroke="#94a3b8" strokeWidth="1.3" opacity="0.16" />
           </pattern>
         </defs>
 
-        <rect width="1000" height="1000" fill="url(#ng-moon-glow)" />
-        <path d="M0 140 Q180 55 360 115 Q520 25 690 105 Q850 50 1000 130 L1000 0 L0 0 Z" fill="#090f1d" opacity="0.85" />
-        <circle cx="835" cy="78" r="36" fill="#e2e8f0" opacity="0.88" />
-        <circle cx="823" cy="72" r="30" fill="#cbd5e1" opacity="0.25" />
+        <rect width="1000" height="2500" fill="url(#ng-moon-glow)" />
 
-        <rect x="180" y="135" width="760" height="810" rx="46" fill="#1e293b" stroke="#334155" strokeWidth="3" opacity="0.62" />
-        <rect x="196" y="150" width="728" height="780" rx="38" fill="url(#ng-sand-ripples)" />
+        {/* Distant Misty Mountain Silhouette & Moon */}
+        <path d="M0 240 Q180 95 360 185 Q520 45 690 165 Q850 85 1000 215 L1000 0 L0 0 Z" fill="#070c17" opacity="0.88" />
+        <circle cx="835" cy="96" r="40" fill="#e2e8f0" opacity="0.9" />
+        <circle cx="822" cy="88" r="33" fill="#cbd5e1" opacity="0.25" />
 
-        <ellipse cx="520" cy="520" rx="140" ry="72" fill="none" stroke="#cbd5e1" strokeWidth="2" strokeDasharray="8 6" opacity="0.16" />
-        <ellipse cx="500" cy="175" rx="120" ry="58" fill="#25324a" stroke="#475569" strokeWidth="3" opacity="0.72" />
+        {/* Terrace 3 — Summit Moonstone Courtyard */}
+        <rect x="115" y="140" width="810" height="720" rx="44" fill="#1e293b" stroke="#334155" strokeWidth="4" opacity="0.62" />
+        <rect x="132" y="158" width="776" height="684" rx="36" fill="url(#ng-sand-ripples)" />
+        <ellipse cx="500" cy="275" rx="145" ry="72" fill="#25334b" stroke="#475569" strokeWidth="3.5" opacity="0.8" />
 
-        {[
-          [200, 820], [285, 760], [375, 705], [440, 610], [450, 440], [475, 330], [495, 245]
-        ].map(([sx, sy], i) => (
-          <ellipse key={i} cx={sx} cy={sy} rx="24" ry="13" fill="#334155" stroke="#0f172a" strokeWidth="2.5" opacity="0.75" />
+        {/* Terrace 3 → 2 Retaining Wall & Central Stone Steps */}
+        <path d="M90 878 L935 878" stroke="#0f172a" strokeWidth="16" strokeLinecap="round" opacity="0.85" />
+        <path d="M90 874 L935 874" stroke="#475569" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
+        {[835, 868, 901].map((sy, idx) => (
+          <rect key={idx} x="430" y={sy} width="140" height="22" rx="6" fill="#334155" stroke="#0f172a" strokeWidth="2.5" />
         ))}
 
-        <rect x="38" y="210" width="132" height="580" rx="20" fill="#231c1a" stroke="#44362f" strokeWidth="3" opacity="0.88" />
-        <line x1="60" y1="228" x2="60" y2="770" stroke="#78350f" strokeWidth="2" opacity="0.45" />
-        <line x1="148" y1="228" x2="148" y2="770" stroke="#78350f" strokeWidth="2" opacity="0.45" />
+        {/* Terrace 2 — Middle Koi Pond & Terracotta Gallery */}
+        <rect x="115" y="920" width="820" height="740" rx="44" fill="#1b2638" stroke="#334155" strokeWidth="4" opacity="0.6" />
+        <rect x="132" y="938" width="786" height="704" rx="36" fill="url(#ng-sand-ripples)" />
+        <ellipse cx="500" cy="1285" rx="155" ry="88" fill="none" stroke="#cbd5e1" strokeWidth="2.2" strokeDasharray="9 7" opacity="0.16" />
 
-        {[24, 54, 955, 978].map((bx, i) => (
-          <g key={i} opacity="0.52">
-            <line x1={bx} y1="120" x2={bx + (i % 2 === 0 ? 12 : -10)} y2="960" stroke="#0f2922" strokeWidth="10" />
-            <line x1={bx} y1="120" x2={bx + (i % 2 === 0 ? 12 : -10)} y2="960" stroke="#1e463a" strokeWidth="4" />
+        {/* Terrace 2 → 1 Retaining Wall & Central Stone Steps */}
+        <path d="M90 1678 L935 1678" stroke="#0f172a" strokeWidth="16" strokeLinecap="round" opacity="0.85" />
+        <path d="M90 1674 L935 1674" stroke="#475569" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
+        {[1635, 1668, 1701].map((sy, idx) => (
+          <rect key={idx} x="415" y={sy} width="150" height="22" rx="6" fill="#334155" stroke="#0f172a" strokeWidth="2.5" />
+        ))}
+
+        {/* Terrace 1 — Lower Bamboo Gate & Tea Pavilion */}
+        <rect x="165" y="1720" width="770" height="690" rx="44" fill="#1e293b" stroke="#334155" strokeWidth="4" opacity="0.62" />
+        <rect x="182" y="1738" width="736" height="654" rx="36" fill="url(#ng-sand-ripples)" />
+
+        {/* Winding Ascending Zen Stepping Stones (Terrace 1 → 2 → 3) */}
+        {[
+          [200, 2290], [285, 2210], [375, 2110], [450, 1980], [485, 1840],
+          [490, 1520], [510, 1380], [500, 1140], [500, 990],
+          [500, 740], [500, 560], [500, 410]
+        ].map(([sx, sy], i) => (
+          <ellipse key={i} cx={sx} cy={sy} rx="26" ry="15" fill="#334155" stroke="#0f172a" strokeWidth="3" opacity="0.78" />
+        ))}
+
+        {/* Tea Pavilion Left Honor Walkway */}
+        <rect x="30" y="1780" width="108" height="640" rx="22" fill="#231c1a" stroke="#44362f" strokeWidth="3.5" opacity="0.9" />
+        <line x1="50" y1="1800" x2="50" y2="2395" stroke="#78350f" strokeWidth="2.4" opacity="0.45" />
+        <line x1="118" y1="1800" x2="118" y2="2395" stroke="#78350f" strokeWidth="2.4" opacity="0.45" />
+
+        {/* Framing Bamboo Groves */}
+        {[18, 42, 956, 980].map((bx, i) => (
+          <g key={i} opacity="0.5">
+            <line x1={bx} y1="140" x2={bx + (i % 2 === 0 ? 12 : -10)} y2="2440" stroke="#0f2922" strokeWidth="11" />
+            <line x1={bx} y1="140" x2={bx + (i % 2 === 0 ? 12 : -10)} y2="2440" stroke="#1e463a" strokeWidth="4.5" />
           </g>
         ))}
       </svg>
@@ -280,15 +459,16 @@ export interface NinjaGardenOverlayProps {
   defeated: readonly string[];
   heroPos: Point2D;
   litBraziers: readonly string[];
-  lanternOn: boolean;
   adaptationMoves: number;
   settings: NinjaGardenSettings;
   hidingSlots: Record<string, string>;
   critters: readonly NinjaCritterState[];
-  scatterArcs: readonly NinjaScatterArc[];
+  vanishGhosts: readonly NinjaVanishGhost[];
+  hideUntilMap: Record<string, number>;
   decoyLogs: ReadonlyArray<{ id: string; x: number; y: number }>;
   revealingNinjaId: string | null;
   spookedSpotId: string | null;
+  spookReason: 'bright' | 'adapting' | 'hidden' | null;
   tappedPropId: string | null;
   gameTime: number;
   hintedEntityId: string | null;
@@ -299,25 +479,169 @@ export interface NinjaGardenOverlayProps {
 }
 
 /**
- * Interactive 2.5D Ninja Stone Garden Layer:
- * - Renders Y-sorted trees, obelisks, terracotta statues, boulders, reeds, braziers, koi pond restoration,
- *   6 distinct hiding methods, exact pixel-aligned shared eye-slits piercing darkness, full-color illuminated
- *   critters, dramatic Lantern ON vs. Moonlight contrast, and smooth 1.85s parabolic Smoke-Scatter leaps.
+ * Computes visual styling for each ninja pose based on `hidingMethod` & live hide/peek state:
+ * - Cover hiders peek out only during `peeking` (using rotated `ninja_peek_over.png` for `edge_peek`
+ *   and upright `ninja_peek_over.png` for `top_peek` / `pond_reed`), and vanish behind cover when `ducked`/`hidden`.
+ * - Shadow hiders flush out into full-color exposed crouch (`! ☀️`) when hit by real raycast light.
+ */
+function resolveNinjaVisualPose(
+  spot: HidingSpotSpec,
+  peekState: 'ducked' | 'hidden' | 'peeking' | 'exposed_light',
+  peekProgress: number,
+  isRevealing: boolean
+): {
+  spriteSrc: string;
+  bodyOpacity: number;
+  imgFilter: string;
+  rotationDeg: number;
+  slideXPct: number;
+  slideYPct: number;
+  spriteSize: string;
+  eyeLeftPct: number;
+  eyeTopPct: number;
+} {
+  if (isRevealing) {
+    return {
+      spriteSrc: './sprites/ninja_revealed.png',
+      bodyOpacity: 1,
+      imgFilter: 'drop-shadow(0 0 12px rgba(251,191,36,0.7))',
+      rotationDeg: 0,
+      slideXPct: 0,
+      slideYPct: -8,
+      spriteSize: '11.2cqw',
+      eyeLeftPct: 49.5,
+      eyeTopPct: 33.0
+    };
+  }
+
+  if (peekState === 'exposed_light') {
+    return {
+      spriteSrc: './sprites/ninja_scatter.png',
+      bodyOpacity: 1,
+      imgFilter: 'brightness(1.08) drop-shadow(0 0 10px rgba(251,191,36,0.8))',
+      rotationDeg: 0,
+      slideXPct: 0,
+      slideYPct: -4,
+      spriteSize: '10.6cqw',
+      eyeLeftPct: 50,
+      eyeTopPct: 32
+    };
+  }
+
+  if (peekState === 'ducked' || peekState === 'hidden') {
+    return {
+      spriteSrc: './sprites/ninja_peek_over.png',
+      bodyOpacity: 0,
+      imgFilter: 'none',
+      rotationDeg: 0,
+      slideXPct: 0,
+      slideYPct: 0,
+      spriteSize: '9.4cqw',
+      eyeLeftPct: 49.9,
+      eyeTopPct: 61.2
+    };
+  }
+
+  // `peeking` state: slide into frame smoothly based on `peekProgress`
+  const slideOut = 0.35 + 0.65 * peekProgress;
+
+  if (spot.method === 'edge_peek') {
+    // Rotate flat bottom of `ninja_peek_over.png` flush against the prop's vertical edge!
+    const rot = spot.peekSide === 'left' ? -90 : 90;
+    const dirX = spot.peekSide === 'left' ? -1 : 1;
+    return {
+      spriteSrc: './sprites/ninja_peek_over.png',
+      bodyOpacity: 0.96,
+      imgFilter: 'brightness(0.62) contrast(1.06)',
+      rotationDeg: rot,
+      slideXPct: dirX * (28 * slideOut),
+      slideYPct: 0,
+      spriteSize: '8.8cqw',
+      eyeLeftPct: 49.9,
+      eyeTopPct: 61.2
+    };
+  }
+
+  if (spot.method === 'top_peek' || spot.method === 'pond_reed') {
+    return {
+      spriteSrc: './sprites/ninja_peek_over.png',
+      bodyOpacity: 0.96,
+      imgFilter: spot.method === 'pond_reed' ? 'brightness(0.55) saturate(0.8)' : 'brightness(0.65) contrast(1.06)',
+      rotationDeg: 0,
+      slideXPct: 0,
+      slideYPct: -28 * slideOut,
+      spriteSize: spot.method === 'top_peek' ? '9.2cqw' : '8.4cqw',
+      eyeLeftPct: 49.9,
+      eyeTopPct: 61.2
+    };
+  }
+
+  if (spot.method === 'canopy_perch') {
+    const rot = spot.peekSide === 'left' ? -135 : 135;
+    return {
+      spriteSrc: './sprites/ninja_peek_over.png',
+      bodyOpacity: 0.88,
+      imgFilter: 'brightness(0.42) contrast(1.08)',
+      rotationDeg: rot,
+      slideXPct: 0,
+      slideYPct: 14 * slideOut,
+      spriteSize: '8.0cqw',
+      eyeLeftPct: 49.9,
+      eyeTopPct: 61.2
+    };
+  }
+
+  if (spot.method === 'statue_mimic') {
+    return {
+      spriteSrc: './sprites/ninja_revealed.png',
+      bodyOpacity: 0.95,
+      imgFilter: 'sepia(0.88) hue-rotate(-14deg) saturate(0.72) brightness(0.68) contrast(1.08)',
+      rotationDeg: Math.round((peekProgress - 0.5) * 4),
+      slideXPct: 0,
+      slideYPct: 0,
+      spriteSize: '11.0cqw',
+      eyeLeftPct: 49.2,
+      eyeTopPct: 32.6
+    };
+  }
+
+  // `ground_shadow` peeking subtly while still inside real shadow
+  return {
+    spriteSrc: './sprites/ninja_scatter_shadow.png',
+    bodyOpacity: 0.82,
+    imgFilter: 'none',
+    rotationDeg: -10,
+    slideXPct: 0,
+    slideYPct: -4 * slideOut,
+    spriteSize: '9.8cqw',
+    eyeLeftPct: 68,
+    eyeTopPct: 30
+  };
+}
+
+/**
+ * Interactive 2.5D Vertical Ninja Stone Garden Overlay (V2):
+ * - True 2D raycast shadows computed from `ObstacleSegment` hulls around props, Moonlight, and lit Tōrōs.
+ * - Fixed clickable Tōrō stone lanterns replacing handheld lantern:
+ *   light flushes `ground_shadow` ninjas wide open (`! ☀️`), whereas `behind` ninjas duck away from light!
+ * - True Hide ↔ Peek rhythms using rotated & upright `ninja_peek_over.png`.
+ * - Sleight-of-hand vanishes (`vanishGhosts`) revealing ONLY where ninjas WERE (zero trajectory trails).
  */
 export function NinjaGardenOverlay({
   puzzleEntities,
   defeated,
   heroPos,
   litBraziers,
-  lanternOn,
   adaptationMoves,
   settings,
   hidingSlots,
   critters,
-  scatterArcs,
+  vanishGhosts,
+  hideUntilMap,
   decoyLogs,
   revealingNinjaId,
   spookedSpotId,
+  spookReason,
   tappedPropId,
   gameTime,
   hintedEntityId,
@@ -327,23 +651,22 @@ export function NinjaGardenOverlay({
 }: NinjaGardenOverlayProps) {
   const [localTime, setLocalTime] = useState(0);
   const [animNow, setAnimNow] = useState(() => Date.now());
-  const isScattering = scatterArcs.length > 0;
 
   useEffect(() => {
     if (gameTime > 0) return;
     const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
     if (isTestEnv) return;
     const start = Date.now();
-    const intervalMs = isScattering ? 45 : 110;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setLocalTime(now - start);
       setAnimNow(now);
-    }, intervalMs);
+    }, 110);
     return () => window.clearInterval(timer);
-  }, [gameTime, isScattering]);
+  }, [gameTime]);
 
   const effectiveTime = gameTime > 0 ? gameTime : localTime;
+  const cycleNow = gameTime > 0 ? gameTime : animNow;
 
   const ninjaEntities = useMemo(
     () => puzzleEntities.filter(e => e.id.startsWith('ninja_')),
@@ -372,18 +695,34 @@ export function NinjaGardenOverlay({
     (cairnCompletedPhases / totalNinjas) * 0.75 + (foundNinjaCount / totalNinjas) * 0.25
   );
 
-  const isDarkAdapted = !lanternOn && adaptationMoves >= settings.adaptMoves;
-  const leafCount = Math.round(4 + settings.windIntensity * 7);
+  // Real 2D Raycast Polygons (Moonlight + every lit Tōrō stone lantern)
+  const obstacleSegments = useMemo(() => getNinjaGardenObstacleSegments(GARDEN_SCREENS), []);
+  const moonlightPoly = useMemo(
+    () => computeMoonlightPolygon(obstacleSegments, GARDEN_SCREENS),
+    [obstacleSegments]
+  );
+  const brazierPolygons = useMemo(
+    () => computeBrazierLightPolygons(litBraziers, obstacleSegments, GARDEN_SCREENS),
+    [litBraziers, obstacleSegments]
+  );
+
+  const moonlightPointsStr = useMemo(
+    () => moonlightPoly.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '),
+    [moonlightPoly]
+  );
+
+  const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, GARDEN_SCREENS);
+  const isDarkAdapted = !heroInLight && adaptationMoves >= settings.adaptMoves;
+  const leafCount = Math.round(6 + settings.windIntensity * 9);
   const hintedSpotId = hintedEntityId ? hidingSlots[hintedEntityId] : null;
-  const activeScatterIds = useMemo(() => new Set(scatterArcs.map(a => a.id)), [scatterArcs]);
 
   return (
     <>
-      {/* Progressive Koi Pond */}
+      {/* Progressive Koi Pond in Terrace 2 */}
       <div
         data-testid="ninja-koi-pond"
         className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-        style={{ left: '28%', top: '57%', width: '25cqw', height: '19cqw', zIndex: 5 }}
+        style={{ left: '28%', top: '54%', width: '25cqw', height: '19cqw', zIndex: 5 }}
       >
         <svg viewBox="0 0 240 170" className="w-full h-full">
           <defs>
@@ -438,27 +777,9 @@ export function NinjaGardenOverlay({
         </svg>
       </div>
 
-      {/* Cast Shadow Pools (#0d1322 exact parity with shadow masks) */}
-      {GARDEN_PROPS.map(prop => (
-        <div
-          key={`shadow-${prop.id}`}
-          className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-          style={{
-            left: `${prop.x + prop.shadowOffsetX}%`,
-            top: `${prop.y + prop.shadowOffsetY}%`,
-            width: `${prop.shadowRx * 2.15}cqw`,
-            height: `${prop.shadowRy * 2.1}cqw`,
-            zIndex: 8,
-            borderRadius: '9999px',
-            background: SHADOW_FILL_HEX,
-            opacity: 0.92
-          }}
-        />
-      ))}
-
       {/* 2.5D Props (Sakura, Obelisks, Terracotta Warriors) */}
       {GARDEN_PROPS.map(prop => {
-        const zIdx = Math.round(prop.y) * 2;
+        const zIdx = Math.round(prop.y * 2.5);
         const isTapped = tappedPropId === prop.id;
         return (
           <div
@@ -480,27 +801,29 @@ export function NinjaGardenOverlay({
           key={cover.id}
           data-testid={`low-cover-${cover.id}`}
           className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
-          style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: Math.round(cover.y) * 2 }}
+          style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: Math.round(cover.y * 2.5) }}
         >
           <LowCoverPropSVG kind={cover.kind} />
         </div>
       ))}
 
-      {/* Stationary Tōrō Stone Braziers */}
+      {/* Fixed Clickable Tōrō Stone Lanterns */}
       {GARDEN_BRAZIERS.map(brazier => {
         const isLit = litBraziers.includes(brazier.id);
-        const zIdx = Math.round(brazier.y) * 2;
+        const zIdx = Math.round(brazier.y * 2.5);
         return (
-          <div
+          <button
             key={brazier.id}
+            type="button"
             data-testid={`garden-brazier-${brazier.id}`}
+            data-lit={isLit ? 'true' : 'false'}
             onClick={(e) => {
               e.stopPropagation();
               onToggleBrazier(brazier, e);
             }}
-            className="absolute transform -translate-x-1/2 -translate-y-[74%] cursor-pointer hover:scale-105 transition-transform"
-            style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: zIdx }}
-            title={isLit ? 'Lit Stone Lantern (Click to extinguish)' : 'Unlit Stone Lantern (Click to light)'}
+            className="absolute transform -translate-x-1/2 -translate-y-[74%] cursor-pointer hover:scale-105 bg-transparent border-0 p-0 focus:outline-none transition-transform"
+            style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: Math.max(zIdx, 136) }}
+            title={`${brazier.name} — ${isLit ? 'Lit (Click to extinguish)' : 'Unlit (Click to light)'}`}
           >
             {isLit && (
               <div
@@ -512,171 +835,174 @@ export function NinjaGardenOverlay({
             )}
             <img
               src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
-              alt={isLit ? 'Lit Stone Lantern' : 'Unlit Stone Lantern'}
-              className="w-[11.5cqw] h-[13cqw] object-contain select-none drop-shadow-lg"
+              alt={isLit ? 'Lit Tōrō Lantern' : 'Unlit Tōrō Lantern'}
+              className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
               draggable={false}
             />
-          </div>
+          </button>
         );
       })}
 
-      {/* Hidden Ninjas across 6 Distinct Methods + Pixel-Accurate Eye-Slits Above Veil */}
+      {/* Hidden Ninjas across 6 Methods (Hide <-> Peek Cycle + Real Light Responses) */}
       {ninjaEntities.map((ninja, idx) => {
         if (defeated.includes(ninja.id)) return null;
-        // Hide destination spot while this ninja is mid-air on a Smoke-Scatter arc
-        if (activeScatterIds.has(ninja.id)) return null;
 
         const spotId = hidingSlots[ninja.id] || (ninja.hidingSpotId as string);
         const spot = HIDING_SPOTS.find(s => s.id === spotId) || HIDING_SPOTS[idx % HIDING_SPOTS.length];
         const parentProp = GARDEN_PROPS.find(p => p.id === spot.propId);
         const parentLowCover = LOW_COVER_PROPS.find(p => p.id === spot.propId);
 
-        let zIdx = Math.round(spot.y) * 2 - 1;
+        let zIdx = Math.round(spot.y * 2.5) - 1;
         if (parentProp) {
-          zIdx = spot.method === 'canopy_perch' ? Math.round(parentProp.y) * 2 + 1 : Math.round(parentProp.y) * 2 - 1;
+          zIdx = spot.method === 'canopy_perch'
+            ? Math.round(parentProp.y * 2.5) + 1
+            : Math.round(parentProp.y * 2.5) - 1;
         } else if (parentLowCover) {
-          zIdx = Math.round(parentLowCover.y) * 2 - 1;
+          zIdx = Math.round(parentLowCover.y * 2.5) - 1;
         }
 
         const isRevealing = revealingNinjaId === ninja.id;
         const isSpooked = spookedSpotId === spot.id;
         const isHinted = hintedSpotId === spot.id;
+        const inBrazierLight = isPointInBrazierLight(spot, brazierPolygons, GARDEN_SCREENS);
 
-        const cycleMs = settings.glintIntervalMs + idx * 340;
-        const phaseMs = (effectiveTime + idx * 710) % cycleMs;
-        const inBlinkWindow = phaseMs < settings.glintDurationMs;
-        const glintStrength = (isRevealing || isSpooked)
+        const peekPhase = getNinjaPeekPhase(
+          ninja.id,
+          spot,
+          cycleNow,
+          hideUntilMap[ninja.id] || 0,
+          inBrazierLight,
+          settings.glintDurationMs + 1450,
+          settings.glintIntervalMs
+        );
+
+        const pose = resolveNinjaVisualPose(
+          spot,
+          peekPhase.state,
+          peekPhase.progress,
+          isRevealing
+        );
+
+        const eyeCycleMs = settings.glintIntervalMs + idx * 310;
+        const eyePhaseMs = (effectiveTime + idx * 670) % eyeCycleMs;
+        const inBlinkWindow = eyePhaseMs < settings.glintDurationMs || peekPhase.state === 'peeking';
+
+        const rawGlint = (isRevealing || isSpooked)
           ? 0
-          : inBlinkWindow
-            ? getNinjaEyeGlintStrength(spot, heroPos, lanternOn, adaptationMoves, settings.adaptMoves, litBraziers)
-            : 0;
+          : getNinjaEyeGlintStrength(
+              spot,
+              brazierPolygons,
+              adaptationMoves,
+              settings.adaptMoves,
+              peekPhase.state,
+              GARDEN_SCREENS
+            );
+        const glintStrength = inBlinkWindow ? rawGlint : 0;
 
-        const peekWiggle = spot.kind === 'behind' && spot.method !== 'statue_mimic'
-          ? Math.sin(effectiveTime * 0.002 + idx) * 1.5
-          : 0;
-        const flipX = spot.peekSide === 'right' ? -1 : 1;
-
-        // Visual configuration per hiding method
-        let spriteSrc = './sprites/ninja_hide_peek.png';
-        let imgFilter = spot.kind === 'behind' ? 'brightness(0.45) contrast(1.06)' : 'none';
-        let imgClipPath = 'none';
-        let extraTransform = '';
-        let spriteSize = '9.6cqw';
-        // Measured face eye center for ninja_hide_peek.png: (66.5%, 29.5%)
-        let eyeLeftPct = 66.5;
-        let eyeTopPct = 29.5;
-
-        if (spot.method === 'edge_peek') {
-          imgClipPath = 'inset(0 0 0 28%)';
-        } else if (spot.method === 'top_peek') {
-          imgClipPath = 'inset(0 0 44% 0)';
-          extraTransform = 'translateY(14%)';
-        } else if (spot.method === 'canopy_perch') {
-          spriteSize = '8.2cqw';
-          imgFilter = 'brightness(0.32) contrast(1.1)';
-        } else if (spot.method === 'statue_mimic') {
-          spriteSrc = './sprites/ninja_revealed.png';
-          spriteSize = '11.2cqw';
-          // Weathered clay-stone disguise matching Terracotta Warriors!
-          imgFilter = isRevealing ? 'none' : 'sepia(0.88) hue-rotate(-14deg) saturate(0.72) brightness(0.68) contrast(1.08)';
-          eyeLeftPct = 49.2;
-          eyeTopPct = 32.6;
-        } else if (spot.method === 'pond_reed') {
-          imgClipPath = 'inset(0 0 22% 0)';
-        } else if (spot.method === 'ground_shadow') {
-          spriteSrc = './sprites/ninja_scatter_shadow.png';
-          imgFilter = 'none';
-          extraTransform = 'scaleY(0.76) rotate(-14deg)';
-          eyeLeftPct = 78.0;
-          eyeTopPct = 29.0;
-        }
-
-        if (isRevealing) {
-          imgFilter = 'none';
-          imgClipPath = 'none';
-        }
-
-        const boxTransform = `translate(-50%, -68%) scaleX(${flipX}) translateX(${peekWiggle}px) ${extraTransform}`;
+        const boxTransform =
+          `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg)`;
 
         return (
           <React.Fragment key={ninja.id}>
-            {/* Body sprite (Y-sorted behind foreground props or merged into shadows) */}
+            {/* Body sprite (Y-sorted behind cover unless peeking/exposed/surrendering) */}
             <div
               data-testid={`hidden-ninja-visual-${ninja.id}`}
-              className={`absolute pointer-events-none transition-transform duration-200 ${
+              data-ninja-state={isRevealing ? 'revealing' : peekPhase.state}
+              className={`absolute pointer-events-none transition-all duration-200 ${
                 isHinted ? 'ring-2 ring-amber-400 rounded-full animate-pulse' : ''
+              } ${
+                peekPhase.state === 'exposed_light' && !isRevealing
+                  ? 'ring-2 ring-amber-300/90 rounded-full'
+                  : ''
               }`}
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
-                width: spriteSize,
-                height: spriteSize,
+                width: pose.spriteSize,
+                height: pose.spriteSize,
+                opacity: pose.bodyOpacity,
                 transform: boxTransform,
-                zIndex: isRevealing ? 140 : zIdx
+                zIndex: isRevealing ? 185 : peekPhase.state === 'exposed_light' ? Math.max(zIdx, 145) : zIdx
               }}
             >
               {isRevealing && (
-                <div className="absolute inset-[-30%] flex items-center justify-center text-4xl animate-ping pointer-events-none">
-                  💨
+                <>
+                  <div className="absolute inset-[-32%] flex items-center justify-center text-4xl animate-ping pointer-events-none">
+                    💨
+                  </div>
+                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-cyan-950/95 border border-cyan-300 text-cyan-100 rounded-full px-2 py-0.5 text-[1.1cqw] font-black whitespace-nowrap shadow-lg">
+                    🙇 🪨 +1
+                  </div>
+                </>
+              )}
+              {!isRevealing && peekPhase.state === 'exposed_light' && (
+                <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-amber-400 text-stone-950 rounded-full px-1.5 py-0.2 text-[1.05cqw] font-black whitespace-nowrap shadow-md animate-bounce">
+                  ! ☀️
                 </div>
               )}
               <img
-                src={spriteSrc}
+                src={pose.spriteSrc}
                 alt="Hidden Ninja"
                 className="w-full h-full object-contain select-none"
-                style={{
-                  filter: imgFilter,
-                  clipPath: imgClipPath
-                }}
+                style={{ filter: pose.imgFilter }}
                 draggable={false}
               />
             </div>
 
-            {/* Pixel-aligned eye-slit glint layer ABOVE the moonlight veil so eyes always align & pierce dark */}
+            {/* Eye-slit glint layer ABOVE cast shadow mask so uncovered reflective eyes pierce the dark */}
             <div
               className="absolute pointer-events-none"
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
-                width: spriteSize,
-                height: spriteSize,
+                width: pose.spriteSize,
+                height: pose.spriteSize,
                 transform: boxTransform,
                 zIndex: 204
               }}
             >
               <div
                 className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ left: `${eyeLeftPct}%`, top: `${eyeTopPct}%` }}
+                style={{ left: `${pose.eyeLeftPct}%`, top: `${pose.eyeTopPct}%` }}
               >
                 <SharedEyeSlitsSVG opacity={glintStrength} />
               </div>
               {isSpooked && (
                 <div
-                  className="absolute -top-6 left-1/2 bg-amber-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-xs font-bold whitespace-nowrap shadow-lg"
-                  style={{ transform: `translateX(-50%) scaleX(${flipX})` }}
+                  className="absolute -top-6 left-1/2 bg-slate-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-xs font-bold whitespace-nowrap shadow-lg"
+                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg)` }}
                 >
-                  {lanternOn ? '🏮 Too bright!' : '🌒 Adapting...'}
+                  {spookReason === 'bright'
+                    ? '🔥 Too bright — extinguish nearby Tōrō!'
+                    : spookReason === 'adapting'
+                      ? '🌒 Let your eyes adapt in the dark...'
+                      : '🤫 Tucked in cover — wait for them to peek!'}
                 </div>
               )}
             </div>
 
-            {/* Exposed clickable hitbox above prop transparent margins */}
+            {/* Interactive Hitbox (above shadows & transparent prop padding) */}
             <button
               type="button"
               data-testid={`hidden-ninja-${ninja.id}`}
               data-hiding-kind={spot.kind}
               data-hiding-method={spot.method}
+              data-peek-state={peekPhase.state}
               onClick={(e) => {
                 e.stopPropagation();
                 onCatchNinja(ninja, spot, e);
               }}
-              aria-label="Suspicious Shadow"
-              className="absolute transform -translate-x-1/2 -translate-y-[68%] bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
+              aria-label="Suspicious Spot"
+              className={`absolute transform -translate-x-1/2 -translate-y-[68%] bg-transparent border-0 p-0 focus:outline-none ${
+                peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light'
+                  ? 'cursor-pointer'
+                  : 'cursor-help'
+              }`}
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
-                width: spriteSize,
-                height: spriteSize,
+                width: pose.spriteSize,
+                height: pose.spriteSize,
                 zIndex: 205
               }}
             />
@@ -684,7 +1010,7 @@ export function NinjaGardenOverlay({
         );
       })}
 
-      {/* Revealed Ninjas Standing Peacefully in Honor Line Beside Tea Pavilion */}
+      {/* Caught Ninjas Standing Calmly in Honor Line Beside the Tea Pavilion */}
       {ninjaEntities.map((ninja, idx) => {
         if (!defeated.includes(ninja.id)) return null;
         const linePos = HONOR_LINE_POSITIONS[idx % HONOR_LINE_POSITIONS.length];
@@ -696,28 +1022,27 @@ export function NinjaGardenOverlay({
             style={{
               left: `${linePos.x}%`,
               top: `${linePos.y}%`,
-              zIndex: Math.round(linePos.y) * 2
+              zIndex: Math.round(linePos.y * 2.5)
             }}
           >
             <img
               src="./sprites/ninja_revealed.png"
               alt="Respectful Ninja"
-              className="w-[10.5cqw] h-[10.5cqw] object-contain select-none drop-shadow-md"
+              className="w-[10cqw] h-[10cqw] object-contain select-none drop-shadow-md"
               draggable={false}
             />
           </div>
         );
       })}
 
-      {/* Nocturnal Critters (dark in shadow, full-color when illuminated by Lantern or Brazier!) */}
+      {/* Nocturnal Critters (dark in shadow, full-color when hit by real Tōrō raycast light!) */}
       {critters.map((critter, idx) => {
         const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId) || CRITTER_PERCHES[0];
-        const isLit = isPointLitByGardenLight(perch, heroPos, lanternOn, litBraziers);
+        const isLit = isPointInBrazierLight(perch, brazierPolygons, GARDEN_SCREENS);
         const cycleMs = settings.glintIntervalMs + 420 * (idx + 1);
         const phaseMs = (effectiveTime + 450 * (idx + 1)) % cycleMs;
         const blinkOn = phaseMs < settings.glintDurationMs * 1.15;
-        // Critters keep blinking even when lit (Lantern Test!)
-        const eyeOpacity = blinkOn ? (isLit || lanternOn || isDarkAdapted ? 0.9 : 0.45) : 0;
+        const eyeOpacity = blinkOn ? (isLit || isDarkAdapted ? 0.92 : 0.48) : 0;
         const critterEyeTop = critter.kind === 'owl' ? '37%' : '32%';
 
         return (
@@ -732,14 +1057,13 @@ export function NinjaGardenOverlay({
               style={{
                 left: `${perch.x}%`,
                 top: `${perch.y}%`,
-                zIndex: Math.round(perch.y) * 2
+                zIndex: Math.round(perch.y * 2.5)
               }}
               title={critter.kind === 'owl' ? 'Night Owl' : 'Pond Frog'}
             >
               <CritterSpriteSVG kind={critter.kind} isLit={isLit} />
             </div>
 
-            {/* Critter eye-slit glint above moonlight veil */}
             <div
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
               style={{
@@ -761,161 +1085,127 @@ export function NinjaGardenOverlay({
         );
       })}
 
-      {/* Smooth Parabolic Smoke-Scatter Arcs + Trajectory Trails (1.85s) */}
-      {scatterArcs.length > 0 && (
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none" style={{ zIndex: 202 }}>
-          {scatterArcs.map(arc => {
-            const mx = (arc.fromX + arc.toX) * 0.5;
-            const my = Math.min(arc.fromY, arc.toY) - 14;
-            return (
-              <path
-                key={`trail-${arc.id}`}
-                d={`M ${arc.fromX} ${arc.fromY} Q ${mx} ${my} ${arc.toX} ${arc.toY}`}
-                fill="none"
-                stroke="#cbd5e1"
-                strokeWidth="0.6"
-                strokeDasharray="1.8 1.4"
-                opacity="0.7"
-              />
-            );
-          })}
-        </svg>
-      )}
-
-      {scatterArcs.map(arc => {
-        const elapsed = Math.max(0, animNow - (arc.startedAt || animNow));
-        const rawT = Math.min(1, elapsed / SCATTER_FLIGHT_MS);
-        // Smooth ease-in-out along quadratic Bezier leap arc
-        const t = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
-        const mx = (arc.fromX + arc.toX) * 0.5;
-        const my = Math.min(arc.fromY, arc.toY) - 16;
-        const curX = (1 - t) * (1 - t) * arc.fromX + 2 * (1 - t) * t * mx + t * t * arc.toX;
-        const curY = (1 - t) * (1 - t) * arc.fromY + 2 * (1 - t) * t * my + t * t * arc.toY;
-        const isLanding = elapsed >= SCATTER_FLIGHT_MS;
-
+      {/* Sleight-of-Hand Vanish Ghosts — Shows ONLY Where Unfound Ninjas WERE (No Destination Trails!) */}
+      {vanishGhosts.map(ghost => {
+        const elapsed = Math.max(0, animNow - (ghost.startedAt || animNow));
+        const fade = Math.max(0, 1 - elapsed / VANISH_GHOST_MS);
+        const ghostRot =
+          ghost.method === 'edge_peek'
+            ? (ghost.peekSide === 'left' ? -90 : 90)
+            : 0;
         return (
-          <React.Fragment key={`arc-${arc.id}-${arc.toX}-${arc.toY}`}>
-            {/* Origin smoke puff */}
-            {elapsed < 650 && (
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 text-3xl pointer-events-none animate-ping"
-                style={{ left: `${arc.fromX}%`, top: `${arc.fromY}%`, zIndex: 203 }}
-              >
-                💨
-              </div>
-            )}
-            {/* Smoothly leaping ninja sprite */}
-            {!isLanding ? (
-              <div
-                data-testid={`scatter-arc-${arc.id}`}
-                className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                style={{
-                  left: `${curX}%`,
-                  top: `${curY}%`,
-                  zIndex: 206
-                }}
-              >
-                <img
-                  src={arc.isShadow ? './sprites/ninja_scatter_shadow.png' : './sprites/ninja_scatter.png'}
-                  alt="Leaping Ninja"
-                  className="w-[10.5cqw] h-[10.5cqw] object-contain select-none drop-shadow-xl"
-                  style={{
-                    transform: arc.toX < arc.fromX ? 'scaleX(-1)' : 'none'
-                  }}
-                  draggable={false}
-                />
-              </div>
-            ) : (
-              /* Landing puff at destination before tucking into cover */
-              <div
-                data-testid={`scatter-arc-${arc.id}`}
-                className="absolute -translate-x-1/2 -translate-y-1/2 text-3xl pointer-events-none animate-pulse"
-                style={{ left: `${arc.toX}%`, top: `${arc.toY}%`, zIndex: 206 }}
-              >
-                💨
-              </div>
-            )}
-          </React.Fragment>
+          <div
+            key={`vanish-ghost-${ghost.id}`}
+            data-testid={`vanish-ghost-${ghost.id}`}
+            className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
+            style={{
+              left: `${ghost.x}%`,
+              top: `${ghost.y}%`,
+              opacity: fade,
+              zIndex: 203
+            }}
+          >
+            <div className="relative w-[10cqw] h-[10cqw] flex items-center justify-center">
+              <img
+                src={ghost.isShadow ? './sprites/ninja_scatter_shadow.png' : './sprites/ninja_scatter.png'}
+                alt="Vanishing Ninja Afterimage"
+                className="w-full h-full object-contain select-none opacity-80"
+                style={{ transform: `rotate(${ghostRot}deg) scale(${0.92 + (1 - fade) * 0.16})` }}
+                draggable={false}
+              />
+              <span className="absolute -top-2 text-2xl">💨</span>
+            </div>
+          </div>
         );
       })}
 
-      {/* Scatter notification pill so player always understands what is happening */}
-      {scatterArcs.length > 0 && (
-        <div
-          data-testid="ninja-scatter-banner"
-          className="absolute top-14 left-1/2 -translate-x-1/2 z-[210] bg-slate-950/90 border border-slate-400/60 text-slate-100 px-3 py-1 rounded-full text-xs font-bold shadow-xl pointer-events-none"
-        >
-          💨 Ninjas scattered to new hiding spots!
-        </div>
-      )}
-
-      {/* Hard-Mode Kawarimi Decoy Logs */}
       {decoyLogs.map(log => (
         <div
           key={log.id}
           data-testid={`kawarimi-log-${log.id}`}
           className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ left: `${log.x}%`, top: `${log.y}%`, zIndex: Math.round(log.y) * 2 - 1 }}
+          style={{ left: `${log.x}%`, top: `${log.y}%`, zIndex: Math.round(log.y * 2.5) - 1 }}
         >
           <KawarimiLogSVG />
         </div>
       ))}
 
-      {/* Handheld Glowing Lantern Held Next to Hero when Lantern ON */}
-      {lanternOn && (
-        <div
-          data-testid="hero-held-lantern"
-          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ left: `${heroPos.x + 2.8}%`, top: `${heroPos.y - 1.4}%`, zIndex: Math.round(heroPos.y) * 2 + 2 }}
-        >
-          <span className="text-[3.8cqw] drop-shadow-[0_0_10px_rgba(251,191,36,0.95)]">🏮</span>
-        </div>
-      )}
-
-      {/* Dramatic 3-Light Contrast Veil: Warm Amber Lantern Beam vs. Silvery Moonlight + Noise */}
+      {/* Real 2D Raycast Shadows & Lit Tōrō Visibility Polygons (`viewBox="0 0 100 250"`) */}
       <div
-        data-testid="ninja-moonlight-veil"
-        data-lantern-on={lanternOn ? 'true' : 'false'}
-        className="absolute inset-0 pointer-events-none transition-all duration-500"
-        style={{
-          zIndex: 130,
-          background: lanternOn
-            ? `radial-gradient(circle at ${heroPos.x}% ${heroPos.y}%, rgba(254,240,138,0.16) 0%, rgba(245,158,11,0.12) 12%, rgba(8,12,24,0.72) ${HERO_LANTERN_SCOUT_RADIUS + 4}%)`
-            : isDarkAdapted
-              ? `radial-gradient(circle at ${heroPos.x}% ${heroPos.y}%, rgba(148,163,184,0.06) 0%, rgba(12,20,40,${Math.max(0.14, 0.22 - restorationProgress * 0.1)}) 58%)`
-              : `radial-gradient(circle at ${heroPos.x}% ${heroPos.y}%, rgba(15,23,42,0.34) 0%, rgba(8,14,28,0.56) 45%)`
-        }}
+        data-testid="ninja-raycast-shadow-layer"
+        className="absolute inset-0 pointer-events-none"
+        style={{ zIndex: 130 }}
       >
-        {/* Warm amber glow ring around Hero when Lantern ON */}
-        {lanternOn && (
-          <div
-            className="absolute transform -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
-            style={{
-              left: `${heroPos.x}%`,
-              top: `${heroPos.y}%`,
-              width: '36%',
-              height: '36%',
-              background: 'radial-gradient(circle, rgba(251,191,36,0.28) 0%, rgba(245,158,11,0.08) 55%, transparent 74%)'
-            }}
-          />
-        )}
+        <svg
+          viewBox="0 0 100 250"
+          preserveAspectRatio="none"
+          className="w-full h-full pointer-events-none"
+        >
+          <defs>
+            <radialGradient id="ng-cutout-black" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" />
+              <stop offset="68%" stopColor="#262626" />
+              <stop offset="100%" stopColor="#6a6a6a" />
+            </radialGradient>
 
-        {/* Warm light cutouts around lit Tōrō braziers */}
-        {GARDEN_BRAZIERS.filter(b => litBraziers.includes(b.id)).map(b => (
-          <div
-            key={`brazier-glow-${b.id}`}
-            className="absolute transform -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none"
-            style={{
-              left: `${b.x}%`,
-              top: `${b.y}%`,
-              width: `${b.radius * 2.1}%`,
-              height: `${b.radius * 2.1}%`,
-              background: 'radial-gradient(circle, rgba(251,191,36,0.28) 0%, rgba(245,158,11,0.08) 55%, transparent 75%)'
-            }}
-          />
-        ))}
+            <radialGradient id="ng-warm-amber" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fde68a" stopOpacity="0.42" />
+              <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
 
-        {/* Lightweight textured nocturnal noise grain */}
+            {brazierPolygons.map(poly => (
+              <clipPath key={`clip-${poly.id}`} id={`ng-brazier-clip-${poly.id}`}>
+                <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
+              </clipPath>
+            ))}
+
+            <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
+              {/* Cast-shadow base (dark umbra behind every prop where moonlight & Tōrōs cannot reach) */}
+              <rect x="0" y="0" width="100" height="250" fill="#ebecee" />
+              {/* Ambient moonlight cutout (softens unoccluded areas while leaving cast shadow cones dark!) */}
+              {moonlightPointsStr && (
+                <polygon points={moonlightPointsStr} fill="#666666" />
+              )}
+              {/* Real raycast visibility cutouts for each lit Tōrō stone lantern */}
+              {brazierPolygons.map(poly => (
+                <circle
+                  key={`mask-circle-${poly.id}`}
+                  cx={poly.x}
+                  cy={poly.y * GARDEN_SCREENS}
+                  r={poly.radius}
+                  fill="url(#ng-cutout-black)"
+                  clipPath={`url(#ng-brazier-clip-${poly.id})`}
+                />
+              ))}
+            </mask>
+          </defs>
+
+          {/* Nocturnal Raycast Darkness Overlay */}
+          <rect
+            x="0"
+            y="0"
+            width="100"
+            height="250"
+            fill="#060b18"
+            fillOpacity={Math.max(0.68, 0.84 - restorationProgress * 0.14)}
+            mask="url(#ng-shadow-mask)"
+          />
+
+          {/* Warm Amber Raycast Light Cones from Lit Tōrō Lanterns */}
+          {brazierPolygons.map(poly => (
+            <circle
+              key={`warm-cone-${poly.id}`}
+              cx={poly.x}
+              cy={poly.y * GARDEN_SCREENS}
+              r={poly.radius}
+              fill="url(#ng-warm-amber)"
+              clipPath={`url(#ng-brazier-clip-${poly.id})`}
+            />
+          ))}
+        </svg>
+
+        {/* Lightweight textured nocturnal noise grain + windy dry leaves / cherry petals */}
         <div
           className="absolute inset-0 pointer-events-none opacity-20"
           style={{
@@ -928,7 +1218,7 @@ export function NinjaGardenOverlay({
         {Array.from({ length: leafCount }).map((_, idx) => {
           const speed = 0.004 + (idx % 3) * 0.002 * settings.windIntensity;
           const lx = ((idx * 17 + effectiveTime * speed) % 108) - 4;
-          const ly = (14 + idx * 11 + Math.sin(effectiveTime * 0.0018 + idx) * 6) % 94;
+          const ly = (4 + idx * 8.5 + Math.sin(effectiveTime * 0.0018 + idx) * 4) % 94;
           const rot = Math.round((effectiveTime * 0.05 + idx * 45) % 360);
           const isPetal = restorationProgress >= 0.65 && idx % 2 === 0;
           return (
@@ -951,7 +1241,7 @@ export function NinjaGardenOverlay({
       {/* Tea Pavilion Camp Label */}
       <div
         className="absolute transform -translate-x-1/2 pointer-events-none text-[1.4cqw] font-bold text-amber-200/80 tracking-wide"
-        style={{ left: `${TEA_PAVILION_CAMP.x}%`, top: `${TEA_PAVILION_CAMP.y + 7}%`, zIndex: 25 }}
+        style={{ left: `${TEA_PAVILION_CAMP.x}%`, top: `${TEA_PAVILION_CAMP.y + 4}%`, zIndex: 25 }}
       >
         🍵 Tea Pavilion
       </div>
@@ -960,63 +1250,49 @@ export function NinjaGardenOverlay({
 }
 
 export interface NinjaGardenHudProps {
-  lanternOn: boolean;
   adaptationMoves: number;
   requiredAdaptMoves: number;
   foundCount: number;
   totalNinjas: number;
   cairnPhases: number;
-  onToggleLantern: () => void;
+  heroInLight: boolean;
+  isScattering?: boolean;
   onRingGong: () => void;
   dict: TranslationDictionary;
 }
 
 export function NinjaGardenHud({
-  lanternOn,
   adaptationMoves,
   requiredAdaptMoves,
   foundCount,
   totalNinjas,
   cairnPhases,
-  onToggleLantern,
+  heroInLight,
+  isScattering = false,
   onRingGong
 }: NinjaGardenHudProps) {
-  const isAdapted = !lanternOn && adaptationMoves >= requiredAdaptMoves;
+  const isAdapted = !heroInLight && adaptationMoves >= requiredAdaptMoves;
   return (
     <div
       data-testid="ninja-garden-hud"
       onClick={(e) => e.stopPropagation()}
       className="absolute top-3 left-3 z-[150] flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-auto"
     >
-      <button
-        type="button"
-        data-testid="ninja-lantern-toggle"
-        onClick={onToggleLantern}
-        className={`px-3 py-1.5 rounded-full border-2 text-xs sm:text-sm font-bold shadow-lg flex items-center gap-1.5 transition-all ${
-          lanternOn
-            ? 'bg-amber-500/95 border-amber-200 text-stone-950 hover:bg-amber-400 shadow-amber-500/30'
-            : 'bg-slate-900/90 border-sky-400/70 text-sky-100 hover:bg-slate-800 shadow-sky-900/40'
-        }`}
-        title={lanternOn ? 'Click to switch Lantern OFF and stalk in moonlight' : 'Click to switch Lantern ON to scout & illuminate'}
-      >
-        <span>{lanternOn ? '🏮' : '🌙'}</span>
-        <span>{lanternOn ? 'Lantern ON' : 'Moonlight'}</span>
-      </button>
-
       <div
         data-testid="ninja-adaptation-badge"
         className={`px-2.5 py-1.5 rounded-full border text-xs font-bold shadow-md flex items-center gap-1 ${
-          lanternOn
+          heroInLight
             ? 'bg-amber-950/85 border-amber-500/50 text-amber-200'
             : isAdapted
               ? 'bg-emerald-950/85 border-emerald-400/60 text-emerald-200'
               : 'bg-slate-900/85 border-slate-500/60 text-slate-300'
         }`}
+        title="Click fixed Tōrō stone lanterns in the courtyard to turn light ON (flush shadow ninjas) or OFF (let cover ninjas peek)"
       >
-        <span>{lanternOn ? '✨' : isAdapted ? '👁️' : '🌒'}</span>
+        <span>{heroInLight ? '🔥' : isAdapted ? '👁️' : '🌒'}</span>
         <span>
-          {lanternOn
-            ? 'Dazzled'
+          {heroInLight
+            ? 'In Lantern Glow'
             : isAdapted
               ? 'Night Vision'
               : `Adapting ${adaptationMoves}/${requiredAdaptMoves}`}
@@ -1040,11 +1316,20 @@ export function NinjaGardenHud({
           data-testid="ninja-gong-button"
           onClick={onRingGong}
           className="px-2.5 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-800 border border-amber-500/60 text-amber-200 text-xs font-bold shadow-md flex items-center gap-1 transition-colors"
-          title="Ring Temple Gong to flush & glimpse hidden ninjas"
+          title="Ring Temple Gong to scatter & glimpse hidden ninjas"
         >
           <span>🔔</span>
           <span className="hidden sm:inline">Gong</span>
         </button>
+      )}
+
+      {isScattering && (
+        <div
+          data-testid="ninja-scatter-banner"
+          className="px-3 py-1.5 rounded-full bg-slate-950/90 border border-slate-400/60 text-slate-100 text-xs font-bold shadow-xl pointer-events-none"
+        >
+          💨 Smoke bombs! Remaining ninjas slipped to new spots!
+        </div>
       )}
     </div>
   );

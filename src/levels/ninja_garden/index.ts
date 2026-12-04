@@ -1,5 +1,6 @@
 import {
   entities,
+  getNinjaGardenObstacleSegments,
   items,
   mapNodes,
   sceneryNodes,
@@ -19,10 +20,12 @@ const ninjaGarden: LevelDefinition = {
   sceneryNodes,
   campPos: TEA_PAVILION_CAMP,
   mechanics: {
-    screens: 1,
+    screens: 2.5,
+    isVertical: true,
     hasNinjas: true,
     hasEyeAdaptation: true
   },
+  getObstacleSegments: getNinjaGardenObstacleSegments,
   presets: NINJA_GARDEN_PRESETS,
   BackgroundComponent: NinjaGardenBackground,
   GatekeeperPropComponent: () => null,
