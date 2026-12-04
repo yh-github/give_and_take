@@ -44,6 +44,15 @@ import type {
   WaterSplashState
 } from '../types/index.ts';
 
+export interface TransformCinematicState {
+  stage: 'beam' | 'burst';
+  fromX: number;
+  fromY: number;
+  heroX: number;
+  heroY: number;
+  toMerman: boolean;
+}
+
 export interface WorldViewportProps {
   innerMapRef: RefObject<HTMLDivElement | null>;
   level: LevelDefinition;
@@ -93,6 +102,7 @@ export interface WorldViewportProps {
   onOpenRaftChest?: (e: MouseEvent) => void;
   witchCameoActive?: boolean;
   witchCameoPhase?: 'idle' | 'descending' | 'casting' | 'entering';
+  transformCinematic?: TransformCinematicState | null;
   selectedItemTypes: string[];
   flyingItem: FlyingItemState | null;
   massFlyingTreasures: FlyingItemState[];
@@ -140,6 +150,23 @@ export interface WorldViewportProps {
   showTrophy: boolean;
   onCellClick: (e: MouseEvent<HTMLDivElement>) => void;
 }
+
+const HERO_TRANSFORM_PARTICLES = [
+  { icon: '✨', dx: -44, dy: -46, rot: -30, delay: 0 },
+  { icon: '🫧', dx: 38, dy: -52, rot: 15, delay: 0.05 },
+  { icon: '🌟', dx: 52, dy: -16, rot: 45, delay: 0.08 },
+  { icon: '🫧', dx: -52, dy: -10, rot: -20, delay: 0.1 },
+  { icon: '💫', dx: 44, dy: 34, rot: 60, delay: 0.14 },
+  { icon: '🫧', dx: -38, dy: 40, rot: -45, delay: 0.16 },
+  { icon: '✨', dx: 0, dy: -58, rot: 25, delay: 0.12 },
+  { icon: '🫧', dx: 18, dy: -40, rot: -10, delay: 0.2 },
+  { icon: '🟣', dx: -22, dy: -36, rot: 35, delay: 0.22 },
+  { icon: '🫧', dx: -16, dy: 48, rot: 18, delay: 0.26 },
+  { icon: '🌟', dx: 26, dy: 44, rot: -55, delay: 0.28 },
+  { icon: '🫧', dx: -48, dy: 16, rot: 22, delay: 0.3 },
+  { icon: '✨', dx: 56, dy: 12, rot: -38, delay: 0.32 },
+  { icon: '🫧', dx: 4, dy: -28, rot: 12, delay: 0.34 }
+] as const;
 
 interface SchoolFishSpriteProps {
   fish: SchoolFishState;
@@ -352,6 +379,7 @@ export function WorldViewport({
   onOpenRaftChest,
   witchCameoActive = false,
   witchCameoPhase = 'idle',
+  transformCinematic = null,
   selectedItemTypes,
   flyingItem,
   massFlyingTreasures,
@@ -802,6 +830,91 @@ export function WorldViewport({
         lanternfishLightCount={lanternfishLightCount}
         fishReachCue={fishReachCue}
       />
+
+      {!isLevelEditor && transformCinematic?.stage === 'beam' && (() => {
+        const sx = `${toCssX(transformCinematic.fromX)}%`;
+        const sy = `${toCssY(transformCinematic.fromY)}%`;
+        const ex = `${toCssX(transformCinematic.heroX)}%`;
+        const ey = `${toCssY(transformCinematic.heroY)}%`;
+        const boltColor = transformCinematic.toMerman ? '#c084fc' : '#38bdf8';
+        return (
+          <div
+            data-testid="witch-spell-beam"
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none z-[185]"
+          >
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
+              <defs>
+                <linearGradient id="witchBeamGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor={boltColor} stopOpacity="0.95" />
+                  <stop offset="50%" stopColor="#67e8f9" stopOpacity="0.95" />
+                  <stop offset="100%" stopColor="#fef08a" stopOpacity="1" />
+                </linearGradient>
+              </defs>
+              <line
+                x1={toCssX(transformCinematic.fromX)}
+                y1={toCssY(transformCinematic.fromY)}
+                x2={toCssX(transformCinematic.heroX)}
+                y2={toCssY(transformCinematic.heroY)}
+                stroke="url(#witchBeamGrad)"
+                strokeWidth="0.9"
+                strokeLinecap="round"
+                pathLength={100}
+                className="animate-spell-beam"
+              />
+            </svg>
+            <div
+              className="absolute w-7 h-7 rounded-full flex items-center justify-center animate-spell-bolt"
+              style={{
+                '--sx': sx,
+                '--sy': sy,
+                '--ex': ex,
+                '--ey': ey,
+                background: `radial-gradient(circle, #ffffff 0%, ${boltColor} 55%, transparent 100%)`,
+                boxShadow: `0 0 18px 6px ${boltColor}`
+              } as React.CSSProperties}
+            >
+              <span className="text-lg leading-none select-none">🔮</span>
+            </div>
+          </div>
+        );
+      })()}
+
+      {!isLevelEditor && transformCinematic?.stage === 'burst' && (
+        <div
+          data-testid="hero-transform-burst"
+          aria-hidden="true"
+          className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none z-[190] w-28 h-28 flex items-center justify-center"
+          style={{
+            left: `${toCssX(transformCinematic.heroX)}%`,
+            top: `${toCssY(transformCinematic.heroY)}%`
+          }}
+        >
+          <div
+            className="absolute left-1/2 top-1/2 w-24 h-24 rounded-full animate-hero-burst-ring"
+            style={{
+              background: transformCinematic.toMerman
+                ? 'radial-gradient(circle, rgba(192,132,252,0.55) 0%, rgba(34,211,238,0.4) 55%, transparent 75%)'
+                : 'radial-gradient(circle, rgba(250,204,21,0.55) 0%, rgba(56,189,248,0.4) 55%, transparent 75%)',
+              border: '2px solid rgba(255,255,255,0.65)'
+            }}
+          />
+          {HERO_TRANSFORM_PARTICLES.map((p, idx) => (
+            <span
+              key={idx}
+              className="absolute left-1/2 top-1/2 text-2xl animate-magic-particle select-none"
+              style={{
+                '--dx': `${p.dx}px`,
+                '--dy': `${p.dy}px`,
+                '--rot': `${p.rot}deg`,
+                animationDelay: `${p.delay}s`
+              } as React.CSSProperties}
+            >
+              {p.icon}
+            </span>
+          ))}
+        </div>
+      )}
 
       {!isLevelEditor && level.id === 'underwater' && (() => {
         const murkRx = lanternfishLightCount <= 0 ? 28 : lanternfishLightCount === 1 ? 50 : lanternfishLightCount === 2 ? 70 : 90;

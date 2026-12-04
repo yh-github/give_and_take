@@ -750,7 +750,7 @@ describe('Underwater GameInstance UI Integration', () => {
       });
       expect(screen.getByTestId('air-count-badge').textContent).toBe('19/20');
 
-      // Select 3x Mermaid Song and trigger Sea Witch transformation -> witch-cast-fx animates
+      // Select 3x Mermaid Song and trigger Sea Witch transformation -> zooms camera, shoots spell beam, bursts sparkles, then transforms Hero
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /🎵/ }));
       });
@@ -758,12 +758,25 @@ describe('Underwater GameInstance UI Integration', () => {
         fireEvent.click(screen.getByTestId('sea-witch-grotto'));
       });
       expect(screen.getByTestId('witch-cast-fx')).toBeDefined();
+      expect(screen.getByTestId('witch-spell-beam')).toBeDefined();
+      expect(screen.getByTestId('zoom-transform').getAttribute('data-cinematic-zoom')).toBe('1.42');
 
       await act(async () => {
-        vi.advanceTimersByTime(1600);
+        vi.advanceTimersByTime(900);
+      });
+      expect(screen.getByTestId('hero-transform-burst')).toBeDefined();
+
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.getByText('🧜‍♂️')).toBeDefined();
+      expect(screen.getByTestId('air-indicator').getAttribute('data-air-transition')).toBe('disappearing');
+
+      await act(async () => {
+        vi.advanceTimersByTime(1150);
       });
       expect(screen.queryByTestId('witch-cast-fx')).toBeNull();
-      expect(screen.getByText('🧜‍♂️')).toBeDefined();
+      expect(screen.queryByTestId('air-indicator')).toBeNull();
 
       // Swim back to Raft -> Merman form persists on surfacing (no revert to Human)
       await act(async () => {
@@ -946,6 +959,13 @@ describe('Underwater GameInstance UI Integration', () => {
         />
       );
 
+      // Clicking Giant Octopus without items shows its requirement tooltip without moving Hero or spending air
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('giant-octopus'));
+      });
+      expect(screen.getByTestId('air-count-badge').textContent).toBe('10/20');
+      expect(screen.getByTestId('entity-giant_octopus').textContent).toContain('8x');
+
       for (const reqId of uniqueReqs) {
         const itemDef = underwater.items.find((i) => i.id === reqId);
         const itemLabel = STRINGS.en.items?.[reqId] || itemDef?.name || reqId;
@@ -965,26 +985,34 @@ describe('Underwater GameInstance UI Integration', () => {
         vi.advanceTimersByTime(400);
       });
 
-      // Witch descends for cameo ending with NO wordy popup banner
+      // Octopus flees out of the open breach while Witch descends grandly with NO wordy banner
+      expect(screen.getByTestId('shipwreck-breach-clip').className).toContain('overflow-visible');
+      expect(document.querySelector('[data-octopus-flee="true"]')).not.toBeNull();
       const cameoEl = screen.getByTestId('witch-cameo-ending');
       expect(cameoEl).toBeDefined();
       expect(cameoEl.getAttribute('data-cameo-phase')).toBe('descending');
       expect(screen.queryByTestId('witch-cameo-banner')).toBeNull();
 
-      // Advances through casting -> human->merman transform -> entering shipwreck
+      // Advances through casting -> spell beam & hero burst -> human->merman transform -> entering shipwreck
       await act(async () => {
-        vi.advanceTimersByTime(900);
+        vi.advanceTimersByTime(1250);
       });
-      expect(screen.getByText('🧜‍♂️')).toBeDefined();
       expect(screen.getByTestId('witch-cameo-ending').getAttribute('data-cameo-phase')).toBe('casting');
+      expect(screen.getByTestId('witch-spell-beam')).toBeDefined();
 
       await act(async () => {
-        vi.advanceTimersByTime(400);
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByText('🧜‍♂️')).toBeDefined();
+      expect(screen.getByTestId('hero-transform-burst')).toBeDefined();
+
+      await act(async () => {
+        vi.advanceTimersByTime(800);
       });
       expect(screen.getByTestId('witch-cameo-ending').getAttribute('data-cameo-phase')).toBe('entering');
 
       await act(async () => {
-        vi.advanceTimersByTime(800);
+        vi.advanceTimersByTime(1500);
       });
       expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
 
@@ -1037,7 +1065,7 @@ describe('Underwater GameInstance UI Integration', () => {
       expect(screen.queryByTestId('witch-cameo-banner')).toBeNull();
 
       await act(async () => {
-        vi.advanceTimersByTime(1900);
+        vi.advanceTimersByTime(4600);
       });
       expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
     });

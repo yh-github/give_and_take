@@ -18,6 +18,35 @@ const SAND_MOUND_ITEMS: ReadonlyArray<{ id: string; emoji: string; name: string 
   { id: 'starfish', emoji: '⭐', name: 'Starfish' }
 ];
 
+// Unmistakably shiny oceanic treasures eligible for the deepest Mermaid's Act-1 demand
+const GLEAMING_SEA_TREASURES: readonly string[] = ['pearl', 'gem', 'abyssal_pearl', 'trident'];
+
+const SAND_MOUND_CANDIDATE_SPOTS: ReadonlyArray<{ x: number; y: number }> = [
+  { x: 18, y: 94 },
+  { x: 28, y: 96 },
+  { x: 41, y: 95 },
+  { x: 22, y: 91 },
+  { x: 47, y: 93 }
+];
+
+function jitterZone3Point(
+  base: { x: number; y: number },
+  rng: () => number,
+  options: { dx: number; dy: number; minY: number; maxY: number; maxX?: number }
+): { x: number; y: number } {
+  const maxX = options.maxX ?? 84;
+  for (let tries = 0; tries < 6; tries++) {
+    const x = Math.round(Math.max(14, Math.min(maxX, base.x + (rng() - 0.5) * 2 * options.dx)));
+    const y = Math.round(Math.max(options.minY, Math.min(options.maxY, base.y + (rng() - 0.5) * 2 * options.dy)));
+    const tooCloseOctopus = x > 50 && y > 81;
+    const tooCloseKelp = Math.hypot(x - 10, y - 74) < 9;
+    if (!tooCloseOctopus && !tooCloseKelp) {
+      return { x, y };
+    }
+  }
+  return base;
+}
+
 /**
  * Procedural 2-Act Puzzle Generator for Under the Sea (`underwater`):
  * - Act 1: Player starts with 0 items, catches depth-tiered fish to trade with
@@ -58,12 +87,10 @@ export function generateUnderwaterPuzzle(
     (n) => n.zone === 2 && !n.isGatekeeper && !n.isPreset && n.id !== 'sea_witch'
   );
   const witchNode = level.mapNodes.find((n) => n.id === 'sea_witch');
-  const z3PresetNodes = level.mapNodes.filter((n) => n.zone === 3 && Boolean(n.isPreset));
-  const z3ClamNodes = level.mapNodes.filter((n) => n.zone === 3 && Boolean(n.isClamNode));
-  const z3CreatureNodes = level.mapNodes.filter(
-    (n) => n.zone === 3 && !n.isPreset && !n.isClamNode && !n.isGoalNode && !n.isGatekeeper
+  const allZone3TraderNodes = level.mapNodes.filter(
+    (n) => n.zone === 3 && !n.isPreset && !n.isGoalNode && !n.isGatekeeper
   );
-  const goalPos = level.mapNodes.find((n) => n.isGoalNode) || { x: 50, y: 94, zone: 3 };
+  const goalPos = level.mapNodes.find((n) => n.isGoalNode) || { x: 72, y: 90, zone: 3 };
 
   const difficultySteps = Number(targetSteps) || 5;
   const isEasy = difficultySteps <= 4;
@@ -74,7 +101,7 @@ export function generateUnderwaterPuzzle(
   const tier2Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'gold_fish');
   const tier3Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'blowfish');
 
-  const seabedRelicPool = ['pearl', 'anchor_key', 'shell', 'trident', 'gem', 'abyssal_pearl'];
+  const seabedRelicPool = ['pearl', 'anchor_key', 'shell', 'trident', 'gem', 'abyssal_pearl', 'starfish', 'sea_kelp'];
 
   for (let attempt = 0; attempt < GENERATOR_MAX_ATTEMPTS; attempt++) {
     if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS && bestPuzzle) break;
@@ -105,11 +132,14 @@ export function generateUnderwaterPuzzle(
     const t2 = shuffle(tier2Trinkets, rng);
     const t3 = shuffle(tier3Trinkets, rng);
 
-    const relics = shuffle(seabedRelicPool, rng);
-    const relicA = relics[0];
-    const mermaidRelic = relics[2];
-    const junkRelic = relics[3];
-    const extraDecoyReq = relics[4];
+    // Deepest Mermaid relic is strictly chosen from unmistakable shiny ocean treasures
+    const mermaidRelic = shuffle(GLEAMING_SEA_TREASURES, rng)[0];
+    const remainingRelics = shuffle(seabedRelicPool.filter((id) => id !== mermaidRelic), rng);
+    const relicA = remainingRelics[0];
+    const relicB = remainingRelics[1];
+    const relicC = remainingRelics[2];
+    const junkRelic = remainingRelics[3];
+    const extraDecoyReq = remainingRelics[4];
 
     const shallowPair = shuffle([[t1[0]], [t2[0]]], rng);
     const mermaidReqsBySlot: string[][] = isEasy
@@ -165,24 +195,6 @@ export function generateUnderwaterPuzzle(
       });
     });
 
-    // 3. Act 2: Half-buried seabed sand mounds (purely optional hidden Gold Doubloon shortcuts)
-    z3PresetNodes.forEach((node, idx) => {
-      const itemMeta = SAND_MOUND_ITEMS[0];
-      puzzleEntities.push({
-        id: `preset_sand_mound_${idx}`,
-        name: itemMeta.name,
-        emoji: itemMeta.emoji,
-        requires: [],
-        reqType: 'AND',
-        reward: itemMeta.id,
-        x: node.x,
-        y: node.y,
-        zone: node.zone,
-        isPreset: 'sand_mound',
-        isGatekeeper: false
-      });
-    });
-
     if (witchEnt && witchNode) {
       puzzleEntities.push({
         ...witchEnt,
@@ -197,12 +209,31 @@ export function generateUnderwaterPuzzle(
     }
 
     const rawDiggers = numDiggers === undefined || numDiggers === null ? 2 : Number(numDiggers);
-    const clampedDiggers = Math.max(0, Math.min(4, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 2));
-    const shuffledClamNodes = shuffle(z3ClamNodes, rng);
-    const clamTraders: PuzzleEntity[] = [];
+    const clampedDiggers = Math.max(0, Math.min(6, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 2));
+    const totalZone3Traders = Math.min(
+      allZone3TraderNodes.length,
+      Math.max(clampedDiggers + 1, isExpert ? 9 : isHard ? 7 : 5)
+    );
 
-    for (let i = 0; i < Math.min(clampedDiggers, shuffledClamNodes.length); i++) {
-      const node = shuffledClamNodes[i];
+    // Shuffle across rocky canyon cliff-wall ledges and seafloor slots with spacing guard & per-seed jitter
+    const candidateSlotPool = shuffle(allZone3TraderNodes, rng);
+    const placedSlots: { x: number; y: number }[] = [];
+    candidateSlotPool.forEach((rawSlot) => {
+      if (placedSlots.length >= totalZone3Traders) return;
+      const jittered = jitterZone3Point(rawSlot, rng, {
+        dx: 2.5,
+        dy: 1.4,
+        minY: 64,
+        maxY: 96
+      });
+      const overlapsPlaced = placedSlots.some((p) => Math.hypot(p.x - jittered.x, p.y - jittered.y) < 10.5);
+      placedSlots.push(overlapsPlaced ? { x: rawSlot.x, y: rawSlot.y } : jittered);
+    });
+
+    const clamCount = Math.min(clampedDiggers, placedSlots.length);
+    const clamTraders: PuzzleEntity[] = [];
+    for (let i = 0; i < clamCount; i++) {
+      const slot = placedSlots[i];
       clamTraders.push({
         ...clamTpl,
         id: `clam_${i}`,
@@ -210,24 +241,16 @@ export function generateUnderwaterPuzzle(
         requires: ['doubloon'],
         reqType: 'OR',
         reward: junkRelic,
-        x: node.x,
-        y: node.y,
-        zone: node.zone,
+        x: slot.x,
+        y: slot.y,
+        zone: 3,
         isGatekeeper: false
       });
     }
 
-    // Crabs prefer grounded seabed floor nodes (y >= 88) before rocky side ledges
-    const rawFallbackNodes = [
-      ...shuffledClamNodes.slice(Math.min(clampedDiggers, shuffledClamNodes.length)),
-      ...z3CreatureNodes
-    ];
-    const fallbackCreatureNodes = [
-      ...rawFallbackNodes.filter((n) => n.y >= 88),
-      ...rawFallbackNodes.filter((n) => n.y < 88)
-    ];
+    const crabSlots = placedSlots.slice(clamCount);
     const crabTraders: PuzzleEntity[] = [];
-    fallbackCreatureNodes.slice(0, 5 - clamTraders.length).forEach((node, idx) => {
+    crabSlots.forEach((slot, idx) => {
       crabTraders.push({
         ...crabTpl,
         id: `${crabTpl.id}_z3_${idx}`,
@@ -235,28 +258,74 @@ export function generateUnderwaterPuzzle(
         requires: ['doubloon'],
         reqType: 'OR',
         reward: junkRelic,
-        x: node.x,
-        y: node.y,
-        zone: node.zone,
+        x: slot.x,
+        y: slot.y,
+        zone: 3,
         isGatekeeper: false
       });
     });
 
-    // Reserve 1 decoy Clam whenever 2+ Clams exist (competes for a scarce relic so players cannot trade blindly).
-    // On Hard/Expert, reserve the first visible Crab for Act-1's deepest Mermaid seabed treasure.
+    // 3. Act 2: Half-buried seabed sand mounds (varied seafloor locations avoiding deep traders)
+    const shuffledMounds = shuffle(SAND_MOUND_CANDIDATE_SPOTS, rng);
+    const placedMounds: { x: number; y: number }[] = [];
+    shuffledMounds.forEach((spot) => {
+      if (placedMounds.length >= 2) return;
+      const jittered = jitterZone3Point(spot, rng, {
+        dx: 2.2,
+        dy: 0.7,
+        minY: 90,
+        maxY: 97,
+        maxX: 51
+      });
+      const nearTrader = placedSlots.some((p) => Math.hypot(p.x - jittered.x, p.y - jittered.y) < 8.5);
+      const nearMound = placedMounds.some((m) => Math.hypot(m.x - jittered.x, m.y - jittered.y) < 12);
+      if (!nearTrader && !nearMound) {
+        placedMounds.push(jittered);
+      }
+    });
+    while (placedMounds.length < 2) {
+      const fallback = shuffledMounds[placedMounds.length] || { x: 24 + placedMounds.length * 22, y: 95 };
+      placedMounds.push(fallback);
+    }
+    placedMounds.forEach((node, idx) => {
+      const itemMeta = SAND_MOUND_ITEMS[0];
+      puzzleEntities.push({
+        id: `preset_sand_mound_${idx}`,
+        name: itemMeta.name,
+        emoji: itemMeta.emoji,
+        requires: [],
+        reqType: 'AND',
+        reward: itemMeta.id,
+        x: node.x,
+        y: node.y,
+        zone: 3,
+        isPreset: 'sand_mound',
+        isGatekeeper: false
+      });
+    });
+
     const shuffledClams = shuffle(clamTraders, rng);
     const shuffledCrabs = shuffle(crabTraders, rng);
-    const decoyClam = shuffledClams.length >= 2 ? shuffledClams.pop()! : null;
+    const trapCount = isExpert || isHard ? 2 : 1;
     const visibleAct1Crab = (isHard || isExpert) && shuffledCrabs.length > 0 ? shuffledCrabs.shift()! : null;
+
+    // Reserve trap slots from Clams first (closed mystery lures), falling back to Crabs if few Clams exist
+    const trapPool: PuzzleEntity[] = [];
+    for (let t = 0; t < trapCount; t++) {
+      if (shuffledClams.length >= 2 || (shuffledClams.length >= 1 && !visibleAct1Crab)) {
+        trapPool.push(shuffledClams.pop()!);
+      } else if (shuffledClams.length >= 1) {
+        trapPool.push(shuffledClams.pop()!);
+      } else if (shuffledCrabs.length > 0) {
+        trapPool.push(shuffledCrabs.pop()!);
+      }
+    }
+
     const realPool = [
       ...(visibleAct1Crab ? [visibleAct1Crab] : []),
-      ...shuffledClams,
-      ...shuffledCrabs
+      ...shuffle([...shuffledClams, ...shuffledCrabs], rng)
     ];
-    const deepTraders: PuzzleEntity[] = [
-      ...realPool,
-      ...(decoyClam ? [decoyClam] : [])
-    ];
+    const deepTraders: PuzzleEntity[] = [...realPool, ...trapPool];
     const krakenReqs: string[] = Array(8).fill('doubloon');
 
     if (isEasy) {
@@ -281,7 +350,7 @@ export function generateUnderwaterPuzzle(
       realPool[3].reward = 'doubloon';
       realPool[3].rewardCount = 2;
 
-      const tail = decoyClam || realPool[4];
+      const tail = trapPool[0] || realPool[4];
       if (tail) {
         tail.requires = ['gold_fish'];
         tail.reqType = 'OR';
@@ -289,15 +358,13 @@ export function generateUnderwaterPuzzle(
         tail.rewardCount = 1;
       }
       for (let i = 4; i < realPool.length; i++) {
-        if (realPool[i] === tail) continue;
         realPool[i].requires = [extraDecoyReq];
         realPool[i].reqType = 'OR';
         realPool[i].reward = junkRelic;
         realPool[i].rewardCount = 1;
       }
     } else if (isHard) {
-      // Hard: 8 visible coins via coin-investment chain (1 coin -> relicA -> 5 coins),
-      // competing relic decoy Clam, & deepest Mermaid needing mermaidRelic (9 core steps)
+      // Hard (7 Act-2 traders): coin-investment chain (3 -> relicA -> 6 = 8x) + competing relic trap + coin-burn trap
       realPool[0].requires = ['gold_fish'];
       realPool[0].reqType = 'OR';
       realPool[0].reward = mermaidRelic;
@@ -306,7 +373,7 @@ export function generateUnderwaterPuzzle(
       realPool[1].requires = ['blowfish'];
       realPool[1].reqType = 'OR';
       realPool[1].reward = 'doubloon';
-      realPool[1].rewardCount = 4;
+      realPool[1].rewardCount = 3;
 
       realPool[2].requires = ['doubloon'];
       realPool[2].reqType = 'OR';
@@ -316,25 +383,30 @@ export function generateUnderwaterPuzzle(
       realPool[3].requires = [relicA];
       realPool[3].reqType = 'OR';
       realPool[3].reward = 'doubloon';
-      realPool[3].rewardCount = 5;
+      realPool[3].rewardCount = 6;
 
-      const competeTrader = decoyClam || realPool[4];
-      if (competeTrader) {
-        competeTrader.requires = [relicA];
-        competeTrader.reqType = 'OR';
-        competeTrader.reward = junkRelic;
-        competeTrader.rewardCount = 1;
+      realPool[4].requires = ['gold_fish'];
+      realPool[4].reqType = 'OR';
+      realPool[4].reward = relicB;
+      realPool[4].rewardCount = 1;
+
+      if (trapPool[0]) {
+        trapPool[0].requires = [relicA];
+        trapPool[0].reqType = 'OR';
+        trapPool[0].reward = junkRelic;
+        trapPool[0].rewardCount = 1;
       }
-      for (let i = 4; i < realPool.length; i++) {
-        if (realPool[i] === competeTrader) continue;
-        realPool[i].requires = ['doubloon'];
-        realPool[i].reqType = 'OR';
-        realPool[i].reward = extraDecoyReq;
-        realPool[i].rewardCount = 1;
+      if (trapPool[1]) {
+        trapPool[1].requires = [relicB, 'doubloon'];
+        trapPool[1].reqType = 'AND';
+        trapPool[1].reward = 'doubloon';
+        trapPool[1].rewardCount = 1;
       }
     } else if (isExpert) {
-      // Expert: 8 visible coins via multi-item coin-investment chain (1 coin & Lanternfish -> relicA -> 6 coins),
-      // competing relic decoy Clam, & deepest Mermaid needing [rare T3 trinket, mermaidRelic] (9 core steps)
+      // Expert (9 Act-2 traders across cliff walls & seafloor):
+      // - Optimal 8-coin route: blowfish -> 3x; (blowfish+coin) -> relicA -> 4x; (goldfish+coin) -> relicB -> 3x => 3-1-1+4+3 = 8x!
+      // - Greedy-bundle trap (trapPool[0]): [relicA, relicB] -> 6x coins (leaves 1+6 = 7x, one short!)
+      // - False-profit side trap (realPool[6] + trapPool[1]): (goldfish+fish) -> relicC, (relicC+coin) -> 1x coin (net 0)
       realPool[0].requires = [expertSeabedTrinket];
       realPool[0].reqType = 'OR';
       realPool[0].reward = mermaidRelic;
@@ -345,32 +417,52 @@ export function generateUnderwaterPuzzle(
       realPool[1].reward = 'doubloon';
       realPool[1].rewardCount = 3;
 
-      realPool[2].requires = ['doubloon', 'blowfish'];
+      realPool[2].requires = ['blowfish', 'doubloon'];
       realPool[2].reqType = 'AND';
       realPool[2].reward = relicA;
       realPool[2].rewardCount = 1;
 
-      realPool[3].requires = [relicA];
-      realPool[3].reqType = 'OR';
-      realPool[3].reward = 'doubloon';
-      realPool[3].rewardCount = 6;
+      realPool[3].requires = ['gold_fish', 'doubloon'];
+      realPool[3].reqType = 'AND';
+      realPool[3].reward = relicB;
+      realPool[3].rewardCount = 1;
 
-      const competeTrader = decoyClam || realPool[4];
-      if (competeTrader) {
-        competeTrader.requires = [relicA];
-        competeTrader.reqType = 'OR';
-        competeTrader.reward = junkRelic;
-        competeTrader.rewardCount = 1;
+      realPool[4].requires = [relicA];
+      realPool[4].reqType = 'OR';
+      realPool[4].reward = 'doubloon';
+      realPool[4].rewardCount = 4;
+
+      realPool[5].requires = [relicB];
+      realPool[5].reqType = 'OR';
+      realPool[5].reward = 'doubloon';
+      realPool[5].rewardCount = 3;
+
+      if (realPool[6]) {
+        realPool[6].requires = ['gold_fish', 'fish'];
+        realPool[6].reqType = 'AND';
+        realPool[6].reward = relicC;
+        realPool[6].rewardCount = 1;
       }
-      for (let i = 4; i < realPool.length; i++) {
-        if (realPool[i] === competeTrader) continue;
-        realPool[i].requires = ['doubloon', 'doubloon'];
-        realPool[i].reqType = 'AND';
-        realPool[i].reward = extraDecoyReq;
+      if (trapPool[0]) {
+        trapPool[0].requires = [relicA, relicB];
+        trapPool[0].reqType = 'AND';
+        trapPool[0].reward = 'doubloon';
+        trapPool[0].rewardCount = 6;
+      }
+      if (trapPool[1]) {
+        trapPool[1].requires = [relicC, 'doubloon'];
+        trapPool[1].reqType = 'AND';
+        trapPool[1].reward = 'doubloon';
+        trapPool[1].rewardCount = 1;
+      }
+      for (let i = 7; i < realPool.length; i++) {
+        realPool[i].requires = [extraDecoyReq];
+        realPool[i].reqType = 'OR';
+        realPool[i].reward = junkRelic;
         realPool[i].rewardCount = 1;
       }
     } else {
-      // Normal: 8 visible coins via 2-step relic chain + competing-offer decoy Clam (9 core steps)
+      // Normal: 8 visible coins via 2-step relic chain + competing-offer decoy Clam
       realPool[0].requires = [relicA];
       realPool[0].reqType = 'OR';
       realPool[0].reward = 'doubloon';
@@ -391,7 +483,7 @@ export function generateUnderwaterPuzzle(
       realPool[3].reward = 'doubloon';
       realPool[3].rewardCount = 2;
 
-      const competeTrader = decoyClam || realPool[4];
+      const competeTrader = trapPool[0] || realPool[4];
       if (competeTrader) {
         competeTrader.requires = [relicA];
         competeTrader.reqType = 'OR';

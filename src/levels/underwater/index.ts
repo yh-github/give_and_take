@@ -20,7 +20,7 @@ const underwater: LevelDefinition = {
     hasMurkyWater: true,
     heroBobs: true,
     isVertical: true,
-    screens: 3.5,
+    screens: 4.2,
   },
   specialEntityTemplate: 'clam',
   BackgroundComponent: UnderwaterBackground,

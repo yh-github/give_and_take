@@ -153,7 +153,7 @@ export function GameEntity({
   const entZ = isClearedFloorObstacle
     ? 40
     : isSelected
-      ? (isRock ? 155 : 200)
+      ? (isRock ? 155 : (isGiantOctopus ? 105 : 200))
       : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
   const isInteractable = !inZoneFog && !inDarkness && !inInkFog;
 
@@ -306,7 +306,7 @@ export function GameEntity({
 
         {(!isDefeated || (segmentedRock && hasIntactSegments)) && isSelected && !ent.isPreset && !inInkFog && (
           <div
-            className={`pointer-events-auto absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} z-[100]`}
+            className={`pointer-events-auto absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} ${isGiantOctopus ? 'z-[170]' : 'z-[100]'}`}
             style={segTooltipLeftPct !== null ? { left: `${segTooltipLeftPct}%`, transform: 'translateX(-50%)' } : undefined}
           >
             <div dir="ltr" className={`relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold animate-bounce gap-1 ${Object.keys(groupedReqs).length >= 4 ? 'flex-wrap justify-center max-w-[78cqw]' : 'whitespace-nowrap'}`}>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getMaxAir } from '../logic/underwater.ts';
 import type { LevelDefinition } from '../types/index.ts';
 
@@ -13,7 +13,8 @@ export interface AirIndicatorProps {
 
 /**
  * Clean animated oxygen gauge bar for diving levels (`underwater` & `shipwreck`).
- * Displays centered numeric air readout directly over the progress bar plus live weight cost.
+ * Displays centered numeric air readout directly over the progress bar plus live weight cost,
+ * and animates smoothly in/out when transforming between Human and Merman forms.
  */
 export function AirIndicator({
   air,
@@ -23,7 +24,35 @@ export function AirIndicator({
   airCost,
   onSwimToSurface
 }: AirIndicatorProps) {
-  if (!level.mechanics.hasAir || isTransformed) return null;
+  const prevTransformedRef = useRef(isTransformed);
+  const prevLevelIdRef = useRef(level.id);
+  const [transitionState, setTransitionState] = useState<'idle' | 'disappearing' | 'appearing'>('idle');
+
+  useEffect(() => {
+    if (prevLevelIdRef.current !== level.id) {
+      prevLevelIdRef.current = level.id;
+      prevTransformedRef.current = isTransformed;
+      setTransitionState('idle');
+      return;
+    }
+
+    const wasTransformed = prevTransformedRef.current;
+    prevTransformedRef.current = isTransformed;
+    if (wasTransformed === isTransformed) return;
+
+    const nextState = isTransformed ? 'disappearing' : 'appearing';
+    setTransitionState(nextState);
+    const timer = window.setTimeout(() => {
+      setTransitionState('idle');
+    }, 850);
+    return () => window.clearTimeout(timer);
+  }, [isTransformed, level.id]);
+
+  if (!level.mechanics.hasAir) return null;
+  if (isTransformed && transitionState !== 'disappearing') return null;
+
+  const isDisappearing = transitionState === 'disappearing';
+  const isAppearing = transitionState === 'appearing';
 
   const maxAir = getMaxAir(level);
   const clampedAir = Math.max(0, Math.min(maxAir, air));
@@ -38,13 +67,20 @@ export function AirIndicator({
       ? 'bg-gradient-to-r from-amber-500 via-yellow-400 to-cyan-400'
       : 'bg-gradient-to-r from-sky-600 via-cyan-500 to-teal-300';
 
+  const transitionClass = isDisappearing
+    ? 'animate-air-bar-vanish pointer-events-none'
+    : isAppearing
+      ? 'animate-air-bar-appear'
+      : '';
+
   return (
     <button
       type="button"
       data-testid="air-indicator"
+      data-air-transition={transitionState}
       title={level.id === 'shipwreck' ? 'Swim back to Sea Witch' : 'Swim back to boat'}
       onClick={onSwimToSurface}
-      className={`absolute top-3 left-[54%] transform -translate-x-1/2 flex items-center gap-1.5 z-[150] bg-sky-950/90 p-1 rounded-full border-2 backdrop-blur-md cursor-pointer hover:bg-sky-900/95 transition-colors select-none ${
+      className={`absolute top-3 left-[54%] transform -translate-x-1/2 flex items-center gap-1.5 z-[150] bg-sky-950/90 p-1 rounded-full border-2 backdrop-blur-md cursor-pointer hover:bg-sky-900/95 transition-colors select-none ${transitionClass} ${
         isCriticalAir
           ? 'border-rose-400/95 shadow-[0_4px_16px_rgba(244,63,94,0.5)] animate-pulse'
           : isHeavy

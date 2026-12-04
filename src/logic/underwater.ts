@@ -361,12 +361,13 @@ export function isEntityMurkyFar(
   if (
     (ent.isPreset && ent.isPreset !== 'sand_mound') ||
     ent.isGatekeeper ||
-    ent.id === 'dolphin_1'
+    ent.id === 'dolphin_1' ||
+    ent.id === 'giant_octopus'
   ) {
     return false;
   }
   const baseRadius =
-    level.id === 'underwater' && visualPos.y > 72
+    level.id === 'underwater' && visualPos.y > 61
       ? UNDERWATER_ABYSS_INSPECT_RADIUS
       : UNDERWATER_INSPECT_RADIUS;
   const inspectRadius = getUnderwaterInspectRadius(options?.inventory, baseRadius);

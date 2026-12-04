@@ -115,7 +115,7 @@ import InventoryBar from './InventoryBar.tsx';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import AirIndicator from './AirIndicator.tsx';
 import TopBar from './TopBar.tsx';
-import WorldViewport from './WorldViewport.tsx';
+import WorldViewport, { type TransformCinematicState } from './WorldViewport.tsx';
 import OutOfAirModal from './OutOfAirModal.tsx';
 import RaftChestModal from './RaftChestModal.tsx';
 import { NinjaGardenHud } from '../levels/ninja_garden/components.tsx';
@@ -357,6 +357,8 @@ export function GameInstance({
   const [gameTime, setGameTime] = useState(0);
   const [attachedEntityId, setAttachedEntityId] = useState<string | null>(null);
   const [isMagicAnimating, setIsMagicAnimating] = useState(false);
+  const [cinematicZoom, setCinematicZoom] = useState<{ scale: number; worldX: number; worldY: number } | null>(null);
+  const [transformCinematic, setTransformCinematic] = useState<TransformCinematicState | null>(null);
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -1133,13 +1135,39 @@ export function GameInstance({
   const triggerUnderwaterGoalVictory = useCallback(() => {
     if (level.id === 'underwater') {
       const needsTransform = !isTransformedRef.current;
+      const witchPos = { x: 56, y: 88 };
+      const heroPosAtShip = { x: 54, y: 89 };
       setWitchCameoPhase('descending');
       setIsAnimatingLoot(true);
+      setCinematicZoom({
+        scale: 1.28,
+        worldX: 60,
+        worldY: 88
+      });
 
       scheduleTimeout(() => {
         setWitchCameoPhase('casting');
         setIsMagicAnimating(true);
-      }, 700);
+        setTransformCinematic({
+          stage: 'beam',
+          fromX: witchPos.x,
+          fromY: witchPos.y,
+          heroX: heroPosAtShip.x,
+          heroY: heroPosAtShip.y,
+          toMerman: true
+        });
+      }, 1550);
+
+      scheduleTimeout(() => {
+        setTransformCinematic({
+          stage: 'burst',
+          fromX: witchPos.x,
+          fromY: witchPos.y,
+          heroX: heroPosAtShip.x,
+          heroY: heroPosAtShip.y,
+          toMerman: true
+        });
+      }, 2250);
 
       if (needsTransform) {
         scheduleTimeout(() => {
@@ -1147,22 +1175,24 @@ export function GameInstance({
           setIsTransformed(true);
           hasUnlockedMermanRef.current = true;
           setHasUnlockedMerman(true);
-        }, 1100);
+        }, 2600);
       }
 
       scheduleTimeout(() => {
+        setTransformCinematic(null);
         setIsMagicAnimating(false);
+        setCinematicZoom(null);
         setWitchCameoPhase('entering');
-        setMoveDurationMs(650);
+        setMoveDurationMs(1350);
         setTempPlayerPos({ x: 74, y: 88, zone: 3 });
         setHeroEnteredShip(true);
-      }, 1450);
+      }, 3200);
 
       scheduleTimeout(() => {
         setWitchCameoPhase('idle');
         setIsAnimatingLoot(false);
         triggerVictory();
-      }, 2150);
+      }, 4850);
       return;
     }
     triggerVictory();
@@ -3461,9 +3491,11 @@ export function GameInstance({
       return;
     }
 
-    const targetX = entity.x;
+    const isOctopusGoal = entity.id === 'giant_octopus';
+    const targetX = isOctopusGoal ? 54 : entity.x;
+    const approachY = isOctopusGoal ? 89 : targetY;
     const lastPos = pathHistory[pathHistory.length - 1];
-    const distToEntity = lastPos ? Math.hypot(targetX - lastPos.x, targetY - lastPos.y) : Infinity;
+    const distToEntity = lastPos ? Math.hypot(entity.x - lastPos.x, targetY - lastPos.y) : Infinity;
 
     const segmentedRock = isSegmentedRock(entity);
     const brokenSegIndices = segmentedRock ? getBrokenRockSegmentIndices(entity, defeated) : [];
@@ -3513,6 +3545,7 @@ export function GameInstance({
 
     const shouldAllowFreeInspect =
       selectedEntityId === entity.id ||
+      entity.id === 'giant_octopus' ||
       ((!isDivingLevel(level) || !UNDERWATER_INSPECT_MOVES_HERO) &&
         (distToEntity <= effectiveInspectRadius || isWildLit));
 
@@ -3544,7 +3577,7 @@ export function GameInstance({
     const isGuardian = Boolean(entity.isGatekeeper && entity.gateType === 'guardian');
     const isRock = (entity.isGatekeeper && level.mechanics.hasPickaxe && entity.id !== 'final_gate' && !isChasm && !isGuardian) || entity.isExtraRock;
     const occluderType = isRock ? 'rock' : isChasm ? 'chasm' : isGuardian ? 'guardian' : null;
-    const newPath = navigateTo(targetX, targetY, entity.zone, 3, true, occluderType, entity.collarBounds || null);
+    const newPath = navigateTo(targetX, approachY, entity.zone, 3, true, occluderType, entity.collarBounds || null);
     if (!newPath || newPath.length === 0) return;
     const finalPos = newPath[newPath.length - 1];
     const preWalkPathHistory = [...stateRefs.current.pathHistory];
@@ -3773,16 +3806,52 @@ export function GameInstance({
         return;
       }
 
+      let isSeaWitchTransform = false;
       if (level.id === 'underwater') {
         if (entity.id === 'sea_witch') {
           if (!isTransformedRef.current) {
+            isSeaWitchTransform = true;
+            const heroTarget = finalPos || { x: entity.x, y: targetY };
             setIsMagicAnimating(true);
-            scheduleTimeout(() => setIsMagicAnimating(false), 1500);
-            isTransformedRef.current = true;
-            setIsTransformed(true);
-            hasUnlockedMermanRef.current = true;
-            setHasUnlockedMerman(true);
-            hasTransformedOnceRef.current = true;
+            setCinematicZoom({
+              scale: 1.42,
+              worldX: (entity.x + heroTarget.x) / 2,
+              worldY: (entity.y + heroTarget.y) / 2
+            });
+            setTransformCinematic({
+              stage: 'beam',
+              fromX: entity.x,
+              fromY: entity.y,
+              heroX: heroTarget.x,
+              heroY: heroTarget.y,
+              toMerman: true
+            });
+            scheduleTimeout(() => {
+              setTransformCinematic({
+                stage: 'burst',
+                fromX: entity.x,
+                fromY: entity.y,
+                heroX: heroTarget.x,
+                heroY: heroTarget.y,
+                toMerman: true
+              });
+            }, 800);
+            scheduleTimeout(() => {
+              isTransformedRef.current = true;
+              setIsTransformed(true);
+              hasUnlockedMermanRef.current = true;
+              setHasUnlockedMerman(true);
+              hasTransformedOnceRef.current = true;
+            }, 1200);
+            scheduleTimeout(() => {
+              setCinematicZoom(null);
+            }, 1750);
+            scheduleTimeout(() => {
+              setTransformCinematic(null);
+              setIsMagicAnimating(false);
+              setIsAnimatingLoot(false);
+              setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+            }, 2350);
           } else {
             setAlertEntityId(entity.id);
             scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
@@ -3793,13 +3862,48 @@ export function GameInstance({
           setHasDeepTreasure(true);
         }
       } else if (level.id === 'shipwreck' && entity.id === 'sea_witch') {
+        isSeaWitchTransform = true;
+        const heroTarget = finalPos || { x: entity.x, y: targetY };
         setIsMagicAnimating(true);
-        scheduleTimeout(() => setIsMagicAnimating(false), 1500);
-        isTransformedRef.current = false;
-        setIsTransformed(false);
-        airRef.current = maxAir;
-        setAir(maxAir);
         transformedJustEnded = true;
+        setCinematicZoom({
+          scale: 1.42,
+          worldX: (entity.x + heroTarget.x) / 2,
+          worldY: (entity.y + heroTarget.y) / 2
+        });
+        setTransformCinematic({
+          stage: 'beam',
+          fromX: entity.x,
+          fromY: entity.y,
+          heroX: heroTarget.x,
+          heroY: heroTarget.y,
+          toMerman: false
+        });
+        scheduleTimeout(() => {
+          setTransformCinematic({
+            stage: 'burst',
+            fromX: entity.x,
+            fromY: entity.y,
+            heroX: heroTarget.x,
+            heroY: heroTarget.y,
+            toMerman: false
+          });
+        }, 800);
+        scheduleTimeout(() => {
+          isTransformedRef.current = false;
+          setIsTransformed(false);
+          airRef.current = maxAir;
+          setAir(maxAir);
+        }, 1200);
+        scheduleTimeout(() => {
+          setCinematicZoom(null);
+        }, 1750);
+        scheduleTimeout(() => {
+          setTransformCinematic(null);
+          setIsMagicAnimating(false);
+          setIsAnimatingLoot(false);
+          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+        }, 2350);
       }
 
       setIsAnimatingLoot(true); saveHistory(historyPathOverride);
@@ -4000,8 +4104,10 @@ export function GameInstance({
           }
         }, postActionDelay);
       } else {
-        setIsAnimatingLoot(false);
-        scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
+        if (!isSeaWitchTransform) {
+          setIsAnimatingLoot(false);
+          scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
+        }
         if (refillsMaxAir && isDivingLevel(level)) {
           airRef.current = maxAir;
           setAir(maxAir);
@@ -4108,6 +4214,7 @@ export function GameInstance({
   const isDrowningAscending = Boolean(drowningFloatPos);
 
   let mapTranslateX = '0%';
+  let scrollOffsetXPct = 0;
   if (!isLevelEditor && screensX > 1) {
     const screenPctX = 100 / screensX;
     const maxScrollPctX = Math.max(0, 100 - screenPctX);
@@ -4116,11 +4223,14 @@ export function GameInstance({
     let targetScrollX = scrollXAsPct - (screenPctX / 2);
     if (targetScrollX < 0) targetScrollX = 0;
     if (targetScrollX > maxScrollPctX) targetScrollX = maxScrollPctX;
+    scrollOffsetXPct = targetScrollX;
     mapTranslateX = `-${targetScrollX}%`;
   }
 
   let mapTranslateY = '0%';
+  let scrollOffsetYPct = 0;
   if (isLevelEditor) {
+    scrollOffsetYPct = editorScrollY;
     mapTranslateY = `-${editorScrollY}%`;
   } else if (level.mechanics.isVertical || useIsotropic) {
     const screenPct = 100 / screens;
@@ -4135,8 +4245,19 @@ export function GameInstance({
     let targetScroll = scrollYAsPct - (screenPct / 2);
     if (targetScroll < 0) targetScroll = 0;
     if (targetScroll > maxScrollPct) targetScroll = maxScrollPct;
+    scrollOffsetYPct = targetScroll;
     mapTranslateY = `-${targetScroll}%`;
   }
+
+  const getCinematicZoomOrigin = (worldX: number, worldY: number) => {
+    const wxAsPct = useIsotropic ? (worldX / worldWidth) * 100 : worldX;
+    const wyAsPct = useIsotropic ? (worldY / worldHeight) * 100 : worldY;
+    const screenPctX = screensX > 1 ? 100 / screensX : 100;
+    const screenPctY = (level.mechanics.isVertical || useIsotropic) ? 100 / screens : 100;
+    const vpX = Math.max(12, Math.min(88, ((wxAsPct - scrollOffsetXPct) / screenPctX) * 100));
+    const vpY = Math.max(12, Math.min(88, ((wyAsPct - scrollOffsetYPct) / screenPctY) * 100));
+    return `${vpX.toFixed(1)}% ${vpY.toFixed(1)}%`;
+  };
 
   const playerTransition = (attachedEntityId || isDrowningAscending) ? 'transition-none' : 'ease-out';
   const playerTransitionDuration = (attachedEntityId || isDrowningAscending) ? '0ms' : `${moveDurationMs}ms`;
@@ -4222,7 +4343,7 @@ export function GameInstance({
       />
 
       <MagicTransformationOverlay 
-        isMagicAnimating={isMagicAnimating}
+        isMagicAnimating={Boolean(isMagicAnimating && !transformCinematic)}
         playerVisualX={playerVisualX}
         playerVisualY={playerVisualY}
       />
@@ -4301,11 +4422,20 @@ export function GameInstance({
             >
               <div
                 data-testid="zoom-transform"
+                data-cinematic-zoom={cinematicZoom ? String(cinematicZoom.scale) : undefined}
                 className="relative w-full h-full"
                 style={zoomState.zoom > 1 ? {
                   transformOrigin: '0 0',
                   transform: `translate3d(${zoomState.pan.x}px, ${zoomState.pan.y}px, 0) scale(${zoomState.zoom})`
-                } : undefined}
+                } : cinematicZoom ? {
+                  transformOrigin: getCinematicZoomOrigin(cinematicZoom.worldX, cinematicZoom.worldY),
+                  transform: `scale(${cinematicZoom.scale})`,
+                  transition: 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)'
+                } : {
+                  transformOrigin: '50% 50%',
+                  transform: 'scale(1)',
+                  transition: 'transform 550ms ease-out'
+                }}
               >
                 <WorldViewport 
                   innerMapRef={innerMapRef}
@@ -4356,6 +4486,7 @@ export function GameInstance({
               onOpenRaftChest={level.id === 'underwater' ? handleOpenRaftChest : undefined}
               witchCameoActive={witchCameoActive}
               witchCameoPhase={witchCameoPhase}
+              transformCinematic={transformCinematic}
               selectedItemTypes={selectedItemTypes}
               flyingItem={flyingItem}
               massFlyingTreasures={massFlyingTreasures}

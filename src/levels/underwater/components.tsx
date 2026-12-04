@@ -103,9 +103,14 @@ export const UnderwaterBackground = () => (
             <stop offset="0%" stopColor="#1e3a8a" />
             <stop offset="100%" stopColor="#0f172a" />
           </linearGradient>
-          <linearGradient id="abyssWallGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#0f172a" />
-            <stop offset="100%" stopColor="#020617" />
+          <linearGradient id="abyssWallGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#3b4961" />
+            <stop offset="48%" stopColor="#273245" />
+            <stop offset="100%" stopColor="#161d2b" />
+          </linearGradient>
+          <linearGradient id="abyssLedgeTop" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#64748b" />
+            <stop offset="100%" stopColor="#334155" />
           </linearGradient>
           <linearGradient id="abyssRimHaze" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#020617" stopOpacity="0" />
@@ -138,30 +143,56 @@ export const UnderwaterBackground = () => (
           opacity="0.82"
         />
 
-        {/* Natural Abyssal Trench Dropoff Haze (y ~ 68-76% in world space, purely visual depth warning) */}
-        <rect x="0" y="182" width="100" height="32" fill="url(#abyssRimHaze)" />
+        {/* Natural Abyssal Trench Dropoff Haze */}
+        <rect x="0" y="160" width="100" height="28" fill="url(#abyssRimHaze)" />
 
-        {/* Zone 3 Abyssal Trench Cliffs Framing Left Edge & Right Cliff Wall Pinning Bow */}
+        {/* Zone 3 Expanded Abyssal Chasm Cliffs Framing Left & Right Walls with Distinct Rocky Ledges */}
         <path
-          d="M 0 195 L 22 198 Q 16 214 26 226 Q 38 234 32 246 Q 42 254 38 268 L 28 282 L 0 300 Z"
+          d="M 0 162 L 26 168 L 32 180 L 18 192 L 34 214 L 22 232 L 35 248 L 24 274 L 18 300 L 0 300 Z"
           fill="url(#abyssWallGrad)"
-          opacity="0.94"
+          opacity="0.96"
         />
+        {/* Left cliff strata cracks & illuminated slate rim */}
         <path
-          d="M 10 256 Q 28 251 40 258 Q 28 263 10 262 Z"
-          fill="#334155"
-          opacity="0.72"
+          d="M 26 168 L 32 180 L 18 192 L 34 214 L 22 232 L 35 248 L 24 274"
+          fill="none"
+          stroke="#94a3b8"
+          strokeWidth="0.9"
+          opacity="0.45"
         />
-        {/* Right Trench Cliff Wall that pins the crashed galleon bow */}
+        <path d="M 4 176 Q 16 172 28 180 Q 16 184 4 182 Z" fill="url(#abyssLedgeTop)" opacity="0.9" />
+        <path d="M 6 210 Q 20 205 33 213 Q 18 219 6 218 Z" fill="url(#abyssLedgeTop)" opacity="0.9" />
+        <path d="M 8 245 Q 24 240 34 248 Q 22 254 8 252 Z" fill="url(#abyssLedgeTop)" opacity="0.85" />
+        <path d="M 10 198 L 16 206 M 8 228 L 19 235 M 11 262 L 21 268" stroke="#0f172a" strokeWidth="1.1" opacity="0.7" />
+
+        {/* Right Trench Cliff Wall with Rocky Ledges & Galleon Anchor Wall */}
         <path
-          d="M 100 186 L 78 194 Q 70 212 66 232 Q 62 254 68 278 L 76 300 L 100 300 Z"
+          d="M 100 158 L 72 166 L 66 178 L 82 194 L 65 212 L 76 232 L 62 252 L 68 278 L 76 300 L 100 300 Z"
           fill="url(#abyssWallGrad)"
           opacity="0.96"
         />
         <path
-          d="M 100 222 Q 82 218 70 228 Q 80 236 100 234 Z"
-          fill="#1e293b"
-          opacity="0.9"
+          d="M 72 166 L 66 178 L 82 194 L 65 212 L 76 232 L 62 252 L 68 278"
+          fill="none"
+          stroke="#94a3b8"
+          strokeWidth="0.9"
+          opacity="0.45"
+        />
+        <path d="M 100 174 Q 82 168 68 176 Q 80 182 100 181 Z" fill="url(#abyssLedgeTop)" opacity="0.9" />
+        <path d="M 100 207 Q 80 202 66 211 Q 80 218 100 216 Z" fill="url(#abyssLedgeTop)" opacity="0.9" />
+        <path d="M 100 248 Q 78 242 63 251 Q 78 258 100 256 Z" fill="url(#abyssLedgeTop)" opacity="0.85" />
+        <path d="M 88 188 L 79 197 M 90 222 L 78 230 M 86 264 L 74 272" stroke="#0f172a" strokeWidth="1.1" opacity="0.7" />
+
+        {/* Center-Mid Submerged Outcrop Shelf */}
+        <path
+          d="M 41 196 Q 52 189 63 196 L 59 208 Q 52 213 44 208 Z"
+          fill="url(#abyssWallGrad)"
+          opacity="0.88"
+        />
+        <path
+          d="M 42 196 Q 52 191 62 196 Q 52 200 42 196 Z"
+          fill="url(#abyssLedgeTop)"
+          opacity="0.85"
         />
 
         {/* Swaying Algae & Seaweed Ribbons Along Reef Shelves */}
@@ -238,8 +269,8 @@ export const UnderwaterBackground = () => (
       ))}
     </div>
 
-    {/* === 4. Warm Sandy Ocean Floor, Ripples, Stones & Seabed Life (y: 76% - 100%) === */}
-    <svg className="absolute bottom-0 left-0 w-full h-[24%] z-10" viewBox="0 0 200 100" preserveAspectRatio="none">
+    {/* === 4. Warm Sandy Ocean Floor, Ripples, Stones & Seabed Life (y: 82% - 100%) === */}
+    <svg className="absolute bottom-0 left-0 w-full h-[18%] z-10" viewBox="0 0 200 100" preserveAspectRatio="none">
       <defs>
         <linearGradient id="deepSandBack" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#5b4e3b" />
@@ -391,14 +422,23 @@ export const GiantOctopusBreachSVG = ({
     <div className="translate-x-[17%] -translate-y-[15%] pointer-events-none">
       <ShipwreckExteriorHullBreachSVG isOpen={isDefeated}>
         <div
-          className={`flex items-end justify-center transition-all duration-700 ease-in-out ${
+          data-octopus-flee={isDefeated ? 'true' : undefined}
+          className={`flex items-end justify-center relative ${
             isDefeated
-              ? 'pointer-events-none translate-x-16 -translate-y-2 rotate-12 opacity-40 scale-75'
-              : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[20%] ${
+              ? 'pointer-events-none animate-octopus-flee'
+              : `pointer-events-auto cursor-pointer hover:scale-110 translate-y-[20%] transition-all duration-700 ease-in-out ${
                   isMurkyFar ? 'opacity-80 scale-95' : 'animate-bob'
                 }`
           }`}
         >
+          {isDefeated && (
+            <div
+              aria-hidden="true"
+              className="absolute -right-6 -bottom-2 text-[14cqw] opacity-80 animate-ping pointer-events-none"
+            >
+              💨
+            </div>
+          )}
           <span
             role="img"
             aria-label="Giant Octopus"

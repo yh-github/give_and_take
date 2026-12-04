@@ -468,7 +468,7 @@
   }
 }
 .animate-witch-descend {
-  animation: witchDescend 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: witchDescend 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes magicParticle {
@@ -654,5 +654,136 @@
 }
 .animate-waterline-slosh {
   animation: waterlineSlosh 4.5s ease-in-out infinite;
+}
+
+/* === Giant Octopus Escape & Transformation Cinematic === */
+@keyframes octopusFlee {
+  0% {
+    transform: translate3d(0, 20%, 0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  18% {
+    transform: translate3d(-4cqw, 8%, 0) scale(1.06) rotate(-6deg);
+    opacity: 1;
+  }
+  58% {
+    transform: translate3d(-24cqw, -26cqw, 0) scale(0.76) rotate(-18deg);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(-44cqw, -56cqw, 0) scale(0.38) rotate(-32deg);
+    opacity: 0;
+  }
+}
+.animate-octopus-flee {
+  animation: octopusFlee 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes spellBoltMove {
+  0% {
+    left: var(--sx);
+    top: var(--sy);
+    transform: translate(-50%, -50%) scale(0.65);
+    opacity: 0.25;
+  }
+  15% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 1;
+  }
+  85% {
+    transform: translate(-50%, -50%) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    left: var(--ex);
+    top: var(--ey);
+    transform: translate(-50%, -50%) scale(1.55);
+    opacity: 0.15;
+  }
+}
+.animate-spell-bolt {
+  animation: spellBoltMove 0.8s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+@keyframes spellBeamDraw {
+  0% {
+    stroke-dashoffset: 100;
+    opacity: 0.15;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  85% {
+    stroke-dashoffset: 0;
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.animate-spell-beam {
+  stroke-dasharray: 100;
+  animation: spellBeamDraw 0.85s ease-out forwards;
+}
+
+@keyframes heroBurstRing {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35);
+    opacity: 0.2;
+  }
+  40% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.65);
+    opacity: 0;
+  }
+}
+.animate-hero-burst-ring {
+  animation: heroBurstRing 1.2s ease-out forwards;
+}
+
+@keyframes airBarVanish {
+  0% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+    filter: brightness(1);
+  }
+  25% {
+    transform: translate(-50%, -2px) scale(1.14);
+    opacity: 1;
+    filter: brightness(1.6) drop-shadow(0 0 14px rgba(56, 189, 248, 0.95));
+  }
+  100% {
+    transform: translate(-50%, -22px) scale(0.45);
+    opacity: 0;
+    filter: brightness(1.9) blur(2px);
+  }
+}
+.animate-air-bar-vanish {
+  animation: airBarVanish 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes airBarAppear {
+  0% {
+    transform: translate(-50%, -22px) scale(0.5);
+    opacity: 0;
+    filter: brightness(1.8) drop-shadow(0 0 14px rgba(56, 189, 248, 0.95));
+  }
+  55% {
+    transform: translate(-50%, 3px) scale(1.12);
+    opacity: 1;
+    filter: brightness(1.35) drop-shadow(0 0 10px rgba(56, 189, 248, 0.75));
+  }
+  100% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+.animate-air-bar-appear {
+  animation: airBarAppear 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 

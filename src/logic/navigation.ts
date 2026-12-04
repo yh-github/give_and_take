@@ -130,8 +130,8 @@ export const inferTargetZone = (
     return 9;
   }
   if (level?.id === 'underwater') {
-    if (targetY < 46) return 1;
-    if (targetY < 75) return 2;
+    if (targetY < 37) return 1;
+    if (targetY < 61) return 2;
     return 3;
   }
   if (level?.id === 'shipwreck') {

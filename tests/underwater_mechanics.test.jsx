@@ -161,9 +161,23 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
             expect(clams.length).toBeGreaterThanOrEqual(2);
             const allReqs = new Set(puzzle.puzzleEntities.flatMap(e => e.requires || []));
             const realClam = clams.some(c => c.reward && allReqs.has(c.reward));
-            const decoyClam = clams.some(c => !c.reward || !allReqs.has(c.reward));
+            const trapOrDecoyClam = clams.some(
+              c =>
+                !c.reward ||
+                !allReqs.has(c.reward) ||
+                (c.requires.length >= 2 && ((c.rewardCount || 1) === 6 || (c.rewardCount || 1) === 1))
+            );
             expect(realClam).toBe(true);
-            expect(decoyClam).toBe(true);
+            expect(trapOrDecoyClam).toBe(true);
+          }
+
+          if (targetSteps >= 7) {
+            const gleamingSet = new Set(['pearl', 'gem', 'abyssal_pearl', 'trident']);
+            const mermaid3 = puzzle.puzzleEntities.find(e => e.id === 'mermaid_3');
+            const mermaidRelicReqs = (mermaid3?.requires || []).filter(r => gleamingSet.has(r));
+            expect(mermaidRelicReqs.length).toBe(1);
+            expect(mermaid3?.requires).not.toContain('anchor_key');
+            expect(mermaid3?.requires).not.toContain('shell');
           }
 
           const airCheck = verifyUnderwaterAirSolvability(underwater, puzzle);
@@ -251,13 +265,14 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(getUnderwaterInspectRadius(['blowfish', 'blowfish'])).toBe(46);
       expect(getUnderwaterInspectRadius(['blowfish', 'blowfish', 'blowfish', 'blowfish'])).toBe(58);
 
-      // Sea Witch & Captain's Chest are murky when distant and unlit
-      expect(isEntityMurkyFar(underwaterLevel, { id: 'sea_witch' }, { x: 50, y: 63 }, heroPos)).toBe(true);
+      // Sea Witch & Captain's Chest are murky when distant and unlit; Giant Octopus is always clear
+      expect(isEntityMurkyFar(underwaterLevel, { id: 'sea_witch' }, { x: 50, y: 58 }, heroPos)).toBe(true);
+      expect(isEntityMurkyFar(underwaterLevel, { id: 'giant_octopus' }, { x: 72, y: 90 }, heroPos)).toBe(false);
       expect(isEntityMurkyFar(shipwreckLevel, { id: 'captains_chest' }, { x: 81, y: 23 }, { x: 11, y: 69 })).toBe(true);
 
-      // Carrying 2 Lanternfish illuminates the Sea Witch at distance 43 (<= 46)
+      // Carrying 2 Lanternfish illuminates the Sea Witch at distance 38 (<= 46)
       expect(
-        isEntityMurkyFar(underwaterLevel, { id: 'sea_witch' }, { x: 50, y: 63 }, heroPos, {
+        isEntityMurkyFar(underwaterLevel, { id: 'sea_witch' }, { x: 50, y: 58 }, heroPos, {
           inventory: ['blowfish', 'blowfish']
         })
       ).toBe(false);
@@ -489,6 +504,67 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
         />
       );
       expect(screen.queryByTestId('heavy-air-badge')).toBeNull();
+    });
+
+    it('animates AirIndicator out on transform and back in on revert, and supports 6 clams + greedy bundle traps on Expert', () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const underwater = LEVEL_REGISTRY.underwater;
+
+      const expertA = generateUnderwaterPuzzle(underwater, 8, 6, 'expert-variety-a');
+      const expertB = generateUnderwaterPuzzle(underwater, 8, 6, 'expert-variety-b');
+      expect(expertA).not.toBeNull();
+      expect(expertB).not.toBeNull();
+      expect(expertA.puzzleEntities.filter(e => e.id.startsWith('clam_')).length).toBe(6);
+      const hasGreedyBundleTrap = expertA.puzzleEntities.some(
+        e => (e.requires || []).length === 2 && e.reward === 'doubloon' && e.rewardCount === 6
+      );
+      expect(hasGreedyBundleTrap).toBe(true);
+
+      const coordsA = expertA.puzzleEntities.filter(e => e.zone === 3 && !e.isGoal).map(e => `${e.x},${e.y}`).join('|');
+      const coordsB = expertB.puzzleEntities.filter(e => e.zone === 3 && !e.isGoal).map(e => `${e.x},${e.y}`).join('|');
+      expect(coordsA).not.toBe(coordsB);
+
+      const { rerender } = render(
+        <AirIndicator
+          air={18}
+          level={underwater}
+          isTransformed={false}
+          isHeavy={false}
+          onSwimToSurface={() => {}}
+        />
+      );
+      expect(screen.getByTestId('air-indicator').getAttribute('data-air-transition')).toBe('idle');
+
+      rerender(
+        <AirIndicator
+          air={18}
+          level={underwater}
+          isTransformed={true}
+          isHeavy={false}
+          onSwimToSurface={() => {}}
+        />
+      );
+      expect(screen.getByTestId('air-indicator').getAttribute('data-air-transition')).toBe('disappearing');
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(screen.queryByTestId('air-indicator')).toBeNull();
+
+      rerender(
+        <AirIndicator
+          air={20}
+          level={underwater}
+          isTransformed={false}
+          isHeavy={false}
+          onSwimToSurface={() => {}}
+        />
+      );
+      expect(screen.getByTestId('air-indicator').getAttribute('data-air-transition')).toBe('appearing');
+      act(() => {
+        vi.advanceTimersByTime(900);
+      });
+      expect(screen.getByTestId('air-indicator').getAttribute('data-air-transition')).toBe('idle');
+      vi.useRealTimers();
     });
 
     it('renders GiantOctopusBreachSVG, SeabedSandMoundSVG, and legacy SunkenVaultSVG cleanly', () => {

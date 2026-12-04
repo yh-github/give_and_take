@@ -722,7 +722,9 @@ export const ShipwreckExteriorHullBreachSVG = ({
     {children && (
       <div
         data-testid="shipwreck-breach-clip"
-        className="absolute left-[-16%] top-[-25%] bottom-[16%] w-[100%] flex items-end justify-center z-10 overflow-hidden"
+        className={`absolute left-[-16%] top-[-25%] bottom-[16%] w-[100%] flex items-end justify-center z-10 ${
+          isOpen ? 'overflow-visible' : 'overflow-hidden'
+        }`}
       >
         {children}
       </div>
