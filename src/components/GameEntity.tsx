@@ -512,6 +512,7 @@ export function GameEntity({
                     <level.RockComponent 
                       isDefeated={isDefeated} 
                       isAlerting={isAlerting} 
+                      isSqueezeAlert={isAlerting && alertReason === 'squeeze'}
                       isBreaking={Boolean(breakingRockIds[ent.id])} 
                       isCracking={Boolean(crackingRockIds[ent.id])}
                       maxPhases={maxPhases}
@@ -764,7 +765,7 @@ export function GameEntity({
             </div>
           </div>
         </div>
-        {ent.isGatekeeper && isAlerting && (
+        {ent.isGatekeeper && isAlerting && alertReason !== 'squeeze' && (
           <div className="absolute -bottom-5 bg-red-700 text-white text-xs font-bold px-2 py-0.5 rounded border border-red-900 shadow-md scale-110 z-30">
             {dict.blocked}
           </div>

@@ -1347,6 +1347,7 @@ function buildSegmentedCaveRocks(
 export interface CaveRockSVGProps {
   isDefeated?: boolean;
   isAlerting?: boolean;
+  isSqueezeAlert?: boolean;
   isBreaking?: boolean;
   isCracking?: boolean;
   maxPhases?: number;
@@ -1381,6 +1382,7 @@ export interface CaveRockSVGProps {
 export const CaveRockSVG = memo(({
   isDefeated = false,
   isAlerting = false,
+  isSqueezeAlert = false,
   isBreaking = false,
   isCracking = false,
   maxPhases = 1,
@@ -1520,6 +1522,49 @@ export const CaveRockSVG = memo(({
                       heroPos,
                       yScale,
                       4
+                    )}
+                    {isSqueezeAlert && (
+                      <g data-testid="rock-squeeze-cue" className="animate-pulse">
+                        {/* Purely visual narrow-gap pinch bars & opposing inward chevrons (no text) */}
+                        <line
+                          x1={cx - slotW * 0.42}
+                          y1={16}
+                          x2={cx - slotW * 0.42}
+                          y2={54}
+                          stroke="#f87171"
+                          strokeWidth="2.8"
+                          strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        <line
+                          x1={cx + slotW * 0.42}
+                          y1={16}
+                          x2={cx + slotW * 0.42}
+                          y2={54}
+                          stroke="#f87171"
+                          strokeWidth="2.8"
+                          strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        <path
+                          d={`M ${cx - slotW * 0.36} 27 L ${cx - 5} 35 L ${cx - slotW * 0.36} 43`}
+                          fill="none"
+                          stroke="#fbbf24"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        <path
+                          d={`M ${cx + slotW * 0.36} 27 L ${cx + 5} 35 L ${cx + slotW * 0.36} 43`}
+                          fill="none"
+                          stroke="#fbbf24"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      </g>
                     )}
                   </g>
                 );
@@ -1685,6 +1730,18 @@ export const CaveRockSVG = memo(({
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
+                  {isSqueezeAlert && (brokenSet.has(idx - 1) || brokenSet.has(idx + 1)) && (
+                    <polygon
+                      points={polyPtsStr}
+                      fill="none"
+                      stroke="#ef4444"
+                      strokeWidth="3.2"
+                      strokeOpacity="0.9"
+                      strokeLinejoin="round"
+                      className="animate-pulse"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
 
                   {isBreakingThis && (
                     <g>

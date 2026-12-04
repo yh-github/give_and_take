@@ -6,6 +6,8 @@ import LEVEL_REGISTRY from '../src/levels/index.js';
 import STRINGS from '../src/strings.js';
 import { UNDERGROUND_PRESETS } from '../src/levels/cave_shared/presets.js';
 import { generateUndergroundPuzzle } from '../src/levels/underground/generator.js';
+import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
+import { getSegmentedRockSegmentCenter } from '../src/logic/visibility.js';
 import { GameInstance } from '../src/components/GameInstance.jsx';
 
 describe('Underground Cave Extended UI & Stress Suite', () => {
@@ -381,5 +383,111 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
       vi.advanceTimersByTime(100);
     });
     expect(droppedPickaxes[0].textContent).toContain('🎒');
+  });
+
+  it('inspects visible creatures across 1-broken rock without moving and shows visual-only squeeze cue when clicking past the breach', async () => {
+    const level = LEVEL_REGISTRY.underground;
+    const basePuzzle = getSharedNormalPuzzle();
+    const rockLeft = basePuzzle.puzzleEntities.find(e => e.id === 'rock_left_1');
+    expect(rockLeft).toBeDefined();
+
+    const gapCenter = getSegmentedRockSegmentCenter(rockLeft, 1, CAVE_WALL_VERTICES);
+    // Ensure a Zone 2 creature is squarely visible right behind broken segment 1
+    const z2Creature = basePuzzle.puzzleEntities.find(e => e.zone === 2 && !e.isPreset && !e.isGatekeeper);
+    expect(z2Creature).toBeDefined();
+    z2Creature.x = gapCenter.x;
+    z2Creature.y = 31;
+    z2Creature.requires = ['apple'];
+    z2Creature.reqType = 'OR';
+
+    const { container } = render(
+      <GameInstance
+        level={level}
+        targetSteps={basePuzzle.settings.targetSteps}
+        numDiggers={basePuzzle.settings.numDiggers}
+        deepCaveSettings={basePuzzle.settings}
+        savedState={{
+          levelId: 'underground',
+          targetSteps: basePuzzle.settings.targetSteps,
+          numDiggers: basePuzzle.settings.numDiggers,
+          settings: basePuzzle.settings,
+          puzzle: basePuzzle,
+          inventory: ['cheese'],
+          unlockedZones: [1],
+          defeated: ['rock_left_1#s1'],
+          pathHistory: [{ x: 40, y: 17, zone: 1 }]
+        }}
+        lang="en"
+      />
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+
+    const heroContainer = screen.getByText('🤠').closest('[class*="transform"]');
+    expect(heroContainer.style.left).toBe('40%');
+    expect(heroContainer.style.top).toBe('17%');
+
+    // 1. Click inside the broken gap (`gapCenter`) -> smoothly walks hero right up to the breach centered on segment 1
+    const innerMap = heroContainer.parentElement;
+    vi.spyOn(innerMap, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 1000,
+      right: 400,
+      bottom: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => {}
+    });
+
+    await act(async () => {
+      fireEvent.click(innerMap, {
+        clientX: (gapCenter.x / 100) * 400,
+        clientY: (gapCenter.y / 100) * 1000
+      });
+      vi.advanceTimersByTime(1000);
+    });
+
+    const heroAfterPeekX = parseFloat(heroContainer.style.left);
+    const heroAfterPeekY = parseFloat(heroContainer.style.top);
+    expect(Math.abs(heroAfterPeekX - gapCenter.x)).toBeLessThan(1.5);
+    expect(heroAfterPeekY).toBeGreaterThan(17);
+    expect(heroAfterPeekY).toBeLessThan(20.5);
+    expect(container.querySelector('[data-testid="rock-squeeze-cue"]')).toBeNull();
+
+    // 2. Now Zone 2 creature is visible through the gap; clicking it with empty hands shows requirement without moving hero or flashing BLOCKED!
+    const z2El = screen.getByTestId(`entity-${z2Creature.id}`);
+    expect(z2El.className).not.toContain('opacity-0');
+    const preInspectLeft = heroContainer.style.left;
+    const preInspectTop = heroContainer.style.top;
+    await act(async () => {
+      fireEvent.click(z2El);
+      vi.advanceTimersByTime(300);
+    });
+
+    expect(heroContainer.style.left).toBe(preInspectLeft);
+    expect(heroContainer.style.top).toBe(preInspectTop);
+    expect(screen.queryByText(STRINGS.en.blocked)).toBeNull();
+    expect(z2El.textContent).toContain('🍎');
+
+    // 3. Click unoccupied lit floor beyond the gap (y=26%) -> keeps hero at breach and shows purely visual squeeze cue (zero words!)
+    await act(async () => {
+      fireEvent.click(innerMap, {
+        clientX: (gapCenter.x / 100) * 400,
+        clientY: 260
+      });
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(screen.getByTestId('rock-squeeze-cue')).toBeDefined();
+    expect(screen.queryByText(STRINGS.en.blocked)).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(container.querySelector('[data-testid="rock-squeeze-cue"]')).toBeNull();
   });
 });

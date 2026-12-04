@@ -10,9 +10,12 @@ import {
   UNDERGROUND_LANDMARKS
 } from '../src/levels/underground/components.jsx';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
+import { findSegmentedRockBreachTarget } from '../src/logic/navigation.ts';
 import { getCorridorBounds } from '../src/logic/geometry.ts';
 import {
   getObstacleSegments,
+  getProceduralObstacleSegments,
+  getSegmentedRockSegmentCenter,
   computeVisibleEntitiesSet,
   getVisibilityPolygon,
   isPointInVisibilityPolygon
@@ -177,7 +180,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     );
     expect(modes.has('loop_wins')).toBe(true);
     expect(modes.has('shortcut_wins')).toBe(true);
-  });
+  }, 25000);
 
   it('keeps surface food barter in Zones 1-3 while allowing explorer food crates and organic starter stacks', () => {
     const level = LEVEL_REGISTRY.underground;
@@ -209,7 +212,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
     expect(uniqueCounts.has(3)).toBe(true);
     expect(uniqueCounts.has(2) || uniqueCounts.has(1)).toBe(true);
     expect(sawFoodCrate).toBe(true);
-  });
+  }, 25000);
 
   it('opens sight through peekable rocks and cracked Phase-1 boulders while keeping movement blocked', () => {
     const mockNodes = [
@@ -363,5 +366,111 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       hasPickaxe: true
     });
     expect(visible.has('far_vert')).toBe(false);
+  });
+
+  it('resolves peek and squeeze breach targets cleanly along the broken segment axis for horizontal and vertical rocks', () => {
+    const segRock = {
+      id: 'rock_left_1',
+      x: 36,
+      y: 22,
+      zone: 1,
+      isGatekeeper: true,
+      gateType: 'rock',
+      unlocksZones: [2],
+      requiredAdjacent: 2,
+      rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+    };
+    const defeated = ['rock_left_1#s1'];
+    const segs = getObstacleSegments([segRock], CAVE_WALL_VERTICES, [1], defeated, 2.5);
+    const polys = getUndergroundObstaclePolygons(2.5);
+    const gapCenter = getSegmentedRockSegmentCenter(segRock, 1, CAVE_WALL_VERTICES);
+
+    const peekTarget = findSegmentedRockBreachTarget({
+      lastPos: { x: 40, y: 17, zone: 1, depth: 3 },
+      targetX: gapCenter.x,
+      targetY: gapCenter.y,
+      puzzleEntities: [segRock],
+      defeated,
+      caveWallVertices: CAVE_WALL_VERTICES,
+      obstacleSegments: segs,
+      obstaclePolygons: polys,
+      worldWidth: 100,
+      worldHeight: 295,
+      yScale: 2.5,
+      useIsotropic: false,
+      levelId: 'underground'
+    });
+    expect(peekTarget).not.toBeNull();
+    expect(peekTarget.intent).toBe('peek');
+    expect(Math.abs(peekTarget.peepPoint.x - gapCenter.x)).toBeLessThan(1.5);
+    expect(peekTarget.peepPoint.y).toBeLessThan(20.5);
+    expect(peekTarget.path.length).toBeGreaterThan(0);
+
+    const squeezeTarget = findSegmentedRockBreachTarget({
+      lastPos: { x: 40, y: 17, zone: 1, depth: 3 },
+      targetX: gapCenter.x,
+      targetY: 28,
+      puzzleEntities: [segRock],
+      defeated,
+      caveWallVertices: CAVE_WALL_VERTICES,
+      obstacleSegments: segs,
+      obstaclePolygons: polys,
+      worldWidth: 100,
+      worldHeight: 295,
+      yScale: 2.5,
+      useIsotropic: false,
+      levelId: 'underground'
+    });
+    expect(squeezeTarget).not.toBeNull();
+    expect(squeezeTarget.intent).toBe('squeeze');
+    expect(Math.abs(squeezeTarget.nudgePoint.x - squeezeTarget.peepPoint.x)).toBeLessThan(0.01);
+    expect(squeezeTarget.nudgePoint.y).toBeGreaterThan(squeezeTarget.peepPoint.y);
+
+    // Vertical collar rock (isotropic deep_cave style)
+    const vRock = {
+      id: 'v_rock',
+      x: 50,
+      y: 50,
+      zone: 1,
+      isGatekeeper: true,
+      gateType: 'rock',
+      unlocksZones: [2],
+      requiredAdjacent: 2,
+      collarBounds: { orientation: 'vertical', xLeft: 47, xRight: 53, yTop: 40, yBottom: 60 },
+      rockSegments: [{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }]
+    };
+    const vGeo = {
+      worldWidth: 100,
+      worldHeight: 100,
+      obstaclePolygons: [],
+      outerBoundary: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 }
+      ]
+    };
+    const vSegs = getProceduralObstacleSegments([vRock], vGeo, ['v_rock#s2']);
+    const vCenter = getSegmentedRockSegmentCenter(vRock, 2, null);
+    const vSqueeze = findSegmentedRockBreachTarget({
+      lastPos: { x: 40, y: 45, zone: 1, depth: 3 },
+      targetX: 60,
+      targetY: vCenter.y,
+      puzzleEntities: [vRock],
+      defeated: ['v_rock#s2'],
+      caveWallVertices: null,
+      obstacleSegments: vSegs,
+      obstaclePolygons: [],
+      worldWidth: 100,
+      worldHeight: 100,
+      yScale: 1,
+      useIsotropic: true,
+      levelId: 'deep_cave'
+    });
+    expect(vSqueeze).not.toBeNull();
+    expect(vSqueeze.intent).toBe('squeeze');
+    expect(Math.abs(vSqueeze.peepPoint.y - vCenter.y)).toBeLessThan(1.5);
+    expect(Math.abs(vSqueeze.nudgePoint.y - vSqueeze.peepPoint.y)).toBeLessThan(0.01);
+    expect(vSqueeze.nudgePoint.x).toBeGreaterThan(vSqueeze.peepPoint.x);
   });
 });

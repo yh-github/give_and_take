@@ -11,6 +11,7 @@ import {
 } from './rules.ts';
 import type {
   CaveWallVertices,
+  CollarBounds,
   MapNode,
   ObstacleSegment,
   Point2D,
@@ -250,6 +251,49 @@ function resolveCorridorXBounds(
     return node.x < 50 ? { minX: 16, maxX: 49 } : { minX: 51, maxX: 82 };
   }
   return { minX: 31, maxX: 69 };
+}
+
+/**
+ * Single source of truth for a gatekeeper/rock barrier's logical bounding box.
+ */
+export function getRockCollarExtent(
+  node: Pick<MapNode, 'x' | 'y'> & { collarBounds?: CollarBounds | null },
+  caveWallVertices?: CaveWallVertices | null
+): CollarBounds {
+  if (node.collarBounds) {
+    return node.collarBounds;
+  }
+  const { minX, maxX } = resolveCorridorXBounds(node, caveWallVertices);
+  return {
+    orientation: 'horizontal',
+    xLeft: minX,
+    xRight: maxX,
+    yTop: node.y - 1.5,
+    yBottom: node.y + 1.5
+  };
+}
+
+/**
+ * Computes the logical center point of segment `segmentIndex` in a segmented rock barrier.
+ */
+export function getSegmentedRockSegmentCenter(
+  node: Pick<MapNode, 'x' | 'y'> & Pick<PuzzleEntity, 'collarBounds' | 'rockSegments'>,
+  segmentIndex: number,
+  caveWallVertices?: CaveWallVertices | null
+): Point2D {
+  const cb = getRockCollarExtent(node, caveWallVertices);
+  const segCount = Math.max(1, node.rockSegments?.length || 4);
+  const idx = Math.max(0, Math.min(segCount - 1, segmentIndex));
+  if (cb.orientation === 'vertical') {
+    return {
+      x: (cb.xLeft + cb.xRight) * 0.5,
+      y: cb.yTop + ((idx + 0.5) / segCount) * (cb.yBottom - cb.yTop)
+    };
+  }
+  return {
+    x: cb.xLeft + ((idx + 0.5) / segCount) * (cb.xRight - cb.xLeft),
+    y: (cb.yTop + cb.yBottom) * 0.5
+  };
 }
 
 /**

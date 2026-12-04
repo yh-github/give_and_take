@@ -39,12 +39,18 @@ import {
   type UndergroundSettings
 } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
-import { computeNavigationPath, computeWaypoints, inferTargetZone } from '../logic/navigation.ts';
+import {
+  computeNavigationPath,
+  computeWaypoints,
+  findSegmentedRockBreachTarget,
+  inferTargetZone
+} from '../logic/navigation.ts';
 import {
   computeVisibleEntitiesSet,
   getVisibilityPolygon,
   getObstacleSegments,
   getProceduralObstacleSegments,
+  getSegmentedRockSegmentCenter,
   isPointInVisibilityPolygon
 } from '../logic/visibility.ts';
 import { findGlobalPath } from '../logic/pathfinding.ts';
@@ -1844,6 +1850,21 @@ export function GameInstance({
     }, 1800);
   }, [scheduleTimeout]);
 
+  const triggerSqueezeFeedback = useCallback((rockId: string, nudgePt: Point2D, rockZone: number) => {
+    setAlertEntityId(rockId);
+    setAlertReason('squeeze');
+    setMoveDurationMs(140);
+    setTempPlayerPos({ x: nudgePt.x, y: nudgePt.y, depth: 3, zone: rockZone });
+    scheduleTimeout(() => {
+      setMoveDurationMs(170);
+      setTempPlayerPos(null);
+    }, 150);
+    scheduleTimeout(() => {
+      setAlertEntityId(prev => (prev === rockId ? null : prev));
+      setAlertReason(prev => (prev === 'squeeze' ? null : prev));
+    }, 1050);
+  }, [scheduleTimeout]);
+
   const getGameStatePayload = useCallback((compact = false) => {
     if (!puzzle) return null;
     return createSavePayload({
@@ -3277,6 +3298,7 @@ export function GameInstance({
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
 
     if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden') {
+      const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
       let isValidClick = true;
 
       if (level.mechanics.isCaveType && polyPoints) {
@@ -3289,8 +3311,42 @@ export function GameInstance({
         }
       }
 
+      const resolveBreachClick = () =>
+        level.mechanics.isCaveType && puzzle
+          ? findSegmentedRockBreachTarget({
+              lastPos: pathHistory[pathHistory.length - 1],
+              targetX,
+              targetY,
+              puzzleEntities: puzzle.puzzleEntities,
+              defeated,
+              caveWallVertices: useIsotropic ? null : CAVE_WALL_VERTICES,
+              obstacleSegments,
+              obstaclePolygons,
+              worldWidth,
+              worldHeight: effectiveWorldH,
+              yScale,
+              useIsotropic,
+              levelId: level.id
+            })
+          : null;
+
+      let directPeekBreach = null;
+      if (!isValidClick && level.mechanics.isCaveType && puzzle) {
+        const candidateBreach = resolveBreachClick();
+        if (
+          candidateBreach &&
+          candidateBreach.intent === 'peek' &&
+          (!visibleEntitiesSet || visibleEntitiesSet.has(candidateBreach.rock.id))
+        ) {
+          directPeekBreach = candidateBreach;
+          isValidClick = true;
+        }
+      }
+
       const indicatorId = Date.now();
-      setClickIndicator({ x: targetX, y: targetY, isValid: isValidClick, id: indicatorId });
+      const indicatorX = directPeekBreach ? directPeekBreach.peepPoint.x : targetX;
+      const indicatorY = directPeekBreach ? directPeekBreach.peepPoint.y : targetY;
+      setClickIndicator({ x: indicatorX, y: indicatorY, isValid: isValidClick, id: indicatorId });
       scheduleTimeout(() => {
         setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
       }, 750);
@@ -3303,7 +3359,7 @@ export function GameInstance({
       }
 
       const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
+      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
 
       if (dolphinStateRef.current === 'idle_deep') {
         startDolphinReturn(false);
@@ -3313,8 +3369,31 @@ export function GameInstance({
       const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
       const targetZone = inferTargetZone(level, targetX, targetY, currentZone);
 
-      const newPath = navigateTo(targetX, targetY, targetZone, 3, false);
+      const startP = pathHistory[pathHistory.length - 1];
+      const newPath = directPeekBreach
+        ? directPeekBreach.path
+        : navigateTo(targetX, targetY, targetZone, 3, false);
+
       if (!newPath || newPath.length === 0) {
+        if (directPeekBreach) return; // Already centered in the peek spot
+        const blockedBreach = resolveBreachClick();
+        if (blockedBreach) {
+          setClickIndicator(
+            blockedBreach.path.length > 0
+              ? { x: blockedBreach.peepPoint.x, y: blockedBreach.peepPoint.y, isValid: true, id: indicatorId }
+              : null
+          );
+          if (blockedBreach.path.length > 0) {
+            saveHistory();
+            const completed = await walkWaypointsStepByStep(blockedBreach.path, startP, wasFullBeforeMove);
+            if (!completed) return;
+            setIsAnimatingLoot(false);
+          }
+          if (blockedBreach.intent === 'squeeze') {
+            triggerSqueezeFeedback(blockedBreach.rock.id, blockedBreach.nudgePoint, blockedBreach.rock.zone);
+          }
+          return;
+        }
         if (level.mechanics.hasWalls || level.mechanics.isCaveType) {
           setClickIndicator({ x: targetX, y: targetY, isValid: false, id: indicatorId });
         }
@@ -3323,7 +3402,6 @@ export function GameInstance({
 
       saveHistory();
 
-      const startP = pathHistory[pathHistory.length - 1];
       triggerAirLossBubbles(startP.x, startP.y, wasFullBeforeMove);
 
       const completed = await walkWaypointsStepByStep(newPath, startP, wasFullBeforeMove);
@@ -3484,6 +3562,21 @@ export function GameInstance({
     }
 
     if ((level.id !== 'underwater' && level.id !== 'shipwreck' && !unlockedZones.includes(entity.zone) && !isReverseAccess) || isBlockedByTransformation) {
+      // In cave levels, clicking a visible creature across a barrier with empty hands shows what it wants without moving or blocking
+      if (
+        level.mechanics.isCaveType &&
+        !isBlockedByTransformation &&
+        !entity.isPreset &&
+        selectedItemTypes.length === 0 &&
+        !defeated.includes(entity.id) &&
+        entity.requires &&
+        entity.requires.length > 0
+      ) {
+        setSelectedRockSegment(null);
+        setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
+        return;
+      }
+
       setSelectedItemTypes([]);
       setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
 
@@ -3493,6 +3586,42 @@ export function GameInstance({
             ent.isGatekeeper && !defeated.includes(ent.id) &&
             (ent.unlocksZones?.includes(entity.zone) || (ent.zone === entity.zone && ent.unlocksZones?.some(z => unlockedZones.includes(z))))
           ).sort((a, b) => Math.abs(a.y - pathHistory[pathHistory.length - 1].y) - Math.abs(b.y - pathHistory[pathHistory.length - 1].y))[0] || entity);
+
+      if (level.mechanics.isCaveType && !isBlockedByTransformation) {
+        const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
+        const startPos = pathHistory[pathHistory.length - 1];
+        const breach = findSegmentedRockBreachTarget({
+          lastPos: startPos,
+          targetX: entity.x,
+          targetY,
+          puzzleEntities: puzzle.puzzleEntities,
+          defeated,
+          caveWallVertices: useIsotropic ? null : CAVE_WALL_VERTICES,
+          obstacleSegments,
+          obstaclePolygons,
+          worldWidth,
+          worldHeight: effectiveWorldH,
+          yScale,
+          useIsotropic,
+          levelId: level.id
+        });
+        if (breach) {
+          if (breach.path.length > 0) {
+            saveHistory();
+            const completed = await walkWaypointsStepByStep(breach.path, startPos, wasFullBeforeMove);
+            if (!completed) return;
+            setIsAnimatingLoot(false);
+          }
+          triggerSqueezeFeedback(breach.rock.id, breach.nudgePoint, breach.rock.zone);
+          return;
+        }
+        setAlertReason(null);
+        setAlertEntityId(targetAlert.id);
+        scheduleTimeout(() => {
+          setAlertEntityId(null);
+        }, ALERT_DURATION_MS);
+        return;
+      }
 
       if (useIsotropic && !isBlockedByTransformation) {
         setAlertEntityId(targetAlert.id);
@@ -3530,12 +3659,6 @@ export function GameInstance({
       return;
     }
 
-    const isOctopusGoal = entity.id === 'giant_octopus';
-    const targetX = isOctopusGoal ? 54 : entity.x;
-    const approachY = isOctopusGoal ? 89 : targetY;
-    const lastPos = pathHistory[pathHistory.length - 1];
-    const distToEntity = lastPos ? Math.hypot(entity.x - lastPos.x, targetY - lastPos.y) : Infinity;
-
     const segmentedRock = isSegmentedRock(entity);
     const brokenSegIndices = segmentedRock ? getBrokenRockSegmentIndices(entity, defeated) : [];
     const targetSegIndex = segmentedRock
@@ -3544,6 +3667,15 @@ export function GameInstance({
           : (pickDefaultRockSegmentIndex(entity, defeated) ?? -1))
       : -1;
     if (segmentedRock && targetSegIndex < 0) return;
+
+    const isOctopusGoal = entity.id === 'giant_octopus';
+    const segCenter = (segmentedRock && targetSegIndex >= 0)
+      ? getSegmentedRockSegmentCenter(entity, targetSegIndex, useIsotropic ? null : CAVE_WALL_VERTICES)
+      : null;
+    const targetX = isOctopusGoal ? 54 : (segCenter ? segCenter.x : entity.x);
+    const approachY = isOctopusGoal ? 89 : (segCenter ? segCenter.y : targetY);
+    const lastPos = pathHistory[pathHistory.length - 1];
+    const distToEntity = lastPos ? Math.hypot(entity.x - lastPos.x, targetY - lastPos.y) : Infinity;
     const targetSegmentSpec = segmentedRock
       ? (entity.rockSegments?.find(s => s.index === targetSegIndex) || null)
       : null;

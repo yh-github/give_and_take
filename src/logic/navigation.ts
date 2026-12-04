@@ -7,11 +7,13 @@ import type {
   PathfindingOptions,
   PathHistoryPoint,
   Point2D,
+  PuzzleEntity,
   Waypoint
 } from '../types/index.ts';
 import { getCorridorBounds } from './geometry.ts';
 import { checkPolygonCollision, findGlobalPath, isPointInPolygon } from './pathfinding.ts';
-import { checkCollision } from './visibility.ts';
+import { getBrokenRockSegmentIndices, isSegmentedRock, isSegmentedRockPassable } from './rules.ts';
+import { checkCollision, getRockCollarExtent, getSegmentedRockSegmentCenter } from './visibility.ts';
 import { isInShipwreckAirPocket } from '../levels/shipwreck/geometry.ts';
 
 /**
@@ -176,6 +178,234 @@ const mapPathToWaypoints = (
     zone
   }));
 
+export function resolveCaveNavigationConfig(
+  useIsotropic: boolean,
+  worldWidth = 100,
+  worldHeight = 250
+): { res: number; pathOpts: PathfindingOptions; pathBounds: { width: number; height: number } } {
+  const isCompact2DWorld = !useIsotropic && worldHeight <= 120;
+  const res = useIsotropic ? 2.5 : (isCompact2DWorld ? 1.5 : 2.5);
+  const pathOpts: PathfindingOptions = useIsotropic
+    ? { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
+    : isCompact2DWorld
+      ? { radius: 1.4, maxIters: 20000, cornerClearance: 0.9 }
+      : { radius: 2.2, maxIters: 25000, cornerClearance: 1.4 };
+  return { res, pathOpts, pathBounds: { width: worldWidth, height: worldHeight } };
+}
+
+export interface SegmentedRockBreachTarget {
+  rock: PuzzleEntity;
+  segmentIndex: number;
+  intent: 'peek' | 'squeeze';
+  breachCenter: Point2D;
+  peepPoint: Point2D;
+  nudgePoint: Point2D;
+  path: Waypoint[];
+}
+
+export interface FindSegmentedRockBreachParams {
+  lastPos: PathHistoryPoint | undefined;
+  targetX: number;
+  targetY: number;
+  puzzleEntities: readonly PuzzleEntity[];
+  defeated: readonly string[];
+  caveWallVertices?: CaveWallVertices | null;
+  obstacleSegments: readonly ObstacleSegment[];
+  obstaclePolygons: ReadonlyArray<readonly Point2D[]>;
+  worldWidth?: number;
+  worldHeight: number;
+  yScale: number;
+  useIsotropic: boolean;
+  levelId?: string;
+}
+
+/**
+ * Resolves clicks inside a broken rock gap (`peek`) or blocked clicks trying to cross
+ * an impassable segmented rock barrier (`squeeze`), snapping the hero cleanly in front
+ * of the broken breach on their current reachable side.
+ */
+export const findSegmentedRockBreachTarget = ({
+  lastPos,
+  targetX,
+  targetY,
+  puzzleEntities,
+  defeated,
+  caveWallVertices,
+  obstacleSegments,
+  obstaclePolygons,
+  worldWidth = 100,
+  worldHeight,
+  yScale,
+  useIsotropic,
+  levelId
+}: FindSegmentedRockBreachParams): SegmentedRockBreachTarget | null => {
+  if (!lastPos) return null;
+  const { res, pathOpts, pathBounds } = resolveCaveNavigationConfig(useIsotropic, worldWidth, worldHeight);
+  const startPt: Point2D = { x: lastPos.x, y: lastPos.y * yScale };
+
+  interface CandidateMatch {
+    rock: PuzzleEntity;
+    segmentIndex: number;
+    intent: 'peek' | 'squeeze';
+    breachCenter: Point2D;
+    peepPoint: Point2D;
+    nudgePoint: Point2D;
+    scoreDist: number;
+  }
+
+  const candidates: CandidateMatch[] = [];
+
+  for (const rock of puzzleEntities) {
+    if (!isSegmentedRock(rock) || defeated.includes(rock.id) || isSegmentedRockPassable(rock, defeated)) {
+      continue;
+    }
+    const broken = getBrokenRockSegmentIndices(rock, defeated);
+    if (broken.length === 0) continue;
+
+    const cb = getRockCollarExtent(rock, caveWallVertices);
+    const isVertical = cb.orientation === 'vertical';
+    const segCount = Math.max(1, rock.rockSegments!.length);
+
+    const minCross = isVertical ? cb.xLeft : cb.yTop;
+    const maxCross = isVertical ? cb.xRight : cb.yBottom;
+    const midCross = (minCross + maxCross) * 0.5;
+    const spanCross = maxCross - minCross;
+
+    const minAlong = isVertical ? cb.yTop : cb.xLeft;
+    const maxAlong = isVertical ? cb.yBottom : cb.xRight;
+    const segLen = (maxAlong - minAlong) / segCount;
+
+    const heroCross = isVertical ? lastPos.x : lastPos.y;
+    const targetCross = isVertical ? targetX : targetY;
+    const targetAlong = isVertical ? targetY : targetX;
+    const heroAlong = isVertical ? lastPos.y : lastPos.x;
+    const heroSide = heroCross <= midCross ? -1 : 1;
+
+    // 1. Direct click in/around a broken boulder gap => 'peek'
+    const nearCrossLip = Math.abs(targetCross - midCross) <= spanCross * 0.65 + (useIsotropic ? 2.2 : 1.3);
+    const insideAlongCorridor = targetAlong >= minAlong - 1.2 && targetAlong <= maxAlong + 1.2;
+
+    let intent: 'peek' | 'squeeze' | null = null;
+    let aimAlong = targetAlong;
+
+    if (nearCrossLip && insideAlongCorridor) {
+      const clickBroken = broken.find(idx => {
+        const c = minAlong + (idx + 0.5) * segLen;
+        return Math.abs(targetAlong - c) <= segLen * 0.85;
+      });
+      if (clickBroken !== undefined) {
+        intent = 'peek';
+        aimAlong = targetAlong;
+      }
+    }
+
+    // 2. Click on the opposite side of the rock from the hero => 'squeeze'
+    if (!intent) {
+      const oppositeSides = (heroCross - midCross) * (targetCross - midCross) < 0;
+      if (oppositeSides) {
+        const denom = targetCross - heroCross;
+        const t = Math.abs(denom) > 1e-6 ? (midCross - heroCross) / denom : 0.5;
+        const crossAtMid = heroAlong + t * (targetAlong - heroAlong);
+        if (crossAtMid >= minAlong - 4.0 && crossAtMid <= maxAlong + 4.0) {
+          intent = 'squeeze';
+          aimAlong = crossAtMid;
+        }
+      }
+    }
+
+    if (!intent) continue;
+
+    // Pick closest broken segment to the click/crossing coordinate
+    let bestSeg = broken[0];
+    let bestSegDist = Infinity;
+    for (const idx of broken) {
+      const center = minAlong + (idx + 0.5) * segLen;
+      const d = Math.abs(center - aimAlong);
+      if (d < bestSegDist) {
+        bestSegDist = d;
+        bestSeg = idx;
+      }
+    }
+
+    const breachCenter = getSegmentedRockSegmentCenter(rock, bestSeg, caveWallVertices);
+    const centerAlong = isVertical ? breachCenter.y : breachCenter.x;
+    const wallMargin = useIsotropic ? DEEP_CAVE_HERO_RADIUS * 0.85 : 2.1;
+    const alignedAlong = Math.max(minAlong + wallMargin, Math.min(maxAlong - wallMargin, centerAlong));
+
+    const facingEdge = heroSide < 0 ? minCross : maxCross;
+    const nudgeCross = heroSide < 0 ? minCross + (yScale > 1 ? 0.12 : 0.35) : maxCross - (yScale > 1 ? 0.12 : 0.35);
+
+    const offsets = isVertical
+      ? [1.2, 2.0, 2.8, 3.6]
+      : yScale > 1
+        ? [0.55, 0.95, 1.4, 2.0]
+        : [1.2, 2.0, 2.8, 3.6];
+
+    let chosenPeep: Point2D | null = null;
+    for (const d of offsets) {
+      const cross = facingEdge + heroSide * d;
+      const cand: Point2D = isVertical ? { x: cross, y: alignedAlong } : { x: alignedAlong, y: cross };
+      if (obstaclePolygons.some(poly => isPointInPolygon({ x: cand.x, y: cand.y * yScale }, poly))) {
+        continue;
+      }
+      const alreadyClose = Math.hypot(cand.x - lastPos.x, (cand.y - lastPos.y) * yScale) <= 0.45;
+      if (alreadyClose) {
+        chosenPeep = cand;
+        break;
+      }
+      const tryPath = findGlobalPath(
+        startPt,
+        { x: cand.x, y: cand.y * yScale },
+        obstacleSegments,
+        pathBounds,
+        obstaclePolygons,
+        res,
+        pathOpts
+      );
+      if (tryPath.length > 0) {
+        chosenPeep = cand;
+        break;
+      }
+    }
+
+    if (!chosenPeep) continue;
+
+    const nudgePoint: Point2D = isVertical ? { x: nudgeCross, y: alignedAlong } : { x: alignedAlong, y: nudgeCross };
+    candidates.push({
+      rock,
+      segmentIndex: bestSeg,
+      intent,
+      breachCenter,
+      peepPoint: chosenPeep,
+      nudgePoint,
+      scoreDist: Math.hypot(chosenPeep.x - lastPos.x, (chosenPeep.y - lastPos.y) * yScale)
+    });
+  }
+
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.scoreDist - b.scoreDist);
+  const picked = candidates[0];
+
+  const zone = inferTargetZone({ id: levelId || 'underground', mechanics: { isCaveType: true, useIsotropicCoords: useIsotropic } }, picked.peepPoint.x, picked.peepPoint.y, lastPos.zone || 1);
+  const alreadyThere = Math.hypot(picked.peepPoint.x - lastPos.x, (picked.peepPoint.y - lastPos.y) * yScale) <= 0.45;
+  const rawPath = alreadyThere
+    ? []
+    : findGlobalPath(
+        startPt,
+        { x: picked.peepPoint.x, y: picked.peepPoint.y * yScale },
+        obstacleSegments,
+        pathBounds,
+        obstaclePolygons,
+        res,
+        pathOpts
+      );
+
+  return {
+    ...picked,
+    path: rawPath.length > 0 ? mapPathToWaypoints(rawPath, yScale, 3, zone) : []
+  };
+};
+
 /**
  * Computes a walkable waypoint sequence from `lastPos` to `(targetX, targetY)`,
  * handling cave A* pathfinding, obstacle collar approach standoffs, and open-level hops.
@@ -201,14 +431,7 @@ export const computeNavigationPath = ({
   const depth = targetDepth || 3;
 
   if (isCaveType && lastPos) {
-    const isCompact2DWorld = !useIsotropic && worldHeight <= 120;
-    const res = useIsotropic ? 2.5 : (isCompact2DWorld ? 1.5 : 2.5);
-    const pathOpts: PathfindingOptions = useIsotropic
-      ? { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
-      : isCompact2DWorld
-        ? { radius: 1.4, maxIters: 20000, cornerClearance: 0.9 }
-        : { radius: 2.2, maxIters: 25000, cornerClearance: 1.4 };
-    const pathBounds = { width: worldWidth, height: worldHeight };
+    const { res, pathOpts, pathBounds } = resolveCaveNavigationConfig(useIsotropic, worldWidth, worldHeight);
     const startPt: Point2D = { x: lastPos.x, y: lastPos.y * yScale };
     let finalTargetX = targetX;
     let finalTargetY = targetY;
@@ -227,27 +450,31 @@ export const computeNavigationPath = ({
           altTargetY = finalTargetY;
           const yDist = Math.max(0, Math.max(collarBounds.yTop - lastPos.y, lastPos.y - collarBounds.yBottom));
           isAlreadyInRange = yDist <= 2 && Math.abs(lastPos.x - targetX) <= 7.0;
+          if (!isAlreadyInRange) {
+            finalTargetY = Math.max(collarBounds.yTop + 3, Math.min(collarBounds.yBottom - 3, targetY));
+            altTargetY = finalTargetY;
+          }
         } else {
-          finalTargetX = Math.max(collarBounds.xLeft + 3, Math.min(collarBounds.xRight - 3, lastPos.x));
           const isAbove = lastPos.y <= targetY;
           const yStandoff = 4.0 / yScale;
           finalTargetY = isAbove ? collarBounds.yTop - yStandoff : collarBounds.yBottom + yStandoff;
-          altTargetX = finalTargetX;
           altTargetY = isAbove ? collarBounds.yBottom + yStandoff : collarBounds.yTop - yStandoff;
           const xDist = Math.max(0, Math.max(collarBounds.xLeft - lastPos.x, lastPos.x - collarBounds.xRight));
           isAlreadyInRange = xDist <= 2 && Math.abs(lastPos.y - targetY) <= (7.0 / yScale);
+          finalTargetX = Math.max(collarBounds.xLeft + 3, Math.min(collarBounds.xRight - 3, isAlreadyInRange ? lastPos.x : targetX));
+          altTargetX = finalTargetX;
         }
       } else {
         const bounds = getCorridorBounds(targetY, caveWallVertices ?? undefined, targetX >= 50);
-        finalTargetX = Math.max(bounds.xLeft + 3, Math.min(bounds.xRight - 3, lastPos.x));
         const isAbove = lastPos.y <= targetY;
         finalTargetY = isAbove ? targetY - 1.5 - 1.2 : targetY + 1.5 + 1.2;
-        altTargetX = finalTargetX;
         altTargetY = isAbove ? targetY + 1.5 + 1.2 : targetY - 1.5 - 1.2;
 
         const xDist = Math.max(0, Math.max(bounds.xLeft - lastPos.x, lastPos.x - bounds.xRight));
         const yDist = Math.abs(lastPos.y - targetY);
         isAlreadyInRange = xDist <= 2 && yDist <= 3.8;
+        finalTargetX = Math.max(bounds.xLeft + 3, Math.min(bounds.xRight - 3, isAlreadyInRange ? lastPos.x : targetX));
+        altTargetX = finalTargetX;
       }
 
       if (isAlreadyInRange) {
