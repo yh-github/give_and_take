@@ -124,12 +124,17 @@ import TopBar from './TopBar.tsx';
 import WorldViewport, { type TransformCinematicState } from './WorldViewport.tsx';
 import OutOfAirModal from './OutOfAirModal.tsx';
 import RaftChestModal from './RaftChestModal.tsx';
-import { NinjaGardenHud } from '../levels/ninja_garden/components.tsx';
+import {
+  NinjaGardenHud,
+  type NinjaSurrenderOfferState,
+  type NinjaWalkOffState
+} from '../levels/ninja_garden/components.tsx';
 import {
   DEFAULT_LIT_BRAZIERS,
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  HONOR_LINE_POSITIONS,
   getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
   type GardenPropSpec,
@@ -372,7 +377,9 @@ export function GameInstance({
   const [isMagicAnimating, setIsMagicAnimating] = useState(false);
   const [cinematicZoom, setCinematicZoom] = useState<{ scale: number; worldX: number; worldY: number; durationMs?: number } | null>(null);
   const [transformCinematic, setTransformCinematic] = useState<TransformCinematicState | null>(null);
-  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic);
+  const [ninjaSurrenderOffer, setNinjaSurrenderOffer] = useState<(NinjaSurrenderOfferState & { spotId: string }) | null>(null);
+  const [ninjaWalkOffs, setNinjaWalkOffs] = useState<NinjaWalkOffState[]>([]);
+  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer);
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -389,7 +396,6 @@ export function GameInstance({
   const [ninjaVanishGhosts, setNinjaVanishGhosts] = useState<NinjaVanishGhost[]>([]);
   const [ninjaHideUntilMap, setNinjaHideUntilMap] = useState<Record<string, number>>({});
   const [ninjaDecoyLogs, setNinjaDecoyLogs] = useState<Array<{ id: string; x: number; y: number }>>([]);
-  const [ninjaRevealingId, setNinjaRevealingId] = useState<string | null>(null);
   const [ninjaSpookedSpotId, setNinjaSpookedSpotId] = useState<string | null>(null);
   const [ninjaSpookReason, setNinjaSpookReason] = useState<'bright' | 'adapting' | 'hidden' | null>(null);
   const ninjaAdaptRef = useRef(ninjaAdaptationMoves); ninjaAdaptRef.current = ninjaAdaptationMoves;
@@ -841,7 +847,9 @@ export function GameInstance({
         setNinjaVanishGhosts([]);
         setNinjaHideUntilMap({});
         setNinjaDecoyLogs([]);
-        setNinjaRevealingId(null);
+        setNinjaSurrenderOffer(null);
+        setNinjaWalkOffs([]);
+        setCinematicZoom(null);
         setNinjaSpookedSpotId(null);
         setNinjaSpookReason(null);
       }
@@ -900,7 +908,9 @@ export function GameInstance({
         setNinjaVanishGhosts([]);
         setNinjaHideUntilMap({});
         setNinjaDecoyLogs([]);
-        setNinjaRevealingId(null);
+        setNinjaSurrenderOffer(null);
+        setNinjaWalkOffs([]);
+        setCinematicZoom(null);
         setNinjaSpookedSpotId(null);
         setNinjaSpookReason(null);
       }
@@ -1743,7 +1753,9 @@ export function GameInstance({
       setNinjaVanishGhosts([]);
       setNinjaHideUntilMap({});
       setNinjaDecoyLogs([]);
-      setNinjaRevealingId(null);
+      setNinjaSurrenderOffer(null);
+      setNinjaWalkOffs([]);
+      setCinematicZoom(null);
       setNinjaSpookedSpotId(null);
       setNinjaSpookReason(null);
     }
@@ -1833,7 +1845,9 @@ export function GameInstance({
       setNinjaVanishGhosts([]);
       setNinjaHideUntilMap({});
       setNinjaDecoyLogs([]);
-      setNinjaRevealingId(null);
+      setNinjaSurrenderOffer(null);
+      setNinjaWalkOffs([]);
+      setCinematicZoom(null);
       setNinjaSpookedSpotId(null);
       setNinjaSpookReason(null);
     }
@@ -3173,7 +3187,7 @@ export function GameInstance({
   }, [level.id, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, ninjaBrazierPolys]);
 
   const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
-    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const moveDist = Math.hypot(brazier.x - lastPos.x, (brazier.y - lastPos.y) * GARDEN_SCREENS);
@@ -3189,7 +3203,7 @@ export function GameInstance({
   };
 
   const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
-    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     if (defeated.includes(ninja.id)) return;
 
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
@@ -3220,8 +3234,9 @@ export function GameInstance({
 
     saveHistory();
     const moveDist = Math.hypot(spot.x - lastPos.x, (spot.y - lastPos.y) * GARDEN_SCREENS);
+    const heroApproachX = spot.x + (spot.x > 50 ? -6.5 : 6.5);
     setMoveDurationMs(Math.min(800, Math.max(220, Math.round(moveDist * 10))));
-    setPathHistory(prev => [...prev, { x: spot.x, y: spot.y, depth: 3, zone: 1 }]);
+    setPathHistory(prev => [...prev, { x: heroApproachX, y: spot.y, depth: 3, zone: 1 }]);
     setNinjaAdaptationMoves(nextAdapt);
 
     if (!catchable) {
@@ -3243,38 +3258,77 @@ export function GameInstance({
       return;
     }
 
-    // Caught! Dramatic slower surrender (~1.45s): step out -> bow calmly -> toss Balancing Stone -> scatter others
-    setIsAnimatingLoot(true);
-    setNinjaRevealingId(ninja.id);
-    setFlyingItem({ itemId: 'stone_token', emoji: '🪨', x: spot.x, y: spot.y, zIndex: 186 });
+    // Caught! Cutscene zoom in -> ninja steps out -> bows & presents Balancing Stone (player clicks to accept)
+    setCinematicZoom({
+      scale: 1.65,
+      worldX: (spot.x + heroApproachX) * 0.5,
+      worldY: spot.y,
+      durationMs: 550
+    });
+    setNinjaSurrenderOffer({
+      ninjaId: ninja.id,
+      spotId: spot.id,
+      x: spot.x,
+      y: spot.y,
+      stage: 'stepping_out'
+    });
 
     scheduleTimeout(() => {
-      const nextDefeated = stateRefs.current.defeated.includes(ninja.id)
-        ? stateRefs.current.defeated
-        : [...stateRefs.current.defeated, ninja.id];
-      stateRefs.current.defeated = nextDefeated;
-      setDefeated(nextDefeated);
+      setNinjaSurrenderOffer(prev => (
+        prev && prev.ninjaId === ninja.id ? { ...prev, stage: 'bowing_offer' } : prev
+      ));
+    }, 450);
+  };
 
-      const nextInv = [...inventoryRef.current, 'stone_token'];
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
+  const handleAcceptNinjaOffer = (_e: MouseEvent) => {
+    const offer = ninjaSurrenderOffer;
+    if (!offer || offer.stage !== 'bowing_offer' || !puzzle) return;
 
-      setFlyingItem(null);
-      setNinjaRevealingId(null);
-      setIsAnimatingLoot(false);
+    const ninjaList = puzzle.puzzleEntities.filter(ent => ent.id.startsWith('ninja_'));
+    const ninjaIdx = Math.max(0, ninjaList.findIndex(ent => ent.id === offer.ninjaId));
+    const linePos = HONOR_LINE_POSITIONS[ninjaIdx % HONOR_LINE_POSITIONS.length];
 
-      // Sleight-of-hand scatter of remaining unfound ninjas (shows ONLY where they WERE)
-      const remainingUnfound = (puzzle?.puzzleEntities || [])
-        .filter(e => e.id.startsWith('ninja_') && !nextDefeated.includes(e.id))
-        .map(e => e.id);
-      if (remainingUnfound.length > 0) {
-        triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
-      }
-    }, 1450);
+    setNinjaSurrenderOffer(null);
+    setCinematicZoom(null);
+
+    const nextDefeated = stateRefs.current.defeated.includes(offer.ninjaId)
+      ? stateRefs.current.defeated
+      : [...stateRefs.current.defeated, offer.ninjaId];
+    stateRefs.current.defeated = nextDefeated;
+    setDefeated(nextDefeated);
+
+    const nextInv = [...inventoryRef.current, 'stone_token'];
+    inventoryRef.current = nextInv;
+    setInventory(nextInv);
+
+    setFlyingItem({ itemId: 'stone_token', emoji: '🪨', x: offer.x, y: offer.y, zIndex: 216 });
+    scheduleTimeout(() => setFlyingItem(null), 500);
+
+    // Caught ninja visibly walks off to their side honor spot
+    const walkEntry: NinjaWalkOffState = {
+      ninjaId: offer.ninjaId,
+      fromX: offer.x,
+      fromY: offer.y,
+      toX: linePos.x,
+      toY: linePos.y,
+      startedAt: Date.now()
+    };
+    setNinjaWalkOffs(prev => [...prev, walkEntry]);
+    scheduleTimeout(() => {
+      setNinjaWalkOffs(prev => prev.filter(w => w.ninjaId !== offer.ninjaId));
+    }, 900);
+
+    // Remaining unfound ninjas slip away with silent smoke vanish ghosts
+    const remainingUnfound = puzzle.puzzleEntities
+      .filter(ent => ent.id.startsWith('ninja_') && !nextDefeated.includes(ent.id))
+      .map(ent => ent.id);
+    if (remainingUnfound.length > 0) {
+      triggerNinjaScatter([offer.spotId], { x: offer.x, y: offer.y });
+    }
   };
 
   const handleClickGardenCritter = (critter: NinjaCritterState, _e: MouseEvent) => {
-    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     ninjaScatterNonceRef.current += 1;
     setNinjaCritters(prev => hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id));
@@ -3284,7 +3338,7 @@ export function GameInstance({
   };
 
   const handleRingGardenGong = () => {
-    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating) return;
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     triggerNinjaScatter();
   };
@@ -4696,13 +4750,15 @@ export function GameInstance({
                       vanishGhosts: ninjaVanishGhosts,
                       hideUntilMap: ninjaHideUntilMap,
                       decoyLogs: ninjaDecoyLogs,
-                      revealingNinjaId: ninjaRevealingId,
+                      surrenderOffer: ninjaSurrenderOffer,
+                      walkOffs: ninjaWalkOffs,
                       spookedSpotId: ninjaSpookedSpotId,
                       spookReason: ninjaSpookReason,
                       tappedPropId: null,
                       gameTime,
                       hintedEntityId: selectedEntityId,
                       onCatchNinja: handleCatchGardenNinja,
+                      onAcceptSurrender: handleAcceptNinjaOffer,
                       onClickCritter: handleClickGardenCritter,
                       onToggleBrazier: handleToggleGardenBrazier,
                       onTapProp: handleTapGardenProp
@@ -4770,7 +4826,6 @@ export function GameInstance({
                 totalNinjas={totalN}
                 cairnPhases={cairnP}
                 heroInLight={heroInLight}
-                isScattering={ninjaVanishGhosts.length > 0}
                 onRingGong={handleRingGardenGong}
                 dict={dict}
               />

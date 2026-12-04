@@ -20,8 +20,8 @@ export type PeekSide = 'left' | 'right' | 'center';
 export type NinjaTerraceId = 1 | 2 | 3;
 
 export const GARDEN_SCREENS = 2.5;
-export const MOONLIGHT_ORIGIN: Point2D = { x: 48, y: -42 };
-export const MOONLIGHT_RADIUS = 450;
+export const MOONLIGHT_ORIGIN: Point2D = { x: 18, y: -38 };
+export const MOONLIGHT_RADIUS = 460;
 
 export interface BlockerBoxCqw {
   wCqw: number;
@@ -355,8 +355,8 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t3_canopy_e', propId: 'sakura_t3_east', terrace: 3, x: 80.5, y: 12.6, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t3_mimic_w', propId: 'statue_t3_west', terrace: 3, x: 25.2, y: 31.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t3_mimic_e', propId: 'statue_t3_east', terrace: 3, x: 75.8, y: 31.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_shadow_nw', propId: 'obelisk_t3_nw', terrace: 3, x: 35.0, y: 24.0, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_shadow_ne', propId: 'obelisk_t3_ne', terrace: 3, x: 65.0, y: 24.0, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_shadow_nw', propId: 'obelisk_t3_nw', terrace: 3, x: 37.0, y: 24.0, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_shadow_ne', propId: 'obelisk_t3_ne', terrace: 3, x: 66.4, y: 24.0, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
 
   // --- Terrace 2 (Koi Pond & Terracotta Gallery, y: 36..67) ---
   { id: 'spot_t2_ob_w_right', propId: 'obelisk_t2_west', terrace: 2, x: 27.2, y: 41.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
@@ -367,9 +367,9 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t2_mimic_east', propId: 'statue_t2_east', terrace: 2, x: 92.6, y: 41.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t2_reed_n', propId: 'reeds_t2_north', terrace: 2, x: 34.0, y: 44.8, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t2_reed_s', propId: 'reeds_t2_south', terrace: 2, x: 21.0, y: 61.8, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_shadow_west', propId: 'obelisk_t2_west', terrace: 2, x: 22.0, y: 45.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_shadow_center', propId: 'obelisk_t2_center', terrace: 2, x: 50.2, y: 51.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_shadow_bridge', propId: 'boulder_t2_bridge', terrace: 2, x: 65.0, y: 44.8, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_shadow_west', propId: 'obelisk_t2_west', terrace: 2, x: 23.2, y: 45.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_shadow_center', propId: 'obelisk_t2_center', terrace: 2, x: 51.2, y: 51.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_shadow_bridge', propId: 'boulder_t2_bridge', terrace: 2, x: 65.6, y: 44.6, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
 
   // --- Terrace 1 (Lower Bamboo Gate & Tea Pavilion, y: 68..96) ---
   { id: 'spot_t1_sakura_left', propId: 'sakura_t1_west', terrace: 1, x: 21.8, y: 76.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
@@ -379,8 +379,8 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t1_canopy_w', propId: 'sakura_t1_west', terrace: 1, x: 27.6, y: 73.6, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t1_mimic_e', propId: 'statue_t1_east', terrace: 1, x: 89.8, y: 86.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t1_reed_w', propId: 'reeds_t1_west', terrace: 1, x: 18.0, y: 70.8, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t1_shadow_center', propId: 'obelisk_t1_center', terrace: 1, x: 53.3, y: 86.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t1_shadow_boulder', propId: 'boulder_t1_mid', terrace: 1, x: 67.6, y: 76.6, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 }
+  { id: 'spot_t1_shadow_center', propId: 'obelisk_t1_center', terrace: 1, x: 54.0, y: 86.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t1_shadow_boulder', propId: 'boulder_t1_mid', terrace: 1, x: 68.2, y: 76.6, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 }
 ];
 
 export const CRITTER_PERCHES: readonly CritterPerchSpec[] = [

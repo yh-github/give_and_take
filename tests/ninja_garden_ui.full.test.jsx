@@ -12,7 +12,7 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
     vi.useRealTimers();
   });
 
-  it('uses raycast shadows and clickable Tōrōs without handheld lantern, catches peeking/exposed ninjas, and builds progressive cairn', async () => {
+  it('uses two-plane raycast shadows, zero-word HUD, zoom-bow-accept cutscene, and progressive cairn', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const level = LEVEL_REGISTRY.ninja_garden;
 
@@ -32,33 +32,30 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
       vi.advanceTimersByTime(100);
     });
 
-    // Handheld lantern toggle and hero-held lantern are completely removed in V2
-    expect(screen.getByTestId('ninja-garden-hud')).toBeTruthy();
+    // Zero handheld lantern and zero verbose word labels
+    const hud = screen.getByTestId('ninja-garden-hud');
+    expect(hud).toBeTruthy();
+    expect(hud.textContent).not.toContain('Lantern');
+    expect(hud.textContent).not.toContain('Night Vision');
+    expect(hud.textContent).not.toContain('Adapting');
+    expect(hud.textContent).not.toContain('Gong');
+    expect(container.textContent).not.toContain('Tea Pavilion');
     expect(screen.queryByTestId('ninja-lantern-toggle')).toBeNull();
     expect(screen.queryByTestId('hero-held-lantern')).toBeNull();
 
-    // Real 2D raycast SVG layer renders across 2.5 vertical screens (100x250)
+    // Both ground-plane cast shadows (z=12) and atmospheric raycast veil (z=185) render
+    const groundShadows = screen.getByTestId('ninja-ground-shadows-layer');
+    expect(groundShadows.querySelector('mask#ng-ground-shadow-mask')).toBeTruthy();
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
-    const raycastSvg = shadowLayer.querySelector('svg');
-    expect(raycastSvg?.getAttribute('viewBox')).toBe('0 0 100 250');
+    expect(shadowLayer.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 100 250');
     expect(shadowLayer.querySelector('mask#ng-shadow-mask')).toBeTruthy();
 
     // Progressive Zen Cairn starts empty (0/3 stones)
-    const cairnStart = screen.getByTestId('zen-cairn-progressive');
-    expect(cairnStart.getAttribute('data-cairn-stones')).toBe('0');
+    expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe('0');
     expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('0/3');
 
-    // Click fixed Tōrō lantern to toggle it OFF -> adapts eyes & clears nearby cover light
-    const pavToro = screen.getByTestId('garden-brazier-toro_pavilion');
-    expect(pavToro.getAttribute('data-lit')).toBe('true');
-    await act(async () => {
-      fireEvent.click(pavToro);
-      vi.advanceTimersByTime(50);
-    });
-    expect(screen.getByTestId('garden-brazier-toro_pavilion').getAttribute('data-lit')).toBe('false');
-
-    // Turn off remaining default lit Tōrōs and step dark-adapted so every unfound ninja can peek
-    for (const tid of ['toro_gallery_mid', 'toro_summit_west']) {
+    // Extinguish lit Tōrōs so all cover ninjas peek
+    for (const tid of ['toro_pavilion', 'toro_gallery_mid', 'toro_summit_west']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') === 'true') {
         await act(async () => {
@@ -67,12 +64,11 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
         });
       }
     }
+    expect(screen.getByTestId('garden-brazier-toro_pavilion').getAttribute('data-lit')).toBe('false');
 
-    // Catch all 3 ninjas as they enter their peek window or light-exposed state
-    const capturedIds = [];
-    for (const id of ['ninja_1', 'ninja_2', 'ninja_3']) {
+    // Catch all 3 ninjas using the cutscene: click peek -> camera zooms & ninja bows -> click offer to accept -> walk off
+    for (const [idx, id] of ['ninja_1', 'ninja_2', 'ninja_3'].entries()) {
       let caught = false;
-      // Wait past any 1.8s scatter cooldown + probe intervals until this ninja peeks
       for (let step = 0; step < 30 && !caught; step++) {
         await act(async () => {
           vi.advanceTimersByTime(250);
@@ -84,25 +80,35 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
         }
         const peekState = btn.getAttribute('data-peek-state');
         if (peekState === 'peeking' || peekState === 'exposed_light') {
+          // First click catches ninja & starts zoomed cutscene
           await act(async () => {
             fireEvent.click(btn);
-            // Mid-surrender (1450ms surrender duration)
-            vi.advanceTimersByTime(500);
+            vi.advanceTimersByTime(100);
           });
-          expect(screen.getByTestId(`hidden-ninja-visual-${id}`).getAttribute('data-ninja-state')).toBe('revealing');
+          expect(screen.getByTestId('zoom-transform').getAttribute('data-cinematic-zoom')).toBe('1.65');
+          expect(screen.getByTestId(`ninja-surrender-${id}`).getAttribute('data-surrender-stage')).toBe('stepping_out');
+
+          // Advances into bowing_offer waiting for player click
+          await act(async () => {
+            vi.advanceTimersByTime(450);
+          });
+          expect(screen.getByTestId(`ninja-surrender-${id}`).getAttribute('data-surrender-stage')).toBe('bowing_offer');
+
+          // Second click accepts the offered Balancing Stone -> zooms back out & ninja walks off
+          await act(async () => {
+            fireEvent.click(screen.getByTestId(`ninja-offer-accept-${id}`));
+            vi.advanceTimersByTime(150);
+          });
+          expect(screen.getByTestId('zoom-transform').getAttribute('data-cinematic-zoom')).toBeNull();
+          expect(screen.getByTestId(`revealed-ninja-${id}`)).toBeTruthy();
+          expect(screen.queryByTestId('ninja-scatter-banner')).toBeNull();
+          expect(container.querySelector('[data-testid^="scatter-arc-"]')).toBeNull();
 
           await act(async () => {
-            vi.advanceTimersByTime(1100);
+            vi.advanceTimersByTime(950);
           });
-          if (screen.queryByTestId(`revealed-ninja-${id}`)) {
-            caught = true;
-            capturedIds.push(id);
-            if (capturedIds.length < 3) {
-              // Sleight-of-hand banner appears without destination trajectory arcs
-              expect(screen.getByTestId('ninja-scatter-banner')).toBeTruthy();
-              expect(container.querySelector('[data-testid^="scatter-arc-"]')).toBeNull();
-            }
-          }
+          expect(screen.getByTestId('ninja-progress-badge').textContent).toContain(`${idx + 1}/3`);
+          caught = true;
         }
       }
       expect(caught).toBe(true);
@@ -113,8 +119,6 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
 
     // Place Balancing Stones onto Zen Balance Cairn one by one -> progresses 0 -> 1 -> 2 -> complete
     const cairnEl = screen.getByTestId('entity-zen_cairn');
-    expect(cairnEl).toBeTruthy();
-
     await act(async () => {
       fireEvent.click(cairnEl);
       vi.advanceTimersByTime(1800);
@@ -133,7 +137,6 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
     });
     expect(screen.getByTestId('zen-cairn-complete')).toBeTruthy();
 
-    // Legacy dashed path tracing line must NOT render
     expect(container.querySelector('line[stroke="#4a2211"]')).toBeNull();
   });
 

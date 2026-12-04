@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import type { Point2D, PuzzleEntity, TranslationDictionary } from '../../types/index.ts';
+import { isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import {
   CRITTER_PERCHES,
   GARDEN_BRAZIERS,
@@ -9,7 +10,6 @@ import {
   HIDING_SPOTS,
   HONOR_LINE_POSITIONS,
   LOW_COVER_PROPS,
-  TEA_PAVILION_CAMP,
   getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
   type GardenPropSpec,
@@ -454,6 +454,22 @@ export function NinjaGardenBackground() {
   );
 }
 
+export interface NinjaSurrenderOfferState {
+  ninjaId: string;
+  x: number;
+  y: number;
+  stage: 'stepping_out' | 'bowing_offer';
+}
+
+export interface NinjaWalkOffState {
+  ninjaId: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  startedAt: number;
+}
+
 export interface NinjaGardenOverlayProps {
   puzzleEntities: readonly PuzzleEntity[];
   defeated: readonly string[];
@@ -466,13 +482,15 @@ export interface NinjaGardenOverlayProps {
   vanishGhosts: readonly NinjaVanishGhost[];
   hideUntilMap: Record<string, number>;
   decoyLogs: ReadonlyArray<{ id: string; x: number; y: number }>;
-  revealingNinjaId: string | null;
+  surrenderOffer: NinjaSurrenderOfferState | null;
+  walkOffs: readonly NinjaWalkOffState[];
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
   tappedPropId: string | null;
   gameTime: number;
   hintedEntityId: string | null;
   onCatchNinja: (ninja: PuzzleEntity, spot: HidingSpotSpec, e: MouseEvent) => void;
+  onAcceptSurrender: (e: MouseEvent) => void;
   onClickCritter: (critter: NinjaCritterState, e: MouseEvent) => void;
   onToggleBrazier: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
   onTapProp: (prop: GardenPropSpec, e: MouseEvent) => void;
@@ -639,13 +657,15 @@ export function NinjaGardenOverlay({
   vanishGhosts,
   hideUntilMap,
   decoyLogs,
-  revealingNinjaId,
+  surrenderOffer,
+  walkOffs,
   spookedSpotId,
   spookReason,
   tappedPropId,
   gameTime,
   hintedEntityId,
   onCatchNinja,
+  onAcceptSurrender,
   onClickCritter,
   onToggleBrazier
 }: NinjaGardenOverlayProps) {
@@ -776,6 +796,85 @@ export function NinjaGardenOverlay({
         </svg>
       </div>
 
+      {/* Plane 1: Ground-Plane Cast Raycast Shadows + Prop Contact Anchors (`zIndex: 12`, below all props & characters) */}
+      <div
+        data-testid="ninja-ground-shadows-layer"
+        className="absolute inset-0 pointer-events-none"
+        style={{ zIndex: 12 }}
+      >
+        <svg viewBox="0 0 100 250" preserveAspectRatio="none" className="w-full h-full pointer-events-none">
+          <defs>
+            <filter id="ng-penumbra-blur" x="-8%" y="-8%" width="116%" height="116%">
+              <feGaussianBlur stdDeviation="0.48" />
+            </filter>
+            <radialGradient id="ng-ground-brazier-cut" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" />
+              <stop offset="72%" stopColor="#262626" />
+              <stop offset="100%" stopColor="#999999" />
+            </radialGradient>
+            {brazierPolygons.map(poly => (
+              <clipPath key={`gclip-${poly.id}`} id={`ng-g-brazier-clip-${poly.id}`}>
+                <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
+              </clipPath>
+            ))}
+            <mask id="ng-ground-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
+              {/* Angled diagonal moonlight cast shadows remain dark wherever rays cannot reach */}
+              <g filter="url(#ng-penumbra-blur)">
+                <rect x="0" y="0" width="100" height="250" fill="#ffffff" />
+                {moonlightPointsStr && (
+                  <polygon points={moonlightPointsStr} fill="#141414" />
+                )}
+                {brazierPolygons.map(poly => (
+                  <circle
+                    key={`gmask-${poly.id}`}
+                    cx={poly.x}
+                    cy={poly.y * GARDEN_SCREENS}
+                    r={poly.radius}
+                    fill="url(#ng-ground-brazier-cut)"
+                    clipPath={`url(#ng-g-brazier-clip-${poly.id})`}
+                  />
+                ))}
+              </g>
+            </mask>
+          </defs>
+
+          {/* Diagonal Cast Shadow Cones Across Sand & Pathways */}
+          <rect
+            x="0"
+            y="0"
+            width="100"
+            height="250"
+            fill="#040814"
+            fillOpacity="0.78"
+            mask="url(#ng-ground-shadow-mask)"
+          />
+
+          {/* Soft 2.5D Grounding Base Contact Shadows Under Every Prop */}
+          {GARDEN_PROPS.map(prop => (
+            <ellipse
+              key={`base-shadow-${prop.id}`}
+              cx={prop.x + 0.6}
+              cy={prop.y * GARDEN_SCREENS + (prop.blocker.offsetYCqw ?? 0) + prop.blocker.hCqw * 0.34}
+              rx={prop.blocker.wCqw * 0.85}
+              ry={2.6}
+              fill="#040814"
+              opacity="0.48"
+            />
+          ))}
+          {LOW_COVER_PROPS.map(cover => (
+            <ellipse
+              key={`base-low-shadow-${cover.id}`}
+              cx={cover.x + 0.5}
+              cy={cover.y * GARDEN_SCREENS + 1.4}
+              rx={cover.kind === 'boulder' ? 6.2 : 4.8}
+              ry={2.1}
+              fill="#040814"
+              opacity="0.42"
+            />
+          ))}
+        </svg>
+      </div>
+
       {/* 2.5D Props (Sakura, Obelisks, Terracotta Warriors) */}
       {GARDEN_PROPS.map(prop => {
         const zIdx = Math.round(prop.y * 2.5);
@@ -810,6 +909,16 @@ export function NinjaGardenOverlay({
       {GARDEN_BRAZIERS.map(brazier => {
         const isLit = litBraziers.includes(brazier.id);
         const zIdx = Math.round(brazier.y * 2.5);
+        const spookedSpotObj = spookedSpotId && spookReason === 'bright'
+          ? HIDING_SPOTS.find(s => s.id === spookedSpotId)
+          : null;
+        const poly = brazierPolygons.find(p => p.id === brazier.id);
+        const isBlockingSpooked = Boolean(
+          isLit &&
+          spookedSpotObj &&
+          poly &&
+          isPointInVisibilityPolygon({ x: spookedSpotObj.x, y: spookedSpotObj.y * GARDEN_SCREENS }, poly.points)
+        );
         return (
           <button
             key={brazier.id}
@@ -821,9 +930,11 @@ export function NinjaGardenOverlay({
               onToggleBrazier(brazier, e);
             }}
             className="absolute transform -translate-x-1/2 -translate-y-[74%] cursor-pointer hover:scale-105 bg-transparent border-0 p-0 focus:outline-none transition-transform"
-            style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: Math.max(zIdx, 136) }}
-            title={`${brazier.name} — ${isLit ? 'Lit (Click to extinguish)' : 'Unlit (Click to light)'}`}
+            style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: Math.max(zIdx, 192) }}
           >
+            {isBlockingSpooked && (
+              <div className="absolute inset-[-45%] rounded-full border-4 border-amber-300 pointer-events-none animate-ping" />
+            )}
             {isLit && (
               <div
                 className="absolute inset-[-70%] rounded-full pointer-events-none animate-pulse"
@@ -834,7 +945,7 @@ export function NinjaGardenOverlay({
             )}
             <img
               src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
-              alt={isLit ? 'Lit Tōrō Lantern' : 'Unlit Tōrō Lantern'}
+              alt="Tōrō Lantern"
               className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
               draggable={false}
             />
@@ -845,6 +956,7 @@ export function NinjaGardenOverlay({
       {/* Hidden Ninjas across 6 Methods (Hide <-> Peek Cycle + Real Light Responses) */}
       {ninjaEntities.map((ninja, idx) => {
         if (defeated.includes(ninja.id)) return null;
+        if (surrenderOffer && surrenderOffer.ninjaId === ninja.id) return null;
 
         const spotId = hidingSlots[ninja.id] || (ninja.hidingSpotId as string);
         const spot = HIDING_SPOTS.find(s => s.id === spotId) || HIDING_SPOTS[idx % HIDING_SPOTS.length];
@@ -860,7 +972,6 @@ export function NinjaGardenOverlay({
           zIdx = Math.round(parentLowCover.y * 2.5) - 1;
         }
 
-        const isRevealing = revealingNinjaId === ninja.id;
         const isSpooked = spookedSpotId === spot.id;
         const isHinted = hintedSpotId === spot.id;
         const inBrazierLight = isPointInBrazierLight(spot, brazierPolygons, GARDEN_SCREENS);
@@ -879,14 +990,14 @@ export function NinjaGardenOverlay({
           spot,
           peekPhase.state,
           peekPhase.progress,
-          isRevealing
+          false
         );
 
         const eyeCycleMs = settings.glintIntervalMs + idx * 310;
         const eyePhaseMs = (effectiveTime + idx * 670) % eyeCycleMs;
         const inBlinkWindow = eyePhaseMs < settings.glintDurationMs || peekPhase.state === 'peeking';
 
-        const rawGlint = (isRevealing || isSpooked)
+        const rawGlint = isSpooked
           ? 0
           : getNinjaEyeGlintStrength(
               spot,
@@ -903,14 +1014,14 @@ export function NinjaGardenOverlay({
 
         return (
           <React.Fragment key={ninja.id}>
-            {/* Body sprite (Y-sorted behind cover unless peeking/exposed/surrendering) */}
+            {/* Body sprite (Y-sorted behind cover unless peeking/exposed) */}
             <div
               data-testid={`hidden-ninja-visual-${ninja.id}`}
-              data-ninja-state={isRevealing ? 'revealing' : peekPhase.state}
+              data-ninja-state={peekPhase.state}
               className={`absolute pointer-events-none transition-all duration-200 ${
                 isHinted ? 'ring-2 ring-amber-400 rounded-full animate-pulse' : ''
               } ${
-                peekPhase.state === 'exposed_light' && !isRevealing
+                peekPhase.state === 'exposed_light'
                   ? 'ring-2 ring-amber-300/90 rounded-full'
                   : ''
               }`}
@@ -921,20 +1032,10 @@ export function NinjaGardenOverlay({
                 height: pose.spriteSize,
                 opacity: pose.bodyOpacity,
                 transform: boxTransform,
-                zIndex: isRevealing ? 185 : peekPhase.state === 'exposed_light' ? Math.max(zIdx, 145) : zIdx
+                zIndex: peekPhase.state === 'exposed_light' ? Math.max(zIdx, 190) : zIdx
               }}
             >
-              {isRevealing && (
-                <>
-                  <div className="absolute inset-[-32%] flex items-center justify-center text-4xl animate-ping pointer-events-none">
-                    💨
-                  </div>
-                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-cyan-950/95 border border-cyan-300 text-cyan-100 rounded-full px-2 py-0.5 text-[1.1cqw] font-black whitespace-nowrap shadow-lg">
-                    🙇 🪨 +1
-                  </div>
-                </>
-              )}
-              {!isRevealing && peekPhase.state === 'exposed_light' && (
+              {peekPhase.state === 'exposed_light' && (
                 <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-amber-400 text-stone-950 rounded-full px-1.5 py-0.2 text-[1.05cqw] font-black whitespace-nowrap shadow-md animate-bounce">
                   ! ☀️
                 </div>
@@ -948,7 +1049,7 @@ export function NinjaGardenOverlay({
               />
             </div>
 
-            {/* Eye-slit glint layer ABOVE cast shadow mask so uncovered reflective eyes pierce the dark */}
+            {/* Eye-slit glint layer ABOVE atmospheric veil so uncovered reflective eyes pierce the dark */}
             <div
               className="absolute pointer-events-none"
               style={{
@@ -968,19 +1069,19 @@ export function NinjaGardenOverlay({
               </div>
               {isSpooked && (
                 <div
-                  className="absolute -top-6 left-1/2 bg-slate-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-xs font-bold whitespace-nowrap shadow-lg"
+                  className="absolute -top-6 left-1/2 bg-slate-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-sm font-bold whitespace-nowrap shadow-lg"
                   style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg)` }}
                 >
                   {spookReason === 'bright'
-                    ? '🔥 Too bright — extinguish nearby Tōrō!'
+                    ? '🔥🙅'
                     : spookReason === 'adapting'
-                      ? '🌒 Let your eyes adapt in the dark...'
-                      : '🤫 Tucked in cover — wait for them to peek!'}
+                      ? '👁️🌒'
+                      : '🤫'}
                 </div>
               )}
             </div>
 
-            {/* Interactive Hitbox (above shadows & transparent prop padding) */}
+            {/* Interactive Hitbox (no '?' cursor) */}
             <button
               type="button"
               data-testid={`hidden-ninja-${ninja.id}`}
@@ -992,11 +1093,7 @@ export function NinjaGardenOverlay({
                 onCatchNinja(ninja, spot, e);
               }}
               aria-label="Suspicious Spot"
-              className={`absolute transform -translate-x-1/2 -translate-y-[68%] bg-transparent border-0 p-0 focus:outline-none ${
-                peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light'
-                  ? 'cursor-pointer'
-                  : 'cursor-help'
-              }`}
+              className="absolute transform -translate-x-1/2 -translate-y-[68%] bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
@@ -1009,25 +1106,104 @@ export function NinjaGardenOverlay({
         );
       })}
 
-      {/* Caught Ninjas Standing Calmly in Honor Line Beside the Tea Pavilion */}
+      {/* Dramatic Zoomed Surrender Cutscene: Step Out -> Bow & Offer Stone Orb (Player Clicks to Accept) */}
+      {surrenderOffer && (
+        <div
+          data-testid={`ninja-surrender-${surrenderOffer.ninjaId}`}
+          data-surrender-stage={surrenderOffer.stage}
+          className="absolute transform -translate-x-1/2 -translate-y-[65%]"
+          style={{
+            left: `${surrenderOffer.x}%`,
+            top: `${surrenderOffer.y}%`,
+            zIndex: 218
+          }}
+        >
+          {surrenderOffer.stage === 'stepping_out' ? (
+            <div className="relative w-[13cqw] h-[13cqw] flex items-center justify-center pointer-events-none">
+              <div className="absolute inset-[-30%] flex items-center justify-center text-4xl animate-ping pointer-events-none">
+                💨
+              </div>
+              <img
+                src="./sprites/ninja_scatter.png"
+                alt="Stepping Out Ninja"
+                className="w-full h-full object-contain select-none drop-shadow-[0_0_14px_rgba(251,191,36,0.75)] transition-transform duration-300"
+                draggable={false}
+              />
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid={`ninja-offer-accept-${surrenderOffer.ninjaId}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onAcceptSurrender(e);
+              }}
+              className="relative w-[14cqw] h-[14cqw] bg-transparent border-0 p-0 cursor-pointer focus:outline-none group flex items-center justify-center"
+              aria-label="Accept Stone"
+            >
+              {/* Serene Cyan-Gold Spotlight Aura */}
+              <div
+                className="absolute inset-[-35%] rounded-full pointer-events-none animate-pulse"
+                style={{ background: 'radial-gradient(circle, rgba(34,211,238,0.34) 0%, rgba(251,191,36,0.18) 52%, transparent 74%)' }}
+              />
+              {/* Graceful Bowing Ninja */}
+              <img
+                src="./sprites/ninja_revealed.png"
+                alt="Bowing Ninja"
+                className="w-full h-full object-contain select-none drop-shadow-[0_4px_14px_rgba(34,211,238,0.55)] transition-transform duration-300 group-hover:scale-105"
+                style={{ transform: 'translateY(8%) scaleY(0.86) rotate(-10deg)' }}
+                draggable={false}
+              />
+              {/* Glowing Clickable Balancing Stone Gift Orb */}
+              <div className="absolute -top-[34%] left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none">
+                <div className="relative flex items-center justify-center w-[5.8cqw] h-[5.8cqw] rounded-full bg-slate-950/90 border-2 border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.9)] animate-bounce">
+                  <div className="absolute inset-[-35%] rounded-full border-2 border-cyan-300/75 animate-ping" />
+                  <SpriteIcon id="stone_token" emoji="🪨" className="w-[3.6cqw] h-[3.6cqw]" />
+                </div>
+              </div>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Caught Ninjas: Walking Off Smoothly to Side Honor Line OR Standing Calmly Beside Path */}
       {ninjaEntities.map((ninja, idx) => {
         if (!defeated.includes(ninja.id)) return null;
         const linePos = HONOR_LINE_POSITIONS[idx % HONOR_LINE_POSITIONS.length];
+        const activeWalk = walkOffs.find(w => w.ninjaId === ninja.id);
+        let drawX = linePos.x;
+        let drawY = linePos.y;
+        let walkingFlip = 1;
+        let walkBob = 0;
+
+        if (activeWalk) {
+          const WALK_MS = 850;
+          const elapsed = Math.max(0, animNow - activeWalk.startedAt);
+          const rawT = Math.min(1, elapsed / WALK_MS);
+          const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+          drawX = activeWalk.fromX + (activeWalk.toX - activeWalk.fromX) * easeT;
+          drawY = activeWalk.fromY + (activeWalk.toY - activeWalk.fromY) * easeT;
+          if (activeWalk.toX < activeWalk.fromX) walkingFlip = -1;
+          walkBob = rawT < 1 ? -Math.abs(Math.sin(elapsed * 0.022)) * 10 : 0;
+        }
+
         return (
           <div
             key={`honor-${ninja.id}`}
             data-testid={`revealed-ninja-${ninja.id}`}
-            className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none transition-all duration-700"
+            data-walking-off={activeWalk ? 'true' : 'false'}
+            className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none"
             style={{
-              left: `${linePos.x}%`,
-              top: `${linePos.y}%`,
-              zIndex: Math.round(linePos.y * 2.5)
+              left: `${drawX}%`,
+              top: `${drawY}%`,
+              zIndex: activeWalk ? 210 : Math.round(drawY * 2.5)
             }}
           >
             <img
               src="./sprites/ninja_revealed.png"
               alt="Respectful Ninja"
               className="w-[10cqw] h-[10cqw] object-contain select-none drop-shadow-md"
+              style={{ transform: `translateY(${walkBob}%) scaleX(${walkingFlip})` }}
               draggable={false}
             />
           </div>
@@ -1058,7 +1234,6 @@ export function NinjaGardenOverlay({
                 top: `${perch.y}%`,
                 zIndex: Math.round(perch.y * 2.5)
               }}
-              title={critter.kind === 'owl' ? 'Night Owl' : 'Pond Frog'}
             >
               <CritterSpriteSVG kind={critter.kind} isLit={isLit} />
             </div>
@@ -1129,11 +1304,11 @@ export function NinjaGardenOverlay({
         </div>
       ))}
 
-      {/* Real 2D Raycast Shadows & Lit Tōrō Visibility Polygons (`viewBox="0 0 100 250"`) */}
+      {/* Plane 2: Atmospheric Volumetric Light & Raycast Illumination Veil Above Props (`zIndex: 185`) */}
       <div
         data-testid="ninja-raycast-shadow-layer"
         className="absolute inset-0 pointer-events-none"
-        style={{ zIndex: 130 }}
+        style={{ zIndex: 185 }}
       >
         <svg
           viewBox="0 0 100 250"
@@ -1148,8 +1323,8 @@ export function NinjaGardenOverlay({
             </radialGradient>
 
             <radialGradient id="ng-warm-amber" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#fde68a" stopOpacity="0.42" />
-              <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.16" />
+              <stop offset="0%" stopColor="#fde68a" stopOpacity="0.34" />
+              <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.14" />
               <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
             </radialGradient>
 
@@ -1160,11 +1335,11 @@ export function NinjaGardenOverlay({
             ))}
 
             <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
-              {/* Cast-shadow base (dark umbra behind every prop where moonlight & Tōrōs cannot reach) */}
-              <rect x="0" y="0" width="100" height="250" fill="#ebecee" />
-              {/* Ambient moonlight cutout (softens unoccluded areas while leaving cast shadow cones dark!) */}
+              {/* Cast-shadow umbra behind props */}
+              <rect x="0" y="0" width="100" height="250" fill="#d8d8dc" />
+              {/* Soft moonlight illumination across open courtyard */}
               {moonlightPointsStr && (
-                <polygon points={moonlightPointsStr} fill="#666666" />
+                <polygon points={moonlightPointsStr} fill="#505058" />
               )}
               {/* Real raycast visibility cutouts for each lit Tōrō stone lantern */}
               {brazierPolygons.map(poly => (
@@ -1180,14 +1355,14 @@ export function NinjaGardenOverlay({
             </mask>
           </defs>
 
-          {/* Nocturnal Raycast Darkness Overlay */}
+          {/* Nocturnal Raycast Atmospheric Overlay */}
           <rect
             x="0"
             y="0"
             width="100"
             height="250"
             fill="#060b18"
-            fillOpacity={Math.max(0.68, 0.84 - restorationProgress * 0.14)}
+            fillOpacity={Math.max(0.54, 0.72 - restorationProgress * 0.14)}
             mask="url(#ng-shadow-mask)"
           />
 
@@ -1236,14 +1411,6 @@ export function NinjaGardenOverlay({
           );
         })}
       </div>
-
-      {/* Tea Pavilion Camp Label */}
-      <div
-        className="absolute transform -translate-x-1/2 pointer-events-none text-[1.4cqw] font-bold text-amber-200/80 tracking-wide"
-        style={{ left: `${TEA_PAVILION_CAMP.x}%`, top: `${TEA_PAVILION_CAMP.y + 4}%`, zIndex: 25 }}
-      >
-        🍵 Tea Pavilion
-      </div>
     </>
   );
 }
@@ -1255,7 +1422,6 @@ export interface NinjaGardenHudProps {
   totalNinjas: number;
   cairnPhases: number;
   heroInLight: boolean;
-  isScattering?: boolean;
   onRingGong: () => void;
   dict: TranslationDictionary;
 }
@@ -1267,7 +1433,6 @@ export function NinjaGardenHud({
   totalNinjas,
   cairnPhases,
   heroInLight,
-  isScattering = false,
   onRingGong
 }: NinjaGardenHudProps) {
   const isAdapted = !heroInLight && adaptationMoves >= requiredAdaptMoves;
@@ -1286,15 +1451,14 @@ export function NinjaGardenHud({
               ? 'bg-emerald-950/85 border-emerald-400/60 text-emerald-200'
               : 'bg-slate-900/85 border-slate-500/60 text-slate-300'
         }`}
-        title="Click fixed Tōrō stone lanterns in the courtyard to turn light ON (flush shadow ninjas) or OFF (let cover ninjas peek)"
       >
         <span>{heroInLight ? '🔥' : isAdapted ? '👁️' : '🌒'}</span>
         <span>
           {heroInLight
-            ? 'In Lantern Glow'
+            ? ''
             : isAdapted
-              ? 'Night Vision'
-              : `Adapting ${adaptationMoves}/${requiredAdaptMoves}`}
+              ? '✓'
+              : `${adaptationMoves}/${requiredAdaptMoves}`}
         </span>
       </div>
 
@@ -1315,20 +1479,9 @@ export function NinjaGardenHud({
           data-testid="ninja-gong-button"
           onClick={onRingGong}
           className="px-2.5 py-1.5 rounded-full bg-stone-900/85 hover:bg-stone-800 border border-amber-500/60 text-amber-200 text-xs font-bold shadow-md flex items-center gap-1 transition-colors"
-          title="Ring Temple Gong to scatter & glimpse hidden ninjas"
         >
           <span>🔔</span>
-          <span className="hidden sm:inline">Gong</span>
         </button>
-      )}
-
-      {isScattering && (
-        <div
-          data-testid="ninja-scatter-banner"
-          className="px-3 py-1.5 rounded-full bg-slate-950/90 border border-slate-400/60 text-slate-100 text-xs font-bold shadow-xl pointer-events-none"
-        >
-          💨 Smoke bombs! Remaining ninjas slipped to new spots!
-        </div>
       )}
     </div>
   );
