@@ -27,6 +27,15 @@ export type LevelId =
 
 export type DarknessType = 'horizontal' | 'radial';
 
+export type CampChestTheme = 'raft' | 'tent' | 'anchor' | 'pavilion';
+
+export interface CampChestOverride {
+  icon?: string;
+  titleKey?: string;
+  fallbackTitle?: string;
+  theme?: CampChestTheme;
+}
+
 export interface LevelMechanics {
   hasFish?: boolean;
   hasSchoolsOfFish?: boolean;
@@ -38,6 +47,8 @@ export interface LevelMechanics {
   hasFog?: boolean;
   hasNinjas?: boolean;
   hasEyeAdaptation?: boolean;
+  hasCampChest?: boolean;
+  campChest?: CampChestOverride;
   isVertical?: boolean;
   useIsotropicCoords?: boolean;
   supportsProceduralWorker?: boolean;

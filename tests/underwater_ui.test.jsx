@@ -834,9 +834,9 @@ describe('Underwater GameInstance UI Integration', () => {
       );
 
       await act(async () => {
-        fireEvent.click(screen.getByTestId('raft-chest-btn'));
+        fireEvent.click(screen.getByTestId('camp-chest-btn'));
       });
-      expect(screen.getByTestId('raft-chest-modal')).toBeDefined();
+      expect(screen.getByTestId('camp-chest-modal')).toBeDefined();
       expect(screen.queryByTestId('raft-chest-backpack-zone')).toBeNull();
 
       // Store 1 pearl + All fish (2) directly from the real InventoryBar dock
@@ -846,14 +846,14 @@ describe('Underwater GameInstance UI Integration', () => {
       await act(async () => {
         fireEvent.click(screen.getByTestId('backpack-move-all-fish'));
       });
-      expect(screen.getByTestId('raft-chest-count').textContent).toBe('3');
+      expect(screen.getByTestId('camp-chest-count').textContent).toBe('3');
       expect(screen.queryByTestId('floating-item-pearl')).toBeNull();
 
       // Take 1 fish back from chest into real Backpack
       await act(async () => {
         fireEvent.click(screen.getByTestId('chest-chest-item-fish'));
       });
-      expect(screen.getByTestId('raft-chest-count').textContent).toBe('2');
+      expect(screen.getByTestId('camp-chest-count').textContent).toBe('2');
 
       // Drag pearl back from chest onto real InventoryBar dock
       await act(async () => {
@@ -861,19 +861,19 @@ describe('Underwater GameInstance UI Integration', () => {
           dataTransfer: { getData: (type) => (type === 'application/x-gt-chest-item' ? 'pearl' : '') }
         });
       });
-      expect(screen.getByTestId('raft-chest-count').textContent).toBe('1');
+      expect(screen.getByTestId('camp-chest-count').textContent).toBe('1');
 
       // Undo puts pearl back into chest
       await act(async () => {
         fireEvent.click(screen.getByTitle('Undo'));
       });
-      expect(screen.getByTestId('raft-chest-count').textContent).toBe('2');
+      expect(screen.getByTestId('camp-chest-count').textContent).toBe('2');
 
-      // Pressing Escape closes the Raft Chest overlay cleanly
+      // Pressing Escape closes the Camp Chest overlay cleanly
       await act(async () => {
         fireEvent.keyDown(window, { key: 'Escape' });
       });
-      expect(screen.queryByTestId('raft-chest-modal')).toBeNull();
+      expect(screen.queryByTestId('camp-chest-modal')).toBeNull();
     });
 
     it('lets submerged hero drop non-fish to seabed, float mermaid_voice, and discard fish via Drop 1 pill', async () => {

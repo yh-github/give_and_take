@@ -85,6 +85,9 @@ export interface TranslationDictionary {
   dropItem: string;
   dropInWater?: string;
   raftChestTitle?: string;
+  tentChestTitle?: string;
+  anchorChestTitle?: string;
+  pavilionChestTitle?: string;
   raftChestDesc?: string;
   raftChestEmpty?: string;
   raftChestBackpack?: string;

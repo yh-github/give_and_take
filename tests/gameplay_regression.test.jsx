@@ -32,7 +32,7 @@ describe('Gameplay Actions & State Regression Suite', () => {
     expect(slots.length).toBe(4);
   });
 
-  it('allows dropping a selected item at the camp and picking it back up', async () => {
+  it('allows storing a selected item in the camp chest and taking it back up', async () => {
     render(<App />);
 
     await act(async () => {
@@ -51,7 +51,7 @@ describe('Gameplay Actions & State Regression Suite', () => {
     });
     expect(filledSlot.className).toContain('bg-amber-400');
 
-    // 2. Click the camp to drop the selected item
+    // 2. Click the camp to store the selected item into the camp chest
     const camp = screen.getByText('⛺');
     const campButton = camp.parentElement.parentElement;
     await act(async () => {
@@ -61,20 +61,23 @@ describe('Gameplay Actions & State Regression Suite', () => {
       vi.advanceTimersByTime(1000);
     });
 
-    // The dropped item should now be rendered near the camp
-    const droppedItems = screen.getAllByText(itemEmoji);
-    expect(droppedItems.length).toBeGreaterThan(0);
+    // Item is stored in chest (count = 1), not scattered as a ground item
+    expect(screen.getByTestId('camp-chest-count').textContent).toBe('1');
 
-    // 3. Click the dropped camp item to pick it back up
-    const campDroppedItem = droppedItems[0];
+    // 3. Open the camp chest and click the stored item to take it back into backpack
     await act(async () => {
-      fireEvent.click(campDroppedItem.closest('div'));
+      fireEvent.click(screen.getByTestId('camp-chest-btn'));
     });
+    expect(screen.getByTestId('camp-chest-modal')).toBeDefined();
+
+    const storedBtn = document.querySelector('[data-testid^="chest-chest-item-"]');
+    expect(storedBtn).toBeDefined();
     await act(async () => {
-      vi.advanceTimersByTime(1000);
+      fireEvent.click(storedBtn);
     });
 
-    // Item should be back in inventory slot
+    // Chest is now empty and item is back in inventory slot
+    expect(screen.queryByTestId('camp-chest-count')).toBeNull();
     const slotsAfter = document.querySelectorAll('button[class*="rounded-[2.5cqw]"]');
     const hasItem = Array.from(slotsAfter).some(s => s.textContent.includes(itemEmoji));
     expect(hasItem).toBe(true);

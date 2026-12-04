@@ -14,6 +14,7 @@ export interface CampItemState {
   zone?: number;
   isFloating?: boolean;
   isSunken?: boolean;
+  inChest?: boolean;
 }
 
 export interface LightingSettings {

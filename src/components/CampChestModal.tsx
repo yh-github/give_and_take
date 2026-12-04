@@ -1,9 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { MAX_UNIQUE_ITEMS } from '../constants.ts';
+import {
+  CHEST_THEME_STYLES,
+  getCampChestConfig,
+  resolveCampChestTitle
+} from '../logic/campChest.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import type { CampItemState, ItemDefinition, LanguageCode, LevelDefinition, TranslationDictionary } from '../types/index.ts';
 
-export interface RaftChestModalProps {
+export interface CampChestModalProps {
   chestItems: CampItemState[];
   level: LevelDefinition;
   dict: TranslationDictionary;
@@ -46,10 +51,10 @@ function groupStackedItems(
 }
 
 /**
- * Minimalist Raft Storage Chest overlay.
- * Pairs directly with the real InventoryBar below (tap or drag between Chest and Backpack).
+ * Unified Camp Storage Chest overlay (single source of truth for all levels).
+ * Pairs directly with the InventoryBar below (tap or drag between Chest and Backpack).
  */
-export function RaftChestModal({
+export function CampChestModal({
   chestItems,
   level,
   dict,
@@ -57,8 +62,12 @@ export function RaftChestModal({
   onStoreItem,
   onTakeItem,
   onClose
-}: RaftChestModalProps) {
+}: CampChestModalProps) {
   const [bagFullError, setBagFullError] = useState(false);
+
+  const chestConfig = useMemo(() => getCampChestConfig(level), [level]);
+  const themeStyle = CHEST_THEME_STYLES[chestConfig.theme];
+  const chestTitle = resolveCampChestTitle(chestConfig, dict);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -88,10 +97,10 @@ export function RaftChestModal({
 
   return (
     <div
-      data-testid="raft-chest-modal"
+      data-testid="camp-chest-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={dict.raftChestTitle || 'Raft Storage Chest'}
+      aria-label={chestTitle}
       dir={lang === 'he' ? 'rtl' : 'ltr'}
       onClick={(e) => {
         e.stopPropagation();
@@ -104,24 +113,26 @@ export function RaftChestModal({
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          const dropItemId = e.dataTransfer?.getData('application/x-gt-water-drop');
+          const dropItemId =
+            e.dataTransfer?.getData('application/x-gt-backpack-item') ||
+            e.dataTransfer?.getData('application/x-gt-water-drop');
           if (dropItemId) {
             onStoreItem(dropItemId, false);
           }
         }}
-        data-testid="raft-chest-storage-zone"
-        className="w-full max-w-sm rounded-3xl bg-gradient-to-b from-amber-950/95 via-slate-900/95 to-slate-950 border-2 border-amber-400/80 shadow-[0_0_36px_rgba(245,158,11,0.38)] p-4 text-white"
+        data-testid="camp-chest-storage-zone"
+        className={`w-full max-w-sm rounded-3xl border-2 p-4 text-white ${themeStyle.panelClass}`}
       >
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-amber-500/30">
+        <div className={`flex items-center justify-between gap-2 pb-2.5 border-b ${themeStyle.headerBorderClass}`}>
           <div className="flex items-center gap-2">
-            <span className="text-2xl">🧰</span>
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-black font-mono">
+            <span className="text-2xl">{chestConfig.icon}</span>
+            <span className={`px-2 py-0.5 rounded-full border text-xs font-black font-mono ${themeStyle.countBadgeClass}`}>
               {chestItems.length}
             </span>
           </div>
           {bagFullError && (
             <span
-              data-testid="raft-chest-full-msg"
+              data-testid="camp-chest-full-msg"
               className="px-2 py-0.5 rounded-full bg-rose-950/90 border border-rose-400 text-rose-200 text-xs font-black"
             >
               🎒 {MAX_UNIQUE_ITEMS}/{MAX_UNIQUE_ITEMS}
@@ -129,7 +140,7 @@ export function RaftChestModal({
           )}
           <button
             type="button"
-            data-testid="raft-chest-close"
+            data-testid="camp-chest-close"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-black cursor-pointer flex items-center justify-center"
             aria-label="Close"
@@ -141,7 +152,7 @@ export function RaftChestModal({
         <div className="mt-3 min-h-[5.5rem] max-h-[42dvh] overflow-y-auto">
           {chestEntries.length === 0 ? (
             <div className="h-20 flex items-center justify-center text-2xl opacity-40 select-none">
-              🧰
+              {chestConfig.icon}
             </div>
           ) : (
             <div className="grid grid-cols-4 gap-2">
@@ -197,4 +208,4 @@ export function RaftChestModal({
   );
 }
 
-export default RaftChestModal;
+export default CampChestModal;

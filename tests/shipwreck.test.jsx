@@ -573,7 +573,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
       expect(screen.getByText('🧜‍♂️')).toBeDefined();
       expect(screen.getByText('0/4')).toBeDefined();
 
-      // Separately verify manual drop at shipwreck seabed anchor renders inside cyan floating bubble
+      // Separately verify manual drop at shipwreck seabed anchor stores gem inside the anchor chest
       cleanup();
       render(
         <GameInstance
@@ -596,7 +596,12 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
       await act(async () => {
         vi.advanceTimersByTime(1500);
       });
-      expect(screen.getByTestId('floating-item-gem')).toBeDefined();
+      expect(screen.getByTestId('camp-chest-count').textContent).toBe('1');
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('camp-chest-btn'));
+      });
+      expect(screen.getByTestId('camp-chest-modal')).toBeDefined();
+      expect(screen.getByTestId('chest-chest-item-gem')).toBeDefined();
     });
   });
 });

@@ -7,6 +7,12 @@ import {
   isCampItemFloating,
   isSchoolFishExpired
 } from '../logic/underwater.ts';
+import {
+  CHEST_THEME_STYLES,
+  getCampChestConfig,
+  isCampChestItem,
+  resolveCampChestTitle
+} from '../logic/campChest.ts';
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
@@ -98,8 +104,8 @@ export interface WorldViewportProps {
   visibleCampItemsSet?: Set<string> | null;
   handleCampItemClick: (e: MouseEvent, item: CampItemState) => void;
   handleCampClick: (e: MouseEvent) => void;
-  raftChestCount?: number;
-  onOpenRaftChest?: (e: MouseEvent) => void;
+  campChestCount?: number;
+  onOpenCampChest?: (e: MouseEvent) => void;
   witchCameoActive?: boolean;
   witchCameoPhase?: 'idle' | 'descending' | 'casting' | 'entering';
   transformCinematic?: TransformCinematicState | null;
@@ -375,8 +381,8 @@ export function WorldViewport({
   visibleCampItemsSet = null,
   handleCampItemClick,
   handleCampClick,
-  raftChestCount = 0,
-  onOpenRaftChest,
+  campChestCount = 0,
+  onOpenCampChest,
   witchCameoActive = false,
   witchCameoPhase = 'idle',
   transformCinematic = null,
@@ -450,6 +456,9 @@ export function WorldViewport({
   const toCssX = (x: number): number => (useIsotropic ? (x / worldWidth) * 100 : x);
   const toCssY = (y: number): number => (useIsotropic ? (y / worldHeight) * 100 : y);
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
+  const chestConfig = getCampChestConfig(level);
+  const chestTheme = CHEST_THEME_STYLES[chestConfig.theme];
+  const chestTitle = resolveCampChestTitle(chestConfig, dict);
   const effectiveCaveLighting = (!debugMode && level.id === 'shipwreck')
     ? {
         ...lightingSettings,
@@ -655,7 +664,7 @@ export function WorldViewport({
       })}
 
       {!isLevelEditor && campItems.map(item => {
-        if (level.id === 'underwater' && !item.isFloating && !item.isSunken) return null;
+        if (isCampChestItem(level.id, item)) return null;
         const itemData = level.items.find(i => i.id === item.id);
         if (!itemData) return null;
         const isAlerting = alertEntityId === item.uid;
@@ -704,7 +713,7 @@ export function WorldViewport({
       {!isLevelEditor && (
         <div 
           onClick={handleCampClick} 
-          className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-all ${(selectedItemTypes.length > 0 || (!selectedItemTypes.length && level.mechanics.hasAir)) ? 'cursor-pointer hover:scale-110 drop-shadow-[0_0_15px_rgba(255,255,255,0.8)] pointer-events-auto' : 'pointer-events-none'}`} 
+          className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-all ${(selectedItemTypes.length > 0 || level.mechanics.hasAir || (chestConfig.enabled && Boolean(onOpenCampChest))) ? 'cursor-pointer hover:scale-110 drop-shadow-[0_0_15px_rgba(255,255,255,0.8)] pointer-events-auto' : 'pointer-events-none'}`} 
           style={{
             left: `${toCssX(effectiveCampPos.x)}%`,
             top: `${toCssY(effectiveCampPos.y)}%`,
@@ -719,21 +728,21 @@ export function WorldViewport({
         >
           <div className="relative">
             {level.CampIcon ? <level.CampIcon /> : <div className="text-6xl drop-shadow-lg scale-x-[-1] animate-flicker">🔥</div>}
-            {level.id === 'underwater' && onOpenRaftChest && (
+            {chestConfig.enabled && onOpenCampChest && (
               <button
                 type="button"
-                data-testid="raft-chest-btn"
+                data-testid="camp-chest-btn"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onOpenRaftChest(e);
+                  onOpenCampChest(e);
                 }}
-                className=" -right-3 -bottom-1 absolute z-[125] bg-amber-900/95 hover:bg-amber-800 border-2 border-amber-300 text-amber-100 rounded-xl px-1.5 py-0.5 shadow-lg flex items-center gap-1 text-xs font-black cursor-pointer pointer-events-auto"
-                title={dict.raftChestTitle || 'Raft Storage Chest'}
+                className={`-right-3 -bottom-1 absolute z-[125] border-2 rounded-xl px-1.5 py-0.5 shadow-lg flex items-center gap-1 text-xs font-black cursor-pointer pointer-events-auto ${chestTheme.triggerButtonClass}`}
+                title={chestTitle}
               >
-                <span>🧰</span>
-                {raftChestCount > 0 && (
-                  <span data-testid="raft-chest-count" className="bg-amber-400 text-stone-950 rounded-full px-1 text-[10px] leading-tight">
-                    {raftChestCount}
+                <span>{chestConfig.icon}</span>
+                {campChestCount > 0 && (
+                  <span data-testid="camp-chest-count" className={`rounded-full px-1 text-[10px] leading-tight ${chestTheme.triggerBadgeClass}`}>
+                    {campChestCount}
                   </span>
                 )}
               </button>

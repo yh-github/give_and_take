@@ -17,7 +17,7 @@ export interface InventoryBarProps {
   isInventoryFullAlert?: boolean;
   isSubmerged?: boolean;
   onDropItemInWater?: (itemId: string) => void;
-  isRaftChestOpen?: boolean;
+  isCampChestOpen?: boolean;
   onChestDropToBackpack?: (itemId: string) => void;
   onStoreAllToChest?: (itemId: string) => void;
 }
@@ -36,7 +36,7 @@ export function InventoryBar({
   isInventoryFullAlert = false,
   isSubmerged = false,
   onDropItemInWater,
-  isRaftChestOpen = false,
+  isCampChestOpen = false,
   onChestDropToBackpack,
   onStoreAllToChest
 }: InventoryBarProps) {
@@ -58,10 +58,10 @@ export function InventoryBar({
       <div
         data-testid="inventory-backpack-dock"
         onDragOver={(e) => {
-          if (isRaftChestOpen) e.preventDefault();
+          if (isCampChestOpen) e.preventDefault();
         }}
         onDrop={(e) => {
-          if (!isRaftChestOpen || !onChestDropToBackpack) return;
+          if (!isCampChestOpen || !onChestDropToBackpack) return;
           const chestItemId = e.dataTransfer?.getData('application/x-gt-chest-item');
           if (chestItemId) {
             e.preventDefault();
@@ -72,7 +72,7 @@ export function InventoryBar({
         className={`relative flex gap-[2cqw] p-[1.5cqw] rounded-[3cqw] border-[0.5cqw] transition-all duration-300 ${
         isInventoryFullAlert
           ? 'bg-red-950/70 border-red-500 animate-inventory-shake shadow-[0_0_20px_rgba(239,68,68,0.8)]'
-          : isRaftChestOpen
+          : isCampChestOpen
             ? 'bg-stone-900/90 border-amber-400/90 shadow-[0_0_16px_rgba(245,158,11,0.4)]'
             : isFull
               ? 'bg-stone-900/80 border-amber-500/80 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
@@ -134,7 +134,7 @@ export function InventoryBar({
 
         {level.id === 'underwater' &&
           isSubmerged &&
-          !isRaftChestOpen &&
+          !isCampChestOpen &&
           selectedItemTypes.length === 1 &&
           onDropItemInWater &&
           !isDemonstrating &&
@@ -163,9 +163,10 @@ export function InventoryBar({
           return (
             <button 
               key={`slot-${slotIdx}`} 
-              draggable={Boolean(item && level.id === 'underwater' && !isDemonstrating && !isAnimatingLoot)}
+              draggable={Boolean(item && (isCampChestOpen || level.id === 'underwater') && !isDemonstrating && !isAnimatingLoot)}
               onDragStart={(e) => {
-                if (!item || level.id !== 'underwater' || !e.dataTransfer) return;
+                if (!item || (!isCampChestOpen && level.id !== 'underwater') || !e.dataTransfer) return;
+                e.dataTransfer.setData('application/x-gt-backpack-item', itemId);
                 e.dataTransfer.setData('application/x-gt-water-drop', itemId);
                 e.dataTransfer.effectAllowed = 'move';
               }}
@@ -192,7 +193,7 @@ export function InventoryBar({
                 ) : ''}
               </span>
               {count > 1 && (
-                isRaftChestOpen && onStoreAllToChest ? (
+                isCampChestOpen && onStoreAllToChest ? (
                   <span
                     role="button"
                     tabIndex={0}
