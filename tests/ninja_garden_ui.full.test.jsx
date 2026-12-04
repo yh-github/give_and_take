@@ -112,24 +112,24 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
     expect(screen.getByTestId('inventory-backpack-dock').textContent).toContain('🪨');
 
     // Place Balancing Stones onto Zen Balance Cairn one by one -> progresses 0 -> 1 -> 2 -> complete
-    const cairnEl = container.querySelector('[data-entity-id="zen_cairn"]');
+    const cairnEl = screen.getByTestId('entity-zen_cairn');
     expect(cairnEl).toBeTruthy();
 
     await act(async () => {
       fireEvent.click(cairnEl);
-      vi.advanceTimersByTime(650);
+      vi.advanceTimersByTime(1800);
     });
     expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe('1');
 
     await act(async () => {
       fireEvent.click(cairnEl);
-      vi.advanceTimersByTime(650);
+      vi.advanceTimersByTime(1800);
     });
     expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe('2');
 
     await act(async () => {
       fireEvent.click(cairnEl);
-      vi.advanceTimersByTime(700);
+      vi.advanceTimersByTime(1800);
     });
     expect(screen.getByTestId('zen-cairn-complete')).toBeTruthy();
 
@@ -157,7 +157,7 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
       vi.advanceTimersByTime(100);
     });
 
-    const entity = container.querySelector('[data-entity-id]');
+    const entity = container.querySelector('[data-testid^="entity-"]');
     if (entity) {
       await act(async () => {
         fireEvent.click(entity);

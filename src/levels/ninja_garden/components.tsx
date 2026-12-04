@@ -653,20 +653,19 @@ export function NinjaGardenOverlay({
   const [animNow, setAnimNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (gameTime > 0) return;
-    const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-    if (isTestEnv) return;
+    if (gameTime > 0 || typeof window === 'undefined') return;
     const start = Date.now();
+    const intervalMs = 110;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setLocalTime(now - start);
       setAnimNow(now);
-    }, 110);
+    }, intervalMs);
     return () => window.clearInterval(timer);
   }, [gameTime]);
 
   const effectiveTime = gameTime > 0 ? gameTime : localTime;
-  const cycleNow = gameTime > 0 ? gameTime : animNow;
+  const cycleNow = animNow;
 
   const ninjaEntities = useMemo(
     () => puzzleEntities.filter(e => e.id.startsWith('ninja_')),

@@ -3557,10 +3557,14 @@ export function GameInstance({
     const tradeEvalEntity = segmentedRock
       ? { ...entity, reward: targetSegmentSpec?.reward || null, rewardCount: targetSegmentSpec?.reward ? 1 : 0 }
       : (isFinalPhaseHit ? entity : { ...entity, reward: null, rewardCount: 1 });
+    const effectiveSelection =
+      level.id === 'ninja_garden' && entity.id === 'zen_cairn' && selectedItemTypes.length === 0
+        ? null
+        : selectedItemTypes;
     const tradeResult = evaluateEntityTrade(
       inventoryRef.current,
       tradeEvalEntity,
-      selectedItemTypes,
+      effectiveSelection,
       {
         levelId: level.id,
         isTransformed: isTransformedRef.current,
