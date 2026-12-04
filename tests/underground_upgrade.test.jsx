@@ -129,12 +129,13 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       const z1PickCount = z1PickCrates.reduce((sum, c) => sum + (c.rewardCount || 1), 0);
       expect(z1PickCount, `preset ${name} Zone 1 should grant 3 pickaxes`).toBe(3);
 
-      // Zone 9 ends with deep_cave_exit instead of dead-end treasure
+      // Zone 9 ends with deep_cave_exit instead of dead-end treasure, and Zone 8 has no vestibule clutter
       const exitEnt = p.puzzleEntities.find(e => e.id === 'deep_cave_exit');
       expect(exitEnt).toBeDefined();
       expect(exitEnt.isExit).toBe(true);
       expect(exitEnt.zone).toBe(9);
       expect(p.puzzleEntities.some(e => e.isTreasure && e.zone === 9)).toBe(false);
+      expect(p.puzzleEntities.filter(e => e.zone === 8 && !e.isGatekeeper)).toEqual([]);
     }
 
     // Normal, Hard, Expert: both wings, embedded rock gems/nuggets, ⛏️ x2+ Master Miners, stacked mushroom requirement

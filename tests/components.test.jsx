@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup, within } from '@testing-library/react';
 import App from '../index.jsx';
 import STRINGS from '../src/strings.js';
 import LEVEL_REGISTRY from '../src/levels/index.js';
@@ -412,9 +412,96 @@ describe('GUI Component & Integration Tests', () => {
     const entityRoot = screen.getByTestId('entity-miner_core_1');
     expect(entityRoot.querySelector('.text-\\[12\\.5cqw\\]')).toBeTruthy();
 
+    const rewardCenter = within(entityRoot).getByTestId('guarded-reward-center');
+    const rewardOffset = within(entityRoot).getByTestId('guarded-reward-offset');
+    expect(rewardCenter.className).toContain('-translate-x-1/2');
+    expect(rewardCenter.className).toContain('-translate-y-1/2');
+    expect(rewardCenter.className).toContain('z-20');
+    expect(rewardOffset.className).toContain('translate-x-[7.2cqw]');
+    expect(rewardOffset.className).not.toContain('-translate-x-1/2');
+    expect(rewardOffset.className).not.toContain('-translate-y-1/2');
+
     const emeraldImg = entityRoot.querySelector('img[src="./sprites/emerald.png"]');
     expect(emeraldImg).toBeTruthy();
     expect(emeraldImg.closest('.animate-bob')).toBeTruthy();
+  });
+
+  it('GameEntity positions guarded rewards symmetrically on right-side and standard-size creatures', () => {
+    const caveLevel = LEVEL_REGISTRY.underground;
+    const rightCreature = {
+      id: 'spider_right',
+      name: 'Spider',
+      emoji: '🕷️',
+      requires: ['mushroom'],
+      reqType: 'OR',
+      reward: 'gold_nugget',
+      zone: 2,
+      x: 74,
+      y: 45
+    };
+    const dummyPuzzle = {
+      startItems: ['mushroom'],
+      goalEntityId: 'vault_rock',
+      puzzleEntities: [rightCreature]
+    };
+
+    const { rerender } = render(
+      <GameEntity
+        ent={rightCreature}
+        puzzle={dummyPuzzle}
+        level={caveLevel}
+        defeated={[]}
+        alertEntityId={null}
+        alertReason={null}
+        selectedEntityId={null}
+        animatingEntities={[]}
+        buriedEntities={[]}
+        inkFogEntities={new Set()}
+        unlockedZones={[1, 2]}
+        visibleEntitiesSet={new Set(['spider_right'])}
+        wallSegments={[]}
+        displayPlayerPos={{ x: 70, y: 45 }}
+        breakingRockIds={[]}
+        getCustomEntityMovement={() => null}
+        handleInteract={() => {}}
+        dict={STRINGS.en}
+      />
+    );
+
+    const entityRoot = screen.getByTestId('entity-spider_right');
+    const rewardCenter = within(entityRoot).getByTestId('guarded-reward-center');
+    const rewardOffsetIdle = within(entityRoot).getByTestId('guarded-reward-offset');
+    expect(rewardCenter.className).toContain('-translate-x-1/2');
+    expect(rewardCenter.className).toContain('z-20');
+    expect(rewardOffsetIdle.className).toContain('-translate-x-[5.8cqw]');
+    expect(rewardOffsetIdle.className).toContain('translate-y-[0.5cqw]');
+
+    rerender(
+      <GameEntity
+        ent={rightCreature}
+        puzzle={dummyPuzzle}
+        level={caveLevel}
+        defeated={[]}
+        alertEntityId={null}
+        alertReason={null}
+        selectedEntityId="spider_right"
+        animatingEntities={[]}
+        buriedEntities={[]}
+        inkFogEntities={new Set()}
+        unlockedZones={[1, 2]}
+        visibleEntitiesSet={new Set(['spider_right'])}
+        wallSegments={[]}
+        displayPlayerPos={{ x: 70, y: 45 }}
+        breakingRockIds={[]}
+        getCustomEntityMovement={() => null}
+        handleInteract={() => {}}
+        dict={STRINGS.en}
+      />
+    );
+
+    const rewardOffsetSelected = within(entityRoot).getByTestId('guarded-reward-offset');
+    expect(rewardOffsetSelected.className).toContain('-translate-x-[7.2cqw]');
+    expect(rewardOffsetSelected.className).toContain('-translate-y-[2.2cqw]');
   });
 
   it('Continue Game screen renders custom SpriteIcon assets instead of old emojis for saved inventory items', () => {
