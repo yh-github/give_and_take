@@ -207,7 +207,17 @@ Complex organic characters should **not** be hand-drawn or rigged as stiff vecto
 - **Sprites:** [registry.ts](file:///home/yoavh/code/antigravity/give_and_take/src/components/sprites/registry.ts) supports mixing raster `image` sprites with SVG overlays.
 
 ### Recommended Build Sequence
-1. **Step 0 — Art-Coupled Vertical Slice:** Generate **Stage 0 Prompts 1–5**, build a tiny 1-screen courtyard sandbox testing **Y-depth behind-prop occlusion + alpha-flattened shadow hiding + noisy moonlight + lantern toggle**.
-2. **Milestone 1 — Level Skeleton & Solver:** Create `src/levels/ninja_garden/`, register in [src/levels/index.ts](file:///home/yoavh/code/antigravity/give_and_take/src/levels/index.ts), build 3 terraces + item/trade pool + stone cairns, and verify BFS solvability in Vitest.
-3. **Milestone 2 — 3-Light Loop, Adaptation & Progressive Restoration:** Wire Lantern `ON/OFF`, move-based adaptation, `litBraziers`, noisy night layer, and dormant → blooming terrace states.
-4. **Milestone 3 — Stealth, Smoke-Scatter & Critters:** Add zone-locked hiding slots, shared `eyes_overlay`, wind leaves, *Kawarimi* logs, and Hard-mode critter alarms.
+1. **Step 0 — Art-Coupled Vertical Slice:** Implemented in V1 (`public/sprites/` + `src/levels/ninja_garden/`).
+2. **V2 — Multi-Screen Real Shadows, Fixed Lights & Sleight-of-Hand Ninjas (Current Priority):**
+   - **Multi-Screen Vertical Terraces (`2.5`–`3` screens):** Expand from `1` cramped screen to spacious ascending terraces (`Bamboo Gate` → `Koi & Terracotta Courtyard` → `Moonlit Obelisk Summit`) so large 2.5D props and `25+` hiding spots breathe cleanly.
+   - **Replace Handheld Lantern with Fixed Toggleable Light Points:** Remove the easily forgotten handheld lantern toggle; place **6–9 fixed clickable *Tōrō* Stone Lanterns / Braziers** across the terraces that players toggle `ON/OFF` directly on the map.
+   - **Real Raycast Shadows (`visibility.ts` + `CaveVisibility`):** Give Obelisks, Trees, Boulders, and Statues real `ObstacleSegment` hulls so fixed lights and moonlight cast true dynamic shadow cones.
+   - **Distinct Light Responses & Shiny Glints:**
+     - **Shadow-only ninjas** are **exposed/caught by light** when a fixed light sweeps into their shadow cone.
+     - **Cover-hiding ninjas** (behind solid 2.5D props) **duck and stay hidden** when nearby light is `ON`, requiring you to turn nearby light `OFF` to coax them out.
+     - **Shiny items & uncovered eyes** glint brightly even at a distance whenever a fixed light shines toward them.
+   - **Sleight-of-Hand Shuffle ("Where They WERE"):** Remove destination trajectory clues. On scatter, show a crisp smoke/peek burst at where unfound ninjas **were** (teaching hiding spots), then silently relocate them with a brief silent cooldown (`~1.5–2s`) before blinking again.
+   - **Peeking-Over Art (`ninja_peek_over`):** Dedicated peeking-over-edge sprite (rotated `±90°` for comical sideways peeks behind pillars/trees).
+   - **Dramatic Surrender & Progressive Zen Cairn:** Slow the ninja surrender/bow sequence (`~1.5s`) and build `zen_cairn` visually stone-by-stone from an empty mossy plinth (`0/N`) up to the glowing Moonstone Orb (`N/N`).
+3. **V3 — Zen/Spa Stone Mechanics & Trading Depth *(After V2 Light/Ninja Loop Shines)*:**
+   - Deepen the "Stone" half (zen/spa stone balancing rituals, shiny garden pickups traded with statues/ninjas, 4-slot inventory routing).
