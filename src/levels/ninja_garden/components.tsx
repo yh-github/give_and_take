@@ -1107,6 +1107,7 @@ export function NinjaGardenOverlay({
 
         const boxTransform =
           `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg)`;
+        const isNinjaClickable = peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light';
 
         return (
           <React.Fragment key={ninja.id}>
@@ -1163,38 +1164,38 @@ export function NinjaGardenOverlay({
               >
                 <SharedEyeSlitsSVG opacity={glintStrength} />
               </div>
-              {isSpooked && (
+              {isSpooked && spookReason === 'adapting' && (
                 <div
                   className="absolute -top-6 left-1/2 bg-slate-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-sm font-bold whitespace-nowrap shadow-lg"
                   style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg)` }}
                 >
-                  {spookReason === 'bright'
-                    ? '🔥🙅'
-                    : spookReason === 'adapting'
-                      ? '🌒'
-                      : '🍃💨'}
+                  🌒
                 </div>
               )}
             </div>
 
-            {/* Interactive Hitbox (no '?' cursor) */}
+            {/* Interactive Hitbox — active ONLY when ninja is actually visible (peeking or light-exposed) */}
             <button
               type="button"
               data-testid={`hidden-ninja-${ninja.id}`}
               data-hiding-kind={spot.kind}
               data-hiding-method={spot.method}
               data-peek-state={peekPhase.state}
-              onClick={(e) => {
+              disabled={!isNinjaClickable}
+              onClick={isNinjaClickable ? (e) => {
                 e.stopPropagation();
                 onCatchNinja(ninja, spot, e);
-              }}
+              } : undefined}
               aria-label="Suspicious Spot"
-              className="absolute transform -translate-x-1/2 -translate-y-[68%] bg-transparent border-0 p-0 cursor-pointer focus:outline-none"
+              className={`absolute bg-transparent border-0 p-0 focus:outline-none ${
+                isNinjaClickable ? 'cursor-pointer pointer-events-auto' : 'pointer-events-none'
+              }`}
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
                 width: pose.spriteSize,
                 height: pose.spriteSize,
+                transform: boxTransform,
                 zIndex: 205
               }}
             />

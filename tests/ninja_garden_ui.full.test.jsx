@@ -79,6 +79,18 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
     });
     expect(screen.getByTestId('garden-critter-critter_1').getAttribute('data-critter-moving')).toBe('true');
 
+    // Any ninja currently hidden or ducked is NOT clickable (hiding places are passive background)
+    for (const id of ['ninja_1', 'ninja_2', 'ninja_3']) {
+      const btn = screen.queryByTestId(`hidden-ninja-${id}`);
+      if (btn) {
+        const st = btn.getAttribute('data-peek-state');
+        if (st === 'hidden' || st === 'ducked') {
+          expect(btn.disabled).toBe(true);
+          expect(btn.className).toContain('pointer-events-none');
+        }
+      }
+    }
+
     // Catch all 3 ninjas using the cutscene: click peek -> camera zooms & ninja bows -> click offer to accept -> walk off
     for (const [idx, id] of ['ninja_1', 'ninja_2', 'ninja_3'].entries()) {
       let caught = false;
