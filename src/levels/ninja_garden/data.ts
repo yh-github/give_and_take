@@ -81,6 +81,17 @@ export interface CritterPerchSpec {
   y: number;
 }
 
+export interface WindFoliageSpec {
+  id: string;
+  kind: 'pampas' | 'bamboo' | 'fern' | 'bush';
+  terrace: NinjaTerraceId;
+  x: number;
+  y: number;
+  scale?: number;
+  phaseSec: number;
+  gusty?: boolean;
+}
+
 export const items: ItemDefinition[] = [
   { id: 'stone_token', name: 'Balancing Stone', emoji: '🪨' }
 ];
@@ -390,6 +401,27 @@ export const CRITTER_PERCHES: readonly CritterPerchSpec[] = [
   { id: 'perch_t3_canopy_w', kind: 'owl', terrace: 3, x: 21, y: 14 },
   { id: 'perch_t3_canopy_e', kind: 'owl', terrace: 3, x: 79, y: 13 },
   { id: 'perch_t2_bamboo_e', kind: 'owl', terrace: 2, x: 91, y: 49 }
+];
+
+/**
+ * Animated wind-reactive plants scattered across the 3 terraces for living atmosphere
+ * and natural visual misdirection (swaying pampas plumes, rustling bushes, ferns, bamboo).
+ */
+export const WIND_FOLIAGE: readonly WindFoliageSpec[] = [
+  { id: 'fol_t3_pampas_w', kind: 'pampas', terrace: 3, x: 14, y: 27, scale: 1.05, phaseSec: 0.2, gusty: true },
+  { id: 'fol_t3_fern_mid', kind: 'fern', terrace: 3, x: 44, y: 17, scale: 0.9, phaseSec: 1.1 },
+  { id: 'fol_t3_bush_e', kind: 'bush', terrace: 3, x: 88, y: 28, scale: 1.0, phaseSec: 2.3, gusty: true },
+  { id: 'fol_t3_bamboo_e', kind: 'bamboo', terrace: 3, x: 93, y: 12, scale: 1.1, phaseSec: 0.7 },
+
+  { id: 'fol_t2_bush_w', kind: 'bush', terrace: 2, x: 13, y: 47, scale: 1.05, phaseSec: 1.6, gusty: true },
+  { id: 'fol_t2_pampas_c', kind: 'pampas', terrace: 2, x: 58, y: 64, scale: 1.0, phaseSec: 2.8, gusty: true },
+  { id: 'fol_t2_fern_e', kind: 'fern', terrace: 2, x: 74, y: 39, scale: 0.95, phaseSec: 0.5 },
+  { id: 'fol_t2_bamboo_w', kind: 'bamboo', terrace: 2, x: 8, y: 58, scale: 1.15, phaseSec: 1.9 },
+
+  { id: 'fol_t1_pampas_e', kind: 'pampas', terrace: 1, x: 89, y: 74, scale: 1.05, phaseSec: 0.9, gusty: true },
+  { id: 'fol_t1_bush_mid', kind: 'bush', terrace: 1, x: 39, y: 74, scale: 0.95, phaseSec: 2.1, gusty: true },
+  { id: 'fol_t1_fern_se', kind: 'fern', terrace: 1, x: 64, y: 92, scale: 1.0, phaseSec: 1.4 },
+  { id: 'fol_t1_bamboo_e', kind: 'bamboo', terrace: 1, x: 92, y: 90, scale: 1.1, phaseSec: 2.6 }
 ];
 
 export const mapNodes: MapNode[] = [

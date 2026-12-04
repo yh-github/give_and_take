@@ -54,7 +54,8 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
     expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe('0');
     expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('0/3');
 
-    // Extinguish lit Tōrōs so all cover ninjas peek
+    // Extinguish lit Tōrōs so all cover ninjas peek and eyes visibly adapt (`data-adapt-level` increases)
+    expect(shadowLayer.getAttribute('data-adapt-level')).toBe('0.00');
     for (const tid of ['toro_pavilion', 'toro_gallery_mid', 'toro_summit_west']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') === 'true') {
@@ -65,6 +66,18 @@ describe('Ninja Stone Garden V2 UI Flow', () => {
       }
     }
     expect(screen.getByTestId('garden-brazier-toro_pavilion').getAttribute('data-lit')).toBe('false');
+    expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBeGreaterThan(0);
+
+    // Animated wind-swaying plants & reeds render for natural misdirection
+    expect(container.querySelectorAll('[data-testid^="wind-foliage-"]').length).toBeGreaterThanOrEqual(8);
+
+    // Clicking a critter starts a startled natural multi-hop / swoop rather than instant teleport
+    const critterEl = screen.getByTestId('garden-critter-critter_1');
+    await act(async () => {
+      fireEvent.click(critterEl);
+      vi.advanceTimersByTime(120);
+    });
+    expect(screen.getByTestId('garden-critter-critter_1').getAttribute('data-critter-moving')).toBe('true');
 
     // Catch all 3 ninjas using the cutscene: click peek -> camera zooms & ninja bows -> click offer to accept -> walk off
     for (const [idx, id] of ['ninja_1', 'ninja_2', 'ninja_3'].entries()) {

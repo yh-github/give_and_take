@@ -795,3 +795,38 @@
   animation: airBarAppear 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* === Ninja Stone Garden: Organic Wind Sway & Rustle Misdirection === */
+@keyframes gardenWindSway {
+  0%, 100% { transform: rotate(-2.5deg) skewX(-1deg); }
+  30% { transform: rotate(4.2deg) skewX(2.5deg); }
+  58% { transform: rotate(-0.8deg) skewX(0deg); }
+  80% { transform: rotate(3.1deg) skewX(1.8deg); }
+}
+.animate-garden-wind-sway {
+  transform-origin: bottom center;
+  animation: gardenWindSway 4.8s ease-in-out infinite;
+}
+
+@keyframes gardenTreeSway {
+  0%, 100% { transform: rotate(-1.2deg); }
+  40% { transform: rotate(1.8deg); }
+  72% { transform: rotate(-0.4deg); }
+}
+.animate-garden-tree-sway {
+  transform-origin: 50% 88%;
+  animation: gardenTreeSway 6.2s ease-in-out infinite;
+}
+
+@keyframes gardenGustRustle {
+  0%, 72%, 100% { transform: rotate(0deg) scale(1); }
+  76% { transform: rotate(-6deg) scale(1.03, 0.97); }
+  81% { transform: rotate(7deg) scale(0.98, 1.03); }
+  86% { transform: rotate(-4deg) scale(1.02, 0.99); }
+  92% { transform: rotate(3deg) scale(1); }
+}
+.animate-garden-gust-rustle {
+  transform-origin: bottom center;
+  animation: gardenGustRustle 7.5s ease-in-out infinite;
+}
+
+

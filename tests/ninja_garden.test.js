@@ -136,10 +136,17 @@ describe('Ninja Stone Garden V2 Logic & Raycast Generator', () => {
     expect(vanishGhosts[0].x).toBe(shadowSpot.x);
     expect(vanishGhosts[0].y).toBe(shadowSpot.y);
 
-    // Critters hop across perches cleanly
+    // Critters record natural start/end perches and slow duration (startled vs. casual wander)
     const critters = createInitialCritters(2, 'ng-c');
     expect(critters).toHaveLength(2);
-    const hopped = hopCritters(critters, 'ng-c-hop', critters[0].id);
-    expect(hopped[0].perchId).not.toBe(critters[0].perchId);
+    const startled = hopCritters(critters, 'ng-c-hop', critters[0].id, { startled: true, nowMs: 1000 });
+    expect(startled[0].perchId).not.toBe(critters[0].perchId);
+    expect(startled[0].prevPerchId).toBe(critters[0].perchId);
+    expect(startled[0].isStartled).toBe(true);
+    expect(startled[0].moveDurationMs).toBeGreaterThanOrEqual(1750);
+
+    const wander = hopCritters(critters, 'ng-c-wander', critters[1].id, { startled: false, nowMs: 2000 });
+    expect(wander[1].isStartled).toBe(false);
+    expect(wander[1].moveDurationMs).toBeGreaterThanOrEqual(2500);
   });
 });

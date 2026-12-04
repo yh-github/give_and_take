@@ -3186,6 +3186,25 @@ export function GameInstance({
     return () => window.clearTimeout(timer);
   }, [level.id, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, ninjaBrazierPolys]);
 
+  // Occasional autonomous nocturnal critter movement (natural garden life & subtle misdirection)
+  useEffect(() => {
+    if (level.id !== 'ninja_garden' || isVictorious || Boolean(ninjaSurrenderOffer)) return;
+    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
+    const timer = window.setInterval(() => {
+      const current = ninjaCrittersRef.current;
+      if (current.length === 0) return;
+      ninjaScatterNonceRef.current += 1;
+      const picked = current[ninjaScatterNonceRef.current % current.length];
+      setNinjaCritters(prev =>
+        hopCritters(prev, `critter_auto_${ninjaScatterNonceRef.current}`, picked.id, {
+          startled: false,
+          nowMs: Date.now()
+        })
+      );
+    }, 7600);
+    return () => window.clearInterval(timer);
+  }, [level.id, isVictorious, ninjaSurrenderOffer]);
+
   const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
@@ -3331,7 +3350,12 @@ export function GameInstance({
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     ninjaScatterNonceRef.current += 1;
-    setNinjaCritters(prev => hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id));
+    setNinjaCritters(prev =>
+      hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id, {
+        startled: true,
+        nowMs: Date.now()
+      })
+    );
     if (resolvedNinjaGardenSettings.critterTriggersScatter) {
       triggerNinjaScatter();
     }
@@ -3478,7 +3502,14 @@ export function GameInstance({
         updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers);
         ninjaScatterNonceRef.current += 1;
         if (ninjaScatterNonceRef.current % 3 === 0) {
-          setNinjaCritters(prev => hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`));
+          setNinjaCritters(prev => {
+            if (prev.length === 0) return prev;
+            const picked = prev[ninjaScatterNonceRef.current % prev.length];
+            return hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`, picked.id, {
+              startled: false,
+              nowMs: Date.now()
+            });
+          });
         }
       }
     } else {

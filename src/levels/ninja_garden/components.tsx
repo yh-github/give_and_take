@@ -10,10 +10,12 @@ import {
   HIDING_SPOTS,
   HONOR_LINE_POSITIONS,
   LOW_COVER_PROPS,
+  WIND_FOLIAGE,
   getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
   type GardenPropSpec,
-  type HidingSpotSpec
+  type HidingSpotSpec,
+  type WindFoliageSpec
 } from './data.ts';
 import {
   computeBrazierLightPolygons,
@@ -272,18 +274,23 @@ function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolea
   );
 }
 
-function LowCoverPropSVG({ kind }: { kind: 'boulder' | 'reeds' }) {
+function LowCoverPropSVG({ kind, phaseSec = 0 }: { kind: 'boulder' | 'reeds'; phaseSec?: number }) {
   if (kind === 'reeds') {
     return (
-      <svg viewBox="0 0 80 76" className="w-[12.5cqw] h-[11.5cqw] drop-shadow-md">
-        <path d="M18 70 Q14 40 10 14" stroke="#1e4620" strokeWidth="4" strokeLinecap="round" fill="none" />
-        <path d="M28 72 Q26 42 25 8" stroke="#2d6a30" strokeWidth="4.5" strokeLinecap="round" fill="none" />
-        <path d="M40 72 Q42 40 44 10" stroke="#1e4620" strokeWidth="4" strokeLinecap="round" fill="none" />
-        <path d="M52 72 Q56 44 62 16" stroke="#2d6a30" strokeWidth="4.2" strokeLinecap="round" fill="none" />
-        <path d="M64 70 Q68 46 72 24" stroke="#1e4620" strokeWidth="3.8" strokeLinecap="round" fill="none" />
-        <ellipse cx="25" cy="18" rx="3.8" ry="8.5" fill="#5c3a21" stroke="#1c110a" strokeWidth="1.8" />
-        <ellipse cx="44" cy="20" rx="3.8" ry="8.5" fill="#5c3a21" stroke="#1c110a" strokeWidth="1.8" />
-      </svg>
+      <div
+        className="animate-garden-wind-sway"
+        style={{ animationDelay: `${-phaseSec}s` }}
+      >
+        <svg viewBox="0 0 80 76" className="w-[12.5cqw] h-[11.5cqw] drop-shadow-md">
+          <path d="M18 70 Q14 40 10 14" stroke="#1e4620" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <path d="M28 72 Q26 42 25 8" stroke="#2d6a30" strokeWidth="4.5" strokeLinecap="round" fill="none" />
+          <path d="M40 72 Q42 40 44 10" stroke="#1e4620" strokeWidth="4" strokeLinecap="round" fill="none" />
+          <path d="M52 72 Q56 44 62 16" stroke="#2d6a30" strokeWidth="4.2" strokeLinecap="round" fill="none" />
+          <path d="M64 70 Q68 46 72 24" stroke="#1e4620" strokeWidth="3.8" strokeLinecap="round" fill="none" />
+          <ellipse cx="25" cy="18" rx="3.8" ry="8.5" fill="#5c3a21" stroke="#1c110a" strokeWidth="1.8" />
+          <ellipse cx="44" cy="20" rx="3.8" ry="8.5" fill="#5c3a21" stroke="#1c110a" strokeWidth="1.8" />
+        </svg>
+      </div>
     );
   }
   return (
@@ -299,6 +306,70 @@ function LowCoverPropSVG({ kind }: { kind: 'boulder' | 'reeds' }) {
       <path d="M18 48 Q26 38 36 46 Q28 54 18 48 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.8" />
       <path d="M72 34 Q82 28 90 38 Q80 44 72 34 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.8" />
     </svg>
+  );
+}
+
+/** Wind-swaying plants, shrubs, ferns & pampas plumes creating organic breeze & misdirection. */
+function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
+  const scale = foliage.scale ?? 1;
+  const swayClass = foliage.gusty ? 'animate-garden-gust-rustle' : 'animate-garden-wind-sway';
+  const delayStyle = { animationDelay: `${-foliage.phaseSec}s` };
+
+  if (foliage.kind === 'pampas') {
+    return (
+      <div className={swayClass} style={{ ...delayStyle, transform: `scale(${scale})` }}>
+        <svg viewBox="0 0 70 78" className="w-[8.8cqw] h-[9.8cqw] drop-shadow-md">
+          <path d="M32 74 Q22 46 14 22" stroke="#3f6212" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+          <path d="M35 74 Q34 42 32 14" stroke="#4d7c0f" strokeWidth="3" strokeLinecap="round" fill="none" />
+          <path d="M38 74 Q46 46 56 22" stroke="#3f6212" strokeWidth="2.8" strokeLinecap="round" fill="none" />
+          <ellipse cx="14" cy="20" rx="4.2" ry="9" transform="rotate(-18 14 20)" fill="#cbd5e1" stroke="#334155" strokeWidth="1.4" opacity="0.92" />
+          <ellipse cx="32" cy="13" rx="4.5" ry="10" transform="rotate(-4 32 13)" fill="#e2e8f0" stroke="#334155" strokeWidth="1.4" opacity="0.95" />
+          <ellipse cx="56" cy="20" rx="4.2" ry="9" transform="rotate(18 56 20)" fill="#cbd5e1" stroke="#334155" strokeWidth="1.4" opacity="0.9" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (foliage.kind === 'bamboo') {
+    return (
+      <div className={swayClass} style={{ ...delayStyle, transform: `scale(${scale})` }}>
+        <svg viewBox="0 0 64 90" className="w-[7.5cqw] h-[11.2cqw] drop-shadow-md">
+          <path d="M22 86 Q20 50 18 10" stroke="#166534" strokeWidth="4.2" strokeLinecap="round" fill="none" />
+          <path d="M34 86 Q36 52 40 16" stroke="#15803d" strokeWidth="3.8" strokeLinecap="round" fill="none" />
+          <path d="M46 86 Q49 56 54 28" stroke="#14532d" strokeWidth="3.2" strokeLinecap="round" fill="none" />
+          <path d="M18 28 Q8 22 4 28 Q12 33 18 28 Z" fill="#22c55e" stroke="#052e16" strokeWidth="1.2" opacity="0.85" />
+          <path d="M40 24 Q52 18 56 25 Q46 29 40 24 Z" fill="#4ade80" stroke="#052e16" strokeWidth="1.2" opacity="0.82" />
+          <path d="M20 48 Q30 40 35 47 Q26 52 20 48 Z" fill="#22c55e" stroke="#052e16" strokeWidth="1.2" opacity="0.85" />
+        </svg>
+      </div>
+    );
+  }
+
+  if (foliage.kind === 'fern') {
+    return (
+      <div className="animate-garden-wind-sway" style={{ ...delayStyle, transform: `scale(${scale})` }}>
+        <svg viewBox="0 0 74 52" className="w-[8.6cqw] h-[6.2cqw] drop-shadow-sm">
+          <path d="M37 46 Q20 34 8 20 Q24 22 37 46 Z" fill="#15803d" stroke="#052e16" strokeWidth="1.6" />
+          <path d="M37 46 Q35 24 37 6 Q46 24 37 46 Z" fill="#16a34a" stroke="#052e16" strokeWidth="1.6" />
+          <path d="M37 46 Q54 34 66 20 Q50 22 37 46 Z" fill="#15803d" stroke="#052e16" strokeWidth="1.6" />
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div className={swayClass} style={{ ...delayStyle, transform: `scale(${scale})` }}>
+      <svg viewBox="0 0 80 60" className="w-[9.5cqw] h-[7.2cqw] drop-shadow-md">
+        <path
+          d="M12 46 Q10 26 26 20 Q36 8 52 16 Q68 18 70 40 Q60 52 38 52 Q18 52 12 46 Z"
+          fill="#1e4620"
+          stroke="#052e16"
+          strokeWidth="2.4"
+        />
+        <path d="M22 32 Q32 22 44 30 Q34 38 22 32 Z" fill="#2d6a30" opacity="0.85" />
+        <path d="M44 26 Q54 20 62 30 Q52 36 44 26 Z" fill="#3f7d20" opacity="0.8" />
+      </svg>
+    </div>
   );
 }
 
@@ -324,8 +395,12 @@ function PropImage({
 }) {
   if (prop.kind === 'sakura') {
     const bloomOpacity = Math.max(0, Math.min(1, restorationProgress * 1.15));
+    const swayDelay = `${-((prop.x % 5) * 0.7).toFixed(1)}s`;
     return (
-      <div className="relative" style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw` }}>
+      <div
+        className="relative animate-garden-tree-sway"
+        style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw`, animationDelay: swayDelay }}
+      >
         <img
           src="./sprites/sakura_dormant.png"
           alt="Dormant Sakura"
@@ -672,17 +747,21 @@ export function NinjaGardenOverlay({
   const [localTime, setLocalTime] = useState(0);
   const [animNow, setAnimNow] = useState(() => Date.now());
 
+  const hasMovingCritter = critters.some(
+    c => Boolean(c.prevPerchId && c.moveStartedAt && (animNow - c.moveStartedAt) < (c.moveDurationMs || 2400))
+  );
+
   useEffect(() => {
     if (gameTime > 0 || typeof window === 'undefined') return;
     const start = Date.now();
-    const intervalMs = 110;
+    const intervalMs = (hasMovingCritter || walkOffs.length > 0) ? 55 : 110;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setLocalTime(now - start);
       setAnimNow(now);
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [gameTime]);
+  }, [gameTime, hasMovingCritter, walkOffs.length]);
 
   const effectiveTime = gameTime > 0 ? gameTime : localTime;
   const cycleNow = animNow;
@@ -731,8 +810,13 @@ export function NinjaGardenOverlay({
   );
 
   const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, GARDEN_SCREENS);
-  const isDarkAdapted = !heroInLight && adaptationMoves >= settings.adaptMoves;
-  const leafCount = Math.round(6 + settings.windIntensity * 9);
+  const adaptRatio = heroInLight
+    ? 0
+    : settings.adaptMoves <= 0
+      ? 1
+      : Math.min(1, adaptationMoves / settings.adaptMoves);
+  const isDarkAdapted = !heroInLight && adaptRatio >= 1;
+  const leafCount = Math.round(8 + settings.windIntensity * 11);
   const hintedSpotId = hintedEntityId ? hidingSlots[hintedEntityId] : null;
 
   return (
@@ -893,15 +977,27 @@ export function NinjaGardenOverlay({
         );
       })}
 
-      {/* Low Cover Props (Mossy Zen Boulders for top_peek & Pond Reeds for pond_reed) */}
-      {LOW_COVER_PROPS.map(cover => (
+      {/* Low Cover Props (Mossy Zen Boulders for top_peek & Swaying Pond Reeds for pond_reed) */}
+      {LOW_COVER_PROPS.map((cover, idx) => (
         <div
           key={cover.id}
           data-testid={`low-cover-${cover.id}`}
           className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
           style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: Math.round(cover.y * 2.5) }}
         >
-          <LowCoverPropSVG kind={cover.kind} />
+          <LowCoverPropSVG kind={cover.kind} phaseSec={(idx * 0.85) % 4} />
+        </div>
+      ))}
+
+      {/* Wind-Reactive Plants, Bamboo & Bushes for Atmosphere and Natural Misdirection */}
+      {WIND_FOLIAGE.map(fol => (
+        <div
+          key={fol.id}
+          data-testid={`wind-foliage-${fol.id}`}
+          className="absolute transform -translate-x-1/2 -translate-y-[76%] pointer-events-none"
+          style={{ left: `${fol.x}%`, top: `${fol.y}%`, zIndex: Math.round(fol.y * 2.5) }}
+        >
+          <WindFoliageSVG foliage={fol} />
         </div>
       ))}
 
@@ -1075,8 +1171,8 @@ export function NinjaGardenOverlay({
                   {spookReason === 'bright'
                     ? '🔥🙅'
                     : spookReason === 'adapting'
-                      ? '👁️🌒'
-                      : '🤫'}
+                      ? '🌒'
+                      : '🍃💨'}
                 </div>
               )}
             </div>
@@ -1210,13 +1306,56 @@ export function NinjaGardenOverlay({
         );
       })}
 
-      {/* Nocturnal Critters (dark in shadow, full-color when hit by real Tōrō raycast light!) */}
+      {/* Nocturnal Critters (Startled vertical leap -> natural multi-hop / owl glide + autonomous wandering) */}
       {critters.map((critter, idx) => {
         const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId) || CRITTER_PERCHES[0];
-        const isLit = isPointInBrazierLight(perch, brazierPolygons, GARDEN_SCREENS);
+        const fromPerch = critter.prevPerchId ? CRITTER_PERCHES.find(p => p.id === critter.prevPerchId) : null;
+        const moveDur = critter.moveDurationMs || 2200;
+        const moveElapsed = critter.moveStartedAt ? Math.max(0, animNow - critter.moveStartedAt) : moveDur;
+        const isMoving = Boolean(fromPerch && critter.moveStartedAt && moveElapsed < moveDur);
+
+        let drawX = perch.x;
+        let drawY = perch.y;
+        let facing = 1;
+        let hopTilt = 0;
+        let hopScale = 1;
+        let showStartlePop = false;
+
+        if (isMoving && fromPerch) {
+          const rawT = Math.min(1, moveElapsed / moveDur);
+          const startleSplit = critter.isStartled ? 0.18 : 0;
+          facing = perch.x < fromPerch.x ? -1 : 1;
+
+          if (rawT < startleSplit) {
+            const st = rawT / startleSplit;
+            drawX = fromPerch.x;
+            drawY = fromPerch.y - Math.sin(st * Math.PI) * 2.4;
+            hopScale = 1.1;
+            showStartlePop = true;
+          } else {
+            const tMove = (rawT - startleSplit) / (1 - startleSplit);
+            const ease = tMove < 0.5 ? 2 * tMove * tMove : 1 - Math.pow(-2 * tMove + 2, 2) / 2;
+            drawX = fromPerch.x + (perch.x - fromPerch.x) * ease;
+            const linearY = fromPerch.y + (perch.y - fromPerch.y) * ease;
+            if (critter.kind === 'frog') {
+              // 3 organic rhythmic frog hops along path
+              const arc = Math.abs(Math.sin(tMove * Math.PI * 3)) * 2.1;
+              drawY = linearY - arc;
+              hopTilt = Math.cos(tMove * Math.PI * 3) * 8 * facing;
+            } else {
+              // Smooth owl flight swoop
+              const arc = Math.sin(tMove * Math.PI) * 4.8;
+              drawY = linearY - arc;
+              hopScale = 1 + Math.sin(tMove * Math.PI * 5) * 0.08;
+              hopTilt = (perch.y - fromPerch.y) * 0.4 * facing;
+            }
+          }
+        }
+
+        const isLit = isPointInBrazierLight({ x: drawX, y: drawY }, brazierPolygons, GARDEN_SCREENS);
         const cycleMs = settings.glintIntervalMs + 420 * (idx + 1);
         const phaseMs = (effectiveTime + 450 * (idx + 1)) % cycleMs;
-        const blinkOn = phaseMs < settings.glintDurationMs * 1.15;
+        const blinkOn = !isMoving && phaseMs < settings.glintDurationMs * 1.15;
         const eyeOpacity = blinkOn ? (isLit || isDarkAdapted ? 0.92 : 0.48) : 0;
         const critterEyeTop = critter.kind === 'owl' ? '37%' : '32%';
 
@@ -1224,25 +1363,35 @@ export function NinjaGardenOverlay({
           <React.Fragment key={critter.id}>
             <div
               data-testid={`garden-critter-${critter.id}`}
+              data-critter-moving={isMoving ? 'true' : 'false'}
               onClick={(e) => {
                 e.stopPropagation();
                 onClickCritter(critter, e);
               }}
-              className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all duration-300"
+              className="absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer"
               style={{
-                left: `${perch.x}%`,
-                top: `${perch.y}%`,
-                zIndex: Math.round(perch.y * 2.5)
+                left: `${drawX}%`,
+                top: `${drawY}%`,
+                zIndex: isMoving ? Math.round(drawY * 2.5) + 6 : Math.round(drawY * 2.5),
+                transform: `translate(-50%, -50%) scaleX(${facing}) scale(${hopScale}) rotate(${hopTilt}deg)`
               }}
             >
+              {showStartlePop && (
+                <div
+                  className="absolute -top-4 left-1/2 -translate-x-1/2 text-amber-300 font-black text-xs pointer-events-none"
+                  style={{ transform: `translateX(-50%) scaleX(${facing})` }}
+                >
+                  !
+                </div>
+              )}
               <CritterSpriteSVG kind={critter.kind} isLit={isLit} />
             </div>
 
             <div
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
               style={{
-                left: `${perch.x}%`,
-                top: `${perch.y}%`,
+                left: `${drawX}%`,
+                top: `${drawY}%`,
                 width: '8.4cqw',
                 height: '8.4cqw',
                 zIndex: 204
@@ -1304,9 +1453,10 @@ export function NinjaGardenOverlay({
         </div>
       ))}
 
-      {/* Plane 2: Atmospheric Volumetric Light & Raycast Illumination Veil Above Props (`zIndex: 185`) */}
+      {/* Plane 2: Atmospheric Volumetric Light & Dark-Adaptation Raycast Veil Above Props (`zIndex: 185`) */}
       <div
         data-testid="ninja-raycast-shadow-layer"
+        data-adapt-level={adaptRatio.toFixed(2)}
         className="absolute inset-0 pointer-events-none"
         style={{ zIndex: 185 }}
       >
@@ -1328,6 +1478,12 @@ export function NinjaGardenOverlay({
               <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
             </radialGradient>
 
+            <radialGradient id="ng-night-vision-halo" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#141418" />
+              <stop offset="55%" stopColor="#34343c" />
+              <stop offset="100%" stopColor="#888890" stopOpacity="0" />
+            </radialGradient>
+
             {brazierPolygons.map(poly => (
               <clipPath key={`clip-${poly.id}`} id={`ng-brazier-clip-${poly.id}`}>
                 <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
@@ -1335,11 +1491,22 @@ export function NinjaGardenOverlay({
             ))}
 
             <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
-              {/* Cast-shadow umbra behind props */}
-              <rect x="0" y="0" width="100" height="250" fill="#d8d8dc" />
-              {/* Soft moonlight illumination across open courtyard */}
+              {/* Unadapted dazzled state keeps periphery deep indigo; Night Vision clears moonlight sharpness */}
+              <rect x="0" y="0" width="100" height="250" fill={adaptRatio > 0.5 ? '#c4c4cc' : '#e4e4e8'} />
               {moonlightPointsStr && (
-                <polygon points={moonlightPointsStr} fill="#505058" />
+                <polygon
+                  points={moonlightPointsStr}
+                  fill={adaptRatio >= 1 ? '#2c2c38' : adaptRatio > 0 ? '#4e4e58' : '#74747e'}
+                  style={{ transition: 'fill 900ms ease-out' }}
+                />
+              )}
+              {adaptRatio > 0.15 && (
+                <circle
+                  cx={heroPos.x}
+                  cy={heroPos.y * GARDEN_SCREENS}
+                  r={24 + adaptRatio * 20}
+                  fill="url(#ng-night-vision-halo)"
+                />
               )}
               {/* Real raycast visibility cutouts for each lit Tōrō stone lantern */}
               {brazierPolygons.map(poly => (
@@ -1355,16 +1522,31 @@ export function NinjaGardenOverlay({
             </mask>
           </defs>
 
-          {/* Nocturnal Raycast Atmospheric Overlay */}
+          {/* Nocturnal Raycast Atmospheric Overlay — visibly clears as your eyes adjust to darkness! */}
           <rect
             x="0"
             y="0"
             width="100"
             height="250"
-            fill="#060b18"
-            fillOpacity={Math.max(0.54, 0.72 - restorationProgress * 0.14)}
+            fill="#040814"
+            fillOpacity={Math.max(0.46, 0.85 - adaptRatio * 0.32 - restorationProgress * 0.08)}
+            style={{ transition: 'fill-opacity 900ms ease-out' }}
             mask="url(#ng-shadow-mask)"
           />
+
+          {/* Silvery-cyan Night Vision clarity shimmer around Hero when adapted */}
+          {adaptRatio >= 1 && (
+            <circle
+              cx={heroPos.x}
+              cy={heroPos.y * GARDEN_SCREENS}
+              r={28}
+              fill="none"
+              stroke="#7dd3fc"
+              strokeWidth="0.28"
+              strokeDasharray="1.8 1.6"
+              opacity="0.28"
+            />
+          )}
 
           {/* Warm Amber Raycast Light Cones from Lit Tōrō Lanterns */}
           {brazierPolygons.map(poly => (

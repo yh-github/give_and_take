@@ -18,6 +18,10 @@ export interface NinjaCritterState {
   id: string;
   kind: 'frog' | 'owl';
   perchId: string;
+  prevPerchId?: string;
+  moveStartedAt?: number;
+  moveDurationMs?: number;
+  isStartled?: boolean;
 }
 
 export interface NinjaVanishGhost {
@@ -278,17 +282,30 @@ export function createInitialCritters(count: number, seedKey: string | number): 
 export function hopCritters(
   critters: readonly NinjaCritterState[],
   seedKey: string | number,
-  onlyCritterId?: string
+  onlyCritterId?: string,
+  options?: { startled?: boolean; nowMs?: number }
 ): NinjaCritterState[] {
   if (critters.length === 0) return [];
   const rng = createRNG(seedKey);
   const occupied = new Set(critters.map(c => c.perchId));
+  const startled = Boolean(options?.startled);
+  const nowMs = options?.nowMs ?? Date.now();
+
   return critters.map(c => {
     if (onlyCritterId && c.id !== onlyCritterId) return c;
+    const fromPerch = CRITTER_PERCHES.find(p => p.id === c.perchId);
     const sameKindPerches = shuffle(
       CRITTER_PERCHES.filter((p: CritterPerchSpec) => p.kind === c.kind && p.id !== c.perchId && !occupied.has(p.id)),
       rng
     );
+    // Prefer natural nearby perches (same or adjacent terrace) before far hops
+    if (fromPerch && sameKindPerches.length > 1) {
+      sameKindPerches.sort((a, b) => {
+        const da = Math.hypot(a.x - fromPerch.x, (a.y - fromPerch.y) * GARDEN_SCREENS);
+        const db = Math.hypot(b.x - fromPerch.x, (b.y - fromPerch.y) * GARDEN_SCREENS);
+        return da - db;
+      });
+    }
     const fallback = shuffle(
       CRITTER_PERCHES.filter((p: CritterPerchSpec) => p.id !== c.perchId && !occupied.has(p.id)),
       rng
@@ -297,6 +314,19 @@ export function hopCritters(
     if (!target) return c;
     occupied.delete(c.perchId);
     occupied.add(target.id);
-    return { ...c, perchId: target.id, kind: target.kind };
+    const dist = fromPerch
+      ? Math.hypot(target.x - fromPerch.x, (target.y - fromPerch.y) * GARDEN_SCREENS)
+      : 30;
+    const baseMs = startled ? 1750 : 2500;
+    const moveDurationMs = Math.min(3400, Math.max(baseMs, Math.round(baseMs + dist * 16)));
+    return {
+      ...c,
+      prevPerchId: c.perchId,
+      perchId: target.id,
+      kind: target.kind,
+      moveStartedAt: nowMs,
+      moveDurationMs,
+      isStartled: startled
+    };
   });
 }
