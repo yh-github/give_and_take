@@ -93,27 +93,27 @@ export const ShipwreckV2Background = memo(({
 
         {/* 1. Deep Ocean Gradient & Sunlit Rays */}
         <rect x="0" y="0" width={SW2_WORLD_WIDTH} height={SW2_WORLD_HEIGHT} fill="url(#sw2OceanBg)" />
-        <polygon points="36,0 92,0 144,185 64,185" fill="url(#sw2SunBeam)" />
-        <polygon points="154,0 218,0 264,160 176,160" fill="url(#sw2SunBeam)" />
+        <polygon points="48,0 124,0 194,255 86,255" fill="url(#sw2SunBeam)" />
+        <polygon points="205,0 288,0 345,220 232,220" fill="url(#sw2SunBeam)" />
 
         {/* Distant Reef Ridge */}
         <path
-          d={`M 0 148 Q 52 122 114 140 Q 178 156 238 112 L ${SW2_WORLD_WIDTH} 88 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} L 0 ${SW2_WORLD_HEIGHT} Z`}
+          d={`M 0 210 Q 72 175 154 200 Q 238 222 315 162 L ${SW2_WORLD_WIDTH} 126 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} L 0 ${SW2_WORLD_HEIGHT} Z`}
           fill="#041328"
           opacity="0.78"
         />
 
         {/* 2. Right Abyssal Canyon Cliff Wedging the Raised Bow */}
         <path
-          d={`M 218 ${SW2_WORLD_HEIGHT} L 228 178 L 244 148 L 266 118 L 284 88 L ${SW2_WORLD_WIDTH} 72 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} Z`}
+          d={`M 236 ${SW2_WORLD_HEIGHT} L 248 258 L 266 210 L 288 164 L 306 118 L ${SW2_WORLD_WIDTH} 96 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} Z`}
           fill="url(#sw2CliffGrad)"
           stroke="#334155"
-          strokeWidth="1.2"
+          strokeWidth="1.4"
         />
 
         {/* 3. Seabed Trench Under the Stern */}
         <path
-          d={`M -4 196 Q 60 184 118 205 Q 174 218 232 204 L ${SW2_WORLD_WIDTH} 214 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L -4 ${SW2_WORLD_HEIGHT + 4} Z`}
+          d={`M -4 290 Q 82 272 158 302 Q 232 322 314 300 L ${SW2_WORLD_WIDTH + 4} 314 L ${SW2_WORLD_WIDTH + 4} ${SW2_WORLD_HEIGHT + 4} L -4 ${SW2_WORLD_HEIGHT + 4} Z`}
           fill="url(#sw2SandGrad)"
         />
 
@@ -148,20 +148,36 @@ export const ShipwreckV2Background = memo(({
                 </g>
               );
             }
+            if (d.kind === 'doorframe') {
+              return (
+                <g key={d.id}>
+                  {/* Soft doorway passage threshold glow so open doors read clearly against solid walls */}
+                  <rect x={lx - 4.2} y={ly - 9.2} width="8.4" height="18.4" rx="2" fill="#38bdf8" opacity="0.16" />
+                  <line x1={lx} y1={ly - 8.5} x2={lx} y2={ly + 8.5} stroke="#7dd3fc" strokeWidth="1.5" strokeDasharray="2.5 2.5" opacity="0.65" />
+                  {/* Top & bottom carved wooden lintel caps */}
+                  <rect x={lx - 3.6} y={ly - 10.6} width="7.2" height="2.6" rx="0.8" fill="#d97706" stroke="#2a1205" strokeWidth="1" />
+                  <rect x={lx - 3.6} y={ly + 8.0} width="7.2" height="2.6" rx="0.8" fill="#d97706" stroke="#2a1205" strokeWidth="1" />
+                </g>
+              );
+            }
             if (d.kind === 'ladder') {
               return (
-                <g key={d.id} opacity="0.88">
-                  <line x1={lx - 3.6} y1={ly - 7} x2={lx - 3.6} y2={ly + 11} stroke="#78350f" strokeWidth="1.4" strokeLinecap="round" />
-                  <line x1={lx + 3.6} y1={ly - 7} x2={lx + 3.6} y2={ly + 11} stroke="#78350f" strokeWidth="1.4" strokeLinecap="round" />
-                  {[-4, 0, 4, 8].map((dy, rIdx) => (
+                <g key={d.id}>
+                  {/* Subtle hatch opening glow + brass coaming caps */}
+                  <rect x={lx - 9.5} y={ly - 4} width="19" height="8" rx="2" fill="#38bdf8" opacity="0.15" />
+                  <rect x={lx - 11} y={ly - 3} width="2.6" height="6" rx="0.8" fill="#d97706" stroke="#2a1205" strokeWidth="1" />
+                  <rect x={lx + 8.4} y={ly - 3} width="2.6" height="6" rx="0.8" fill="#d97706" stroke="#2a1205" strokeWidth="1" />
+                  <line x1={lx - 4.4} y1={ly - 10} x2={lx - 4.4} y2={ly + 14} stroke="#92400e" strokeWidth="1.8" strokeLinecap="round" />
+                  <line x1={lx + 4.4} y1={ly - 10} x2={lx + 4.4} y2={ly + 14} stroke="#92400e" strokeWidth="1.8" strokeLinecap="round" />
+                  {[-6, -1, 4, 9].map((dy, rIdx) => (
                     <line
                       key={rIdx}
-                      x1={lx - 3.6}
+                      x1={lx - 4.4}
                       y1={ly + dy}
-                      x2={lx + 3.6}
+                      x2={lx + 4.4}
                       y2={ly + dy}
-                      stroke="#b45309"
-                      strokeWidth="1.1"
+                      stroke="#fbbf24"
+                      strokeWidth="1.4"
                       strokeLinecap="round"
                     />
                   ))}

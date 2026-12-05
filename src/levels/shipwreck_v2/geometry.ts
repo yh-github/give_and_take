@@ -6,29 +6,29 @@ import type {
   WallPolylineObject
 } from '../../types/index.ts';
 
-export const SW2_WORLD_WIDTH = 230;
-export const SW2_WORLD_HEIGHT = 285;
-export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 2.3
-export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~1.52
+export const SW2_WORLD_WIDTH = 310;
+export const SW2_WORLD_HEIGHT = 370;
+export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 3.1
+export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~1.97
 
-export const SW2_PNG_WIDTH = 245;
-export const SW2_PNG_HEIGHT = 175;
-export const SW2_CENTER: Readonly<Point2D> = { x: 128, y: 152 };
-export const SW2_TILT_DEG = -37;
+export const SW2_PNG_WIDTH = 350;
+export const SW2_PNG_HEIGHT = 250;
+export const SW2_CENTER: Readonly<Point2D> = { x: 166, y: 192 };
+export const SW2_TILT_DEG = -34;
 
 const THETA_RAD = (SW2_TILT_DEG * Math.PI) / 180;
 const COS_T = Math.cos(THETA_RAD);
 const SIN_T = Math.sin(THETA_RAD);
 
 /**
- * Horizontal world-space waterline inside the steeply tilted ship (-37 deg):
- * The bow forecastle emerges naturally above `AIR_POCKET_Y_V2 = 135` to form the dry Air Pocket.
+ * Horizontal world-space waterline inside the steeply tilted ship (-34 deg):
+ * The bow forecastle emerges naturally above `AIR_POCKET_Y_V2 = 171` to form the dry Air Pocket.
  */
-export const AIR_POCKET_Y_V2 = 135;
+export const AIR_POCKET_Y_V2 = 171;
 
 /**
  * Maps upright PNG percentage coordinates `(uPct, vPct)` in `0..100 x 0..100`
- * into steeply tilted isotropic world coordinates (`230 x 285`).
+ * into steeply tilted isotropic world coordinates (`310 x 370`).
  */
 export function shipPctToWorld(uPct: number, vPct: number): Point2D {
   const lu = (uPct / 100 - 0.5) * SW2_PNG_WIDTH;
@@ -66,6 +66,11 @@ export const AIR_POCKET_RIGHT_WORLD: Readonly<Point2D> = {
 export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: number }> = {
   ...shipPctToWorld(67.2, 50.5),
   zone: 5
+};
+
+export const SHIPWRECK_V2_AIR_BOUNCE_POS: Readonly<Point2D & { zone: number }> = {
+  ...shipPctToWorld(67.2, 63.0),
+  zone: 4
 };
 
 /**
@@ -122,7 +127,7 @@ export interface ShipwreckV2Geometry extends ProceduralGeometry {
   interiorWallsPct: Array<{ a: Point2D; b: Point2D; kind: 'bulkhead' | 'deck' | 'watertight' }>;
   decorItemsPct: Array<{
     id: string;
-    kind: 'barrel' | 'crate' | 'cannon' | 'chain' | 'porthole' | 'kelp' | 'ladder';
+    kind: 'barrel' | 'crate' | 'cannon' | 'chain' | 'porthole' | 'kelp' | 'ladder' | 'doorframe';
     uPct: number;
     vPct: number;
     rot?: number;

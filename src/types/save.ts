@@ -146,6 +146,7 @@ export interface SavePayload {
   campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers?: string[];
+  ninjaFoundIds?: string[];
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];

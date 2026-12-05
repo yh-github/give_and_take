@@ -85,6 +85,7 @@ export type GameHistoryEntry = {
   dolphinYPos: number;
   ninjaAdaptationMoves?: number;
   ninjaHidingSlots?: Record<string, string>;
+  ninjaFoundIds?: string[];
   ninjaCritters?: Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>;
 };
 

@@ -68,19 +68,37 @@ export function generateShipwreckV2Puzzle(
     const allSlots = [...interiorPrimary, ...interiorSecondary];
     if (allSlots.length < 9) continue;
 
-    // Place 1 salvage pickup outside near the stern/keel and 3 inside flooded rooms
+    // Place 1 salvage pickup outside near the stern/keel and 3 inside stern/mid flooded rooms
     const presetPool = shuffle(['kelp', 'starfish', 'doubloon', 'spyglass'] as const, rng);
-    const presetSlots = [
-      exteriorSlots[0],
-      interiorSecondary[0],
-      interiorSecondary[1],
-      interiorSecondary[2]
-    ].filter(Boolean);
-    const usedSlotKeys = new Set(presetSlots.map((s) => `${s.uPct},${s.vPct}`));
-    const traderSlots = shuffle(
-      [...allSlots, ...exteriorSlots.slice(1)].filter((s) => !usedSlotKeys.has(`${s.uPct},${s.vPct}`)),
+    const nearInteriorSecondary = shuffle(
+      interiorSecondary.filter((s) => s.zone <= 3),
       rng
     );
+    const presetSlots = [
+      exteriorSlots[0],
+      nearInteriorSecondary[0] || interiorSecondary[0],
+      nearInteriorSecondary[1] || interiorSecondary[1],
+      nearInteriorSecondary[2] || interiorSecondary[2]
+    ].filter(Boolean);
+    const usedSlotKeys = new Set(presetSlots.map((s) => `${s.uPct},${s.vPct}`));
+
+    // Reserve deep interior slots (zone >= 3, col >= 1) for the traders holding Magical Sea Relics & chest keys!
+    const availableTraderSlots = [...allSlots, ...exteriorSlots.slice(1)].filter(
+      (s) => !usedSlotKeys.has(`${s.uPct},${s.vPct}`)
+    );
+    const deepInteriorSlots = shuffle(
+      availableTraderSlots.filter((s) => !s.isExterior && s.col >= 2),
+      rng
+    );
+    const midInteriorSlots = shuffle(
+      availableTraderSlots.filter((s) => !s.isExterior && s.col === 1),
+      rng
+    );
+    const nearSlots = shuffle(
+      availableTraderSlots.filter((s) => Boolean(s.isExterior) || s.col === 0),
+      rng
+    );
+    const orderedSlotsForAssignment = [...deepInteriorSlots, ...midInteriorSlots, ...nearSlots];
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];
@@ -104,12 +122,26 @@ export function generateShipwreckV2Puzzle(
     });
 
     const creatureRoster: EntityTemplate[] = shuffle([crabTpl, octopusTpl, crabTpl, octopusTpl], rng);
-    const clamTraders: PuzzleEntity[] = [];
-    const creatureTraders: PuzzleEntity[] = [];
+    // Assign deep-interior slots first, then mid, then near entrance so core relic/key traders live deep inside!
+    const neededCore =
+      difficultySteps <= 4 ? 3 :
+      difficultySteps === 5 ? 4 :
+      difficultySteps === 6 ? 5 :
+      difficultySteps === 7 ? 6 : 7;
 
-    traderSlots.forEach((slot, idx) => {
-      if (idx < clampedClams) {
-        clamTraders.push({
+    if (orderedSlotsForAssignment.length < neededCore) continue;
+
+    // Pick which slots become Clams vs Crabs/Octopuses while preserving depth ordering (deepest slots first!)
+    const clamSlotIndices = new Set(
+      shuffle(
+        orderedSlotsForAssignment.map((_, idx) => idx),
+        rng
+      ).slice(0, clampedClams)
+    );
+
+    const coreTraders: PuzzleEntity[] = orderedSlotsForAssignment.map((slot, idx) => {
+      if (clamSlotIndices.has(idx)) {
+        return {
           ...clamTpl,
           id: `clam_${idx}`,
           emoji: '🐚',
@@ -120,22 +152,21 @@ export function generateShipwreckV2Puzzle(
           y: slot.y,
           zone: slot.zone,
           isGatekeeper: false
-        });
-      } else {
-        const tpl = creatureRoster[(idx - clampedClams) % creatureRoster.length];
-        creatureTraders.push({
-          ...tpl,
-          id: `${tpl.id}_deck_${idx}`,
-          emoji: tpl.emoji,
-          requires: ['starfish'],
-          reqType: 'OR',
-          reward: 'gem',
-          x: slot.x,
-          y: slot.y,
-          zone: slot.zone,
-          isGatekeeper: false
-        });
+        };
       }
+      const tpl = creatureRoster[idx % creatureRoster.length];
+      return {
+        ...tpl,
+        id: `${tpl.id}_deck_${idx}`,
+        emoji: tpl.emoji,
+        requires: ['starfish'],
+        reqType: 'OR',
+        reward: 'gem',
+        x: slot.x,
+        y: slot.y,
+        zone: slot.zone,
+        isGatekeeper: false
+      };
     });
 
     const chestReqs = useTwoLockChest ? ['anchor_key', 'compass'] : ['anchor_key'];
@@ -148,15 +179,6 @@ export function generateShipwreckV2Puzzle(
     const mid1 = intermediates[0];
     const mid2 = intermediates[1];
     const decoyReward = intermediates[2] || 'shell';
-
-    const coreTraders = shuffle([...clamTraders, ...creatureTraders], rng);
-    const neededCore =
-      difficultySteps <= 4 ? 3 :
-      difficultySteps === 5 ? 4 :
-      difficultySteps === 6 ? 5 :
-      difficultySteps === 7 ? 6 : 7;
-
-    if (coreTraders.length < neededCore) continue;
 
     let witchReqs: string[];
 

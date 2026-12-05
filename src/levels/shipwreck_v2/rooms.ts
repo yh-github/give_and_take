@@ -130,6 +130,12 @@ export function generateShipwreckV2Layout(
   if (rng() < 0.5) {
     addWallSegmentPct(24.5, 44.5, 24.5, 48.0, 'bulkhead');
     addWallSegmentPct(24.5, 55.2, 24.5, 57.5, 'bulkhead');
+    decorItemsPct.push({
+      id: 'doorframe_entry',
+      kind: 'doorframe',
+      uPct: 24.5,
+      vPct: 51.6
+    });
   } else {
     addWallSegmentPct(24.5, 44.5, 24.5, 56.5, 'bulkhead');
   }
@@ -154,6 +160,12 @@ export function generateShipwreckV2Layout(
         addWallSegmentPct(uWall, vTop, uWall, vMid - doorHalf, 'bulkhead');
         addWallSegmentPct(uWall, vMid + doorHalf, uWall, vBot, 'bulkhead');
         roomConnections.push({ from: roomKey(r, c), to: roomKey(r, c + 1), kind: 'door' });
+        decorItemsPct.push({
+          id: `doorframe_${r}_${c}`,
+          kind: 'doorframe',
+          uPct: uWall,
+          vPct: vMid
+        });
       } else {
         addWallSegmentPct(uWall, vTop, uWall, vBot, 'bulkhead');
       }

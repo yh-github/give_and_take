@@ -829,4 +829,25 @@
   animation: gardenGustRustle 7.5s ease-in-out infinite;
 }
 
+@keyframes gardenLeafFlutter {
+  0%, 100% { transform: translate(0, 0) rotate(-3deg) scale(1); }
+  22% { transform: translate(2px, -1px) rotate(5deg) scale(1.03, 0.97); }
+  45% { transform: translate(-1.5px, 1px) rotate(-4deg) scale(0.98, 1.02); }
+  68% { transform: translate(3px, -1.5px) rotate(7deg) scale(1.04, 0.96); }
+  84% { transform: translate(-1px, 0.5px) rotate(-2deg) scale(1); }
+}
+.animate-garden-leaf-flutter {
+  transform-origin: center center;
+  animation: gardenLeafFlutter 2.6s ease-in-out infinite;
+}
+
+@keyframes gardenRainFall {
+  0% { transform: translate3d(0, -10%, 0); }
+  100% { transform: translate3d(-6%, 10%, 0); }
+}
+.animate-garden-rain {
+  animation: gardenRainFall 0.9s linear infinite;
+}
+
+
 

@@ -6,11 +6,13 @@ import {
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  MEDITATION_CUSHIONS,
   MOONLIGHT_ORIGIN,
   MOONLIGHT_RADIUS,
   type CritterPerchSpec,
   type HidingMethod,
   type HidingSpotSpec,
+  type NinjaTerraceId,
   type PeekSide
 } from './data.ts';
 
@@ -49,6 +51,10 @@ export interface NinjaPeekPhase {
   progress: number;
 }
 
+export const SWEEP_RADIUS = 46;
+export const SWEEP_DURATION_MS = 1650;
+export const SWEEP_COOLDOWN_MS = 2200;
+
 /**
  * Computes real 2D raycast visibility polygons for every currently lit Tōrō stone lantern.
  */
@@ -85,6 +91,19 @@ export function computeMoonlightPolygon(
 }
 
 /**
+ * Computes the Hero's brief Quick Light Sweep raycast visibility polygon.
+ */
+export function computeSweepLightPolygon(
+  heroPos: Point2D,
+  segments: readonly ObstacleSegment[],
+  screens: number = GARDEN_SCREENS,
+  radius: number = SWEEP_RADIUS
+): Point2D[] {
+  const raw = getVisibilityPolygon(heroPos, segments, radius, screens);
+  return raw.map(p => ({ x: p.x, y: p.y }));
+}
+
+/**
  * Returns true if unscaled `(x, y)` lies inside any lit Tōrō stone lantern's real raycast polygon.
  */
 export function isPointInBrazierLight(
@@ -102,9 +121,27 @@ export function isPointInBrazierLight(
 }
 
 /**
+ * Returns true if unscaled `(x, y)` is illuminated by a Tōrō, active Quick Light Sweep, or Lightning.
+ */
+export function isPointIlluminatedForSparkle(
+  point: Point2D,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  sweepPolygon: readonly Point2D[] | null | undefined,
+  lightningActive: boolean,
+  screens: number = GARDEN_SCREENS
+): boolean {
+  if (lightningActive) return true;
+  if (isPointInBrazierLight(point, brazierPolygons, screens)) return true;
+  if (sweepPolygon && sweepPolygon.length > 0) {
+    return isPointInVisibilityPolygon({ x: point.x, y: point.y * screens }, sweepPolygon);
+  }
+  return false;
+}
+
+/**
  * Computes the current hide/peek/exposed state of a hidden ninja:
- * - Cover hiders (`behind`) duck completely whenever illuminated by nearby Tōrō light (`ducked`).
- * - Shadow hiders (`shadow`) are immediately exposed when hit by real Tōrō light (`exposed_light`).
+ * - Cover hiders (`behind`) duck completely whenever illuminated by persistent Tōrō light (`ducked`).
+ * - Shadow hiders (`shadow`) are immediately exposed when hit by lit Tōrō or Quick Light Sweep (`exposed_light`).
  * - In darkness, ninjas stay hidden during their quiet post-scatter cooldown (`hideUntilMs`), then
  *   alternate between concealed cover (`hidden`) and brief comic peeks (`peeking`).
  */
@@ -115,8 +152,13 @@ export function getNinjaPeekPhase(
   hideUntilMs: number,
   inBrazierLight: boolean,
   peekDurationMs = 2200,
-  hiddenDurationMs = 2400
+  hiddenDurationMs = 2400,
+  inSweepLight = false
 ): NinjaPeekPhase {
+  if (inSweepLight && spot.kind === 'shadow') {
+    return { state: 'exposed_light', progress: 1 };
+  }
+
   if (inBrazierLight) {
     if (spot.kind === 'shadow') {
       return { state: 'exposed_light', progress: 1 };
@@ -128,7 +170,6 @@ export function getNinjaPeekPhase(
     return { state: 'hidden', progress: 0 };
   }
 
-  // Deterministic per-ninja stagger so peeking feels organic rather than synchronized
   let hash = 0;
   for (let i = 0; i < ninjaId.length; i++) {
     hash = (hash * 31 + ninjaId.charCodeAt(i)) >>> 0;
@@ -147,7 +188,7 @@ export function getNinjaPeekPhase(
 
 /**
  * Computes whether a hidden ninja at `spot` can currently be caught by clicking:
- * - `shadow` spots hit by a lit Tōrō's raycast polygon are immediately catchable (`exposed_light`)!
+ * - `shadow` spots hit by lit Tōrō or Quick Light Sweep are immediately catchable (`exposed_light`).
  * - `behind` spots illuminated by Tōrō light duck behind cover and cannot be caught until turned OFF.
  * - Unlit ninjas can be caught during their peek window once the player is dark-adapted.
  */
@@ -157,10 +198,11 @@ export function isNinjaCatchableAtSpot(
   adaptationMoves: number,
   requiredAdaptMoves: number,
   isPeekingNow: boolean,
-  screens: number = GARDEN_SCREENS
+  screens: number = GARDEN_SCREENS,
+  inSweepLight = false
 ): boolean {
   const inLight = isPointInBrazierLight(spot, brazierPolygons, screens);
-  if (spot.kind === 'shadow' && inLight) {
+  if (spot.kind === 'shadow' && (inLight || inSweepLight)) {
     return true;
   }
   if (spot.kind === 'behind' && inLight) {
@@ -173,8 +215,8 @@ export function isNinjaCatchableAtSpot(
  * Computes reflective eye glint strength (`0..1`):
  * - Ducked cover ninjas show zero eyes (`0`).
  * - Light-exposed shadow ninjas are fully visible (`1`).
- * - Peeking ninjas in shadow catch subtle distant reflections from nearby lit lanterns OR full glints
- *   when the hero's eyes are dark-adapted.
+ * - Peeking ninjas catch bright reflections during Quick Light Sweep, Lightning, nearby Tōrōs,
+ *   or when the hero's eyes are dark-adapted.
  */
 export function getNinjaEyeGlintStrength(
   spot: HidingSpotSpec,
@@ -182,10 +224,12 @@ export function getNinjaEyeGlintStrength(
   adaptationMoves: number,
   requiredAdaptMoves: number,
   peekState: NinjaPeekState,
-  screens: number = GARDEN_SCREENS
+  screens: number = GARDEN_SCREENS,
+  inSweepOrLightning = false
 ): number {
   if (peekState === 'ducked') return 0;
   if (peekState === 'exposed_light') return 1;
+  if (inSweepOrLightning) return 0.95;
 
   const nearBrazierGlow = brazierPolygons.some(poly => {
     const d = Math.hypot(spot.x - poly.x, (spot.y - poly.y) * screens);
@@ -198,10 +242,17 @@ export function getNinjaEyeGlintStrength(
     return 0.35 + 0.65 * ratio;
   }
 
-  // Faint glint teaser occasionally visible to adapted eyes even right before peeking
   const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
   if (ratio >= 1) return nearBrazierGlow ? 0.52 : 0.32;
   return nearBrazierGlow ? 0.24 : 0;
+}
+
+/**
+ * Picks an unused serene meditation cushion in the ninja's terrace.
+ */
+export function pickMeditationCushion(terrace: NinjaTerraceId, indexInTerrace: number): Point2D {
+  const pool = MEDITATION_CUSHIONS[terrace] || MEDITATION_CUSHIONS[1];
+  return pool[indexInTerrace % pool.length];
 }
 
 /**
@@ -244,8 +295,7 @@ export function scatterHiddenNinjas(
 
     const candidate =
       sameTerracePool.find(s => !taken.has(s.id) && s.id !== oldSpotId) ||
-      allPool.find(s => !taken.has(s.id) && s.id !== oldSpotId) ||
-      allPool.find(s => !taken.has(s.id)) ||
+      sameTerracePool.find(s => !taken.has(s.id)) ||
       oldSpot;
 
     if (!candidate) continue;
@@ -298,7 +348,6 @@ export function hopCritters(
       CRITTER_PERCHES.filter((p: CritterPerchSpec) => p.kind === c.kind && p.id !== c.perchId && !occupied.has(p.id)),
       rng
     );
-    // Prefer natural nearby perches (same or adjacent terrace) before far hops
     if (fromPerch && sameKindPerches.length > 1) {
       sameKindPerches.sort((a, b) => {
         const da = Math.hypot(a.x - fromPerch.x, (a.y - fromPerch.y) * GARDEN_SCREENS);

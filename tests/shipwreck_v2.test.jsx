@@ -7,6 +7,7 @@ import GameInstance from '../src/components/GameInstance.tsx';
 import { generateShipwreckV2Puzzle } from '../src/levels/shipwreck_v2/generator.ts';
 import {
   AIR_POCKET_Y_V2,
+  SHIPWRECK_V2_AIR_BOUNCE_POS,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   getShipwreckV2ObstacleSegments,
@@ -63,7 +64,7 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
 
       const witch = puzzle.puzzleEntities.find((e) => e.id === 'sea_witch');
       expect(isInsideShipwreckV2Hull(witch.x, witch.y)).toBe(false);
-      expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(25);
+      expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(28);
 
       let insideCount = 0;
       const nonGoalFlooded = puzzle.puzzleEntities.filter((e) => !e.requiresHuman && e.id !== 'sea_witch');
@@ -107,6 +108,17 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     for (const ent of hard.puzzleEntities) {
       expect(isValidEntityTrade(ent)).toBe(true);
     }
+
+    // Sea Witch relics must spawn deep inside the ship, not right by the stern entrance
+    const witchRelicProviders = hard.puzzleEntities.filter(
+      (e) => !e.isInfinite && MAGICAL_WITCH_RELIC_IDS.includes(e.reward)
+    );
+    expect(witchRelicProviders.length).toBeGreaterThanOrEqual(2);
+    for (const provider of witchRelicProviders) {
+      expect(Math.hypot(provider.x - hard.geometry.campPos.x, provider.y - hard.geometry.campPos.y)).toBeGreaterThan(75);
+    }
+    expect(isInsideShipwreckV2Hull(SHIPWRECK_V2_AIR_BOUNCE_POS.x, SHIPWRECK_V2_AIR_BOUNCE_POS.y)).toBe(true);
+    expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_AIR_BOUNCE_POS.x, SHIPWRECK_V2_AIR_BOUNCE_POS.y)).toBe(false);
   });
 
   it('renders hull PNG + procedural rooms, relaxed Lanternfish, blocks Air Pocket as Merman, then lets Human win', async () => {
@@ -145,10 +157,12 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(bg.querySelector('image[href="./sprites/shipwreck_v2_hull.png"]')).not.toBeNull();
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
-    expect(screen.getAllByTestId('school-fish-blowfish').length).toBeGreaterThan(0);
-    expect(AIR_POCKET_Y_V2).toBe(135);
+    const lanternFishCount = screen.getAllByTestId('school-fish-blowfish').length;
+    expect(lanternFishCount).toBeGreaterThan(0);
+    expect(lanternFishCount).toBeLessThanOrEqual(2);
+    expect(AIR_POCKET_Y_V2).toBe(171);
 
-    // CaveVisibility viewBox must match isotropic world dimensions (230 x 285) so light holes align on Hero & Lanternfish
+    // CaveVisibility viewBox must match isotropic world dimensions (310 x 370) so light holes align on Hero & Lanternfish
     const darknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(darknessSvg.getAttribute('viewBox')).toBe(`0 0 ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT}`);
 
@@ -160,6 +174,12 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(blockedBanner).toBeDefined();
     expect(blockedBanner.textContent).not.toContain(STRINGS.en.airPocketBlocked);
     expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+    // Finish step-by-step swim up to the bow hatch inside the hull
+    for (let step = 0; step < 30; step++) {
+      await act(async () => {
+        vi.advanceTimersByTime(450);
+      });
+    }
 
     const findInvBtn = (itemId) => {
       const spriteBtn = Array.from(document.querySelectorAll(`[data-sprite-id="${itemId}"]`))
@@ -179,8 +199,13 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('sea-witch-grotto'));
     });
+    for (let step = 0; step < 30; step++) {
+      await act(async () => {
+        vi.advanceTimersByTime(450);
+      });
+    }
     await act(async () => {
-      vi.advanceTimersByTime(ACTION_ANIM_MS + 2500);
+      vi.advanceTimersByTime(ACTION_ANIM_MS + 600);
     });
 
     expect(screen.getByTestId('air-indicator')).toBeDefined();
@@ -196,6 +221,11 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('captains-treasure'));
     });
+    for (let step = 0; step < 30; step++) {
+      await act(async () => {
+        vi.advanceTimersByTime(450);
+      });
+    }
     await act(async () => {
       vi.advanceTimersByTime(ACTION_ANIM_MS + 300);
     });

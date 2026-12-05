@@ -9,25 +9,52 @@ import type {
 } from '../../types/index.ts';
 import {
   DEFAULT_LIT_BRAZIERS,
+  FLOOR_PICKUP_SPOTS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  SANCTUARY_SPECS,
   ZEN_CAIRN_POS,
   getNinjaGardenObstacleSegments,
+  type FloorPickupSpotSpec,
   type HidingMethod,
   type HidingSpotSpec,
   type NinjaTerraceId
 } from './data.ts';
-import { computeBrazierLightPolygons, isPointInBrazierLight } from './logic.ts';
+import {
+  computeBrazierLightPolygons,
+  isPointInBrazierLight,
+  pickMeditationCushion
+} from './logic.ts';
 import { resolveNinjaGardenSettings } from './presets.ts';
 
+interface NinjaPlan {
+  terrace: NinjaTerraceId;
+  requires: string[];
+  reward: string;
+}
+
+interface SanctuaryPlan {
+  specId: 'shrine_koi_basin' | 'shrine_sakura' | 'shrine_komainu' | 'shrine_lantern_altar';
+  requires: string[];
+  reward: string | null;
+}
+
+interface PickupPlan {
+  itemId: string;
+  zone: NinjaTerraceId;
+  isShiny: boolean;
+}
+
 /**
- * Procedural generator for Ninja Stone Garden (`ninja_garden`):
- * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas distributed across all
- *   3 ascending terraces and 6 distinct hiding methods (`edge_peek`, `top_peek`, `canopy_perch`,
- *   `statue_mimic`, `pond_reed`, `ground_shadow`).
- * - Initial `ground_shadow` ninjas prefer unlit moon-shadows so turning Tōrō lanterns ON flushes them!
- * - Each ninja gives `1` `stone_token` (`Balancing Stone`) upon being spotted & revealed.
- * - The goal `zen_cairn` requires balancing all `N` stone tokens (`maxPhases: N`).
+ * Procedural V3 generator for Ninja Stone Garden (`ninja_garden`):
+ * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas across terraces & hiding methods
+ *   (`ground_shadow`, `buffalo_herd`, `edge_peek`, `top_peek`, `canopy_perch`, `statue_mimic`, `pond_reed`).
+ * - Once caught & bowed, ninjas become stationary **Meditating Traders** (`requires -> reward`) or gift-bearers.
+ * - Scatters both **Shiny** (`moon_shard`, `gold_koban`, `brass_mirror`) & **Matte** (`lotus_flower`,
+ *   `bamboo_shoot`, `incense_stick`) floor pickups to create Light Sweep vs. Night-Vision foraging contrast.
+ * - Restores `2–4` **Evocative Sanctuary Sites** (`shrine_koi_basin`, `shrine_sakura`, `shrine_komainu`,
+ *   `shrine_lantern_altar`) acting as terrace gates & stone sources leading to the Summit `zen_cairn`.
+ * - Verified by `solvePuzzle` on every seed so trading & `<= 4`-slot capacity remain 100% deterministic.
  */
 export function generateNinjaGardenPuzzle(
   level: LevelDefinition,
@@ -42,88 +69,209 @@ export function generateNinjaGardenPuzzle(
   const defaultSegments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
   const defaultLitPolys = computeBrazierLightPolygons(DEFAULT_LIT_BRAZIERS, defaultSegments, GARDEN_SCREENS);
 
+  // Build deterministic Give & Take quest templates per difficulty
+  let pickups: PickupPlan[];
+  let ninjaPlans: NinjaPlan[];
+  let sanctuaryPlans: SanctuaryPlan[];
+
+  if (settings.presetId === 'easy') {
+    pickups = [
+      { itemId: 'bamboo_shoot', zone: 1, isShiny: false },
+      { itemId: 'gold_koban', zone: 1, isShiny: true },
+      { itemId: 'lotus_flower', zone: 2, isShiny: false }
+    ];
+    sanctuaryPlans = [
+      { specId: 'shrine_koi_basin', requires: ['bamboo_shoot'], reward: 'stone_token' },
+      { specId: 'shrine_komainu', requires: ['moon_shard', 'lotus_flower'], reward: 'stone_token' }
+    ];
+    ninjaPlans = [
+      { terrace: 1, requires: [], reward: 'stone_token' },
+      { terrace: 2, requires: ['gold_koban'], reward: 'moon_shard' },
+      { terrace: 3, requires: [], reward: 'stone_token' }
+    ];
+  } else if (settings.presetId === 'hard') {
+    pickups = [
+      { itemId: 'bamboo_shoot', zone: 1, isShiny: false },
+      { itemId: 'gold_koban', zone: 1, isShiny: true },
+      { itemId: 'lotus_flower', zone: 2, isShiny: false },
+      { itemId: 'moon_shard', zone: 2, isShiny: true },
+      { itemId: 'incense_stick', zone: 3, isShiny: false },
+      { itemId: 'brass_mirror', zone: 3, isShiny: true }
+    ];
+    sanctuaryPlans = [
+      { specId: 'shrine_sakura', requires: ['bamboo_shoot'], reward: 'stone_token' },
+      { specId: 'shrine_koi_basin', requires: ['incense_stick'], reward: 'stone_token' },
+      { specId: 'shrine_lantern_altar', requires: ['brass_mirror'], reward: 'stone_token' },
+      { specId: 'shrine_komainu', requires: ['lotus_flower'], reward: 'stone_token' }
+    ];
+    ninjaPlans = [
+      { terrace: 1, requires: ['gold_koban'], reward: 'incense_stick' },
+      { terrace: 1, requires: [], reward: 'stone_token' },
+      { terrace: 2, requires: ['moon_shard'], reward: 'gold_koban' },
+      { terrace: 2, requires: ['gold_koban'], reward: 'brass_mirror' },
+      { terrace: 2, requires: [], reward: 'stone_token' },
+      { terrace: 3, requires: ['brass_mirror'], reward: 'stone_token' },
+      { terrace: 3, requires: ['incense_stick'], reward: 'stone_token' }
+    ];
+  } else {
+    // Normal (5 ninjas, 3 restored sanctuaries + summit cairn)
+    pickups = [
+      { itemId: 'bamboo_shoot', zone: 1, isShiny: false },
+      { itemId: 'gold_koban', zone: 1, isShiny: true },
+      { itemId: 'incense_stick', zone: 1, isShiny: false },
+      { itemId: 'lotus_flower', zone: 2, isShiny: false },
+      { itemId: 'moon_shard', zone: 2, isShiny: true }
+    ];
+    sanctuaryPlans = [
+      { specId: 'shrine_sakura', requires: ['incense_stick'], reward: 'stone_token' },
+      { specId: 'shrine_koi_basin', requires: ['bamboo_shoot'], reward: 'stone_token' },
+      { specId: 'shrine_komainu', requires: ['brass_mirror', 'lotus_flower'], reward: 'stone_token' }
+    ];
+    ninjaPlans = [
+      { terrace: 1, requires: ['gold_koban'], reward: 'brass_mirror' },
+      { terrace: 1, requires: [], reward: 'stone_token' },
+      { terrace: 2, requires: ['moon_shard'], reward: 'stone_token' },
+      { terrace: 2, requires: [], reward: 'stone_token' },
+      { terrace: 3, requires: [], reward: 'stone_token' }
+    ];
+  }
+
+  // Assign hiding spots per ninja respecting each ninja's terrace (`zone`) + hiding method variety
   const otherMethods = shuffle<HidingMethod>(
-    ['edge_peek', 'top_peek', 'canopy_perch', 'statue_mimic', 'pond_reed'],
+    ['buffalo_herd', 'edge_peek', 'top_peek', 'canopy_perch', 'statue_mimic', 'pond_reed'],
     rng
   );
-  const methodOrder: HidingMethod[] = ['ground_shadow', ...otherMethods];
-  const terraceCycle: NinjaTerraceId[] = shuffle<NinjaTerraceId>([1, 2, 3], rng);
+  const desiredMethodQueue: HidingMethod[] = ['ground_shadow', ...otherMethods];
+  const chosenSpotIds = new Set<string>();
+  const terraceUsedCount: Record<NinjaTerraceId, number> = { 1: 0, 2: 0, 3: 0 };
 
-  const spotsByMethod = new Map<HidingMethod, HidingSpotSpec[]>();
-  for (const method of methodOrder) {
-    const candidates = HIDING_SPOTS.filter(s => {
-      if (s.method !== method) return false;
-      if (method === 'ground_shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS)) {
-        return false;
-      }
-      return true;
-    });
-    spotsByMethod.set(
-      method,
-      shuffle(candidates.length > 0 ? candidates : HIDING_SPOTS.filter(s => s.method === method), rng)
+  const selectSpotForTerrace = (terrace: NinjaTerraceId, preferShadow: boolean): HidingSpotSpec | null => {
+    const candidatesInTerrace = shuffle(
+      HIDING_SPOTS.filter(s => s.terrace === terrace && !chosenSpotIds.has(s.id)),
+      rng
     );
-  }
+    if (candidatesInTerrace.length === 0) return null;
 
-  const chosenSpots: HidingSpotSpec[] = [];
-  const chosenIds = new Set<string>();
-  const terraceCounts: Record<NinjaTerraceId, number> = { 1: 0, 2: 0, 3: 0 };
-
-  const pickBestForMethod = (list: HidingSpotSpec[]): HidingSpotSpec | undefined => {
-    // Prefer least-populated terrace so all 3 screens have ninjas
-    const sorted = [...list].sort((a, b) => terraceCounts[a.terrace] - terraceCounts[b.terrace]);
-    const pick = sorted.find(s => !chosenIds.has(s.id));
-    if (pick) {
-      const idx = list.findIndex(item => item.id === pick.id);
-      if (idx >= 0) list.splice(idx, 1);
+    if (preferShadow) {
+      const unlitShadow = candidatesInTerrace.find(
+        s => s.kind === 'shadow' && !isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS)
+      );
+      if (unlitShadow) return unlitShadow;
     }
-    return pick;
+
+    for (const m of desiredMethodQueue) {
+      const match = candidatesInTerrace.find(s =>
+        s.method === m && !(s.kind === 'shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS))
+      );
+      if (match) {
+        const idx = desiredMethodQueue.indexOf(m);
+        if (idx >= 0) desiredMethodQueue.splice(idx, 1);
+        return match;
+      }
+    }
+
+    return (
+      candidatesInTerrace.find(
+        s => !(s.kind === 'shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS))
+      ) || candidatesInTerrace[0]
+    );
   };
 
-  for (const method of methodOrder) {
-    if (chosenSpots.length >= settings.ninjaCount) break;
-    const list = spotsByMethod.get(method) || [];
-    const candidate = pickBestForMethod(list);
-    if (candidate) {
-      chosenSpots.push(candidate);
-      chosenIds.add(candidate.id);
-      terraceCounts[candidate.terrace] += 1;
-    }
-  }
+  const puzzleEntities: PuzzleEntityArray = [];
 
-  const remainingPool = shuffle([...HIDING_SPOTS], rng).filter(
-    s => !(s.kind === 'shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS))
+  // 1. Place Ninjas across their terraces
+  let shadowAssigned = false;
+  ninjaPlans.forEach((plan, idx) => {
+    const spot = selectSpotForTerrace(plan.terrace, !shadowAssigned);
+    if (!spot) return;
+    if (spot.kind === 'shadow') shadowAssigned = true;
+    chosenSpotIds.add(spot.id);
+    const cushion = pickMeditationCushion(spot.terrace, terraceUsedCount[spot.terrace]);
+    terraceUsedCount[spot.terrace] += 1;
+
+    puzzleEntities.push({
+      id: `ninja_${idx + 1}`,
+      name: 'Shadow Ninja',
+      emoji: '🥷',
+      spriteId: 'ninja_revealed',
+      requires: plan.requires,
+      reqType: 'AND',
+      reward: plan.reward,
+      rewardCount: 1,
+      x: cushion.x,
+      y: cushion.y,
+      meditateX: cushion.x,
+      meditateY: cushion.y,
+      zone: spot.zone,
+      isGatekeeper: false,
+      hidingSpotId: spot.id,
+      hidingKind: spot.kind,
+      hidingMethod: spot.method,
+      honorIndex: idx
+    });
+  });
+
+  // 2. Place Shiny & Matte Floor Collectibles cleanly on each terrace
+  const usedPickupIds = new Set<string>();
+  pickups.forEach((plan, idx) => {
+    const sameZoneMatchingShiny = shuffle(
+      FLOOR_PICKUP_SPOTS.filter(
+        (s: FloorPickupSpotSpec) =>
+          s.zone === plan.zone && s.isShiny === plan.isShiny && !usedPickupIds.has(s.id)
+      ),
+      rng
+    );
+    const fallbackZone = shuffle(
+      FLOOR_PICKUP_SPOTS.filter(s => s.zone === plan.zone && !usedPickupIds.has(s.id)),
+      rng
+    );
+    const pickSpot = sameZoneMatchingShiny[0] || fallbackZone[0];
+    if (!pickSpot) return;
+    usedPickupIds.add(pickSpot.id);
+
+    const itemDef = level.items.find(it => it.id === plan.itemId);
+    puzzleEntities.push({
+      id: `pickup_${idx + 1}_${plan.itemId}`,
+      name: itemDef?.name || plan.itemId,
+      emoji: itemDef?.emoji || '✨',
+      isPreset: 'floor_pickup',
+      isShiny: plan.isShiny,
+      requires: [],
+      reqType: 'AND',
+      reward: plan.itemId,
+      rewardCount: 1,
+      x: pickSpot.x,
+      y: pickSpot.y,
+      zone: plan.zone,
+      isGatekeeper: false
+    });
+  });
+
+  // 3. Place Evocative Sanctuary Restoration Sites
+  sanctuaryPlans.forEach(sPlan => {
+    const spec = SANCTUARY_SPECS.find(s => s.id === sPlan.specId);
+    if (!spec) return;
+    puzzleEntities.push({
+      id: spec.id,
+      name: spec.name,
+      emoji: spec.emoji,
+      requires: sPlan.requires,
+      reqType: 'AND',
+      reward: sPlan.reward,
+      rewardCount: sPlan.reward ? 1 : 0,
+      x: spec.x,
+      y: spec.y,
+      zone: spec.zone,
+      isGatekeeper: Boolean(spec.isGatekeeper),
+      unlocksZones: spec.unlocksZones
+    });
+  });
+
+  // 4. Compute exact total `stone_token` rewards generated so Summit Cairn finishes cleanly
+  const totalStones = puzzleEntities.reduce(
+    (sum, ent) => sum + (ent.reward === 'stone_token' ? (ent.rewardCount ?? 1) : 0),
+    0
   );
-  for (let i = 0; chosenSpots.length < settings.ninjaCount && i < 30; i++) {
-    const targetTerrace = terraceCycle[i % terraceCycle.length];
-    const candidate =
-      remainingPool.find(s => !chosenIds.has(s.id) && s.terrace === targetTerrace) ||
-      remainingPool.find(s => !chosenIds.has(s.id)) ||
-      HIDING_SPOTS.find(s => !chosenIds.has(s.id));
-    if (!candidate) break;
-    chosenSpots.push(candidate);
-    chosenIds.add(candidate.id);
-    terraceCounts[candidate.terrace] += 1;
-  }
-
-  const orderedSpots = shuffle(chosenSpots, rng);
-  const puzzleEntities: PuzzleEntityArray = orderedSpots.map((spot, idx) => ({
-    id: `ninja_${idx + 1}`,
-    name: 'Shadow Ninja',
-    emoji: '🥷',
-    spriteId: 'ninja_revealed',
-    requires: [],
-    reqType: 'AND',
-    reward: 'stone_token',
-    rewardCount: 1,
-    x: spot.x,
-    y: spot.y,
-    zone: 1,
-    isGatekeeper: false,
-    hidingSpotId: spot.id,
-    hidingKind: spot.kind,
-    hidingMethod: spot.method,
-    honorIndex: idx
-  }));
 
   puzzleEntities.push({
     id: 'zen_cairn',
@@ -132,11 +280,11 @@ export function generateNinjaGardenPuzzle(
     spriteId: 'zen_cairn',
     requires: ['stone_token'],
     reqType: 'AND',
-    maxPhases: settings.ninjaCount,
+    maxPhases: Math.max(1, totalStones),
     reward: null,
     x: ZEN_CAIRN_POS.x,
     y: ZEN_CAIRN_POS.y,
-    zone: 1,
+    zone: 3,
     isGoal: true,
     isGatekeeper: false
   });

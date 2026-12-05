@@ -10,6 +10,7 @@ import {
   HIDING_SPOTS,
   HONOR_LINE_POSITIONS,
   LOW_COVER_PROPS,
+  WATER_BUFFALO_HERD,
   WIND_FOLIAGE,
   getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
@@ -18,10 +19,13 @@ import {
   type WindFoliageSpec
 } from './data.ts';
 import {
+  SWEEP_RADIUS,
   computeBrazierLightPolygons,
   computeMoonlightPolygon,
+  computeSweepLightPolygon,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
+  isPointIlluminatedForSparkle,
   isPointInBrazierLight,
   type NinjaCritterState,
   type NinjaVanishGhost
@@ -193,6 +197,249 @@ export function ZenCairnSVG({
         )}
       </svg>
     </div>
+  );
+}
+
+/**
+ * Calm Meditating Ninja Trader sitting cross-legged on a woven mat with a small warm ember light
+ * so players can always spot unmasked traders across the dark garden.
+ */
+export function MeditatingNinjaSVG({
+  isDefeated,
+  hasPendingTrade
+}: {
+  isDefeated: boolean;
+  hasPendingTrade: boolean;
+}) {
+  return (
+    <div
+      data-testid="ninja-meditating-trader"
+      data-trade-done={isDefeated ? 'true' : 'false'}
+      className="relative w-[10.8cqw] h-[10.8cqw] flex items-center justify-center"
+    >
+      {/* Small warm incense ember light (always enough to spot caught ninjas without ruining darkness) */}
+      <div
+        className="absolute inset-[-32%] rounded-full pointer-events-none"
+        style={{
+          background: isDefeated
+            ? 'radial-gradient(circle, rgba(103,232,249,0.28) 0%, transparent 72%)'
+            : 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.12) 55%, transparent 74%)'
+        }}
+      />
+      <svg viewBox="0 0 84 78" className="w-full h-full drop-shadow-lg">
+        {/* Woven reed cushion */}
+        <ellipse cx="42" cy="64" rx="28" ry="8" fill="#78350f" stroke="#1c110a" strokeWidth="2.5" />
+        <ellipse cx="42" cy="63" rx="23" ry="5.5" fill="#92400e" />
+        {/* Cross-legged dark shinobi robes */}
+        <path
+          d="M22 61 Q20 50 32 45 L52 45 Q64 50 62 61 Q42 66 22 61 Z"
+          fill="#1e293b"
+          stroke="#090d16"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <path d="M29 44 Q42 35 55 44 L52 57 L32 57 Z" fill="#0f172a" stroke="#090d16" strokeWidth="2.2" />
+        {/* Folded hands in calm mudra */}
+        <circle cx="42" cy="52" r="4.5" fill="#fde68a" stroke="#1c110a" strokeWidth="1.6" opacity="0.85" />
+        {/* Head + Crimson Headband */}
+        <circle cx="42" cy="27" r="14.5" fill="#1e293b" stroke="#090d16" strokeWidth="2.8" />
+        <path d="M28 24 Q42 20 56 24 L56 29 Q42 25 28 29 Z" fill="#991b1b" stroke="#1c110a" strokeWidth="1.8" />
+        <path d="M55 26 L65 23 L62 29 Z" fill="#991b1b" stroke="#1c110a" strokeWidth="1.5" />
+        {/* Calm serene eyes (closed lines) */}
+        <rect x="33" y="29" width="18" height="6" rx="3" fill="#fed7aa" stroke="#0f172a" strokeWidth="1.4" />
+        <path d="M36 32 Q38.5 33.5 41 32 M43 32 Q45.5 33.5 48 32" stroke="#1e293b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+        {/* Tiny glowing incense bowl beside cushion */}
+        <circle cx="67" cy="61" r="4.5" fill="#475569" stroke="#0f172a" strokeWidth="1.6" />
+        <circle cx="67" cy="58" r="2" fill={hasPendingTrade ? '#fbbf24' : '#67e8f9'} />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * Interactive 2.5D Garden Sanctuaries (`shrine_koi_basin`, `shrine_sakura`, `shrine_komainu`, `shrine_lantern_altar`)
+ * transforming visibly when restored through Give & Take trades.
+ */
+export function GardenSanctuarySVG({
+  shrineId,
+  isDefeated,
+  isAlerting
+}: {
+  shrineId: string;
+  isDefeated: boolean;
+  isAlerting?: boolean;
+}) {
+  const glowStyle = isDefeated
+    ? { filter: 'drop-shadow(0 0 12px rgba(103,232,249,0.55))' }
+    : isAlerting
+      ? { filter: 'drop-shadow(0 0 10px rgba(248,113,113,0.75))' }
+      : undefined;
+
+  if (shrineId === 'shrine_koi_basin') {
+    return (
+      <div data-testid="sanctuary-shrine_koi_basin" data-restored={isDefeated ? 'true' : 'false'} className="w-[14cqw] h-[12cqw]" style={glowStyle}>
+        <svg viewBox="0 0 120 96" className="w-full h-full drop-shadow-lg">
+          {/* Carved stone basin & bridge step */}
+          <ellipse cx="60" cy="66" rx="44" ry="20" fill="#475569" stroke="#0f172a" strokeWidth="3" />
+          <ellipse cx="60" cy="63" rx="34" ry="13" fill={isDefeated ? '#0891b2' : '#1e293b'} stroke="#0f172a" strokeWidth="2" />
+          {/* Bamboo shishi-odoshi spout */}
+          <path d="M18 52 L54 34" stroke={isDefeated ? '#15803d' : '#57534e'} strokeWidth="8" strokeLinecap="round" />
+          <path d="M18 52 L54 34" stroke="#052e16" strokeWidth="8" strokeLinecap="round" fill="none" opacity="0.25" />
+          {isDefeated ? (
+            <>
+              <path d="M54 35 Q62 46 60 62" stroke="#67e8f9" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+              <ellipse cx="60" cy="63" rx="18" ry="6" fill="none" stroke="#a5f3fc" strokeWidth="1.5" opacity="0.8" />
+              <circle cx="48" cy="62" r="5" fill="#f472b6" stroke="#831843" strokeWidth="1.4" />
+            </>
+          ) : (
+            <path d="M35 62 L52 66 L68 58" stroke="#0f172a" strokeWidth="2" fill="none" opacity="0.6" />
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  if (shrineId === 'shrine_sakura') {
+    return (
+      <div data-testid="sanctuary-shrine_sakura" data-restored={isDefeated ? 'true' : 'false'} className="w-[12.5cqw] h-[12.5cqw]" style={glowStyle}>
+        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg">
+          <rect x="24" y="64" width="52" height="20" rx="5" fill="#475569" stroke="#0f172a" strokeWidth="2.8" />
+          <rect x="34" y="42" width="32" height="24" rx="4" fill="#64748b" stroke="#0f172a" strokeWidth="2.5" />
+          <path d="M26 42 Q50 26 74 42 Z" fill={isDefeated ? '#be123c' : '#334155'} stroke="#0f172a" strokeWidth="2.5" />
+          {/* Incense urn & blossoms */}
+          <ellipse cx="50" cy="57" rx="10" ry="6" fill="#78350f" stroke="#1c110a" strokeWidth="2" />
+          {isDefeated && (
+            <>
+              <circle cx="34" cy="36" r="6" fill="#fbcfe8" stroke="#be185d" strokeWidth="1.5" />
+              <circle cx="66" cy="36" r="6" fill="#fbcfe8" stroke="#be185d" strokeWidth="1.5" />
+              <circle cx="50" cy="28" r="7" fill="#f9a8d4" stroke="#be185d" strokeWidth="1.5" />
+              <path d="M47 52 Q44 42 50 36 M53 52 Q56 44 51 38" stroke="#fde68a" strokeWidth="2" fill="none" opacity="0.85" />
+            </>
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  if (shrineId === 'shrine_komainu') {
+    return (
+      <div data-testid="sanctuary-shrine_komainu" data-restored={isDefeated ? 'true' : 'false'} className="w-[14cqw] h-[12.5cqw]" style={glowStyle}>
+        <svg viewBox="0 0 110 98" className="w-full h-full drop-shadow-lg">
+          {/* Stone gate plinth */}
+          <rect x="18" y="70" width="74" height="18" rx="5" fill="#334155" stroke="#0f172a" strokeWidth="3" />
+          {/* Stylized Seated Lion-Dog Silhouette */}
+          <path
+            d="M34 70 L32 42 Q30 22 50 18 Q72 18 74 38 L78 70 Z"
+            fill={isDefeated ? '#64748b' : '#475569'}
+            stroke="#0f172a"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <circle cx="44" cy="35" r="3.8" fill={isDefeated ? '#22d3ee' : '#0f172a'} />
+          <circle cx="62" cy="35" r="3.8" fill={isDefeated ? '#22d3ee' : '#0f172a'} />
+          <path d="M46 47 Q54 52 62 47" stroke="#0f172a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+          {isDefeated && (
+            <ellipse cx="54" cy="14" rx="14" ry="5" fill="#67e8f9" opacity="0.55" />
+          )}
+        </svg>
+      </div>
+    );
+  }
+
+  // `shrine_lantern_altar`
+  return (
+    <div data-testid="sanctuary-shrine_lantern_altar" data-restored={isDefeated ? 'true' : 'false'} className="w-[11.5cqw] h-[12cqw]" style={glowStyle}>
+      <svg viewBox="0 0 90 98" className="w-full h-full drop-shadow-lg">
+        <rect x="24" y="72" width="42" height="14" rx="4" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+        <rect x="36" y="42" width="18" height="32" fill="#64748b" stroke="#0f172a" strokeWidth="2.5" />
+        <rect x="28" y="28" width="34" height="20" rx="3" fill={isDefeated ? '#fbbf24' : '#1e293b'} stroke="#0f172a" strokeWidth="2.5" />
+        <path d="M20 28 L45 10 L70 28 Z" fill="#334155" stroke="#0f172a" strokeWidth="2.8" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * Shiny vs. Matte Floor Collectible:
+ * - Shiny pickups stay dim/muted in shadow until illuminated by Light Sweep, lit Tōrō, or Lightning (`✦`).
+ * - Matte pickups never glare from afar and sharpen softly under dark adaptation.
+ */
+export function FloorPickupSVG({
+  emoji,
+  isShiny,
+  isIlluminated,
+  adaptRatio
+}: {
+  itemId: string;
+  emoji: string;
+  isShiny: boolean;
+  isIlluminated: boolean;
+  adaptRatio: number;
+}) {
+  const opacity = isShiny
+    ? (isIlluminated ? 1 : 0.24)
+    : Math.max(0.42, 0.52 + adaptRatio * 0.48);
+
+  const filter = isShiny
+    ? (isIlluminated
+        ? 'brightness(1.25) drop-shadow(0 0 10px rgba(254,240,138,0.95))'
+        : 'brightness(0.32) saturate(0.25)')
+    : isIlluminated
+      ? 'brightness(1.05)'
+      : `brightness(${(0.45 + adaptRatio * 0.48).toFixed(2)}) saturate(${(0.55 + adaptRatio * 0.45).toFixed(2)})`;
+
+  return (
+    <div
+      data-testid="garden-floor-pickup"
+      data-shiny={isShiny ? 'true' : 'false'}
+      data-shiny-sparkle={isShiny && isIlluminated ? 'true' : 'false'}
+      className="relative w-[7.2cqw] h-[7.2cqw] flex items-center justify-center transition-all duration-300"
+      style={{ opacity, filter }}
+    >
+      {isShiny && isIlluminated && (
+        <>
+          <div
+            className="absolute inset-[-35%] rounded-full pointer-events-none animate-ping"
+            style={{ background: 'radial-gradient(circle, rgba(254,240,138,0.55) 0%, transparent 72%)' }}
+          />
+          <span className="absolute -top-2 -right-2 text-[1.9cqw] text-amber-200 animate-pulse pointer-events-none">
+            ✦
+          </span>
+        </>
+      )}
+      <span className="text-[4.6cqw] leading-none select-none drop-shadow-md">{emoji}</span>
+    </div>
+  );
+}
+
+function WaterBuffaloSVG({ scaleX, isLit }: { scaleX: number; isLit: boolean }) {
+  const filter = isLit
+    ? 'brightness(1.05) saturate(1.05) drop-shadow(0 2px 5px rgba(251,191,36,0.3))'
+    : 'brightness(0.26) saturate(0.35)';
+  return (
+    <svg
+      viewBox="0 0 88 60"
+      className="w-[11.2cqw] h-[7.6cqw] transition-all duration-300"
+      style={{ filter, transform: `scaleX(${scaleX})` }}
+    >
+      {/* Muddy shallow water ripple */}
+      <ellipse cx="44" cy="50" rx="34" ry="7" fill="#1e293b" opacity="0.65" />
+      {/* Broad dark slate-charcoal buffalo body */}
+      <path
+        d="M16 48 Q12 30 28 24 Q48 20 64 26 Q76 32 72 48 Z"
+        fill="#334155"
+        stroke="#0f172a"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      {/* Head tucked calmly */}
+      <ellipse cx="66" cy="37" rx="11" ry="9" fill="#1e293b" stroke="#0f172a" strokeWidth="2.5" />
+      {/* Sweeping crescent water-buffalo horns */}
+      <path d="M60 30 Q52 16 42 20 Q50 24 58 31 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2" />
+      <path d="M68 29 Q78 16 86 21 Q78 25 70 31 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2" />
+      {/* Snout */}
+      <ellipse cx="68" cy="43" rx="5.5" ry="3.5" fill="#475569" stroke="#0f172a" strokeWidth="1.5" />
+    </svg>
   );
 }
 
@@ -417,6 +664,41 @@ function PropImage({
             draggable={false}
           />
         )}
+        {/* Fluttering wind-rustled leaf/blossom canopy tufts */}
+        {[
+          { left: '22%', top: '16%', delay: swayDelay },
+          { left: '66%', top: '22%', delay: '-1.3s' },
+          { left: '44%', top: '10%', delay: '-2.1s' }
+        ].map((tuft, idx) => (
+          <div
+            key={idx}
+            className="absolute w-[3.6cqw] h-[2.4cqw] pointer-events-none animate-garden-leaf-flutter"
+            style={{ left: tuft.left, top: tuft.top, animationDelay: tuft.delay, opacity: 0.72 }}
+          >
+            <svg viewBox="0 0 36 24" className="w-full h-full">
+              <ellipse
+                cx="12"
+                cy="12"
+                rx="9"
+                ry="5"
+                transform="rotate(-18 12 12)"
+                fill={bloomOpacity > 0.4 ? '#f9a8d4' : '#1e4620'}
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+              <ellipse
+                cx="24"
+                cy="11"
+                rx="8"
+                ry="4.5"
+                transform="rotate(20 24 11)"
+                fill={bloomOpacity > 0.4 ? '#fbcfe8' : '#2d6a30'}
+                stroke="#0f172a"
+                strokeWidth="1.2"
+              />
+            </svg>
+          </div>
+        ))}
       </div>
     );
   }
@@ -548,6 +830,7 @@ export interface NinjaWalkOffState {
 export interface NinjaGardenOverlayProps {
   puzzleEntities: readonly PuzzleEntity[];
   defeated: readonly string[];
+  foundNinjaIds: readonly string[];
   heroPos: Point2D;
   litBraziers: readonly string[];
   adaptationMoves: number;
@@ -559,6 +842,8 @@ export interface NinjaGardenOverlayProps {
   decoyLogs: ReadonlyArray<{ id: string; x: number; y: number }>;
   surrenderOffer: NinjaSurrenderOfferState | null;
   walkOffs: readonly NinjaWalkOffState[];
+  sweepActive: boolean;
+  lightningActive: boolean;
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
   tappedPropId: string | null;
@@ -684,6 +969,21 @@ function resolveNinjaVisualPose(
     };
   }
 
+  if (spot.method === 'buffalo_herd') {
+    const rot = spot.peekSide === 'left' ? -38 : 38;
+    return {
+      spriteSrc: './sprites/ninja_peek_over.png',
+      bodyOpacity: 0.92,
+      imgFilter: 'brightness(0.48) contrast(1.1)',
+      rotationDeg: rot,
+      slideXPct: spot.peekSide === 'left' ? -10 * slideOut : 10 * slideOut,
+      slideYPct: -14 * slideOut,
+      spriteSize: '8.4cqw',
+      eyeLeftPct: 49.9,
+      eyeTopPct: 61.2
+    };
+  }
+
   if (spot.method === 'statue_mimic') {
     return {
       spriteSrc: './sprites/ninja_revealed.png',
@@ -723,6 +1023,7 @@ function resolveNinjaVisualPose(
 export function NinjaGardenOverlay({
   puzzleEntities,
   defeated,
+  foundNinjaIds,
   heroPos,
   litBraziers,
   adaptationMoves,
@@ -734,6 +1035,8 @@ export function NinjaGardenOverlay({
   decoyLogs,
   surrenderOffer,
   walkOffs,
+  sweepActive,
+  lightningActive,
   spookedSpotId,
   spookReason,
   tappedPropId,
@@ -775,25 +1078,38 @@ export function NinjaGardenOverlay({
     [puzzleEntities]
   );
 
+  const sanctuaryEntities = useMemo(
+    () => puzzleEntities.filter(e => e.id.startsWith('shrine_')),
+    [puzzleEntities]
+  );
+  const restoredShrineCount = sanctuaryEntities.filter(s => defeated.includes(s.id)).length;
+  const sakuraLit = defeated.includes('shrine_sakura');
+  const koiRestored = defeated.includes('shrine_koi_basin');
+  const isRaining = restoredShrineCount < Math.min(2, Math.max(1, sanctuaryEntities.length));
+
   const totalNinjas = Math.max(1, ninjaEntities.length);
+  const totalCairnPhases = Math.max(1, goalEntity?.maxPhases || totalNinjas);
   let cairnCompletedPhases = 0;
   if (goalEntity) {
     if (defeated.includes(goalEntity.id)) {
-      cairnCompletedPhases = totalNinjas;
+      cairnCompletedPhases = totalCairnPhases;
     } else {
-      for (let k = 1; k < totalNinjas; k++) {
+      for (let k = 1; k < totalCairnPhases; k++) {
         if (defeated.includes(`${goalEntity.id}#p${k}`)) cairnCompletedPhases = k;
         else break;
       }
     }
   }
-  const foundNinjaCount = ninjaEntities.filter(n => defeated.includes(n.id)).length;
+  const foundNinjaCount = ninjaEntities.filter(n => foundNinjaIds.includes(n.id) || defeated.includes(n.id)).length;
   const restorationProgress = Math.min(
     1,
-    (cairnCompletedPhases / totalNinjas) * 0.75 + (foundNinjaCount / totalNinjas) * 0.25
+    (cairnCompletedPhases / totalCairnPhases) * 0.45 +
+      (restoredShrineCount / Math.max(1, sanctuaryEntities.length)) * 0.35 +
+      (foundNinjaCount / totalNinjas) * 0.2
   );
+  const sakuraProgress = sakuraLit ? 1 : restorationProgress;
 
-  // Real 2D Raycast Polygons (Moonlight + every lit Tōrō stone lantern)
+  // Real 2D Raycast Polygons (Moonlight + lit Tōrōs + Hero Quick Light Sweep)
   const obstacleSegments = useMemo(() => getNinjaGardenObstacleSegments(GARDEN_SCREENS), []);
   const moonlightPoly = useMemo(
     () => computeMoonlightPolygon(obstacleSegments, GARDEN_SCREENS),
@@ -803,10 +1119,18 @@ export function NinjaGardenOverlay({
     () => computeBrazierLightPolygons(litBraziers, obstacleSegments, GARDEN_SCREENS),
     [litBraziers, obstacleSegments]
   );
+  const sweepPolygon = useMemo(
+    () => (sweepActive ? computeSweepLightPolygon(heroPos, obstacleSegments, GARDEN_SCREENS) : null),
+    [sweepActive, heroPos, obstacleSegments]
+  );
 
   const moonlightPointsStr = useMemo(
     () => moonlightPoly.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '),
     [moonlightPoly]
+  );
+  const sweepPointsStr = useMemo(
+    () => (sweepPolygon ? sweepPolygon.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ') : ''),
+    [sweepPolygon]
   );
 
   const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, GARDEN_SCREENS);
@@ -830,8 +1154,8 @@ export function NinjaGardenOverlay({
         <svg viewBox="0 0 240 170" className="w-full h-full">
           <defs>
             <radialGradient id="ng-pond-grad" cx="50%" cy="50%" r="55%">
-              <stop offset="0%" stopColor={restorationProgress > 0.35 ? '#0e7490' : '#0f172a'} />
-              <stop offset="75%" stopColor={restorationProgress > 0.35 ? '#155e75' : '#09111e'} />
+              <stop offset="0%" stopColor={koiRestored || restorationProgress > 0.35 ? '#0e7490' : '#0f172a'} />
+              <stop offset="75%" stopColor={koiRestored || restorationProgress > 0.35 ? '#155e75' : '#09111e'} />
               <stop offset="100%" stopColor="#1e293b" />
             </radialGradient>
           </defs>
@@ -841,10 +1165,10 @@ export function NinjaGardenOverlay({
             stroke="#475569"
             strokeWidth="5"
           />
-          <g style={{ opacity: 0.3 + restorationProgress * 0.7 }}>
+          <g style={{ opacity: koiRestored ? 1 : 0.3 + restorationProgress * 0.7 }}>
             <circle cx="72" cy="64" r="13" fill="#166534" stroke="#052e16" strokeWidth="2" />
             <circle cx="165" cy="108" r="15" fill="#15803d" stroke="#052e16" strokeWidth="2" />
-            {restorationProgress > 0.25 && (
+            {(koiRestored || restorationProgress > 0.25) && (
               <>
                 <circle cx="72" cy="64" r="5" fill="#f9a8d4" />
                 <circle cx="165" cy="108" r="6" fill="#fbcfe8" />
@@ -906,7 +1230,21 @@ export function NinjaGardenOverlay({
               <g filter="url(#ng-penumbra-blur)">
                 <rect x="0" y="0" width="100" height="250" fill="#ffffff" />
                 {moonlightPointsStr && (
-                  <polygon points={moonlightPointsStr} fill="#141414" />
+                  <polygon points={moonlightPointsStr} fill={lightningActive ? '#000000' : '#141414'} />
+                )}
+                {sweepPointsStr && (
+                  <clipPath id="ng-g-sweep-clip">
+                    <polygon points={sweepPointsStr} />
+                  </clipPath>
+                )}
+                {sweepPointsStr && (
+                  <circle
+                    cx={heroPos.x}
+                    cy={heroPos.y * GARDEN_SCREENS}
+                    r={SWEEP_RADIUS}
+                    fill="#000000"
+                    clipPath="url(#ng-g-sweep-clip)"
+                  />
                 )}
                 {brazierPolygons.map(poly => (
                   <circle
@@ -929,7 +1267,7 @@ export function NinjaGardenOverlay({
             width="100"
             height="250"
             fill="#040814"
-            fillOpacity="0.78"
+            fillOpacity={lightningActive ? 0.12 : 0.78}
             mask="url(#ng-ground-shadow-mask)"
           />
 
@@ -972,7 +1310,7 @@ export function NinjaGardenOverlay({
             }`}
             style={{ left: `${prop.x}%`, top: `${prop.y}%`, zIndex: zIdx }}
           >
-            <PropImage prop={prop} restorationProgress={restorationProgress} />
+            <PropImage prop={prop} restorationProgress={sakuraProgress} />
           </div>
         );
       })}
@@ -1049,9 +1387,39 @@ export function NinjaGardenOverlay({
         );
       })}
 
-      {/* Hidden Ninjas across 6 Methods (Hide <-> Peek Cycle + Real Light Responses) */}
+      {/* Bunched Water Buffalo Herd in Terrace 2 Meadow (blinking eye cluster + ninja camouflage!) */}
+      {WATER_BUFFALO_HERD.map((buf, bIdx) => {
+        const isLit = isPointIlluminatedForSparkle(buf, brazierPolygons, sweepPolygon, lightningActive, GARDEN_SCREENS);
+        const eyeCycleMs = settings.glintIntervalMs + bIdx * 480;
+        const eyePhaseMs = (effectiveTime + buf.phaseOffsetMs) % eyeCycleMs;
+        const blinkOn = eyePhaseMs < settings.glintDurationMs * 1.15;
+        const eyeOpacity = blinkOn ? (isLit || isDarkAdapted ? 0.92 : 0.5) : 0;
+        return (
+          <React.Fragment key={buf.id}>
+            <div
+              data-testid={`garden-buffalo-${buf.id}`}
+              className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ left: `${buf.x}%`, top: `${buf.y}%`, zIndex: Math.round(buf.y * 2.5) }}
+            >
+              <WaterBuffaloSVG scaleX={buf.scaleX} isLit={isLit} />
+            </div>
+            <div
+              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+              style={{
+                left: `${buf.x + buf.scaleX * 2.1}%`,
+                top: `${buf.y - 0.3}%`,
+                zIndex: 204
+              }}
+            >
+              <SharedEyeSlitsSVG opacity={eyeOpacity} />
+            </div>
+          </React.Fragment>
+        );
+      })}
+
+      {/* Hidden Ninjas across 7 Methods (Hide <-> Peek Cycle + Buffalo Herd + Light Sweep) */}
       {ninjaEntities.map((ninja, idx) => {
-        if (defeated.includes(ninja.id)) return null;
+        if (foundNinjaIds.includes(ninja.id) || defeated.includes(ninja.id)) return null;
         if (surrenderOffer && surrenderOffer.ninjaId === ninja.id) return null;
 
         const spotId = hidingSlots[ninja.id] || (ninja.hidingSpotId as string);
@@ -1071,6 +1439,9 @@ export function NinjaGardenOverlay({
         const isSpooked = spookedSpotId === spot.id;
         const isHinted = hintedSpotId === spot.id;
         const inBrazierLight = isPointInBrazierLight(spot, brazierPolygons, GARDEN_SCREENS);
+        const inSweepLight = Boolean(
+          sweepPolygon && isPointInVisibilityPolygon({ x: spot.x, y: spot.y * GARDEN_SCREENS }, sweepPolygon)
+        );
 
         const peekPhase = getNinjaPeekPhase(
           ninja.id,
@@ -1079,7 +1450,8 @@ export function NinjaGardenOverlay({
           hideUntilMap[ninja.id] || 0,
           inBrazierLight,
           settings.glintDurationMs + 1450,
-          settings.glintIntervalMs
+          settings.glintIntervalMs,
+          inSweepLight
         );
 
         const pose = resolveNinjaVisualPose(
@@ -1091,7 +1463,8 @@ export function NinjaGardenOverlay({
 
         const eyeCycleMs = settings.glintIntervalMs + idx * 310;
         const eyePhaseMs = (effectiveTime + idx * 670) % eyeCycleMs;
-        const inBlinkWindow = eyePhaseMs < settings.glintDurationMs || peekPhase.state === 'peeking';
+        const inBlinkWindow =
+          lightningActive || inSweepLight || eyePhaseMs < settings.glintDurationMs || peekPhase.state === 'peeking';
 
         const rawGlint = isSpooked
           ? 0
@@ -1101,7 +1474,8 @@ export function NinjaGardenOverlay({
               adaptationMoves,
               settings.adaptMoves,
               peekPhase.state,
-              GARDEN_SCREENS
+              GARDEN_SCREENS,
+              inSweepLight || lightningActive
             );
         const glintStrength = inBlinkWindow ? rawGlint : 0;
 
@@ -1263,42 +1637,32 @@ export function NinjaGardenOverlay({
         </div>
       )}
 
-      {/* Caught Ninjas: Walking Off Smoothly to Side Honor Line OR Standing Calmly Beside Path */}
-      {ninjaEntities.map((ninja, idx) => {
-        if (!defeated.includes(ninja.id)) return null;
-        const linePos = HONOR_LINE_POSITIONS[idx % HONOR_LINE_POSITIONS.length];
-        const activeWalk = walkOffs.find(w => w.ninjaId === ninja.id);
-        let drawX = linePos.x;
-        let drawY = linePos.y;
-        let walkingFlip = 1;
-        let walkBob = 0;
-
-        if (activeWalk) {
-          const WALK_MS = 850;
-          const elapsed = Math.max(0, animNow - activeWalk.startedAt);
-          const rawT = Math.min(1, elapsed / WALK_MS);
-          const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
-          drawX = activeWalk.fromX + (activeWalk.toX - activeWalk.fromX) * easeT;
-          drawY = activeWalk.fromY + (activeWalk.toY - activeWalk.fromY) * easeT;
-          if (activeWalk.toX < activeWalk.fromX) walkingFlip = -1;
-          walkBob = rawT < 1 ? -Math.abs(Math.sin(elapsed * 0.022)) * 10 : 0;
-        }
+      {/* Caught Ninjas Walking Calmly to Their Meditation Mat (GameEntity renders resting meditation traders!) */}
+      {walkOffs.map(activeWalk => {
+        const WALK_MS = 850;
+        const elapsed = Math.max(0, animNow - activeWalk.startedAt);
+        const rawT = Math.min(1, elapsed / WALK_MS);
+        const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+        const drawX = activeWalk.fromX + (activeWalk.toX - activeWalk.fromX) * easeT;
+        const drawY = activeWalk.fromY + (activeWalk.toY - activeWalk.fromY) * easeT;
+        const walkingFlip = activeWalk.toX < activeWalk.fromX ? -1 : 1;
+        const walkBob = rawT < 1 ? -Math.abs(Math.sin(elapsed * 0.022)) * 10 : 0;
 
         return (
           <div
-            key={`honor-${ninja.id}`}
-            data-testid={`revealed-ninja-${ninja.id}`}
-            data-walking-off={activeWalk ? 'true' : 'false'}
+            key={`walk-${activeWalk.ninjaId}`}
+            data-testid={`revealed-ninja-${activeWalk.ninjaId}`}
+            data-walking-off="true"
             className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none"
             style={{
               left: `${drawX}%`,
               top: `${drawY}%`,
-              zIndex: activeWalk ? 210 : Math.round(drawY * 2.5)
+              zIndex: 210
             }}
           >
             <img
               src="./sprites/ninja_revealed.png"
-              alt="Respectful Ninja"
+              alt="Walking Ninja"
               className="w-[10cqw] h-[10cqw] object-contain select-none drop-shadow-md"
               style={{ transform: `translateY(${walkBob}%) scaleX(${walkingFlip})` }}
               draggable={false}
@@ -1454,11 +1818,13 @@ export function NinjaGardenOverlay({
         </div>
       ))}
 
-      {/* Plane 2: Atmospheric Volumetric Light & Dark-Adaptation Raycast Veil Above Props (`zIndex: 185`) */}
+      {/* Plane 2: Atmospheric Noisy Darkness, Dark-Adaptation Contrast, Quick Light Sweep, Rain & Lightning (`zIndex: 185`) */}
       <div
         data-testid="ninja-raycast-shadow-layer"
         data-adapt-level={adaptRatio.toFixed(2)}
-        className="absolute inset-0 pointer-events-none"
+        data-sweep-active={sweepActive ? 'true' : 'false'}
+        data-lightning={lightningActive ? 'true' : 'false'}
+        className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{ zIndex: 185 }}
       >
         <svg
@@ -1467,6 +1833,15 @@ export function NinjaGardenOverlay({
           className="w-full h-full pointer-events-none"
         >
           <defs>
+            <filter id="ng-nocturnal-noise" x="0%" y="0%" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="2" stitchTiles="stitch" result="turb" />
+              <feColorMatrix
+                type="matrix"
+                in="turb"
+                values="0 0 0 0 0.09   0 0 0 0 0.14   0 0 0 0 0.28   0 0 0 0.35 0"
+              />
+            </filter>
+
             <radialGradient id="ng-cutout-black" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#000000" />
               <stop offset="68%" stopColor="#262626" />
@@ -1479,9 +1854,15 @@ export function NinjaGardenOverlay({
               <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
             </radialGradient>
 
+            <radialGradient id="ng-sweep-beam" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.46" />
+              <stop offset="55%" stopColor="#7dd3fc" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+            </radialGradient>
+
             <radialGradient id="ng-night-vision-halo" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#141418" />
-              <stop offset="55%" stopColor="#34343c" />
+              <stop offset="0%" stopColor="#0a0a0e" />
+              <stop offset="55%" stopColor="#282830" />
               <stop offset="100%" stopColor="#888890" stopOpacity="0" />
             </radialGradient>
 
@@ -1491,13 +1872,19 @@ export function NinjaGardenOverlay({
               </clipPath>
             ))}
 
+            {sweepPointsStr && (
+              <clipPath id="ng-sweep-clip">
+                <polygon points={sweepPointsStr} />
+              </clipPath>
+            )}
+
             <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
-              {/* Unadapted dazzled state keeps periphery deep indigo; Night Vision clears moonlight sharpness */}
-              <rect x="0" y="0" width="100" height="250" fill={adaptRatio > 0.5 ? '#c4c4cc' : '#e4e4e8'} />
+              {/* Unadapted dazzled state keeps periphery dense indigo; Night Vision clears moonlight sharpness */}
+              <rect x="0" y="0" width="100" height="250" fill={adaptRatio > 0.5 ? '#c2c2cc' : '#ececf2'} />
               {moonlightPointsStr && (
                 <polygon
                   points={moonlightPointsStr}
-                  fill={adaptRatio >= 1 ? '#2c2c38' : adaptRatio > 0 ? '#4e4e58' : '#74747e'}
+                  fill={adaptRatio >= 1 ? '#222230' : adaptRatio > 0 ? '#50505c' : '#80808c'}
                   style={{ transition: 'fill 900ms ease-out' }}
                 />
               )}
@@ -1505,11 +1892,19 @@ export function NinjaGardenOverlay({
                 <circle
                   cx={heroPos.x}
                   cy={heroPos.y * GARDEN_SCREENS}
-                  r={24 + adaptRatio * 20}
+                  r={24 + adaptRatio * 22}
                   fill="url(#ng-night-vision-halo)"
                 />
               )}
-              {/* Real raycast visibility cutouts for each lit Tōrō stone lantern */}
+              {sweepPointsStr && (
+                <circle
+                  cx={heroPos.x}
+                  cy={heroPos.y * GARDEN_SCREENS}
+                  r={SWEEP_RADIUS}
+                  fill="url(#ng-cutout-black)"
+                  clipPath="url(#ng-sweep-clip)"
+                />
+              )}
               {brazierPolygons.map(poly => (
                 <circle
                   key={`mask-circle-${poly.id}`}
@@ -1523,19 +1918,34 @@ export function NinjaGardenOverlay({
             </mask>
           </defs>
 
-          {/* Nocturnal Raycast Atmospheric Overlay — visibly clears as your eyes adjust to darkness! */}
+          {/* Nocturnal Raycast Atmospheric Overlay — lifts dramatically when eyes adjust OR lightning flashes */}
           <rect
             x="0"
             y="0"
             width="100"
             height="250"
             fill="#040814"
-            fillOpacity={Math.max(0.46, 0.85 - adaptRatio * 0.32 - restorationProgress * 0.08)}
-            style={{ transition: 'fill-opacity 900ms ease-out' }}
+            fillOpacity={
+              lightningActive
+                ? 0.08
+                : Math.max(0.4, 0.88 - adaptRatio * 0.4 - restorationProgress * 0.08)
+            }
+            style={{ transition: lightningActive ? 'fill-opacity 60ms linear' : 'fill-opacity 900ms ease-out' }}
             mask="url(#ng-shadow-mask)"
           />
 
-          {/* Silvery-cyan Night Vision clarity shimmer around Hero when adapted */}
+          {/* True Noisy Darkness Grain (breaks up flat shadow contrast; dims softly when adapted) */}
+          <rect
+            x="0"
+            y="0"
+            width="100"
+            height="250"
+            filter="url(#ng-nocturnal-noise)"
+            opacity={lightningActive ? 0.05 : Math.max(0.18, 0.72 - adaptRatio * 0.45)}
+            mask="url(#ng-shadow-mask)"
+          />
+
+          {/* Silvery-cyan Night Vision clarity ring around Hero when adapted */}
           {adaptRatio >= 1 && (
             <circle
               cx={heroPos.x}
@@ -1545,7 +1955,18 @@ export function NinjaGardenOverlay({
               stroke="#7dd3fc"
               strokeWidth="0.28"
               strokeDasharray="1.8 1.6"
-              opacity="0.28"
+              opacity="0.32"
+            />
+          )}
+
+          {/* Quick Light Sweep Raycast Beam */}
+          {sweepPointsStr && (
+            <circle
+              cx={heroPos.x}
+              cy={heroPos.y * GARDEN_SCREENS}
+              r={SWEEP_RADIUS}
+              fill="url(#ng-sweep-beam)"
+              clipPath="url(#ng-sweep-clip)"
             />
           )}
 
@@ -1562,22 +1983,48 @@ export function NinjaGardenOverlay({
           ))}
         </svg>
 
-        {/* Lightweight textured nocturnal noise grain + windy dry leaves / cherry petals */}
-        <div
-          className="absolute inset-0 pointer-events-none opacity-20"
-          style={{
-            backgroundImage: 'radial-gradient(rgba(148,163,184,0.35) 1px, transparent 1px), radial-gradient(rgba(15,23,42,0.5) 1px, transparent 1px)',
-            backgroundSize: '14px 14px, 9px 9px',
-            backgroundPosition: '0 0, 5px 7px'
-          }}
-        />
+        {/* Lightning Sky Flash */}
+        {lightningActive && (
+          <div
+            data-testid="ninja-lightning-flash"
+            className="absolute inset-0 bg-sky-100/25 pointer-events-none"
+          />
+        )}
+
+        {/* Mountain Drizzle / Rain (clears into serene starlight once >= 2 sanctuaries are restored!) */}
+        {isRaining && (
+          <div
+            data-testid="ninja-rain-layer"
+            className="absolute inset-0 pointer-events-none overflow-hidden opacity-45"
+          >
+            <svg viewBox="0 0 100 250" preserveAspectRatio="none" className="w-[115%] h-[115%] animate-garden-rain">
+              {Array.from({ length: 34 }).map((_, i) => {
+                const rx = (i * 19 + (i % 3) * 7) % 100;
+                const ry = (i * 29 + (i % 5) * 11) % 245;
+                return (
+                  <line
+                    key={i}
+                    x1={rx}
+                    y1={ry}
+                    x2={rx - 1.4}
+                    y2={ry + 6.5}
+                    stroke="#bae6fd"
+                    strokeWidth="0.24"
+                    strokeLinecap="round"
+                    opacity={0.35 + (i % 4) * 0.14}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+        )}
 
         {Array.from({ length: leafCount }).map((_, idx) => {
           const speed = 0.004 + (idx % 3) * 0.002 * settings.windIntensity;
           const lx = ((idx * 17 + effectiveTime * speed) % 108) - 4;
           const ly = (4 + idx * 8.5 + Math.sin(effectiveTime * 0.0018 + idx) * 4) % 94;
           const rot = Math.round((effectiveTime * 0.05 + idx * 45) % 360);
-          const isPetal = restorationProgress >= 0.65 && idx % 2 === 0;
+          const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
           return (
             <div
               key={`wind-leaf-${idx}`}
@@ -1603,8 +2050,14 @@ export interface NinjaGardenHudProps {
   requiredAdaptMoves: number;
   foundCount: number;
   totalNinjas: number;
+  restoredShrines: number;
+  totalShrines: number;
   cairnPhases: number;
+  maxCairnPhases: number;
   heroInLight: boolean;
+  sweepActive: boolean;
+  sweepCoolingDown: boolean;
+  onTriggerSweep: () => void;
   onRingGong: () => void;
   dict: TranslationDictionary;
 }
@@ -1614,8 +2067,14 @@ export function NinjaGardenHud({
   requiredAdaptMoves,
   foundCount,
   totalNinjas,
+  restoredShrines,
+  totalShrines,
   cairnPhases,
+  maxCairnPhases,
   heroInLight,
+  sweepActive,
+  sweepCoolingDown,
+  onTriggerSweep,
   onRingGong
 }: NinjaGardenHudProps) {
   const isAdapted = !heroInLight && adaptationMoves >= requiredAdaptMoves;
@@ -1645,14 +2104,37 @@ export function NinjaGardenHud({
         </span>
       </div>
 
+      {/* Quick Light Sweep Trigger (brief far scan for shiny objects, eyes & shadow ninjas) */}
+      <button
+        type="button"
+        data-testid="ninja-sweep-button"
+        disabled={sweepActive || sweepCoolingDown}
+        onClick={onTriggerSweep}
+        className={`px-2.5 py-1.5 rounded-full border text-xs font-bold shadow-md flex items-center gap-1 transition-all ${
+          sweepActive
+            ? 'bg-amber-400 border-amber-100 text-stone-950 scale-105 shadow-amber-400/50'
+            : sweepCoolingDown
+              ? 'bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
+              : 'bg-slate-900/90 hover:bg-amber-950/90 border-amber-400/70 text-amber-200 cursor-pointer'
+        }`}
+      >
+        <span>🔦</span>
+      </button>
+
       <div
         data-testid="ninja-progress-badge"
         className="px-2.5 py-1.5 rounded-full bg-slate-900/85 border border-slate-600 text-slate-100 text-xs font-bold shadow-md flex items-center gap-2"
       >
         <span>🥷 {foundCount}/{totalNinjas}</span>
+        {totalShrines > 0 && (
+          <>
+            <span className="text-slate-500">|</span>
+            <span>🌸 {restoredShrines}/{totalShrines}</span>
+          </>
+        )}
         <span className="text-slate-500">|</span>
         <span className="inline-flex items-center gap-1">
-          <SpriteIcon id="stone_token" emoji="🪨" /> {cairnPhases}/{totalNinjas}
+          <SpriteIcon id="stone_token" emoji="🪨" /> {cairnPhases}/{maxCairnPhases}
         </span>
       </div>
 

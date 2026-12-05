@@ -10,7 +10,12 @@ import {
   InteractiveKelpSVG,
   InkCloudSVG
 } from '../levels/underwater/components.tsx';
-import { ZenCairnSVG } from '../levels/ninja_garden/components.tsx';
+import {
+  FloorPickupSVG,
+  GardenSanctuarySVG,
+  MeditatingNinjaSVG,
+  ZenCairnSVG
+} from '../levels/ninja_garden/components.tsx';
 import {
   ShipwreckWitchSVG,
   CaptainsTreasureSVG
@@ -77,6 +82,9 @@ export interface GameEntityProps {
   toCssX?: (x: number) => number;
   toCssY?: (y: number) => number;
   yScale?: number | null;
+  ninjaFoundIds?: readonly string[];
+  ninjaIlluminatedIds?: ReadonlySet<string> | null;
+  ninjaAdaptRatio?: number;
 }
 
 export function GameEntity({
@@ -111,12 +119,17 @@ export function GameEntity({
   dict,
   toCssX = (x) => x,
   toCssY = (y) => y,
-  yScale = null
+  yScale = null,
+  ninjaFoundIds = [],
+  ninjaIlluminatedIds = null,
+  ninjaAdaptRatio = 0
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
   const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
   const isContainerOpened = Boolean(openingCrateIds[ent.id]);
-  if (level.id === 'ninja_garden' && ent.id.startsWith('ninja_')) return null;
+  if (level.id === 'ninja_garden' && ent.id.startsWith('ninja_') && !ninjaFoundIds.includes(ent.id) && !isDefeated) {
+    return null;
+  }
   if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
@@ -151,11 +164,19 @@ export function GameEntity({
   const inDarkness = !isVisible;
 
   const isClearedFloorObstacle = (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated);
+  const isGardenHighlight =
+    level.id === 'ninja_garden' &&
+    (ent.id.startsWith('ninja_') ||
+      ent.id.startsWith('shrine_') ||
+      ent.id === 'zen_cairn' ||
+      (ent.id.startsWith('pickup_') && Boolean(ent.isShiny && ninjaIlluminatedIds?.has(ent.id))));
   const entZ = isClearedFloorObstacle
     ? 40
     : isSelected
       ? (isRock ? 155 : (isGiantOctopus ? 105 : 200))
-      : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
+      : isGardenHighlight
+        ? 194
+        : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
   const isInteractable = !inZoneFog && !inDarkness && !inInkFog;
 
   const interactableHover = (inDarkness || inZoneFog)
@@ -783,6 +804,25 @@ export function GameEntity({
                       phaseProgress={phaseProgress}
                       isDefeated={isDefeated}
                       hasToken={inventory.includes('stone_token')}
+                    />
+                  ) : level.id === 'ninja_garden' && ent.id.startsWith('shrine_') ? (
+                    <GardenSanctuarySVG
+                      shrineId={ent.id}
+                      isDefeated={isDefeated}
+                      isAlerting={isAlerting}
+                    />
+                  ) : level.id === 'ninja_garden' && ent.id.startsWith('ninja_') ? (
+                    <MeditatingNinjaSVG
+                      isDefeated={isDefeated}
+                      hasPendingTrade={Boolean(ent.requires && ent.requires.length > 0 && !isDefeated)}
+                    />
+                  ) : level.id === 'ninja_garden' && ent.id.startsWith('pickup_') ? (
+                    <FloorPickupSVG
+                      itemId={ent.reward || ''}
+                      emoji={rewardItem?.emoji || ent.emoji || '✨'}
+                      isShiny={Boolean(ent.isShiny)}
+                      isIlluminated={Boolean(ninjaIlluminatedIds?.has(ent.id))}
+                      adaptRatio={ninjaAdaptRatio}
                     />
                   ) : (
                     <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>

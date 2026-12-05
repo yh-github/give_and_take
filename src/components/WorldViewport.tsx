@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, type MouseEvent, type RefObject } from 'react';
+import React, { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
 import { DROWNING_RETURN_DELAY_MS, LANTERNFISH_WILD_LIGHT_RADIUS } from '../constants.ts';
 import {
   canDirectGrabFish,
@@ -18,6 +18,13 @@ import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import { NinjaGardenOverlay, type NinjaGardenOverlayProps } from '../levels/ninja_garden/components.tsx';
+import { GARDEN_SCREENS, getNinjaGardenObstacleSegments } from '../levels/ninja_garden/data.ts';
+import {
+  computeBrazierLightPolygons,
+  computeSweepLightPolygon,
+  isPointIlluminatedForSparkle,
+  isPointInBrazierLight
+} from '../levels/ninja_garden/logic.ts';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
 import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
@@ -485,7 +492,7 @@ export function WorldViewport({
     : (!debugMode && level.id === 'shipwreck_v2')
       ? {
           ...lightingSettings,
-          radius: 28 + lanternfishLightCount * 10,
+          radius: 38 + lanternfishLightCount * 12,
           blur: 0.85,
           darknessColor: '#020817',
           darknessOpacity: 0.82,
@@ -499,6 +506,28 @@ export function WorldViewport({
   const caveVisibilityWorldHeight = useIsotropic
     ? worldHeight
     : (level.mechanics.yScaleOverride != null ? 100 * level.mechanics.yScaleOverride : null);
+
+  const ninjaGardenLightState = useMemo(() => {
+    if (level.id !== 'ninja_garden' || !ninjaGardenProps || !puzzle) {
+      return { illuminatedIds: null as Set<string> | null, adaptRatio: 0, foundIds: [] as string[] };
+    }
+    const segs = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
+    const brazierPolys = computeBrazierLightPolygons(ninjaGardenProps.litBraziers, segs, GARDEN_SCREENS);
+    const sweepPoly = ninjaGardenProps.sweepActive
+      ? computeSweepLightPolygon(ninjaGardenProps.heroPos, segs, GARDEN_SCREENS)
+      : null;
+    const heroInLight = isPointInBrazierLight(ninjaGardenProps.heroPos, brazierPolys, GARDEN_SCREENS);
+    const reqMoves = Math.max(1, ninjaGardenProps.settings.adaptMoves);
+    const adaptRatio = heroInLight ? 0 : Math.min(1, ninjaGardenProps.adaptationMoves / reqMoves);
+
+    const illuminatedIds = new Set<string>();
+    for (const ent of puzzle.puzzleEntities) {
+      if (isPointIlluminatedForSparkle(ent, brazierPolys, sweepPoly, ninjaGardenProps.lightningActive, GARDEN_SCREENS)) {
+        illuminatedIds.add(ent.id);
+      }
+    }
+    return { illuminatedIds, adaptRatio, foundIds: ninjaGardenProps.foundNinjaIds };
+  }, [level.id, ninjaGardenProps, puzzle]);
 
   return (
     <div 
@@ -840,6 +869,9 @@ export function WorldViewport({
           toCssX={toCssX}
           toCssY={toCssY}
           yScale={yScale}
+          ninjaFoundIds={ninjaGardenLightState.foundIds}
+          ninjaIlluminatedIds={ninjaGardenLightState.illuminatedIds}
+          ninjaAdaptRatio={ninjaGardenLightState.adaptRatio}
         />
         )
       ))}

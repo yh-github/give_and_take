@@ -15,13 +15,16 @@ export type HidingMethod =
   | 'canopy_perch'
   | 'statue_mimic'
   | 'pond_reed'
-  | 'ground_shadow';
+  | 'ground_shadow'
+  | 'buffalo_herd';
 export type PeekSide = 'left' | 'right' | 'center';
 export type NinjaTerraceId = 1 | 2 | 3;
 
 export const GARDEN_SCREENS = 2.5;
 export const MOONLIGHT_ORIGIN: Point2D = { x: 18, y: -38 };
 export const MOONLIGHT_RADIUS = 460;
+
+export const SHINY_ITEM_IDS = new Set<string>(['moon_shard', 'gold_koban', 'brass_mirror']);
 
 export interface BlockerBoxCqw {
   wCqw: number;
@@ -92,8 +95,41 @@ export interface WindFoliageSpec {
   gusty?: boolean;
 }
 
+export interface WaterBuffaloSpec {
+  id: string;
+  x: number;
+  y: number;
+  scaleX: number;
+  phaseOffsetMs: number;
+}
+
+export interface FloorPickupSpotSpec {
+  id: string;
+  zone: NinjaTerraceId;
+  x: number;
+  y: number;
+  isShiny: boolean;
+}
+
+export interface SanctuarySpec {
+  id: 'shrine_koi_basin' | 'shrine_sakura' | 'shrine_komainu' | 'shrine_lantern_altar';
+  name: string;
+  emoji: string;
+  zone: NinjaTerraceId;
+  x: number;
+  y: number;
+  unlocksZones?: number[];
+  isGatekeeper?: boolean;
+}
+
 export const items: ItemDefinition[] = [
-  { id: 'stone_token', name: 'Balancing Stone', emoji: '🪨' }
+  { id: 'moon_shard', name: 'Moonstone Shard', emoji: '💎', isShiny: true },
+  { id: 'gold_koban', name: 'Gold Koban', emoji: '🪙', isShiny: true },
+  { id: 'brass_mirror', name: 'Brass Mirror', emoji: '🪞', isShiny: true },
+  { id: 'lotus_flower', name: 'Lotus Blossom', emoji: '🪷', isShiny: false },
+  { id: 'bamboo_shoot', name: 'Bamboo Shoot', emoji: '🎍', isShiny: false },
+  { id: 'incense_stick', name: 'Pine Incense', emoji: '🕯️', isShiny: false },
+  { id: 'stone_token', name: 'Balancing Stone', emoji: '🪨', isShiny: false }
 ];
 
 export const entities: EntityTemplate[] = [
@@ -102,7 +138,31 @@ export const entities: EntityTemplate[] = [
     name: 'Shadow Ninja',
     emoji: '🥷',
     spriteId: 'ninja_revealed',
-    allowedReqs: []
+    allowedReqs: ['lotus_flower', 'bamboo_shoot', 'incense_stick', 'moon_shard', 'gold_koban', 'brass_mirror']
+  },
+  {
+    id: 'shrine_sakura',
+    name: 'Ancient Sakura Altar',
+    emoji: '🌸',
+    allowedReqs: ['incense_stick', 'lotus_flower']
+  },
+  {
+    id: 'shrine_koi_basin',
+    name: 'Lotus Koi Basin',
+    emoji: '🌊',
+    allowedReqs: ['bamboo_shoot', 'lotus_flower']
+  },
+  {
+    id: 'shrine_lantern_altar',
+    name: 'Eternal Flame Altar',
+    emoji: '🏮',
+    allowedReqs: ['brass_mirror', 'gold_koban']
+  },
+  {
+    id: 'shrine_komainu',
+    name: 'Komainu Guardian Gate',
+    emoji: '🦁',
+    allowedReqs: ['gold_koban', 'moon_shard', 'brass_mirror']
   },
   {
     id: 'zen_cairn',
@@ -116,6 +176,67 @@ export const entities: EntityTemplate[] = [
 export const TEA_PAVILION_CAMP: Point2D = { x: 14, y: 92 };
 export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 11 };
 
+export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
+  {
+    id: 'shrine_sakura',
+    name: 'Ancient Sakura Altar',
+    emoji: '🌸',
+    zone: 1,
+    x: 24,
+    y: 84
+  },
+  {
+    id: 'shrine_koi_basin',
+    name: 'Lotus Koi Basin',
+    emoji: '🌊',
+    zone: 1,
+    x: 50,
+    y: 67,
+    isGatekeeper: true,
+    unlocksZones: [2]
+  },
+  {
+    id: 'shrine_lantern_altar',
+    name: 'Eternal Tōrō Altar',
+    emoji: '🏮',
+    zone: 2,
+    x: 84,
+    y: 44
+  },
+  {
+    id: 'shrine_komainu',
+    name: 'Komainu Guardian Gate',
+    emoji: '🦁',
+    zone: 2,
+    x: 50,
+    y: 35,
+    isGatekeeper: true,
+    unlocksZones: [3]
+  }
+];
+
+/**
+ * Calm ember-lit meditation stones where caught ninjas sit peacefully in view
+ * as stationary Give & Take traders after their surrender bow.
+ */
+export const MEDITATION_CUSHIONS: Readonly<Record<NinjaTerraceId, readonly Point2D[]>> = {
+  1: [
+    { x: 10.5, y: 80 },
+    { x: 38.5, y: 79 },
+    { x: 64.5, y: 86 }
+  ],
+  2: [
+    { x: 12.5, y: 47 },
+    { x: 58.0, y: 53 },
+    { x: 89.5, y: 55 }
+  ],
+  3: [
+    { x: 24.0, y: 29 },
+    { x: 76.0, y: 29 },
+    { x: 42.0, y: 15 }
+  ]
+};
+
 export const HONOR_LINE_POSITIONS: readonly Point2D[] = [
   { x: 7.5, y: 74 },
   { x: 7.5, y: 78 },
@@ -126,20 +247,45 @@ export const HONOR_LINE_POSITIONS: readonly Point2D[] = [
   { x: 21.5, y: 95 }
 ];
 
-/**
- * 7 fixed Tōrō stone lanterns distributed across the 3 terraces.
- * Players click them directly in the courtyard to toggle light ON/OFF:
- * - Turning a lantern ON floods real cast shadows behind props, exposing `ground_shadow` ninjas.
- * - Turning a lantern OFF lets darkness settle so cover-hiding ninjas dare to peek out.
- */
+export const WATER_BUFFALO_HERD: readonly WaterBuffaloSpec[] = [
+  { id: 'buffalo_1', x: 67.5, y: 60.2, scaleX: 1, phaseOffsetMs: 0 },
+  { id: 'buffalo_2', x: 72.5, y: 58.8, scaleX: -1, phaseOffsetMs: 750 },
+  { id: 'buffalo_3', x: 77.2, y: 61.6, scaleX: -1, phaseOffsetMs: 1450 },
+  { id: 'buffalo_4', x: 70.8, y: 63.0, scaleX: 1, phaseOffsetMs: 2100 }
+];
+
+export const FLOOR_PICKUP_SPOTS: readonly FloorPickupSpotSpec[] = [
+  // Zone 1 — Lower Bamboo Terrace
+  { id: 'pick_z1_shiny_sand', zone: 1, x: 56.5, y: 89.0, isShiny: true },
+  { id: 'pick_z1_shiny_east', zone: 1, x: 75.5, y: 86.5, isShiny: true },
+  { id: 'pick_z1_shiny_west', zone: 1, x: 35.0, y: 74.0, isShiny: true },
+  { id: 'pick_z1_matte_pond', zone: 1, x: 18.5, y: 76.0, isShiny: false },
+  { id: 'pick_z1_matte_step', zone: 1, x: 46.5, y: 93.0, isShiny: false },
+  { id: 'pick_z1_matte_east', zone: 1, x: 89.0, y: 75.0, isShiny: false },
+
+  // Zone 2 — Koi Pond & Buffalo Meadow
+  { id: 'pick_z2_shiny_w', zone: 2, x: 24.5, y: 46.5, isShiny: true },
+  { id: 'pick_z2_shiny_mid', zone: 2, x: 64.0, y: 47.0, isShiny: true },
+  { id: 'pick_z2_shiny_herd', zone: 2, x: 85.0, y: 62.5, isShiny: true },
+  { id: 'pick_z2_matte_lily', zone: 2, x: 26.5, y: 58.0, isShiny: false },
+  { id: 'pick_z2_matte_reeds', zone: 2, x: 37.5, y: 42.5, isShiny: false },
+  { id: 'pick_z2_matte_grass', zone: 2, x: 58.5, y: 63.5, isShiny: false },
+
+  // Zone 3 — Moonlit Summit
+  { id: 'pick_z3_shiny_w', zone: 3, x: 39.5, y: 24.8, isShiny: true },
+  { id: 'pick_z3_shiny_e', zone: 3, x: 65.5, y: 24.8, isShiny: true },
+  { id: 'pick_z3_matte_w', zone: 3, x: 18.5, y: 22.0, isShiny: false },
+  { id: 'pick_z3_matte_e', zone: 3, x: 81.5, y: 21.5, isShiny: false }
+];
+
 export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
   { id: 'toro_pavilion', name: 'Tea Gate Tōrō', terrace: 1, x: 31, y: 87, zone: 1, radius: 26 },
   { id: 'toro_gate_east', name: 'East Pine Tōrō', terrace: 1, x: 77, y: 80, zone: 1, radius: 26 },
-  { id: 'toro_pond_west', name: 'Koi Bank Tōrō', terrace: 2, x: 20, y: 52, zone: 1, radius: 26 },
-  { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', terrace: 2, x: 52, y: 57, zone: 1, radius: 27 },
-  { id: 'toro_gallery_east', name: 'Warrior Walk Tōrō', terrace: 2, x: 81, y: 47, zone: 1, radius: 26 },
-  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', terrace: 3, x: 26, y: 26, zone: 1, radius: 26 },
-  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', terrace: 3, x: 74, y: 26, zone: 1, radius: 26 }
+  { id: 'toro_pond_west', name: 'Koi Bank Tōrō', terrace: 2, x: 20, y: 52, zone: 2, radius: 26 },
+  { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', terrace: 2, x: 52, y: 57, zone: 2, radius: 27 },
+  { id: 'toro_gallery_east', name: 'Warrior Walk Tōrō', terrace: 2, x: 81, y: 47, zone: 2, radius: 26 },
+  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', terrace: 3, x: 26, y: 26, zone: 3, radius: 26 },
+  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', terrace: 3, x: 74, y: 26, zone: 3, radius: 26 }
 ];
 
 export const DEFAULT_LIT_BRAZIERS: readonly string[] = [
@@ -211,7 +357,7 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
     blocker: { wCqw: 6.2, hCqw: 6.4, offsetYCqw: 0 }
   },
 
-  // Terrace 2 — Middle Koi Pond & Terracotta Gallery
+  // Terrace 2 — Middle Koi Pond & Buffalo Marsh & Terracotta Gallery
   {
     id: 'obelisk_t2_west',
     kind: 'obelisk',
@@ -236,10 +382,10 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
     id: 'sakura_t2_east',
     kind: 'sakura',
     terrace: 2,
-    x: 78,
-    y: 56,
-    widthCqw: 22,
-    heightCqw: 22,
+    x: 84,
+    y: 52,
+    widthCqw: 21,
+    heightCqw: 21,
     blocker: { wCqw: 6.0, hCqw: 6.4, offsetYCqw: 1.5 }
   },
   {
@@ -256,8 +402,8 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
     id: 'statue_t2_east',
     kind: 'terracotta_warrior',
     terrace: 2,
-    x: 87,
-    y: 41,
+    x: 88,
+    y: 39,
     widthCqw: 12.5,
     heightCqw: 14,
     blocker: { wCqw: 6.2, hCqw: 6.4, offsetYCqw: 0 }
@@ -296,7 +442,6 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
   }
 ];
 
-/** Low mossy boulders & pond reed clumps rendered as dedicated 2.5D cover spots for `top_peek` & `pond_reed`. */
 export const LOW_COVER_PROPS: readonly LowCoverPropSpec[] = [
   { id: 'boulder_t3_center', kind: 'boulder', terrace: 3, x: 50, y: 27, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
   { id: 'boulder_t2_bridge', kind: 'boulder', terrace: 2, x: 64, y: 42, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
@@ -331,10 +476,6 @@ function appendRectSegments(
   );
 }
 
-/**
- * Generates rectangular 2D shadow-caster hulls in scaled `(100 × 100*screens)` world units
- * for every Sakura trunk, Obelisk, Terracotta Warrior, and Mossy Boulder.
- */
 export function getNinjaGardenObstacleSegments(screens: number = GARDEN_SCREENS): ObstacleSegment[] {
   const segments: ObstacleSegment[] = [];
   for (const prop of GARDEN_PROPS) {
@@ -348,41 +489,34 @@ export function getNinjaGardenObstacleSegments(screens: number = GARDEN_SCREENS)
   return segments;
 }
 
-/**
- * 26 candidate hiding spots spanning 3 ascending terraces and 6 distinct hiding methods:
- * - `edge_peek`: Comical rotated sideways peek (`±90deg`) from behind an obelisk or trunk
- * - `top_peek`: Upright flat-bottom peek over a mossy boulder ridge
- * - `canopy_perch`: Tucked high inside sakura branches (shared with owls)
- * - `statue_mimic`: Weathered stone-colored ninja posed stiffly beside Terracotta Warriors
- * - `pond_reed`: Tucked behind swaying koi-pond reed clumps (shared with frogs)
- * - `ground_shadow`: Crouched inside real raycast moon-shadows, flushed wide open by lit Tōrōs
- */
 export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
-  // --- Terrace 3 (Summit, y: 5..35) ---
-  { id: 'spot_t3_ob_nw_left', propId: 'obelisk_t3_nw', terrace: 3, x: 31.8, y: 20.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_ob_ne_right', propId: 'obelisk_t3_ne', terrace: 3, x: 68.2, y: 20.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_top_boulder', propId: 'boulder_t3_center', terrace: 3, x: 50.0, y: 25.8, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_canopy_w', propId: 'sakura_t3_west', terrace: 3, x: 19.6, y: 13.5, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_canopy_e', propId: 'sakura_t3_east', terrace: 3, x: 80.5, y: 12.6, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_mimic_w', propId: 'statue_t3_west', terrace: 3, x: 25.2, y: 31.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_mimic_e', propId: 'statue_t3_east', terrace: 3, x: 75.8, y: 31.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_shadow_nw', propId: 'obelisk_t3_nw', terrace: 3, x: 37.0, y: 24.0, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_shadow_ne', propId: 'obelisk_t3_ne', terrace: 3, x: 66.4, y: 24.0, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  // --- Terrace 3 (Zone 3: Summit, y: 5..35) ---
+  { id: 'spot_t3_ob_nw_left', propId: 'obelisk_t3_nw', terrace: 3, x: 31.8, y: 20.6, zone: 3, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_ob_ne_right', propId: 'obelisk_t3_ne', terrace: 3, x: 68.2, y: 20.6, zone: 3, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_top_boulder', propId: 'boulder_t3_center', terrace: 3, x: 50.0, y: 25.8, zone: 3, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_canopy_w', propId: 'sakura_t3_west', terrace: 3, x: 19.6, y: 13.5, zone: 3, kind: 'behind', method: 'canopy_perch', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_canopy_e', propId: 'sakura_t3_east', terrace: 3, x: 80.5, y: 12.6, zone: 3, kind: 'behind', method: 'canopy_perch', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_mimic_w', propId: 'statue_t3_west', terrace: 3, x: 25.2, y: 31.0, zone: 3, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_mimic_e', propId: 'statue_t3_east', terrace: 3, x: 75.8, y: 31.0, zone: 3, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_shadow_nw', propId: 'obelisk_t3_nw', terrace: 3, x: 37.0, y: 24.0, zone: 3, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_shadow_ne', propId: 'obelisk_t3_ne', terrace: 3, x: 66.4, y: 24.0, zone: 3, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
 
-  // --- Terrace 2 (Koi Pond & Terracotta Gallery, y: 36..67) ---
-  { id: 'spot_t2_ob_w_right', propId: 'obelisk_t2_west', terrace: 2, x: 27.2, y: 41.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_ob_c_left', propId: 'obelisk_t2_center', terrace: 2, x: 45.6, y: 47.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_top_boulder', propId: 'boulder_t2_bridge', terrace: 2, x: 64.0, y: 40.8, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_canopy_e', propId: 'sakura_t2_east', terrace: 2, x: 76.6, y: 52.5, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_mimic_pond', propId: 'statue_t2_pond', terrace: 2, x: 43.8, y: 60.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_mimic_east', propId: 'statue_t2_east', terrace: 2, x: 92.6, y: 41.0, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_reed_n', propId: 'reeds_t2_north', terrace: 2, x: 34.0, y: 44.8, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_reed_s', propId: 'reeds_t2_south', terrace: 2, x: 21.0, y: 61.8, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_shadow_west', propId: 'obelisk_t2_west', terrace: 2, x: 23.2, y: 45.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_shadow_center', propId: 'obelisk_t2_center', terrace: 2, x: 51.2, y: 51.2, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t2_shadow_bridge', propId: 'boulder_t2_bridge', terrace: 2, x: 65.6, y: 44.6, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  // --- Terrace 2 (Zone 2: Koi Pond, Buffalo Herd & Terracotta Gallery, y: 36..67) ---
+  { id: 'spot_t2_ob_w_right', propId: 'obelisk_t2_west', terrace: 2, x: 27.2, y: 41.6, zone: 2, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_ob_c_left', propId: 'obelisk_t2_center', terrace: 2, x: 45.6, y: 47.6, zone: 2, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_top_boulder', propId: 'boulder_t2_bridge', terrace: 2, x: 64.0, y: 40.8, zone: 2, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_canopy_e', propId: 'sakura_t2_east', terrace: 2, x: 82.6, y: 48.5, zone: 2, kind: 'behind', method: 'canopy_perch', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_mimic_pond', propId: 'statue_t2_pond', terrace: 2, x: 43.8, y: 60.0, zone: 2, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_mimic_east', propId: 'statue_t2_east', terrace: 2, x: 93.4, y: 39.0, zone: 2, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_reed_n', propId: 'reeds_t2_north', terrace: 2, x: 34.0, y: 44.8, zone: 2, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_reed_s', propId: 'reeds_t2_south', terrace: 2, x: 21.0, y: 61.8, zone: 2, kind: 'behind', method: 'pond_reed', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_buffalo_a', propId: 'buffalo_herd', terrace: 2, x: 70.2, y: 60.4, zone: 2, kind: 'behind', method: 'buffalo_herd', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_buffalo_b', propId: 'buffalo_herd', terrace: 2, x: 74.6, y: 60.0, zone: 2, kind: 'behind', method: 'buffalo_herd', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_shadow_west', propId: 'obelisk_t2_west', terrace: 2, x: 23.2, y: 45.2, zone: 2, kind: 'shadow', method: 'ground_shadow', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_shadow_center', propId: 'obelisk_t2_center', terrace: 2, x: 51.2, y: 51.2, zone: 2, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t2_shadow_bridge', propId: 'boulder_t2_bridge', terrace: 2, x: 65.6, y: 44.6, zone: 2, kind: 'shadow', method: 'ground_shadow', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
 
-  // --- Terrace 1 (Lower Bamboo Gate & Tea Pavilion, y: 68..96) ---
+  // --- Terrace 1 (Zone 1: Lower Bamboo Gate & Tea Pavilion, y: 68..96) ---
   { id: 'spot_t1_sakura_left', propId: 'sakura_t1_west', terrace: 1, x: 21.8, y: 76.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t1_ob_right', propId: 'obelisk_t1_center', terrace: 1, x: 57.2, y: 82.6, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t1_top_boulder_m', propId: 'boulder_t1_mid', terrace: 1, x: 67.0, y: 72.8, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
@@ -403,10 +537,6 @@ export const CRITTER_PERCHES: readonly CritterPerchSpec[] = [
   { id: 'perch_t2_bamboo_e', kind: 'owl', terrace: 2, x: 91, y: 49 }
 ];
 
-/**
- * Animated wind-reactive plants scattered across the 3 terraces for living atmosphere
- * and natural visual misdirection (swaying pampas plumes, rustling bushes, ferns, bamboo).
- */
 export const WIND_FOLIAGE: readonly WindFoliageSpec[] = [
   { id: 'fol_t3_pampas_w', kind: 'pampas', terrace: 3, x: 14, y: 27, scale: 1.05, phaseSec: 0.2, gusty: true },
   { id: 'fol_t3_fern_mid', kind: 'fern', terrace: 3, x: 44, y: 17, scale: 0.9, phaseSec: 1.1 },
@@ -429,13 +559,21 @@ export const mapNodes: MapNode[] = [
     id: `ninja_slot_${idx + 1}`,
     x: spot.x,
     y: spot.y,
-    zone: 1
+    zone: spot.zone
+  })),
+  ...SANCTUARY_SPECS.map(s => ({
+    id: s.id,
+    x: s.x,
+    y: s.y,
+    zone: s.zone,
+    isGatekeeper: Boolean(s.isGatekeeper),
+    unlocksZones: s.unlocksZones
   })),
   {
     id: 'zen_cairn',
     x: ZEN_CAIRN_POS.x,
     y: ZEN_CAIRN_POS.y,
-    zone: 1,
+    zone: 3,
     isGoal: true,
     isGoalNode: true
   }
