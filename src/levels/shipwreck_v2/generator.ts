@@ -61,23 +61,24 @@ export function generateShipwreckV2Puzzle(
     if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS) break;
 
     const layout = generateShipwreckV2Layout(rng, difficultySteps);
-    // Keep 4 preset salvage slots + enough trader slots across the 9 room slots
-    const primarySlots = shuffle(layout.slots.filter((s) => s.isPrimary), rng);
-    const secondarySlots = shuffle(layout.slots.filter((s) => !s.isPrimary), rng);
-    const allSlots = [...primarySlots, ...secondarySlots];
+    // Keep majority of gameplay inside the ship: at most 1–2 salvage pickups outside, all core traders/clams inside
+    const interiorPrimary = shuffle(layout.slots.filter((s) => !s.isExterior && s.isPrimary), rng);
+    const interiorSecondary = shuffle(layout.slots.filter((s) => !s.isExterior && !s.isPrimary), rng);
+    const exteriorSlots = shuffle(layout.slots.filter((s) => Boolean(s.isExterior)), rng);
+    const allSlots = [...interiorPrimary, ...interiorSecondary];
     if (allSlots.length < 9) continue;
 
-    // Put salvage presets across distinct rooms (prefer secondary slots so traders stay prominent)
+    // Place 1 salvage pickup outside near the stern/keel and 3 inside flooded rooms
     const presetPool = shuffle(['kelp', 'starfish', 'doubloon', 'spyglass'] as const, rng);
     const presetSlots = [
-      secondarySlots[0],
-      secondarySlots[1],
-      secondarySlots[2],
-      primarySlots[primarySlots.length - 1]
+      exteriorSlots[0],
+      interiorSecondary[0],
+      interiorSecondary[1],
+      interiorSecondary[2]
     ].filter(Boolean);
     const usedSlotKeys = new Set(presetSlots.map((s) => `${s.uPct},${s.vPct}`));
     const traderSlots = shuffle(
-      allSlots.filter((s) => !usedSlotKeys.has(`${s.uPct},${s.vPct}`)),
+      [...allSlots, ...exteriorSlots.slice(1)].filter((s) => !usedSlotKeys.has(`${s.uPct},${s.vPct}`)),
       rng
     );
 

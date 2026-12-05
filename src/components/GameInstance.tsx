@@ -531,9 +531,9 @@ export function GameInstance({
     if (level.id === 'shipwreck_v2' && !debugMode) {
       const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
       if (pPos && isInShipwreckV2AirPocket(pPos.x, pPos.y)) {
-        return 48;
+        return 44;
       }
-      return 30 + getHeldLanternfishLightCount(inventory) * 10;
+      return 28 + getHeldLanternfishLightCount(inventory) * 10;
     }
     return lightingSettings?.radius || lightingSettings?.torchRadius || 50;
   }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id, inventory, tempPlayerPos, pathHistory]);
@@ -5044,7 +5044,9 @@ export function GameInstance({
                 <span>🧜‍♂️ 💦 🚫 ➔</span>
                 <SpriteIcon id="sea_witch" emoji="😈" />
               </span>
-              <span className="text-xs sm:text-sm font-bold">{dict.airPocketBlocked}</span>
+              {level.id === 'shipwreck' && (
+                <span className="text-xs sm:text-sm font-bold">{dict.airPocketBlocked}</span>
+              )}
             </div>
           )}
 

@@ -485,20 +485,20 @@ export function WorldViewport({
     : (!debugMode && level.id === 'shipwreck_v2')
       ? {
           ...lightingSettings,
-          radius: 30 + lanternfishLightCount * 10,
-          blur: 2.2,
+          radius: 28 + lanternfishLightCount * 10,
+          blur: 0.85,
           darknessColor: '#020817',
-          darknessOpacity: 0.72,
+          darknessOpacity: 0.82,
           ambientColor: '#22d3ee',
-          ambientOpacity: 0.08,
-          flickerIntensity: 0.12
+          ambientOpacity: 0.03,
+          flickerIntensity: 0.1
         }
       : lightingSettings;
 
   const caveVisibilityWorldWidth = useIsotropic ? worldWidth : null;
-  const caveVisibilityWorldHeight = level.mechanics.yScaleOverride != null
-    ? 100 * level.mechanics.yScaleOverride
-    : (useIsotropic ? worldHeight : null);
+  const caveVisibilityWorldHeight = useIsotropic
+    ? worldHeight
+    : (level.mechanics.yScaleOverride != null ? 100 * level.mechanics.yScaleOverride : null);
 
   return (
     <div 

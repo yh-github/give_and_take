@@ -78,7 +78,8 @@ const CaveVisibility = ({
         {/* Transparent black-opacity gradients let multiple light sources overlap without dark halos */}
         <radialGradient id="torchMaskGrad" cx={heroPos.x} cy={scaledHeroY} gradientUnits="userSpaceOnUse" r={currentRadius}>
           <stop offset="0%" stopColor="black" stopOpacity="1" />
-          <stop offset="70%" stopColor="black" stopOpacity="0.82" />
+          <stop offset="62%" stopColor="black" stopOpacity="1" />
+          <stop offset="85%" stopColor="black" stopOpacity="0.65" />
           <stop offset="100%" stopColor="black" stopOpacity="0" />
         </radialGradient>
 
@@ -92,7 +93,8 @@ const CaveVisibility = ({
             r={Math.max(8, src.radius + flicker * 0.65)}
           >
             <stop offset="0%" stopColor="black" stopOpacity="1" />
-            <stop offset="68%" stopColor="black" stopOpacity="0.8" />
+            <stop offset="60%" stopColor="black" stopOpacity="1" />
+            <stop offset="84%" stopColor="black" stopOpacity="0.65" />
             <stop offset="100%" stopColor="black" stopOpacity="0" />
           </radialGradient>
         ))}

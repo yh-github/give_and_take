@@ -6,30 +6,29 @@ import type {
   WallPolylineObject
 } from '../../types/index.ts';
 
-export const SW2_WORLD_WIDTH = 320;
-export const SW2_WORLD_HEIGHT = 250;
-export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 3.2
-export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~1.33
+export const SW2_WORLD_WIDTH = 230;
+export const SW2_WORLD_HEIGHT = 285;
+export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 2.3
+export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~1.52
 
-export const SW2_PNG_WIDTH = 310;
-export const SW2_PNG_HEIGHT = 195;
-export const SW2_CENTER: Readonly<Point2D> = { x: 162, y: 128 };
-export const SW2_TILT_DEG = -22;
+export const SW2_PNG_WIDTH = 245;
+export const SW2_PNG_HEIGHT = 175;
+export const SW2_CENTER: Readonly<Point2D> = { x: 128, y: 152 };
+export const SW2_TILT_DEG = -37;
 
 const THETA_RAD = (SW2_TILT_DEG * Math.PI) / 180;
 const COS_T = Math.cos(THETA_RAD);
 const SIN_T = Math.sin(THETA_RAD);
 
 /**
- * Horizontal world-space waterline inside the tilted ship:
- * Because the ship is tilted -22 deg (bow-up-right), the upper bow cabin
- * emerges naturally above `AIR_POCKET_Y_V2 = 117` to form the dry Air Pocket.
+ * Horizontal world-space waterline inside the steeply tilted ship (-37 deg):
+ * The bow forecastle emerges naturally above `AIR_POCKET_Y_V2 = 135` to form the dry Air Pocket.
  */
-export const AIR_POCKET_Y_V2 = 117;
+export const AIR_POCKET_Y_V2 = 135;
 
 /**
  * Maps upright PNG percentage coordinates `(uPct, vPct)` in `0..100 x 0..100`
- * into tilted isotropic world coordinates (`320 x 250`).
+ * into steeply tilted isotropic world coordinates (`230 x 285`).
  */
 export function shipPctToWorld(uPct: number, vPct: number): Point2D {
   const lu = (uPct / 100 - 0.5) * SW2_PNG_WIDTH;
@@ -40,8 +39,6 @@ export function shipPctToWorld(uPct: number, vPct: number): Point2D {
   };
 }
 
-// Compute exact world-space waterline crossing points along the watertight bow bulkhead (u = 59.5)
-// and the curved right bow wall (u = 74.5 -> 75 -> 73).
 const bowBulkheadTop = shipPctToWorld(59.5, 43.5);
 const bowBulkheadMid = shipPctToWorld(59.5, 60.0);
 const tLeftWater = Math.max(
@@ -55,7 +52,7 @@ export const AIR_POCKET_LEFT_WORLD: Readonly<Point2D> = {
 };
 
 const bowRightUpper = shipPctToWorld(74.8, 55.0);
-const bowRightLower = shipPctToWorld(74.8, 62.0);
+const bowRightLower = shipPctToWorld(74.8, 66.0);
 const tRightWater = Math.max(
   0,
   Math.min(1, (AIR_POCKET_Y_V2 - bowRightUpper.y) / (bowRightLower.y - bowRightUpper.y))
@@ -67,32 +64,32 @@ export const AIR_POCKET_RIGHT_WORLD: Readonly<Point2D> = {
 };
 
 export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: number }> = {
-  ...shipPctToWorld(67.2, 51.0),
+  ...shipPctToWorld(67.2, 50.5),
   zone: 5
 };
 
 /**
- * Upright PNG-% points outlining the inner cutaway hull perimeter.
- * Left stern breach (`u = 18..24, v = 54..71`) forms a tucked entry bay inside the torn hull.
+ * Open U-shaped outer hull polyline (in upright PNG-%): starts at top of stern breach,
+ * wraps around upper deck, bow, and lower keel, and ends at bottom of stern breach,
+ * leaving the shattered stern breach (`v = 56..70`) wide open for swimming in/out.
  */
-export const UPRIGHT_HULL_OUTLINE_PCT: readonly Point2D[] = [
-  { x: 18.5, y: 69.5 }, // Stern breach bottom lip
-  { x: 18.0, y: 58.0 }, // Stern breach top lip
-  { x: 24.0, y: 53.0 }, // Upper stern step
+export const UPRIGHT_HULL_OPEN_PCT: readonly Point2D[] = [
+  { x: 20.5, y: 56.0 }, // Top lip of shattered stern breach
+  { x: 24.5, y: 52.0 },
   { x: 24.5, y: 44.5 }, // Upper gun deck stern corner
   { x: 42.0, y: 44.0 }, // Midship upper rail
   { x: 59.5, y: 43.5 }, // Bow bulkhead top
   { x: 72.8, y: 42.6 }, // Forecastle roof peak
   { x: 75.0, y: 49.0 }, // Curved bow upper wall
-  { x: 74.8, y: 61.0 }, // Bow waterline wall
+  { x: 74.8, y: 65.0 }, // Bow waterline wall
   { x: 72.5, y: 73.5 }, // Bow bilge curve
   { x: 66.0, y: 76.8 }, // Forward keel floor
   { x: 48.0, y: 76.8 }, // Midship keel floor
   { x: 25.5, y: 76.5 }, // Stern bilge corner
-  { x: 23.0, y: 71.0 }  // Broken stern keel step
+  { x: 21.5, y: 71.0 }  // Bottom lip of shattered stern breach
 ];
 
-export const SHIPWRECK_V2_HULL_POLYGON: readonly Point2D[] = UPRIGHT_HULL_OUTLINE_PCT.map((p) =>
+export const SHIPWRECK_V2_HULL_POLYGON: readonly Point2D[] = UPRIGHT_HULL_OPEN_PCT.map((p) =>
   shipPctToWorld(p.x, p.y)
 );
 
@@ -105,7 +102,8 @@ export const AIR_POCKET_POLYGON_V2: readonly Point2D[] = [
   AIR_POCKET_RIGHT_WORLD
 ];
 
-export const SHIPWRECK_V2_CAMP_POS: Readonly<Point2D> = shipPctToWorld(22.0, 64.5);
+// Starting anchor sits right at the shattered stern breach threshold outside the hull
+export const SHIPWRECK_V2_CAMP_POS: Readonly<Point2D> = shipPctToWorld(17.5, 64.0);
 
 export function isInShipwreckV2AirPocket(x: number, y: number): boolean {
   if (y > AIR_POCKET_Y_V2 + 0.5) return false;
@@ -133,8 +131,9 @@ export interface ShipwreckV2Geometry extends ProceduralGeometry {
 }
 
 /**
- * Converts the tilted Ship Wreck v2 outer hull polygon, procedural interior bulkheads/decks,
- * and (while Merman) the horizontal bow Air Pocket waterline barrier into ObstacleSegments.
+ * Converts the steeply tilted Ship Wreck v2 open-stern outer hull, procedural interior
+ * bulkheads/decks, and (while Merman) the horizontal bow Air Pocket waterline barrier into
+ * ObstacleSegments in `230 x 285` isotropic space.
  */
 export function getShipwreckV2ObstacleSegments(
   _puzzleEntities: unknown = [],
@@ -151,11 +150,11 @@ export function getShipwreckV2ObstacleSegments(
     { a: { x: 0, y: SW2_WORLD_HEIGHT }, b: { x: 0, y: 0 }, blocksSight: false }
   ];
 
-  // Outer hull perimeter segments (all block movement and sight)
+  // Open U-shaped outer hull (leaves shattered stern breach open!)
   const hull = SHIPWRECK_V2_HULL_POLYGON;
-  for (let i = 0; i < hull.length; i++) {
+  for (let i = 0; i < hull.length - 1; i++) {
     const a = hull[i];
-    const b = hull[(i + 1) % hull.length];
+    const b = hull[i + 1];
     segments.push({
       a: { x: a.x, y: a.y },
       b: { x: b.x, y: b.y },
@@ -164,7 +163,7 @@ export function getShipwreckV2ObstacleSegments(
     });
   }
 
-  // Procedural interior walls (bulkheads & decks) stored in geometry.wallPolylines
+  // Procedural interior walls (bulkheads & decks)
   const polylines = geometry?.wallPolylines || [];
   for (const poly of polylines) {
     const pts = Array.isArray(poly) ? poly : poly?.points;
@@ -183,8 +182,7 @@ export function getShipwreckV2ObstacleSegments(
     }
   }
 
-  // While Merman (`isTransformed = true`), the trapped bow waterline acts as a physical barrier
-  // while leaving line-of-sight into the dry bow cabin open (`blocksSight: false`).
+  // While Merman (`isTransformed = true`), the trapped bow waterline blocks entry
   if (isTransformed) {
     segments.push({
       a: { x: AIR_POCKET_LEFT_WORLD.x, y: AIR_POCKET_Y_V2 },

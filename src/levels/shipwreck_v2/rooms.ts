@@ -22,6 +22,7 @@ export interface ShipwreckRoomSlot {
   uPct: number;
   vPct: number;
   isPrimary: boolean;
+  isExterior?: boolean;
 }
 
 export interface GeneratedShipwreckLayout {
@@ -36,7 +37,10 @@ const roomKey = (r: number, c: number) => `${r},${c}`;
 /**
  * Builds randomized interior wooden bulkheads, deck floors, doorways, hatches, and
  * shipwreck props inside the upright ship coordinate frame `(uPct, vPct)`, then
- * tilts them via `shipPctToWorld` to produce 1:1 synchronized collision/sight walls.
+ * tilts them via `shipPctToWorld` (-37 deg) to produce 1:1 synchronized walls.
+ *
+ * The Sea Witch sits right OUTSIDE the shattered stern breach, with 2 optional exterior
+ * reef/keel slots and all 7 flooded interior rooms housing most of the adventure.
  */
 export function generateShipwreckV2Layout(
   rng: RNG,
@@ -45,9 +49,6 @@ export function generateShipwreckV2Layout(
   const cols = 4;
   const rows = 2;
 
-  // Edges among the 7 flooded compartments (0,3 is the Dry Bow Air Pocket)
-  // Horizontal edges: (r, c) <-> (r, c+1)
-  // Vertical edges: (0, c) <-> (1, c)
   type EdgeDef = {
     a: [number, number];
     b: [number, number];
@@ -56,20 +57,17 @@ export function generateShipwreckV2Layout(
   };
 
   const floodedEdges: EdgeDef[] = [
-    // Upper deck flooded doors
     { a: [0, 0], b: [0, 1], kind: 'door', key: '0,0-0,1' },
     { a: [0, 1], b: [0, 2], kind: 'door', key: '0,1-0,2' },
-    // Lower bilge flooded doors
     { a: [1, 0], b: [1, 1], kind: 'door', key: '1,0-1,1' },
     { a: [1, 1], b: [1, 2], kind: 'door', key: '1,1-1,2' },
     { a: [1, 2], b: [1, 3], kind: 'door', key: '1,2-1,3' },
-    // Vertical deck hatches between Upper & Lower decks
     { a: [0, 0], b: [1, 0], kind: 'hatch', key: '0,0-1,0' },
     { a: [0, 1], b: [1, 1], kind: 'hatch', key: '0,1-1,1' },
     { a: [0, 2], b: [1, 2], kind: 'hatch', key: '0,2-1,2' }
   ];
 
-  // Randomized DFS/Prim spanning tree rooted at (1, 0) Stern Bilge
+  // Spanning tree over the 7 flooded compartments rooted at (1, 0) Stern Bilge
   const openSet = new Set<string>();
   const visited = new Set<string>([roomKey(1, 0)]);
   const frontier: EdgeDef[] = [];
@@ -97,7 +95,6 @@ export function generateShipwreckV2Layout(
     pushAdjacent(nextRoom[0], nextRoom[1]);
   }
 
-  // Add extra loop doorways/hatches (more on Easy, tighter maze on Hard/Expert)
   const extraCount = difficultySteps <= 4 ? 2 : difficultySteps <= 6 ? 1 : 0;
   const closedCandidates = shuffle(
     floodedEdges.filter((e) => !openSet.has(e.key)),
@@ -129,13 +126,12 @@ export function generateShipwreckV2Layout(
     });
   };
 
-  // Stern entrance divider: between entry bay (u < 24.5) and upper stern (0,0)
-  // On ~50% of seeds, upper stern (0,0) has a bulkhead doorway to entry; otherwise solid bulkhead
+  // Stern entrance upper divider: partial bulkhead between stern breach and (0,0)
   if (rng() < 0.5) {
     addWallSegmentPct(24.5, 44.5, 24.5, 48.0, 'bulkhead');
-    addWallSegmentPct(24.5, 55.2, 24.5, 58.0, 'bulkhead');
+    addWallSegmentPct(24.5, 55.2, 24.5, 57.5, 'bulkhead');
   } else {
-    addWallSegmentPct(24.5, 44.5, 24.5, 57.0, 'bulkhead');
+    addWallSegmentPct(24.5, 44.5, 24.5, 56.5, 'bulkhead');
   }
 
   // 1. Vertical Bulkheads between Columns (c = 0..2)
@@ -143,13 +139,12 @@ export function generateShipwreckV2Layout(
     const vTop = DECK_ROW_BOUNDS_PCT[r];
     const vBot = DECK_ROW_BOUNDS_PCT[r + 1];
     const vMid = (vTop + vBot) * 0.5;
-    const doorHalf = 3.7; // 7.4% height (~14.4 world units open)
+    const doorHalf = 4.0; // generous ~14 world units clear
 
     for (let c = 0; c < cols - 1; c++) {
       const uWall = DECK_COL_BOUNDS_PCT[c + 1];
       const eKey = `${r},${c}-${r},${c + 1}`;
 
-      // Watertight bulkhead separating Fore Midship (0,2) from Dry Bow Air Pocket (0,3)
       if (r === 0 && c === 2) {
         addWallSegmentPct(uWall, vTop - 0.5, uWall, vBot, 'watertight');
         continue;
@@ -171,7 +166,7 @@ export function generateShipwreckV2Layout(
     const uLeft = DECK_COL_BOUNDS_PCT[c];
     const uRight = DECK_COL_BOUNDS_PCT[c + 1];
     const uMid = (uLeft + uRight) * 0.5;
-    const hatchHalf = 2.6; // 5.2% width (~16.1 world units open)
+    const hatchHalf = 2.9; // ~14.2 world units clear
     const eKey = `0,${c}-1,${c}`;
 
     if (openSet.has(eKey)) {
@@ -189,59 +184,57 @@ export function generateShipwreckV2Layout(
     }
   }
 
-  // 3. Procedural Room Decor (placed in corners/sides so centers remain clear for gameplay)
+  // 3. Procedural Room Decor
   const decorPools: Array<'barrel' | 'crate' | 'cannon' | 'kelp'> = ['barrel', 'crate', 'cannon', 'kelp'];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      if (r === 0 && c === 3) continue; // Keep dry air pocket uncluttered
+      if (r === 0 && c === 3) continue;
       const uLeft = DECK_COL_BOUNDS_PCT[c];
       const uRight = DECK_COL_BOUNDS_PCT[c + 1];
       const vTop = DECK_ROW_BOUNDS_PCT[r];
       const vBot = DECK_ROW_BOUNDS_PCT[r + 1];
       const uMid = (uLeft + uRight) * 0.5;
 
-      // Circular porthole along flooded upper/mid hull backplate
       if (c >= 1 && c <= 2) {
         decorItemsPct.push({
           id: `porthole_${r}_${c}`,
           kind: 'porthole',
-          uPct: uMid + (rng() - 0.5) * 2.2,
-          vPct: vTop + 4.4
+          uPct: uMid + (rng() - 0.5) * 1.8,
+          vPct: vTop + 4.2
         });
       }
 
-      // Corner prop (barrel, crate, cannon on upper deck, or deep-sea kelp on bilge floor)
       const pick = r === 0 && rng() < 0.45 ? 'cannon' : decorPools[Math.floor(rng() * decorPools.length)];
       const onLeft = rng() < 0.5;
       decorItemsPct.push({
         id: `prop_${r}_${c}`,
         kind: pick,
-        uPct: onLeft ? uLeft + 2.1 : uRight - 2.1,
-        vPct: vBot - 2.2,
+        uPct: onLeft ? uLeft + 1.8 : uRight - 1.8,
+        vPct: vBot - 2.0,
         rot: Math.round((rng() - 0.5) * 24)
       });
 
-      // Occasional hanging chain from ceiling
-      if (rng() < 0.55 && !(r === 1 && c === 0)) {
+      if (rng() < 0.55) {
         decorItemsPct.push({
           id: `chain_${r}_${c}`,
           kind: 'chain',
-          uPct: uLeft + 2.8 + rng() * (uRight - uLeft - 5.6),
+          uPct: uLeft + 2.5 + rng() * (uRight - uLeft - 5.0),
           vPct: vTop + 1.0
         });
       }
     }
   }
 
-  // 4. Entity Spawn Slots Inside Rooms (all well-cleared from walls & doors)
+  // 4. Interior Room Slots (all 7 flooded rooms!) + 2 Optional Exterior Seabed Spots
   const slots: ShipwreckRoomSlot[] = [];
-  const roomDefs: Array<{ r: number; c: number; zone: number; dual?: boolean }> = [
-    { r: 0, c: 0, zone: 2, dual: true },
-    { r: 1, c: 1, zone: 2, dual: true },
-    { r: 0, c: 1, zone: 3, dual: true },
-    { r: 1, c: 2, zone: 3, dual: true },
-    { r: 0, c: 2, zone: 4, dual: true },
-    { r: 1, c: 3, zone: 4, dual: true }
+  const roomDefs: Array<{ r: number; c: number; zone: number }> = [
+    { r: 1, c: 0, zone: 2 },
+    { r: 0, c: 0, zone: 2 },
+    { r: 1, c: 1, zone: 2 },
+    { r: 0, c: 1, zone: 3 },
+    { r: 1, c: 2, zone: 3 },
+    { r: 0, c: 2, zone: 4 },
+    { r: 1, c: 3, zone: 4 }
   ];
 
   for (const rd of roomDefs) {
@@ -249,55 +242,73 @@ export function generateShipwreckV2Layout(
     const uRight = DECK_COL_BOUNDS_PCT[rd.c + 1];
     const vTop = DECK_ROW_BOUNDS_PCT[rd.r];
     const vBot = DECK_ROW_BOUNDS_PCT[rd.r + 1];
-    const uMid = (uLeft + uRight) * 0.5;
     const vMid = (vTop + vBot) * 0.5;
 
-    if (rd.dual) {
-      // Two well-separated slots inside the room (~17 world units apart, >= 9 units from walls)
-      const p1 = shipPctToWorld(uLeft + 3.0, vMid - 1.2);
-      const p2 = shipPctToWorld(uRight - 3.0, vMid + 1.6);
-      slots.push(
-        {
-          roomKey: roomKey(rd.r, rd.c),
-          row: rd.r,
-          col: rd.c,
-          zone: rd.zone,
-          x: p1.x,
-          y: p1.y,
-          uPct: uLeft + 3.0,
-          vPct: vMid - 1.2,
-          isPrimary: true
-        },
-        {
-          roomKey: roomKey(rd.r, rd.c),
-          row: rd.r,
-          col: rd.c,
-          zone: rd.zone,
-          x: p2.x,
-          y: p2.y,
-          uPct: uRight - 3.0,
-          vPct: vMid + 1.6,
-          isPrimary: false
-        }
-      );
-    } else {
-      const p = shipPctToWorld(uMid, vMid);
-      slots.push({
+    const u1 = uLeft + 2.8;
+    const v1 = vMid - 1.4;
+    const u2 = uRight - 2.8;
+    const v2 = vMid + 1.6;
+    const p1 = shipPctToWorld(u1, v1);
+    const p2 = shipPctToWorld(u2, v2);
+    slots.push(
+      {
         roomKey: roomKey(rd.r, rd.c),
         row: rd.r,
         col: rd.c,
         zone: rd.zone,
-        x: p.x,
-        y: p.y,
-        uPct: uMid,
-        vPct: vMid,
+        x: p1.x,
+        y: p1.y,
+        uPct: u1,
+        vPct: v1,
         isPrimary: true
-      });
-    }
+      },
+      {
+        roomKey: roomKey(rd.r, rd.c),
+        row: rd.r,
+        col: rd.c,
+        zone: rd.zone,
+        x: p2.x,
+        y: p2.y,
+        uPct: u2,
+        vPct: v2,
+        isPrimary: false
+      }
+    );
   }
 
-  const witchPos = shipPctToWorld(30.5, 68.5); // Stern Bilge (1, 0) inside the hull entrance
-  const goalPos = shipPctToWorld(67.2, 49.5);  // Dry Bow Forecastle Air Pocket (0, 3)
+  // 2 Exterior seabed slots (outside stern reef & beneath keel) for subtle outside presence
+  const extStern = shipPctToWorld(12.0, 50.0);
+  const extKeel = shipPctToWorld(42.0, 86.0);
+  slots.push(
+    {
+      roomKey: 'ext_stern',
+      row: 0,
+      col: -1,
+      zone: 1,
+      x: extStern.x,
+      y: extStern.y,
+      uPct: 12.0,
+      vPct: 50.0,
+      isPrimary: false,
+      isExterior: true
+    },
+    {
+      roomKey: 'ext_keel',
+      row: 1,
+      col: 1,
+      zone: 1,
+      x: extKeel.x,
+      y: extKeel.y,
+      uPct: 42.0,
+      vPct: 86.0,
+      isPrimary: false,
+      isExterior: true
+    }
+  );
+
+  // Sea Witch hovers right OUTSIDE the shattered stern breach
+  const witchPos = shipPctToWorld(10.5, 66.0);
+  const goalPos = shipPctToWorld(67.2, 49.0);
 
   return {
     geometry: {

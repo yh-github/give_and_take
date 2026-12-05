@@ -235,15 +235,15 @@ export const ShipwreckV2Background = memo(({
                   x2={x2}
                   y2={y2}
                   stroke={isWatertight ? '#1c1917' : '#2a1205'}
-                  strokeWidth={isDeck ? '4.8' : isWatertight ? '5.2' : '4.4'}
+                  strokeWidth={isDeck ? '5.2' : isWatertight ? '5.6' : '4.8'}
                 />
                 <line
                   x1={x1}
                   y1={y1}
                   x2={x2}
                   y2={y2}
-                  stroke={isWatertight ? '#b45309' : '#92400e'}
-                  strokeWidth={isDeck ? '2.2' : '1.9'}
+                  stroke={isWatertight ? '#f59e0b' : '#b45309'}
+                  strokeWidth={isDeck ? '2.4' : '2.1'}
                 />
               </g>
             );
@@ -291,9 +291,9 @@ export const ShipwreckV2WaterOverlay = ({ isTransformed = true }: { isTransforme
             <polygon points={AIR_POCKET_POINTS_WORLD} fill="black" />
           </mask>
           <linearGradient id="sw2WaterSheet" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.13" />
-            <stop offset="50%" stopColor="#0e7490" stopOpacity="0.20" />
-            <stop offset="100%" stopColor="#075985" stopOpacity="0.28" />
+            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.06" />
+            <stop offset="50%" stopColor="#0e7490" stopOpacity="0.10" />
+            <stop offset="100%" stopColor="#075985" stopOpacity="0.14" />
           </linearGradient>
         </defs>
 

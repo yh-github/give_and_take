@@ -32,8 +32,7 @@ const shipwreckV2: LevelDefinition = {
     isVertical: true,
     useIsotropicCoords: true,
     screens: SW2_SCREENS_Y,
-    screensX: SW2_SCREENS_X,
-    yScaleOverride: 1
+    screensX: SW2_SCREENS_X
   },
   specialEntityTemplate: 'clam',
   BackgroundComponent: ShipwreckV2Background,

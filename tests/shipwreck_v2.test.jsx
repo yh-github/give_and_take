@@ -61,17 +61,24 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       });
       expect(spacing.violations).toEqual([]);
 
+      const witch = puzzle.puzzleEntities.find((e) => e.id === 'sea_witch');
+      expect(isInsideShipwreckV2Hull(witch.x, witch.y)).toBe(false);
+      expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(25);
+
+      let insideCount = 0;
+      const nonGoalFlooded = puzzle.puzzleEntities.filter((e) => !e.requiresHuman && e.id !== 'sea_witch');
       for (const ent of puzzle.puzzleEntities) {
         if (ent.requiresHuman) {
           expect(isInShipwreckV2AirPocket(ent.x, ent.y)).toBe(true);
           expect(findGlobalPath(startPt, ent, mermanSegs, bounds, [], 2.5, navOpts)).toEqual([]);
           expect(findGlobalPath(startPt, ent, humanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
         } else {
-          expect(isInsideShipwreckV2Hull(ent.x, ent.y)).toBe(true);
+          if (isInsideShipwreckV2Hull(ent.x, ent.y)) insideCount++;
           expect(isInShipwreckV2AirPocket(ent.x, ent.y)).toBe(false);
           expect(findGlobalPath(startPt, ent, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
         }
       }
+      expect(insideCount / nonGoalFlooded.length).toBeGreaterThanOrEqual(0.75);
     }
   });
 
@@ -139,13 +146,19 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
     expect(screen.getAllByTestId('school-fish-blowfish').length).toBeGreaterThan(0);
-    expect(AIR_POCKET_Y_V2).toBe(117);
+    expect(AIR_POCKET_Y_V2).toBe(135);
 
-    // Merman cannot enter Air Pocket
+    // CaveVisibility viewBox must match isotropic world dimensions (230 x 285) so light holes align on Hero & Lanternfish
+    const darknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
+    expect(darknessSvg.getAttribute('viewBox')).toBe(`0 0 ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT}`);
+
+    // Merman cannot enter Air Pocket -> compact icon-only banner with NO verbose text
     await act(async () => {
       fireEvent.click(screen.getByTestId('captains-treasure'));
     });
-    expect(screen.getByTestId('air-pocket-blocked-banner')).toBeDefined();
+    const blockedBanner = screen.getByTestId('air-pocket-blocked-banner');
+    expect(blockedBanner).toBeDefined();
+    expect(blockedBanner.textContent).not.toContain(STRINGS.en.airPocketBlocked);
     expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
 
     const findInvBtn = (itemId) => {
