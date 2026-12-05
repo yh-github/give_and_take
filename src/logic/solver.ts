@@ -155,7 +155,7 @@ export function solvePuzzle(
     boatTradeMap?: Record<string, string>;
   },
   goalEntityId: string,
-  level: Pick<LevelDefinition, 'mechanics'> | null | undefined,
+  level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
   options: SolverOptions = {}
 ): SolverResult | null {
   const hasTransformation = Boolean(level?.mechanics?.hasTransformation);
@@ -309,19 +309,31 @@ export function solvePuzzle(
       }
     } else if (
       (level?.mechanics?.hasFish || level?.mechanics?.hasSchoolsOfFish) &&
-      allRequiredItems.has('fish') &&
       !curr.def.includes('fish_node') &&
       canHoldMore
     ) {
-      queue.push({
-        inv: [...curr.inv, 'fish'].sort(),
-        def: [...curr.def, 'fish_node'],
-        path: [...curr.path, { isEnvironmentAction: true, itemId: 'fish' }],
-        steps: curr.steps,
-        transformed: curr.transformed,
-        unlockedMerman: curr.unlockedMerman,
-        hasTreasure: curr.hasTreasure
-      });
+      if (allRequiredItems.has('fish')) {
+        queue.push({
+          inv: [...curr.inv, 'fish'].sort(),
+          def: [...curr.def, 'fish_node'],
+          path: [...curr.path, { isEnvironmentAction: true, itemId: 'fish' }],
+          steps: curr.steps,
+          transformed: curr.transformed,
+          unlockedMerman: curr.unlockedMerman,
+          hasTreasure: curr.hasTreasure
+        });
+      }
+      if (level?.id === 'shipwreck_v2' && allRequiredItems.has('blowfish')) {
+        queue.push({
+          inv: [...curr.inv, 'blowfish'].sort(),
+          def: [...curr.def, 'fish_node'],
+          path: [...curr.path, { isEnvironmentAction: true, itemId: 'blowfish' }],
+          steps: curr.steps,
+          transformed: curr.transformed,
+          unlockedMerman: curr.unlockedMerman,
+          hasTreasure: curr.hasTreasure
+        });
+      }
     }
 
     for (const bItem of boatOfferedItems) {
@@ -728,7 +740,7 @@ function simulateGreedyPlay(
   startItems: readonly string[],
   puzzleEntities: ReadonlyArray<AbstractPuzzleEntity>,
   goalEntityId: string,
-  level: Pick<LevelDefinition, 'mechanics'> | null | undefined,
+  level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
   policy: GreedyPolicy,
   startPos: { x: number; y: number }
 ): boolean {
@@ -889,7 +901,7 @@ export function assessPuzzleDifficulty(
   startItems: readonly string[],
   puzzleEntities: ReadonlyArray<AbstractPuzzleEntity>,
   goalEntityId: string,
-  level: Pick<LevelDefinition, 'mechanics'> | null | undefined,
+  level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
   options: AssessDifficultyOptions = {}
 ): PuzzleDifficultyReport {
   const sol = options.solution ?? solvePuzzle(startItems, puzzleEntities, goalEntityId, level, options);

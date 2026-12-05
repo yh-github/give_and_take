@@ -1,6 +1,11 @@
 import type { SpriteAsset } from './types.ts';
 import { LanternfishSprite } from './items/LanternfishSprite.tsx';
 import { GoldNuggetSprite } from './items/GoldNuggetSprite.tsx';
+import {
+  SeaCrownSprite,
+  EnchantedTridentSprite,
+  TidecallerOrbSprite
+} from './items/MagicalSeaRelicSprites.tsx';
 
 /**
  * Central sprite registry mapping item/entity IDs (or explicit `spriteId` keys)
@@ -22,6 +27,21 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     kind: 'svg',
     Component: GoldNuggetSprite,
     label: 'Gold Nugget'
+  },
+  sea_crown: {
+    kind: 'svg',
+    Component: SeaCrownSprite,
+    label: 'Sea Crown'
+  },
+  enchanted_trident: {
+    kind: 'svg',
+    Component: EnchantedTridentSprite,
+    label: 'Arcane Trident'
+  },
+  tide_orb: {
+    kind: 'svg',
+    Component: TidecallerOrbSprite,
+    label: 'Tidecaller Orb'
   },
   sea_witch: {
     kind: 'image',

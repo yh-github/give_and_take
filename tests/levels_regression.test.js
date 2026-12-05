@@ -5,13 +5,14 @@ import underground from '../src/levels/underground/index.js';
 import underwater from '../src/levels/underwater/index.js';
 import deepCave from '../src/levels/deep_cave/index.js';
 import shipwreck from '../src/levels/shipwreck/index.js';
+import shipwreckV2 from '../src/levels/shipwreck_v2/index.ts';
 import ninjaGarden from '../src/levels/ninja_garden/index.js';
 
 describe('Levels Registry & Schema Regression Suite', () => {
-  const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck, ninjaGarden];
+  const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
 
-  it('contains all 6 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden']);
+  it('contains all 7 registered levels in LEVEL_REGISTRY', () => {
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
   });
 
   registeredLevels.forEach(level => {
@@ -21,14 +22,16 @@ describe('Levels Registry & Schema Regression Suite', () => {
         expect(level.name).toBeTypeOf('string');
         expect(level.campPos).toBeDefined();
         expect(level.campPos.x).toBeGreaterThanOrEqual(0);
-        expect(level.campPos.x).toBeLessThanOrEqual(100);
         expect(level.campPos.y).toBeGreaterThanOrEqual(0);
-        expect(level.campPos.y).toBeLessThanOrEqual(100);
+        if (!level.mechanics?.useIsotropicCoords) {
+          expect(level.campPos.x).toBeLessThanOrEqual(100);
+          expect(level.campPos.y).toBeLessThanOrEqual(100);
+        }
       });
 
       it('has valid mapNodes with coordinates and zones', () => {
         expect(Array.isArray(level.mapNodes)).toBe(true);
-        if (level.id === 'deep_cave') {
+        if (level.id === 'deep_cave' || level.id === 'shipwreck_v2') {
           expect(typeof level.generatePuzzle).toBe('function');
           return;
         }

@@ -770,6 +770,10 @@ export function computeVisibleEntitiesSet({
       visible.add(e.id);
       return;
     }
+    if (levelId === 'shipwreck_v2' && e.id === 'sea_witch') {
+      visible.add(e.id);
+      return;
+    }
 
     const isChasm = Boolean(e.isGatekeeper && e.gateType === 'chasm');
     const isRock =

@@ -62,7 +62,7 @@ export function OutOfAirModal({
 
   const singleEntry = items.length === 1 ? uniqueEntries[0] : null;
   const canConfirm = !needsChoice || selectedKeepId !== null;
-  const isShipwreck = level.id === 'shipwreck';
+  const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
   const singleItemText = isShipwreck ? (dict.outOfAirAirPocketSingle || dict.outOfAirSingleItem) : dict.outOfAirSingleItem;
   const emptyText = isShipwreck ? (dict.outOfAirAirPocketEmpty || dict.outOfAirEmpty) : dict.outOfAirEmpty;
   const returnBtnText = isShipwreck ? (dict.outOfAirAirPocketBtn || dict.outOfAirSurfaceBtn) : dict.outOfAirSurfaceBtn;

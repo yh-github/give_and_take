@@ -22,6 +22,7 @@ export type LevelId =
   | 'underwater'
   | 'deep_cave'
   | 'shipwreck'
+  | 'shipwreck_v2'
   | 'ninja_garden'
   | (string & {});
 

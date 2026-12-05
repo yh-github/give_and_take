@@ -59,6 +59,7 @@ export const CHEST_THEME_STYLES: Record<CampChestTheme, CampChestThemeStyle> = {
 const DEFAULT_THEME_BY_LEVEL: Record<string, { theme: CampChestTheme; titleKey: string; fallbackTitle: string }> = {
   underwater: { theme: 'raft', titleKey: 'raftChestTitle', fallbackTitle: 'Raft Storage Chest' },
   shipwreck: { theme: 'anchor', titleKey: 'anchorChestTitle', fallbackTitle: 'Anchor Salvage Chest' },
+  shipwreck_v2: { theme: 'anchor', titleKey: 'anchorChestTitle', fallbackTitle: 'Anchor Salvage Chest' },
   ninja_garden: { theme: 'pavilion', titleKey: 'pavilionChestTitle', fallbackTitle: 'Pavilion Storage Chest' }
 };
 

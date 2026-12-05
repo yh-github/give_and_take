@@ -15,6 +15,7 @@ import {
   UNDERWATER_INSPECT_RADIUS,
   UNDERWATER_INSPECT_MOVES_HERO,
   LANTERNFISH_LIGHT_SYNC_MS,
+  LANTERNFISH_WILD_LIGHT_RADIUS,
   CANONICAL_SCREEN_HEIGHT,
   DEEP_CAVE_HERO_RADIUS,
   SURFACING_REVERTS_MERMAN
@@ -91,6 +92,7 @@ import {
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
   isSchoolFishExpired,
+  isShipwreckAirPocketPos,
   isUnderwaterBackpackFull,
   resolveOutOfAirDrop,
   resolveShipwreckDrowningTarget,
@@ -99,6 +101,14 @@ import {
 } from '../logic/underwater.ts';
 import type { ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { AIR_POCKET_Y, isInShipwreckAirPocket } from '../levels/shipwreck/geometry.ts';
+import {
+  AIR_POCKET_LEFT_WORLD,
+  AIR_POCKET_RIGHT_WORLD,
+  AIR_POCKET_Y_V2,
+  SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
+  isInShipwreckV2AirPocket,
+  shipPctToWorld
+} from '../levels/shipwreck_v2/geometry.ts';
 import { createShuffleBag } from '../logic/rng.ts';
 import { CAVE_WALL_VERTICES } from '../levels/underground/components.tsx';
 import {
@@ -518,8 +528,15 @@ export function GameInstance({
     if (level.id === 'shipwreck' && !debugMode) {
       return 44;
     }
+    if (level.id === 'shipwreck_v2' && !debugMode) {
+      const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
+      if (pPos && isInShipwreckV2AirPocket(pPos.x, pPos.y)) {
+        return 48;
+      }
+      return 30 + getHeldLanternfishLightCount(inventory) * 10;
+    }
     return lightingSettings?.radius || lightingSettings?.torchRadius || 50;
-  }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id]);
+  }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id, inventory, tempPlayerPos, pathHistory]);
 
   const caveDarknessMode: CaveDarknessMode = useMemo(() => {
     if (!level.mechanics.isCaveType || level.mechanics.darknessType !== 'radial') return 'darkness';
@@ -579,8 +596,26 @@ export function GameInstance({
         });
       }
     }
+    if (level.id === 'shipwreck_v2') {
+      sources.push({
+        id: 'bow_air_pocket',
+        x: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.x,
+        y: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.y,
+        radius: 34,
+        ambientColor: '#fde68a'
+      });
+      wildLightSources.forEach((wl, idx) => {
+        sources.push({
+          id: `wild_lantern_${idx}`,
+          x: wl.x,
+          y: wl.y,
+          radius: LANTERNFISH_WILD_LIGHT_RADIUS,
+          ambientColor: '#67e8f9'
+        });
+      });
+    }
     return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers, wildLightSources]);
 
   const extraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
     if (!polyPoints || extraLightSources.length === 0) return [];
@@ -1317,7 +1352,7 @@ export function GameInstance({
   }, [scheduleTimeout]);
 
   const maybeTriggerWaterSplash = useCallback((fromPos: Point2D | null | undefined, toPos: Point2D | null | undefined) => {
-    if (level.id === 'shipwreck' && isTransformedRef.current) return;
+    if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current) return;
     const splashPt = getWaterlineSplashPoint(level, fromPos, toPos);
     if (splashPt) {
       triggerWaterSplash(splashPt.x, splashPt.y, 'normal');
@@ -1397,7 +1432,7 @@ export function GameInstance({
       setAir(0);
       const fallbackPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1] || level.campPos;
       const dropPos = options?.dropPos || { x: fallbackPos.x, y: fallbackPos.y };
-      const lostAtSea = level.id === 'shipwreck' && resolveShipwreckDrowningTarget(dropPos).mode === 'lost_at_sea';
+      const lostAtSea = (level.id === 'shipwreck' || level.id === 'shipwreck_v2') && resolveShipwreckDrowningTarget(dropPos, level.id).mode === 'lost_at_sea';
       triggerAirLossBubbles(dropPos.x, dropPos.y, true, 18);
       setAlertEntityId('out_of_air');
       scheduleTimeout(() => {
@@ -1498,34 +1533,62 @@ export function GameInstance({
       if (isDemoRef.current || isVicRef.current) return;
       const now = Date.now();
       const id = `fish_${fishUidRef.current++}`;
-      let type: 'fish' | 'gold_fish' | 'blowfish' = tierOverride || 'fish';
+      const isSw2 = level.id === 'shipwreck_v2';
+      let type: 'fish' | 'gold_fish' | 'blowfish' = tierOverride || (isSw2 ? 'blowfish' : 'fish');
       if (!tierOverride && level.id === 'underwater') {
         const roll = Math.random();
         type = roll < 0.48 ? 'fish' : roll < 0.80 ? 'gold_fish' : 'blowfish';
       }
-      const yPos =
-        customY !== undefined
-          ? customY
-          : type === 'fish'
-            ? 18 + Math.random() * 16
+
+      let yPos: number;
+      let speed: number;
+      let isRight: boolean;
+      let startX: number;
+      let endX: number;
+      let startY: number | undefined;
+      let endY: number | undefined;
+
+      if (isSw2) {
+        type = 'blowfish';
+        isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
+        const useUpperDeck = customY !== undefined ? customY < 60 : Math.random() < 0.42;
+        const laneV = useUpperDeck ? 52 : 68;
+        const leftU = useUpperDeck ? 21 : 19;
+        const rightU = useUpperDeck ? 57 : 72;
+        const leftPt = shipPctToWorld(leftU, laneV);
+        const rightPt = shipPctToWorld(rightU, laneV);
+        startX = isRight ? leftPt.x : rightPt.x;
+        endX = isRight ? rightPt.x : leftPt.x;
+        startY = isRight ? leftPt.y : rightPt.y;
+        endY = isRight ? rightPt.y : leftPt.y;
+        yPos = startY;
+        speed = 18 + Math.random() * 6;
+      } else {
+        yPos =
+          customY !== undefined
+            ? customY
+            : type === 'fish'
+              ? 18 + Math.random() * 16
+              : type === 'gold_fish'
+                ? 30 + Math.random() * 22
+                : Math.random() < 0.65
+                  ? 76 + Math.random() * 19
+                  : 54 + Math.random() * 22;
+        speed =
+          type === 'fish'
+            ? 10 + Math.random() * 5
             : type === 'gold_fish'
-              ? 30 + Math.random() * 22
-              : Math.random() < 0.65
-                ? 76 + Math.random() * 19
-                : 54 + Math.random() * 22;
-      const speed =
-        type === 'fish'
-          ? 10 + Math.random() * 5
-          : type === 'gold_fish'
-            ? 9 + Math.random() * 3
-            : 11 + Math.random() * 3;
-      const isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
-      const startX = type === 'blowfish'
-        ? (isRight ? -26 : 126)
-        : (isRight ? -12 : 112);
-      const endX = type === 'blowfish'
-        ? (isRight ? 128 : -28)
-        : (isRight ? 115 : -15);
+              ? 9 + Math.random() * 3
+              : 11 + Math.random() * 3;
+        isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
+        startX = type === 'blowfish'
+          ? (isRight ? -26 : 126)
+          : (isRight ? -12 : 112);
+        endX = type === 'blowfish'
+          ? (isRight ? 128 : -28)
+          : (isRight ? 115 : -15);
+      }
+
       const fishObj: SchoolFishState = {
         id,
         type,
@@ -1536,12 +1599,15 @@ export function GameInstance({
         spawnTime: now,
         startX,
         endX,
+        ...(startY !== undefined ? { startY } : {}),
+        ...(endY !== undefined ? { endY } : {}),
         isSpooked: false,
         spookCount: 0
       };
       setSchoolsOfFish(prev => {
         const activePrev = prev.filter(f => !isSchoolFishExpired(f, now));
-        const next = [...activePrev.slice(-11), fishObj];
+        const maxActive = isSw2 ? 4 : 11;
+        const next = [...activePrev.slice(-maxActive), fishObj];
         schoolsOfFishRef.current = next;
         return next;
       });
@@ -1562,6 +1628,10 @@ export function GameInstance({
       spawnFish('gold_fish');
       spawnFish('blowfish', 62);
       spawnFish('blowfish', 88);
+    } else if (level.id === 'shipwreck_v2') {
+      spawnFish('blowfish', 52, true);
+      spawnFish('blowfish', 68, true);
+      spawnFish('blowfish', 68, false);
     }
     const intervalId = setInterval(() => {
       spawnFish();
@@ -2236,7 +2306,7 @@ export function GameInstance({
 
       if (isFinalPhaseDefeat) {
         if (entity.id === 'sea_witch') {
-          transformedSim = level.id === 'shipwreck' ? false : true;
+          transformedSim = (level.id === 'shipwreck' || level.id === 'shipwreck_v2') ? false : true;
           setIsTransformed(transformedSim);
           if (level.id === 'underwater') {
             hasUnlockedMermanRef.current = true;
@@ -2369,11 +2439,12 @@ export function GameInstance({
 
     const curPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1] || level.campPos;
     const startPos: Point2D = { x: curPos.x, y: curPos.y };
-    const shipwreckResolution = level.id === 'shipwreck'
-      ? resolveShipwreckDrowningTarget(outOfAirModal.dropPos)
+    const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
+    const shipwreckResolution = isShipwreck
+      ? resolveShipwreckDrowningTarget(outOfAirModal.dropPos, level.id)
       : null;
     const targetNode = shipwreckResolution?.targetPos || { ...level.campPos, zone: 1 };
-    const precomputedReturnPath = level.id === 'shipwreck'
+    const precomputedReturnPath = isShipwreck
       ? navigateTo(targetNode.x, targetNode.y, targetNode.zone, 3, false)
       : [];
     const floatWaypoints: Point2D[] = [
@@ -2407,7 +2478,7 @@ export function GameInstance({
         lastRenderTime = now;
         let curX: number;
         let curY: number;
-        if (level.id === 'shipwreck' && totalLen > 0) {
+        if (isShipwreck && totalLen > 0) {
           let remaining = ease * totalLen;
           let segIdx = 0;
           while (segIdx < segLengths.length - 1 && remaining > segLengths[segIdx]) {
@@ -2420,9 +2491,17 @@ export function GameInstance({
           const b = floatWaypoints[segIdx + 1] || a;
           curX = a.x + (b.x - a.x) * t;
           curY = a.y + (b.y - a.y) * t;
-          if (!splashFired && isInShipwreckAirPocket(curX, curY)) {
+          if (!splashFired && isShipwreckAirPocketPos(level.id, curX, curY)) {
             splashFired = true;
-            triggerWaterSplash(Math.max(68, Math.min(91, curX)), AIR_POCKET_Y, 'normal');
+            if (level.id === 'shipwreck_v2') {
+              triggerWaterSplash(
+                Math.max(AIR_POCKET_LEFT_WORLD.x + 6, Math.min(AIR_POCKET_RIGHT_WORLD.x - 6, curX)),
+                AIR_POCKET_Y_V2,
+                'normal'
+              );
+            } else {
+              triggerWaterSplash(Math.max(68, Math.min(91, curX)), AIR_POCKET_Y, 'normal');
+            }
           }
         } else {
           const swayX = Math.sin(progress * Math.PI * 3.5) * 4.5 * Math.sin(progress * Math.PI);
@@ -2460,7 +2539,7 @@ export function GameInstance({
         drowningRafRef.current = 0;
       }
       setDrowningFloatPos(null);
-      const returnPath = level.id === 'shipwreck'
+      const returnPath = isShipwreck
         ? precomputedReturnPath
         : navigateTo(targetNode.x, targetNode.y, targetNode.zone, 3, false);
       const nextCampPoint = returnPath.length > 0
@@ -2642,15 +2721,31 @@ export function GameInstance({
     const currentZone = startPos.zone || 1;
     const now = Date.now();
     const liveFishPos = getSchoolFishPosition(fishObj, now);
+    const isSw2 = level.id === 'shipwreck_v2';
     const rawTargetX = rect.width > 0
-      ? ((e.clientX - rect.left) / rect.width) * 100
+      ? ((e.clientX - rect.left) / rect.width) * (useIsotropic ? worldWidth : 100)
       : liveFishPos.x;
-    const targetX = Math.max(10, Math.min(90, Number.isFinite(rawTargetX) ? rawTargetX : 50));
+    let targetX = useIsotropic
+      ? Math.max(6, Math.min(worldWidth - 6, Number.isFinite(rawTargetX) ? rawTargetX : liveFishPos.x))
+      : Math.max(10, Math.min(90, Number.isFinite(rawTargetX) ? rawTargetX : 50));
     const maxFishY = fishObj.type === 'blowfish' ? 96 : 66;
-    const targetY = Math.max(14, Math.min(maxFishY, liveFishPos.y));
+    let targetY = isSw2
+      ? Math.max(10, Math.min(worldHeight - 10, liveFishPos.y))
+      : Math.max(14, Math.min(maxFishY, liveFishPos.y));
+
+    if (isSw2) {
+      const fishNav = navigateTo(liveFishPos.x, liveFishPos.y, currentZone, 3, false);
+      if (fishNav.length > 0) {
+        targetX = fishNav[fishNav.length - 1].x;
+        targetY = fishNav[fishNav.length - 1].y;
+      } else {
+        targetX = startPos.x;
+        targetY = startPos.y;
+      }
+    }
 
     const dist = Math.hypot(targetX - startPos.x, targetY - startPos.y);
-    const baseDuration = Math.min(800, Math.max(250, Math.round(dist * 35)));
+    const baseDuration = Math.min(800, Math.max(250, Math.round(dist * (isSw2 ? 12 : 35))));
     const swimDuration = getDivingMoveDurationMs(level, baseDuration, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove);
     setMoveDurationMs(swimDuration);
 
@@ -2659,7 +2754,7 @@ export function GameInstance({
     const canGrab = canDirectGrabFish(fishObj, startPos, now, isMerman);
     const showFishGrabHint = targetSteps < SEA_PRESETS.expert.targetSteps;
 
-    if (!canGrab) {
+    if (!canGrab && !isSw2) {
       spookFishById(fishObj.id);
       if (showFishGrabHint) {
         const cueId = now;
@@ -2671,6 +2766,15 @@ export function GameInstance({
           setFishReachCue(prev => (prev?.id === cueId ? null : prev));
         }, 650);
       }
+    } else if (!canGrab && isSw2 && showFishGrabHint) {
+      const cueId = now;
+      setFishReachCue({
+        id: cueId,
+        radiusCqw: getDirectGrabRadius(fishObj.type, isMerman)
+      });
+      scheduleTimeout(() => {
+        setFishReachCue(prev => (prev?.id === cueId ? null : prev));
+      }, 650);
     }
 
     saveHistory();
@@ -3455,7 +3559,7 @@ export function GameInstance({
 
       if (!isValidClick) return;
 
-      if (level.id === 'shipwreck' && isTransformedRef.current && isInShipwreckAirPocket(targetX, targetY)) {
+      if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current && isShipwreckAirPocketPos(level.id, targetX, targetY)) {
         triggerAirPocketBlocked();
         return;
       }
@@ -3657,7 +3761,7 @@ export function GameInstance({
       if (cm) targetY = cm.y;
     }
 
-    if (level.id === 'shipwreck' && isTransformedRef.current && (entity.requiresHuman || isInShipwreckAirPocket(entity.x, targetY))) {
+    if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current && (entity.requiresHuman || isShipwreckAirPocketPos(level.id, entity.x, targetY))) {
       triggerAirPocketBlocked();
       return;
     }
@@ -3670,7 +3774,7 @@ export function GameInstance({
       return;
     }
 
-    if ((level.id !== 'underwater' && level.id !== 'shipwreck' && !unlockedZones.includes(entity.zone) && !isReverseAccess) || isBlockedByTransformation) {
+    if ((level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && !unlockedZones.includes(entity.zone) && !isReverseAccess) || isBlockedByTransformation) {
       // In cave levels, clicking a visible creature across a barrier with empty hands shows what it wants without moving or blocking
       if (
         level.mechanics.isCaveType &&
@@ -4095,10 +4199,14 @@ export function GameInstance({
         isSeaWitchTransform = true;
         const heroStage = toMerman
           ? { x: 36, y: 56, zone: 2 }
-          : { x: 26, y: 74, zone: 1 };
+          : level.id === 'shipwreck_v2'
+            ? { x: Math.max(12, entity.x - 14), y: entity.y + 4, zone: 1 }
+            : { x: 26, y: 74, zone: 1 };
         const witchStage = toMerman
           ? { x: 64, y: 56 }
-          : { x: 10, y: 69 };
+          : level.id === 'shipwreck_v2'
+            ? { x: entity.x, y: entity.y }
+            : { x: 10, y: 69 };
 
         setIsMagicAnimating(true);
         setMoveDurationMs(450);
@@ -4157,7 +4265,7 @@ export function GameInstance({
         if (entity.isGoal) {
           setHasDeepTreasure(true);
         }
-      } else if (level.id === 'shipwreck' && entity.id === 'sea_witch') {
+      } else if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && entity.id === 'sea_witch') {
         transformedJustEnded = true;
         startSeaWitchTransformCutscene(false, () => {
           isTransformedRef.current = false;
@@ -4375,7 +4483,7 @@ export function GameInstance({
         } else {
           handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         }
-        if (level.id === 'shipwreck' && entity.id === puzzle.goalEntityId) {
+        if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && entity.id === puzzle.goalEntityId) {
           setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
         }
@@ -4554,9 +4662,9 @@ export function GameInstance({
     e?.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     const curPos = pathHistory[pathHistory.length - 1];
-    if (level.id === 'shipwreck') {
-      if (Math.hypot(curPos.x - level.campPos.x, curPos.y - level.campPos.y) <= 6) return;
-    } else if (curPos.y <= level.campPos.y + 2) {
+    if (level.id === 'shipwreck' || level.id === 'shipwreck_v2') {
+      if (Math.hypot(curPos.x - effectiveCampPos.x, curPos.y - effectiveCampPos.y) <= 6) return;
+    } else if (curPos.y <= effectiveCampPos.y + 2) {
       return;
     }
     const preMoveItemCount = inventoryRef.current.length;
@@ -4564,7 +4672,7 @@ export function GameInstance({
     const swimDuration = getSurfaceSwimDurationMs(
       level,
       curPos,
-      level.campPos,
+      effectiveCampPos,
       inventoryRef.current,
       isTransformedRef.current,
       wasFullBeforeMove
@@ -4578,10 +4686,10 @@ export function GameInstance({
     saveHistory();
     setIsSwimmingToSurface(true);
     setIsAnimatingLoot(true);
-    const returnPath = navigateTo(level.campPos.x, level.campPos.y, 1, level.campPos.depth || 3, false);
+    const returnPath = navigateTo(effectiveCampPos.x, effectiveCampPos.y, 1, effectiveCampPos.depth || 3, false);
     const resolvedReturnPath = returnPath.length > 0
       ? returnPath
-      : [{ x: level.campPos.x, y: level.campPos.y, depth: level.campPos.depth || 3, zone: 1 }];
+      : [{ x: effectiveCampPos.x, y: effectiveCampPos.y, depth: effectiveCampPos.depth || 3, zone: 1 }];
     maybeTriggerWaterSplash(curPos, resolvedReturnPath[resolvedReturnPath.length - 1]);
     setPathHistory(prev => [...prev, ...resolvedReturnPath]);
     scheduleTimeout(() => {
@@ -4849,7 +4957,7 @@ export function GameInstance({
             </button>
           )}
 
-          {level.id !== 'underwater' && level.id !== 'shipwreck' && (
+          {level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && (
             <div className="absolute inset-0 opacity-10 z-[140] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#5c3a21 1px, transparent 1px)', backgroundSize: '30px 30px' }} />
           )}
           
@@ -4921,12 +5029,12 @@ export function GameInstance({
           />
 
           <DrowningVignetteOverlay
-            isDrowning={isDrowning && (level.id === 'underwater' || level.id === 'shipwreck')}
+            isDrowning={isDrowning && (level.id === 'underwater' || level.id === 'shipwreck' || level.id === 'shipwreck_v2')}
             isAscending={isDrowningAscending}
             dict={dict}
           />
 
-          {level.id === 'shipwreck' && alertEntityId === 'air_pocket_blocked' && (
+          {(level.id === 'shipwreck' || level.id === 'shipwreck_v2') && alertEntityId === 'air_pocket_blocked' && (
             <div
               data-testid="air-pocket-blocked-banner"
               dir={lang === 'he' ? 'rtl' : 'ltr'}

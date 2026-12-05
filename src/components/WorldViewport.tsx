@@ -16,6 +16,7 @@ import {
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
+import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import { NinjaGardenOverlay, type NinjaGardenOverlayProps } from '../levels/ninja_garden/components.tsx';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
@@ -181,6 +182,9 @@ interface SchoolFishSpriteProps {
   isTransformed: boolean;
   showFishGrabHint?: boolean;
   emoji: string;
+  toCssX: (x: number) => number;
+  toCssY: (y: number) => number;
+  useIsotropic: boolean;
   onClick: (e: MouseEvent, fish: SchoolFishState) => void;
 }
 
@@ -191,6 +195,9 @@ function SchoolFishSprite({
   isTransformed,
   showFishGrabHint = true,
   emoji,
+  toCssX,
+  toCssY,
+  useIsotropic,
   onClick
 }: SchoolFishSpriteProps) {
   const spriteRef = useRef<HTMLDivElement | null>(null);
@@ -222,8 +229,13 @@ function SchoolFishSprite({
           return;
         }
         const pos = getSchoolFishPosition(fish, now);
-        el.style.top = `${pos.y}%`;
-        el.style.transform = `translate3d(${pos.x}cqw, -50%, 0)`;
+        el.style.top = `${toCssY(pos.y)}%`;
+        if (useIsotropic) {
+          el.style.left = `${toCssX(pos.x)}%`;
+          el.style.transform = 'translate3d(0, -50%, 0)';
+        } else {
+          el.style.transform = `translate3d(${pos.x}cqw, -50%, 0)`;
+        }
         if (glowRef.current) {
           glowRef.current.style.opacity = String(getLanternfishGlowOpacity(level, pos));
         }
@@ -254,11 +266,11 @@ function SchoolFishSprite({
       onClick={(e) => onClick(e, fish)}
       className="absolute cursor-pointer drop-shadow-md"
       style={{
-        top: `${initPos.y}%`,
-        left: '0%',
+        top: `${toCssY(initPos.y)}%`,
+        left: useIsotropic ? `${toCssX(initPos.x)}%` : '0%',
         zIndex: fish.type === 'blowfish' ? 102 : 45,
         visibility: initHidden ? 'hidden' : 'visible',
-        transform: `translate3d(${initPos.x}cqw, -50%, 0)`
+        transform: useIsotropic ? 'translate3d(0, -50%, 0)' : `translate3d(${initPos.x}cqw, -50%, 0)`
       }}
     >
       <div className="-translate-x-1/2 relative flex items-center hover:scale-125 transition-transform">
@@ -470,7 +482,18 @@ export function WorldViewport({
         ambientOpacity: 0.07,
         flickerIntensity: 0.15
       }
-    : lightingSettings;
+    : (!debugMode && level.id === 'shipwreck_v2')
+      ? {
+          ...lightingSettings,
+          radius: 30 + lanternfishLightCount * 10,
+          blur: 2.2,
+          darknessColor: '#020817',
+          darknessOpacity: 0.72,
+          ambientColor: '#22d3ee',
+          ambientOpacity: 0.08,
+          flickerIntensity: 0.12
+        }
+      : lightingSettings;
 
   const caveVisibilityWorldWidth = useIsotropic ? worldWidth : null;
   const caveVisibilityWorldHeight = level.mechanics.yScaleOverride != null
@@ -503,6 +526,7 @@ export function WorldViewport({
 
       {level.id === 'underwater' && <UnderwaterWaterOverlay />}
       {level.id === 'shipwreck' && <ShipwreckWaterOverlay isTransformed={isTransformed} />}
+      {level.id === 'shipwreck_v2' && <ShipwreckV2WaterOverlay isTransformed={isTransformed} />}
       {level.id === 'ninja_garden' && !isLevelEditor && ninjaGardenProps && (
         <NinjaGardenOverlay {...ninjaGardenProps} />
       )}
@@ -555,8 +579,8 @@ export function WorldViewport({
 
       <ClickIndicator indicator={!isLevelEditor ? clickIndicator : null} toCssX={toCssX} toCssY={toCssY} />
 
-      <HeroBubbleBursts bursts={heroBubbleBursts} />
-      <WaterSplashBursts splashes={waterSplashes} />
+      <HeroBubbleBursts bursts={heroBubbleBursts} toCssX={toCssX} toCssY={toCssY} />
+      <WaterSplashBursts splashes={waterSplashes} toCssX={toCssX} toCssY={toCssY} />
 
       {level.sceneryNodes?.map((sc, i) => {
         const sDist = level.mechanics.darknessType === 'radial' ? Math.sqrt(Math.pow(sc.x - displayPlayerPos.x, 2) + Math.pow(sc.y - displayPlayerPos.y, 2)) : 100;
@@ -607,6 +631,9 @@ export function WorldViewport({
           isTransformed={isTransformed}
           showFishGrabHint={showFishGrabHint}
           emoji={level.items.find(i => i.id === f.type)?.emoji || '🐟'}
+          toCssX={toCssX}
+          toCssY={toCssY}
+          useIsotropic={useIsotropic}
           onClick={handleCatchSchoolFish}
         />
       ))}
@@ -719,7 +746,7 @@ export function WorldViewport({
             top: `${toCssY(effectiveCampPos.y)}%`,
             zIndex: level.id === 'underwater'
               ? 115
-              : level.id === 'shipwreck'
+              : (level.id === 'shipwreck' || level.id === 'shipwreck_v2')
                 ? 112
                 : (Math.hypot(effectiveCampPos.x - displayPlayerPos.x, effectiveCampPos.y - displayPlayerPos.y) < 28)
                   ? 110

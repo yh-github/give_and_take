@@ -129,7 +129,7 @@ export function GameEntity({
   const isClam = Boolean(ent.id?.startsWith('clam') || ent.id?.startsWith('giant_clam'));
   const isCrab = Boolean(ent.id?.startsWith('crab'));
   const isGiantOctopus = ent.id === 'giant_octopus';
-  const isAquaticLevel = level.id === 'underwater' || level.id === 'shipwreck';
+  const isAquaticLevel = level.id === 'underwater' || level.id === 'shipwreck' || level.id === 'shipwreck_v2';
   const isChasm = Boolean(ent.isGatekeeper && ent.gateType === 'chasm');
   const isGuardian = Boolean(ent.isGatekeeper && ent.gateType === 'guardian');
   const isRock = (ent.isGatekeeper && level.mechanics.hasPickaxe && ent.id !== 'final_gate' && !isChasm && !isGuardian) || ent.isExtraRock;
@@ -458,7 +458,7 @@ export function GameEntity({
                 : ''
           }`}>
 
-            {(!isAquaticLevel || isCrab) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && (
+            {(!isAquaticLevel || isCrab || (level.id === 'shipwreck_v2' && ent.id.startsWith('octopus'))) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && (
               isClam ? (
                 (!isDefeated && rewardItem && isBuried && isSelected) ? (
                   <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-[7cqw] drop-shadow-md pointer-events-none z-20 animate-bounce">❓</div>
@@ -687,7 +687,7 @@ export function GameEntity({
                     ) : (
                       <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
                     )
-                  ) : level.id === 'shipwreck' ? (
+                  ) : (level.id === 'shipwreck' || level.id === 'shipwreck_v2') ? (
                     ent.id === 'sea_witch' ? (
                       <ShipwreckWitchSVG
                         isTransformed={isTransformed}

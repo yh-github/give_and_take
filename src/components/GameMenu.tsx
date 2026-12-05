@@ -206,7 +206,7 @@ export function GameMenu({
         diggers: nextUg.numDiggers,
         deepCaveSettings: nextUg
       });
-    } else if (newLevelId === 'underwater' || newLevelId === 'shipwreck') {
+    } else if (newLevelId === 'underwater' || newLevelId === 'shipwreck' || newLevelId === 'shipwreck_v2') {
       const nextSea = normalizeSeaSettings({
         targetSteps: menuSettings.steps,
         numDiggers: menuSettings.diggers
@@ -420,7 +420,7 @@ export function GameMenu({
       ...(ug.numDiggers > 0 ? [`🐭 ${ug.numDiggers}`] : []),
       ...(dict.darknessModes?.[dMode] ? [dict.darknessModes[dMode]] : [])
     ];
-  } else if (activeLevelId === 'underwater' || activeLevelId === 'shipwreck') {
+  } else if (activeLevelId === 'underwater' || activeLevelId === 'shipwreck' || activeLevelId === 'shipwreck_v2') {
     const sea = normalizeSeaSettings({
       targetSteps: currentSource.steps,
       numDiggers: currentSource.diggers
@@ -746,7 +746,7 @@ export function GameMenu({
                     )}
                   </div>
                 </div>
-              ) : (menuSettings.levelId === 'underwater' || menuSettings.levelId === 'shipwreck') ? (
+              ) : (menuSettings.levelId === 'underwater' || menuSettings.levelId === 'shipwreck' || menuSettings.levelId === 'shipwreck_v2') ? (
                 <div className="space-y-4 pt-1">
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between font-bold text-base">

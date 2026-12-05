@@ -31,6 +31,14 @@ import {
   isInShipwreckAirPocket,
   isInsideShipwreckHull
 } from '../levels/shipwreck/geometry.ts';
+import {
+  AIR_POCKET_LEFT_WORLD,
+  AIR_POCKET_RIGHT_WORLD,
+  AIR_POCKET_Y_V2,
+  SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
+  isInShipwreckV2AirPocket,
+  isInsideShipwreckV2Hull
+} from '../levels/shipwreck_v2/geometry.ts';
 import type {
   CampItemState,
   LevelDefinition,
@@ -122,6 +130,12 @@ export function getMaxAir(level: Pick<LevelDefinition, 'mechanics'> | null | und
   return level?.mechanics?.maxAir ?? MAX_AIR;
 }
 
+export function isShipwreckAirPocketPos(levelId: string | undefined, x: number, y: number): boolean {
+  if (levelId === 'shipwreck_v2') return isInShipwreckV2AirPocket(x, y);
+  if (levelId === 'shipwreck') return isInShipwreckAirPocket(x, y);
+  return false;
+}
+
 export function isHeroSubmerged(
   level: Pick<LevelDefinition, 'id' | 'campPos' | 'mechanics'> | null | undefined,
   pos: Point2D
@@ -129,6 +143,9 @@ export function isHeroSubmerged(
   if (!level?.mechanics?.hasAir) return false;
   if (level.id === 'shipwreck') {
     return !isInShipwreckAirPocket(pos.x, pos.y);
+  }
+  if (level.id === 'shipwreck_v2') {
+    return !isInShipwreckV2AirPocket(pos.x, pos.y);
   }
   return pos.y > ((level.campPos?.y ?? 14) + 2);
 }
@@ -142,6 +159,10 @@ export function isAtAirRefillZone(
   if (level.id === 'shipwreck') {
     const anchor = campPos || level.campPos;
     return isInShipwreckAirPocket(pos.x, pos.y) || Math.hypot(pos.x - anchor.x, pos.y - anchor.y) <= 10;
+  }
+  if (level.id === 'shipwreck_v2') {
+    const anchor = campPos || level.campPos;
+    return isInShipwreckV2AirPocket(pos.x, pos.y) || Math.hypot(pos.x - anchor.x, pos.y - anchor.y) <= 16;
   }
   return pos.y <= 20;
 }
@@ -209,6 +230,7 @@ export function getSurfaceSwimDurationMs(
 export function getOutOfAirDropBounds(
   level: Pick<LevelDefinition, 'id'> | null | undefined
 ): { min: number; max: number } {
+  if (level?.id === 'shipwreck_v2') return { min: 130, max: 196 };
   return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 24, max: 88 };
 }
 
@@ -217,7 +239,22 @@ export interface ShipwreckDrowningResolution {
   targetPos?: Point2D & { zone: number };
 }
 
-export function resolveShipwreckDrowningTarget(dropPos: Point2D): ShipwreckDrowningResolution {
+export function resolveShipwreckDrowningTarget(
+  dropPos: Point2D,
+  levelId = 'shipwreck'
+): ShipwreckDrowningResolution {
+  if (levelId === 'shipwreck_v2') {
+    if (isInsideShipwreckV2Hull(dropPos.x, dropPos.y)) {
+      return {
+        mode: 'air_pocket',
+        targetPos: { ...SHIPWRECK_V2_AIR_POCKET_RETURN_POS }
+      };
+    }
+    return {
+      mode: 'air_pocket',
+      targetPos: { ...SHIPWRECK_V2_AIR_POCKET_RETURN_POS }
+    };
+  }
   if (isInsideShipwreckHull(dropPos.x, dropPos.y)) {
     return {
       mode: 'air_pocket',
@@ -238,6 +275,18 @@ export function getWaterlineSplashPoint(
       return {
         x: Math.max(68, Math.min(91, (fromPos.x + toPos.x) / 2)),
         y: AIR_POCKET_Y
+      };
+    }
+    return null;
+  }
+  if (level.id === 'shipwreck_v2') {
+    if (isInShipwreckV2AirPocket(fromPos.x, fromPos.y) !== isInShipwreckV2AirPocket(toPos.x, toPos.y)) {
+      return {
+        x: Math.max(
+          AIR_POCKET_LEFT_WORLD.x + 6,
+          Math.min(AIR_POCKET_RIGHT_WORLD.x - 6, (fromPos.x + toPos.x) / 2)
+        ),
+        y: AIR_POCKET_Y_V2
       };
     }
     return null;
@@ -280,6 +329,9 @@ export function isCampItemFloating(
   if (level?.id === 'shipwreck') {
     return !isInShipwreckAirPocket(item.x, item.y);
   }
+  if (level?.id === 'shipwreck_v2') {
+    return !isInShipwreckV2AirPocket(item.x, item.y);
+  }
   return false;
 }
 
@@ -315,6 +367,9 @@ export function getLanternfishGlowOpacity(
   if (!level?.mechanics?.hasMurkyWater || !pos) return 0;
   if (level.id === 'shipwreck') {
     return isInShipwreckAirPocket(pos.x, pos.y) ? 0 : 1;
+  }
+  if (level.id === 'shipwreck_v2') {
+    return isInShipwreckV2AirPocket(pos.x, pos.y) ? 0 : 1;
   }
   if (pos.y <= 16) return 0;
   if (pos.y <= 38) {
@@ -506,9 +561,14 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
       Math.sin((2 * Math.PI * elapsed) / FISH_PATTERN_CONFIG.cruiseBobPeriodMs);
   }
 
+  const startY = fish.startY ?? fish.y;
+  const hasLaneY = fish.endY !== undefined;
+  const baseY = hasLaneY ? startY + (fish.endY! - startY) * xProgress : fish.y;
+  const nextY = baseY + yOffset;
+
   return {
     x: startX + (endX - startX) * xProgress,
-    y: clamp(fish.y + yOffset, 14, maxSwimY)
+    y: hasLaneY ? nextY : clamp(nextY, 14, maxSwimY)
   };
 }
 

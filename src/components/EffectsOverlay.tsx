@@ -52,9 +52,11 @@ export function ClickIndicator({ indicator, toCssX = null, toCssY = null }: Clic
 
 export interface HeroBubbleBurstsProps {
   bursts: HeroBubbleBurst[];
+  toCssX?: ((x: number) => number) | null;
+  toCssY?: ((y: number) => number) | null;
 }
 
-export function HeroBubbleBursts({ bursts }: HeroBubbleBurstsProps) {
+export function HeroBubbleBursts({ bursts, toCssX = null, toCssY = null }: HeroBubbleBurstsProps) {
   if (!bursts || bursts.length === 0) return null;
 
   return (
@@ -63,7 +65,10 @@ export function HeroBubbleBursts({ bursts }: HeroBubbleBurstsProps) {
         <div
           key={burst.id}
           className="absolute pointer-events-none z-[175] -translate-x-1/2 -translate-y-1/2"
-          style={{ left: `${burst.x}%`, top: `${burst.y}%` }}
+          style={{
+            left: `${toCssX ? toCssX(burst.x) : burst.x}%`,
+            top: `${toCssY ? toCssY(burst.y) : burst.y}%`
+          }}
         >
           {burst.bubbles.map(b => (
             <div
@@ -99,9 +104,11 @@ const SPLASH_DROPLETS = [
 
 export interface WaterSplashBurstsProps {
   splashes: WaterSplashState[];
+  toCssX?: ((x: number) => number) | null;
+  toCssY?: ((y: number) => number) | null;
 }
 
-export function WaterSplashBursts({ splashes }: WaterSplashBurstsProps) {
+export function WaterSplashBursts({ splashes, toCssX = null, toCssY = null }: WaterSplashBurstsProps) {
   if (!splashes || splashes.length === 0) return null;
 
   return (
@@ -113,7 +120,10 @@ export function WaterSplashBursts({ splashes }: WaterSplashBurstsProps) {
             key={splash.id}
             data-testid="water-splash-burst"
             className="absolute pointer-events-none z-[176] -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `${splash.x}%`, top: `${splash.y}%` }}
+            style={{
+              left: `${toCssX ? toCssX(splash.x) : splash.x}%`,
+              top: `${toCssY ? toCssY(splash.y) : splash.y}%`
+            }}
           >
             {/* Expanding surface foam ring */}
             <div

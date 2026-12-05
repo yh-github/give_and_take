@@ -47,8 +47,9 @@ export function Hero({
   lanternfishLightCount = 0,
   fishReachCue = null
 }: HeroProps) {
+  const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
   const heroGlowOpacity = getLanternfishGlowOpacity(level, { x: playerVisualX, y: playerVisualY });
-  const shouldBob = Boolean(level.mechanics.heroBobs && !isDrowning && (level.id !== 'shipwreck' || isSubmerged));
+  const shouldBob = Boolean(level.mechanics.heroBobs && !isDrowning && (!isShipwreck || isSubmerged));
 
   return (
     <div 
@@ -165,7 +166,7 @@ export function Hero({
               🎒
             </span>
           )}
-          {(level.id === 'underwater' || (level.id === 'shipwreck' && isSubmerged)) && !isTransformed && isAnimatingLoot && (
+          {(level.id === 'underwater' || (isShipwreck && isSubmerged)) && !isTransformed && isAnimatingLoot && (
             <div className="absolute inset-0 pointer-events-none z-50">
               {[0, 1, 2].map(i => (
                 <div
@@ -185,7 +186,7 @@ export function Hero({
               ))}
             </div>
           )}
-          {level.mechanics.darknessType === 'radial' && level.id !== 'shipwreck' && (
+          {level.mechanics.darknessType === 'radial' && !isShipwreck && (
             <div className="absolute -right-3 -bottom-2 text-xl z-50 drop-shadow-[0_0_10px_rgba(251,191,36,1)]">
               🕯️
             </div>
