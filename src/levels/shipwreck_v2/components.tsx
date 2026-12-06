@@ -136,6 +136,10 @@ export const ShipwreckV2Background = memo(({
             width={SW2_PNG_WIDTH}
             height={SW2_PNG_HEIGHT}
             preserveAspectRatio="none"
+            style={{
+              imageRendering: 'auto',
+              filter: 'drop-shadow(0 0 1.4px rgba(2, 8, 23, 0.72))'
+            }}
           />
         </g>
 
