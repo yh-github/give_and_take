@@ -17,6 +17,7 @@ import {
   createInitialCritters,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
+  getPointReflectionState,
   hopCritters,
   isNinjaCatchableAtSpot,
   isPointIlluminatedForSparkle,
@@ -96,6 +97,40 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(isPointIlluminatedForSparkle({ x: 37, y: 24 }, [], sweepPoly, false, GARDEN_SCREENS)).toBe(true);
     // Lightning reveals shinies cleanly across any coordinate
     expect(isPointIlluminatedForSparkle({ x: 85, y: 90 }, [], null, true, GARDEN_SCREENS)).toBe(true);
+    // Infinite-range raycast reflections tint shiny points by light source across the whole map:
+    // Summit Tōrō at (26, 26) reflects warm amber clear down onto Terrace 1 at (35, 74)!
+    const summitPoly = computeBrazierLightPolygons(['toro_summit_west'], segments, GARDEN_SCREENS);
+    const farAmberRefl = getPointReflectionState(
+      { x: 35, y: 74 },
+      summitPoly,
+      null,
+      false,
+      segments,
+      GARDEN_SCREENS
+    );
+    expect(farAmberRefl.lit).toBe(true);
+    expect(farAmberRefl.tint).toBe('amber');
+    // Unobstructed in darkness catches silver Moonlight tint instead
+    const moonRefl = getPointReflectionState(
+      { x: 35, y: 74 },
+      [],
+      null,
+      false,
+      segments,
+      GARDEN_SCREENS
+    );
+    expect(moonRefl.lit).toBe(true);
+    expect(moonRefl.tint).toBe('moon');
+    // Blocked inside obelisk shadow (zero direct ray from west summit or moonlight)
+    const occluded = getPointReflectionState(
+      { x: 38.2, y: 22.8 },
+      [],
+      null,
+      false,
+      segments,
+      GARDEN_SCREENS
+    );
+    expect(occluded.lit).toBe(false);
     expect(DEFAULT_LIT_BRAZIERS.length).toBe(3);
   });
 

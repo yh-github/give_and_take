@@ -27,8 +27,9 @@ import { GARDEN_SCREENS, getNinjaGardenObstacleSegments } from '../levels/ninja_
 import {
   computeBrazierLightPolygons,
   computeSweepLightPolygon,
-  isPointIlluminatedForSparkle,
-  isPointInBrazierLight
+  getPointReflectionState,
+  isPointInBrazierLight,
+  type PointReflectionState
 } from '../levels/ninja_garden/logic.ts';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
@@ -537,7 +538,12 @@ export function WorldViewport({
 
   const ninjaGardenLightState = useMemo(() => {
     if (level.id !== 'ninja_garden' || !ninjaGardenProps || !puzzle) {
-      return { illuminatedIds: null as Set<string> | null, adaptRatio: 0, foundIds: [] as string[] };
+      return {
+        illuminatedIds: null as Set<string> | null,
+        reflections: {} as Record<string, PointReflectionState>,
+        adaptRatio: 0,
+        foundIds: [] as string[]
+      };
     }
     const segs = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     const brazierPolys = computeBrazierLightPolygons(ninjaGardenProps.litBraziers, segs, GARDEN_SCREENS);
@@ -549,12 +555,23 @@ export function WorldViewport({
     const adaptRatio = heroInLight ? 0 : Math.min(1, ninjaGardenProps.adaptationMoves / reqMoves);
 
     const illuminatedIds = new Set<string>();
+    const reflections: Record<string, PointReflectionState> = {};
     for (const ent of puzzle.puzzleEntities) {
-      if (isPointIlluminatedForSparkle(ent, brazierPolys, sweepPoly, ninjaGardenProps.lightningActive, GARDEN_SCREENS)) {
+      const refl = getPointReflectionState(
+        ent,
+        brazierPolys,
+        sweepPoly,
+        ninjaGardenProps.lightningActive,
+        segs,
+        GARDEN_SCREENS,
+        ninjaGardenProps.heroPos
+      );
+      reflections[ent.id] = refl;
+      if (refl.lit) {
         illuminatedIds.add(ent.id);
       }
     }
-    return { illuminatedIds, adaptRatio, foundIds: ninjaGardenProps.foundNinjaIds };
+    return { illuminatedIds, reflections, adaptRatio, foundIds: ninjaGardenProps.foundNinjaIds };
   }, [level.id, ninjaGardenProps, puzzle]);
 
   return (
@@ -901,6 +918,7 @@ export function WorldViewport({
           yScale={yScale}
           ninjaFoundIds={ninjaGardenLightState.foundIds}
           ninjaIlluminatedIds={ninjaGardenLightState.illuminatedIds}
+          ninjaReflectionState={ninjaGardenLightState.reflections[ent.id] || null}
           ninjaAdaptRatio={ninjaGardenLightState.adaptRatio}
         />
         )

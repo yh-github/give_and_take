@@ -5100,6 +5100,7 @@ export function GameInstance({
                 heroInLight={heroInLight}
                 sweepActive={ninjaSweepActive}
                 sweepCoolingDown={ninjaSweepCoolingDown}
+                debugMode={debugMode}
                 onTriggerSweep={handleTriggerGardenSweep}
                 onRingGong={handleRingGardenGong}
                 dict={dict}

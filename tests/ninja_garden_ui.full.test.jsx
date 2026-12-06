@@ -32,17 +32,17 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       vi.advanceTimersByTime(100);
     });
 
-    // Rain, noise filter, buffalo herd, and Quick Light Sweep button render without verbose prose
+    // Rain, noise filter, buffalo herd, and debug-only flashlight hidden in normal mode
     const hud = screen.getByTestId('ninja-garden-hud');
     expect(hud).toBeTruthy();
     expect(hud.textContent).not.toContain('Lantern');
     expect(hud.textContent).not.toContain('Gong');
-    expect(screen.getByTestId('ninja-sweep-button')).toBeTruthy();
+    expect(screen.queryByTestId('ninja-sweep-button')).toBeNull();
     expect(screen.getByTestId('ninja-rain-layer')).toBeTruthy();
     expect(container.querySelector('#ng-nocturnal-noise')).toBeTruthy();
     expect(screen.getByTestId('garden-buffalo-buffalo_1')).toBeTruthy();
 
-    // Extinguish Zone 1/2/3 Tōrōs so eyes adapt cleanly (`data-adapt-level` > 0)
+    // Extinguish Zone 1/2/3 Tōrōs so eyes adapt cleanly into scotopic gray/muddled vision (`data-night-vision`)
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
     for (const tid of ['toro_pavilion', 'toro_gallery_mid', 'toro_summit_west']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
@@ -54,13 +54,14 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       }
     }
     expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBeGreaterThan(0);
+    expect(shadowLayer.getAttribute('data-night-vision')).toBe('scotopic');
+    expect(screen.getByTestId('ninja-scotopic-desaturate')).toBeTruthy();
 
-    // Quick Light Sweep illuminates nearby shiny floor pickups
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('ninja-sweep-button'));
-      vi.advanceTimersByTime(80);
-    });
-    expect(shadowLayer.getAttribute('data-sweep-active')).toBe('true');
+    // Unobstructed Moonlight ray still reflects across distance onto shiny Gold Koban pickup!
+    const shinyPickup = screen.getByTestId('entity-pickup_2_gold_koban').querySelector('[data-testid="garden-floor-pickup"]');
+    expect(shinyPickup?.getAttribute('data-shiny')).toBe('true');
+    expect(shinyPickup?.getAttribute('data-shiny-sparkle')).toBe('true');
+    expect(shinyPickup?.getAttribute('data-reflection-tint')).toBe('moon');
 
     // Helper: pick up a floor pickup by itemId & wait for walk
     const pickUpFloorItem = async (pickupTestId) => {

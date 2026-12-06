@@ -25,10 +25,12 @@ import {
   computeSweepLightPolygon,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
+  getPointReflectionState,
   isPointIlluminatedForSparkle,
   isPointInBrazierLight,
   type NinjaCritterState,
-  type NinjaVanishGhost
+  type NinjaVanishGhost,
+  type ReflectionLightTint
 } from './logic.ts';
 import type { NinjaGardenSettings } from './presets.ts';
 
@@ -359,51 +361,99 @@ export function GardenSanctuarySVG({
   );
 }
 
+const REFLECTION_TINT_STYLES: Record<
+  ReflectionLightTint,
+  { glow: string; dropShadow: string; starColor: string; starText: string; tintWash: string }
+> = {
+  amber: {
+    glow: 'radial-gradient(circle, rgba(253,224,71,0.72) 0%, rgba(245,158,11,0.22) 55%, transparent 74%)',
+    dropShadow: 'drop-shadow(0 0 11px rgba(251,191,36,0.95)) sepia(0.38) hue-rotate(-10deg) saturate(1.35)',
+    starColor: 'text-amber-200',
+    starText: '✦',
+    tintWash: 'rgba(251,191,36,0.28)'
+  },
+  moon: {
+    glow: 'radial-gradient(circle, rgba(224,242,254,0.68) 0%, rgba(125,211,252,0.24) 55%, transparent 74%)',
+    dropShadow: 'drop-shadow(0 0 11px rgba(186,230,253,0.92)) hue-rotate(8deg) saturate(0.85)',
+    starColor: 'text-sky-100',
+    starText: '✦',
+    tintWash: 'rgba(186,230,253,0.26)'
+  },
+  lightning: {
+    glow: 'radial-gradient(circle, rgba(255,255,255,0.88) 0%, rgba(56,189,248,0.34) 55%, transparent 74%)',
+    dropShadow: 'drop-shadow(0 0 14px rgba(224,242,254,1)) saturate(0.75)',
+    starColor: 'text-white',
+    starText: '✦',
+    tintWash: 'rgba(224,242,254,0.36)'
+  },
+  sweep: {
+    glow: 'radial-gradient(circle, rgba(254,249,195,0.75) 0%, rgba(103,232,249,0.25) 55%, transparent 74%)',
+    dropShadow: 'drop-shadow(0 0 12px rgba(254,240,138,0.95))',
+    starColor: 'text-cyan-100',
+    starText: '✦',
+    tintWash: 'rgba(165,243,252,0.24)'
+  }
+};
+
 /**
  * Shiny vs. Matte Floor Collectible:
- * - Shiny pickups stay dim/muted in shadow until illuminated by Light Sweep, lit Tōrō, or Lightning (`✦`).
- * - Matte pickups never glare from afar and sharpen softly under dark adaptation.
+ * - Shiny pickups reflect any unobstructed ray across the whole garden (no range cap!),
+ *   tinted by the light source color (`amber`, `moon`, `lightning`, `sweep`).
+ * - Matte pickups never glare from afar and resolve softly in muddled/gray tones under night vision.
  */
 export function FloorPickupSVG({
   emoji,
   isShiny,
   isIlluminated,
+  reflectionTint = null,
+  reflectionIntensity = 1,
   adaptRatio
 }: {
   itemId: string;
   emoji: string;
   isShiny: boolean;
   isIlluminated: boolean;
+  reflectionTint?: ReflectionLightTint | null;
+  reflectionIntensity?: number;
   adaptRatio: number;
 }) {
+  const effectiveTint: ReflectionLightTint | null = isShiny && isIlluminated ? (reflectionTint || 'amber') : null;
+  const tintStyle = effectiveTint ? REFLECTION_TINT_STYLES[effectiveTint] : null;
+  const isWarmDirect = reflectionTint === 'amber' && reflectionIntensity >= 0.95;
+
   const opacity = isShiny
-    ? (isIlluminated ? 1 : 0.24)
-    : Math.max(0.42, 0.52 + adaptRatio * 0.48);
+    ? (isIlluminated ? Math.max(0.76, Math.min(1, reflectionIntensity + 0.18)) : 0.2)
+    : Math.max(0.36, 0.44 + adaptRatio * 0.52);
 
   const filter = isShiny
-    ? (isIlluminated
-        ? 'brightness(1.25) drop-shadow(0 0 10px rgba(254,240,138,0.95))'
-        : 'brightness(0.32) saturate(0.25)')
-    : isIlluminated
-      ? 'brightness(1.05)'
-      : `brightness(${(0.45 + adaptRatio * 0.48).toFixed(2)}) saturate(${(0.55 + adaptRatio * 0.45).toFixed(2)})`;
+    ? (tintStyle
+        ? `brightness(1.22) ${tintStyle.dropShadow}`
+        : 'brightness(0.28) saturate(0.2)')
+    : isWarmDirect
+      ? 'brightness(1.06) saturate(1.05)'
+      : `brightness(${(0.42 + adaptRatio * 0.44).toFixed(2)}) saturate(${(0.22 + (isIlluminated ? 0.16 : 0.12)).toFixed(2)})`;
 
   return (
     <div
       data-testid="garden-floor-pickup"
       data-shiny={isShiny ? 'true' : 'false'}
       data-shiny-sparkle={isShiny && isIlluminated ? 'true' : 'false'}
+      data-reflection-tint={effectiveTint || 'none'}
       className="relative w-[7.2cqw] h-[7.2cqw] flex items-center justify-center transition-all duration-300"
       style={{ opacity, filter }}
     >
-      {isShiny && isIlluminated && (
+      {tintStyle && (
         <>
           <div
-            className="absolute inset-[-35%] rounded-full pointer-events-none animate-ping"
-            style={{ background: 'radial-gradient(circle, rgba(254,240,138,0.55) 0%, transparent 72%)' }}
+            className="absolute inset-[-38%] rounded-full pointer-events-none animate-ping"
+            style={{ background: tintStyle.glow }}
           />
-          <span className="absolute -top-2 -right-2 text-[1.9cqw] text-amber-200 animate-pulse pointer-events-none">
-            ✦
+          <div
+            className="absolute inset-0 rounded-full pointer-events-none"
+            style={{ backgroundColor: tintStyle.tintWash, mixBlendMode: 'color' }}
+          />
+          <span className={`absolute -top-2 -right-2 text-[2.1cqw] ${tintStyle.starColor} animate-pulse pointer-events-none`}>
+            {tintStyle.starText}
           </span>
         </>
       )}
@@ -444,22 +494,33 @@ function WaterBuffaloSVG({ scaleX, isLit }: { scaleX: number; isLit: boolean }) 
 }
 
 /**
- * Shared white eye-slit graphic used identically by both hidden ninjas and wildlife critters.
+ * Shared eye-slit glint used identically by hidden ninjas, water buffalo, and critters.
+ * Reflects hitting light tint (warm amber from Tōrō rays, cool silver-cyan from Moonlight/Lightning).
  */
-function SharedEyeSlitsSVG({ opacity }: { opacity: number }) {
+function SharedEyeSlitsSVG({
+  opacity,
+  tint = null
+}: {
+  opacity: number;
+  tint?: ReflectionLightTint | null;
+}) {
   if (opacity <= 0.02) return null;
+  const fillHex = tint === 'amber' ? '#fef08a' : tint === 'moon' || tint === 'lightning' ? '#e0f2fe' : '#ffffff';
+  const glowCss = tint === 'amber'
+    ? 'drop-shadow(0 0 6px rgba(251, 191, 36, 0.95))'
+    : 'drop-shadow(0 0 5px rgba(224, 242, 254, 0.95))';
   return (
     <svg
       viewBox="0 0 28 10"
       className="w-[3.4cqw] h-[1.2cqw] pointer-events-none"
       style={{
         opacity,
-        filter: 'drop-shadow(0 0 5px rgba(255, 255, 255, 0.95))'
+        filter: glowCss
       }}
       aria-hidden="true"
     >
-      <path d="M2 5 Q6.5 1 11.5 5 Q6.5 8.5 2 5 Z" fill="#ffffff" />
-      <path d="M16.5 5 Q21.5 1 26 5 Q21.5 8.5 16.5 5 Z" fill="#ffffff" />
+      <path d="M2 5 Q6.5 1 11.5 5 Q6.5 8.5 2 5 Z" fill={fillHex} />
+      <path d="M16.5 5 Q21.5 1 26 5 Q21.5 8.5 16.5 5 Z" fill={fillHex} />
     </svg>
   );
 }
@@ -1389,11 +1450,20 @@ export function NinjaGardenOverlay({
 
       {/* Bunched Water Buffalo Herd in Terrace 2 Meadow (blinking eye cluster + ninja camouflage!) */}
       {WATER_BUFFALO_HERD.map((buf, bIdx) => {
-        const isLit = isPointIlluminatedForSparkle(buf, brazierPolygons, sweepPolygon, lightningActive, GARDEN_SCREENS);
+        const refl = getPointReflectionState(
+          buf,
+          brazierPolygons,
+          sweepPolygon,
+          lightningActive,
+          obstacleSegments,
+          GARDEN_SCREENS,
+          heroPos
+        );
+        const isLit = isPointInBrazierLight(buf, brazierPolygons, GARDEN_SCREENS) || lightningActive;
         const eyeCycleMs = settings.glintIntervalMs + bIdx * 480;
         const eyePhaseMs = (effectiveTime + buf.phaseOffsetMs) % eyeCycleMs;
         const blinkOn = eyePhaseMs < settings.glintDurationMs * 1.15;
-        const eyeOpacity = blinkOn ? (isLit || isDarkAdapted ? 0.92 : 0.5) : 0;
+        const eyeOpacity = blinkOn ? (refl.lit ? Math.max(0.75, refl.intensity) : isDarkAdapted ? 0.68 : 0.36) : 0;
         return (
           <React.Fragment key={buf.id}>
             <div
@@ -1411,7 +1481,7 @@ export function NinjaGardenOverlay({
                 zIndex: 204
               }}
             >
-              <SharedEyeSlitsSVG opacity={eyeOpacity} />
+              <SharedEyeSlitsSVG opacity={eyeOpacity} tint={refl.tint} />
             </div>
           </React.Fragment>
         );
@@ -1461,10 +1531,23 @@ export function NinjaGardenOverlay({
           false
         );
 
+        const eyeRefl = getPointReflectionState(
+          spot,
+          brazierPolygons,
+          sweepPolygon,
+          lightningActive,
+          obstacleSegments,
+          GARDEN_SCREENS,
+          heroPos
+        );
         const eyeCycleMs = settings.glintIntervalMs + idx * 310;
         const eyePhaseMs = (effectiveTime + idx * 670) % eyeCycleMs;
         const inBlinkWindow =
-          lightningActive || inSweepLight || eyePhaseMs < settings.glintDurationMs || peekPhase.state === 'peeking';
+          lightningActive ||
+          inSweepLight ||
+          (eyeRefl.lit && peekPhase.state === 'peeking') ||
+          eyePhaseMs < settings.glintDurationMs ||
+          peekPhase.state === 'peeking';
 
         const rawGlint = isSpooked
           ? 0
@@ -1475,7 +1558,8 @@ export function NinjaGardenOverlay({
               settings.adaptMoves,
               peekPhase.state,
               GARDEN_SCREENS,
-              inSweepLight || lightningActive
+              inSweepLight || lightningActive,
+              eyeRefl
             );
         const glintStrength = inBlinkWindow ? rawGlint : 0;
 
@@ -1536,7 +1620,7 @@ export function NinjaGardenOverlay({
                 className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
                 style={{ left: `${pose.eyeLeftPct}%`, top: `${pose.eyeTopPct}%` }}
               >
-                <SharedEyeSlitsSVG opacity={glintStrength} />
+                <SharedEyeSlitsSVG opacity={glintStrength} tint={eyeRefl.tint} />
               </div>
               {isSpooked && spookReason === 'adapting' && (
                 <div
@@ -1717,11 +1801,20 @@ export function NinjaGardenOverlay({
           }
         }
 
-        const isLit = isPointInBrazierLight({ x: drawX, y: drawY }, brazierPolygons, GARDEN_SCREENS);
+        const critterRefl = getPointReflectionState(
+          { x: drawX, y: drawY },
+          brazierPolygons,
+          sweepPolygon,
+          lightningActive,
+          obstacleSegments,
+          GARDEN_SCREENS,
+          heroPos
+        );
+        const isLit = isPointInBrazierLight({ x: drawX, y: drawY }, brazierPolygons, GARDEN_SCREENS) || lightningActive;
         const cycleMs = settings.glintIntervalMs + 420 * (idx + 1);
         const phaseMs = (effectiveTime + 450 * (idx + 1)) % cycleMs;
         const blinkOn = !isMoving && phaseMs < settings.glintDurationMs * 1.15;
-        const eyeOpacity = blinkOn ? (isLit || isDarkAdapted ? 0.92 : 0.48) : 0;
+        const eyeOpacity = blinkOn ? (critterRefl.lit ? Math.max(0.75, critterRefl.intensity) : isDarkAdapted ? 0.65 : 0.34) : 0;
         const critterEyeTop = critter.kind === 'owl' ? '37%' : '32%';
 
         return (
@@ -1766,7 +1859,7 @@ export function NinjaGardenOverlay({
                 className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2"
                 style={{ top: critterEyeTop }}
               >
-                <SharedEyeSlitsSVG opacity={eyeOpacity} />
+                <SharedEyeSlitsSVG opacity={eyeOpacity} tint={critterRefl.tint} />
               </div>
             </div>
           </React.Fragment>
@@ -1818,10 +1911,11 @@ export function NinjaGardenOverlay({
         </div>
       ))}
 
-      {/* Plane 2: Atmospheric Noisy Darkness, Dark-Adaptation Contrast, Quick Light Sweep, Rain & Lightning (`zIndex: 185`) */}
+      {/* Plane 2: Atmospheric Noisy Darkness, Scotopic Gray Night Vision, Light Sweeps, Rain & Lightning (`zIndex: 185`) */}
       <div
         data-testid="ninja-raycast-shadow-layer"
         data-adapt-level={adaptRatio.toFixed(2)}
+        data-night-vision={isDarkAdapted ? 'scotopic' : adaptRatio > 0 ? 'adapting' : 'dazzled'}
         data-sweep-active={sweepActive ? 'true' : 'false'}
         data-lightning={lightningActive ? 'true' : 'false'}
         className="absolute inset-0 pointer-events-none overflow-hidden"
@@ -1918,7 +2012,7 @@ export function NinjaGardenOverlay({
             </mask>
           </defs>
 
-          {/* Nocturnal Raycast Atmospheric Overlay — lifts dramatically when eyes adjust OR lightning flashes */}
+          {/* Nocturnal Raycast Atmospheric Overlay — lifts softly when eyes adjust to scotopic gray vision */}
           <rect
             x="0"
             y="0"
@@ -1928,11 +2022,26 @@ export function NinjaGardenOverlay({
             fillOpacity={
               lightningActive
                 ? 0.08
-                : Math.max(0.4, 0.88 - adaptRatio * 0.4 - restorationProgress * 0.08)
+                : Math.max(0.52, 0.9 - adaptRatio * 0.34 - restorationProgress * 0.06)
             }
             style={{ transition: lightningActive ? 'fill-opacity 60ms linear' : 'fill-opacity 900ms ease-out' }}
             mask="url(#ng-shadow-mask)"
           />
+
+          {/* Scotopic Grayscale / Muddled-Color Desaturation Outside Lit Tōrō Cones When Eyes Adapt */}
+          {adaptRatio > 0 && !lightningActive && (
+            <rect
+              data-testid="ninja-scotopic-desaturate"
+              x="0"
+              y="0"
+              width="100"
+              height="250"
+              fill="#788296"
+              fillOpacity={Number((adaptRatio * 0.88).toFixed(2))}
+              style={{ mixBlendMode: 'color', transition: 'fill-opacity 900ms ease-out' }}
+              mask="url(#ng-shadow-mask)"
+            />
+          )}
 
           {/* True Noisy Darkness Grain (breaks up flat shadow contrast; dims softly when adapted) */}
           <rect
@@ -2057,6 +2166,7 @@ export interface NinjaGardenHudProps {
   heroInLight: boolean;
   sweepActive: boolean;
   sweepCoolingDown: boolean;
+  debugMode?: boolean;
   onTriggerSweep: () => void;
   onRingGong: () => void;
   dict: TranslationDictionary;
@@ -2074,6 +2184,7 @@ export function NinjaGardenHud({
   heroInLight,
   sweepActive,
   sweepCoolingDown,
+  debugMode = false,
   onTriggerSweep,
   onRingGong
 }: NinjaGardenHudProps) {
@@ -2104,22 +2215,24 @@ export function NinjaGardenHud({
         </span>
       </div>
 
-      {/* Quick Light Sweep Trigger (brief far scan for shiny objects, eyes & shadow ninjas) */}
-      <button
-        type="button"
-        data-testid="ninja-sweep-button"
-        disabled={sweepActive || sweepCoolingDown}
-        onClick={onTriggerSweep}
-        className={`px-2.5 py-1.5 rounded-full border text-xs font-bold shadow-md flex items-center gap-1 transition-all ${
-          sweepActive
-            ? 'bg-amber-400 border-amber-100 text-stone-950 scale-105 shadow-amber-400/50'
-            : sweepCoolingDown
-              ? 'bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
-              : 'bg-slate-900/90 hover:bg-amber-950/90 border-amber-400/70 text-amber-200 cursor-pointer'
-        }`}
-      >
-        <span>🔦</span>
-      </button>
+      {/* Debug Flashlight / Quick Light Sweep Trigger (visible only in Debug Mode) */}
+      {debugMode && (
+        <button
+          type="button"
+          data-testid="ninja-sweep-button"
+          disabled={sweepActive || sweepCoolingDown}
+          onClick={onTriggerSweep}
+          className={`px-2.5 py-1.5 rounded-full border text-xs font-bold shadow-md flex items-center gap-1 transition-all ${
+            sweepActive
+              ? 'bg-amber-400 border-amber-100 text-stone-950 scale-105 shadow-amber-400/50'
+              : sweepCoolingDown
+                ? 'bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed opacity-60'
+                : 'bg-slate-900/90 hover:bg-amber-950/90 border-amber-400/70 text-amber-200 cursor-pointer'
+          }`}
+        >
+          <span>🔦</span>
+        </button>
+      )}
 
       <div
         data-testid="ninja-progress-badge"

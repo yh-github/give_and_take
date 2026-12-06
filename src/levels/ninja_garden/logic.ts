@@ -1,5 +1,5 @@
 import { createRNG, shuffle } from '../../logic/rng.ts';
-import { getVisibilityPolygon, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
+import { checkCollision, getVisibilityPolygon, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import type { ObstacleSegment, Point2D } from '../../types/index.ts';
 import {
   CRITTER_PERCHES,
@@ -120,22 +120,100 @@ export function isPointInBrazierLight(
   return false;
 }
 
+export type ReflectionLightTint = 'amber' | 'moon' | 'lightning' | 'sweep';
+
+export interface PointReflectionState {
+  lit: boolean;
+  tint: ReflectionLightTint | null;
+  intensity: number;
+}
+
 /**
- * Returns true if unscaled `(x, y)` is illuminated by a Tōrō, active Quick Light Sweep, or Lightning.
+ * Computes infinite-distance raycast reflection state for shiny/reflective targets (gems, coins,
+ * mirrors, and uncovered eyes). Unlike diffuse light cones, specular reflections carry across
+ * the entire garden whenever a straight ray from a lit Tōrō, Moonlight, Debug Sweep, or
+ * Lightning reaches `(point.x, point.y * screens)` unobstructed (`!checkCollision`).
+ * Light source color determines the reflected tint (`amber`, `moon`, `lightning`, `sweep`).
+ */
+export function getPointReflectionState(
+  point: Point2D,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  sweepPolygon: readonly Point2D[] | null | undefined,
+  lightningActive: boolean,
+  obstacleSegments: readonly ObstacleSegment[] = [],
+  screens: number = GARDEN_SCREENS,
+  heroPos: Point2D | null = null
+): PointReflectionState {
+  if (lightningActive) {
+    return { lit: true, tint: 'lightning', intensity: 1.0 };
+  }
+
+  const scaledTarget: Point2D = { x: point.x, y: point.y * screens };
+
+  // 1. Lit Tōrō stone lanterns: infinite-range unobstructed ray -> warm amber specular glint
+  let bestBrazierIntensity = 0;
+  for (const poly of brazierPolygons) {
+    const insideCone = isPointInVisibilityPolygon(scaledTarget, poly.points);
+    if (insideCone) {
+      bestBrazierIntensity = Math.max(bestBrazierIntensity, 1.0);
+      continue;
+    }
+    if (obstacleSegments.length === 0) {
+      // Without segment blockers, check distance fallback
+      continue;
+    }
+    const brazierScaled: Point2D = { x: poly.x, y: poly.y * screens };
+    if (!checkCollision(brazierScaled, scaledTarget, obstacleSegments)) {
+      bestBrazierIntensity = Math.max(bestBrazierIntensity, 0.82);
+    }
+  }
+  if (bestBrazierIntensity > 0) {
+    return { lit: true, tint: 'amber', intensity: bestBrazierIntensity };
+  }
+
+  // 2. Debug Quick Light Sweep: unobstructed ray from Hero
+  if (sweepPolygon && sweepPolygon.length > 0) {
+    if (isPointInVisibilityPolygon(scaledTarget, sweepPolygon)) {
+      return { lit: true, tint: 'sweep', intensity: 0.95 };
+    }
+    if (heroPos && obstacleSegments.length > 0) {
+      const heroScaled: Point2D = { x: heroPos.x, y: heroPos.y * screens };
+      if (!checkCollision(heroScaled, scaledTarget, obstacleSegments)) {
+        return { lit: true, tint: 'sweep', intensity: 0.8 };
+      }
+    }
+  }
+
+  // 3. Overhead Moonlight rays: infinite range across the open terraces (blocked behind cover!)
+  if (obstacleSegments.length > 0 && !checkCollision(MOONLIGHT_ORIGIN, scaledTarget, obstacleSegments)) {
+    return { lit: true, tint: 'moon', intensity: 0.68 };
+  }
+
+  return { lit: false, tint: null, intensity: 0 };
+}
+
+/**
+ * Returns true if unscaled `(x, y)` catches any unobstructed specular reflection ray
+ * (lit Tōrō at any distance, Debug Sweep, Moonlight, or Lightning).
  */
 export function isPointIlluminatedForSparkle(
   point: Point2D,
   brazierPolygons: readonly BrazierLightPolygon[],
   sweepPolygon: readonly Point2D[] | null | undefined,
   lightningActive: boolean,
-  screens: number = GARDEN_SCREENS
+  screens: number = GARDEN_SCREENS,
+  obstacleSegments: readonly ObstacleSegment[] = [],
+  heroPos: Point2D | null = null
 ): boolean {
-  if (lightningActive) return true;
-  if (isPointInBrazierLight(point, brazierPolygons, screens)) return true;
-  if (sweepPolygon && sweepPolygon.length > 0) {
-    return isPointInVisibilityPolygon({ x: point.x, y: point.y * screens }, sweepPolygon);
-  }
-  return false;
+  return getPointReflectionState(
+    point,
+    brazierPolygons,
+    sweepPolygon,
+    lightningActive,
+    obstacleSegments,
+    screens,
+    heroPos
+  ).lit;
 }
 
 /**
@@ -225,7 +303,8 @@ export function getNinjaEyeGlintStrength(
   requiredAdaptMoves: number,
   peekState: NinjaPeekState,
   screens: number = GARDEN_SCREENS,
-  inSweepOrLightning = false
+  inSweepOrLightning = false,
+  reflectionState?: PointReflectionState | null
 ): number {
   if (peekState === 'ducked') return 0;
   if (peekState === 'exposed_light') return 1;
@@ -237,6 +316,9 @@ export function getNinjaEyeGlintStrength(
   });
 
   if (peekState === 'peeking') {
+    if (reflectionState?.lit) {
+      return Math.max(0.75, reflectionState.intensity);
+    }
     const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
     if (nearBrazierGlow) return Math.max(0.68, 0.45 + 0.55 * ratio);
     return 0.35 + 0.65 * ratio;

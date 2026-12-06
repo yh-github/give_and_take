@@ -16,6 +16,7 @@ import {
   MeditatingNinjaSVG,
   ZenCairnSVG
 } from '../levels/ninja_garden/components.tsx';
+import type { PointReflectionState } from '../levels/ninja_garden/logic.ts';
 import {
   ShipwreckWitchSVG,
   CaptainsTreasureSVG
@@ -84,6 +85,7 @@ export interface GameEntityProps {
   yScale?: number | null;
   ninjaFoundIds?: readonly string[];
   ninjaIlluminatedIds?: ReadonlySet<string> | null;
+  ninjaReflectionState?: PointReflectionState | null;
   ninjaAdaptRatio?: number;
 }
 
@@ -122,6 +124,7 @@ export function GameEntity({
   yScale = null,
   ninjaFoundIds = [],
   ninjaIlluminatedIds = null,
+  ninjaReflectionState = null,
   ninjaAdaptRatio = 0
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
@@ -821,7 +824,9 @@ export function GameEntity({
                       itemId={ent.reward || ''}
                       emoji={rewardItem?.emoji || ent.emoji || '✨'}
                       isShiny={Boolean(ent.isShiny)}
-                      isIlluminated={Boolean(ninjaIlluminatedIds?.has(ent.id))}
+                      isIlluminated={Boolean(ninjaReflectionState?.lit ?? ninjaIlluminatedIds?.has(ent.id))}
+                      reflectionTint={ninjaReflectionState?.tint ?? null}
+                      reflectionIntensity={ninjaReflectionState?.intensity ?? 0}
                       adaptRatio={ninjaAdaptRatio}
                     />
                   ) : (
