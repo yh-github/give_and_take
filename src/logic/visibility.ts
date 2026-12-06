@@ -3,6 +3,7 @@ import {
   isPointInPolygon,
   normalizeWallPolyline
 } from './geometry.ts';
+import { isInsideShipwreckV2Hull } from '../levels/shipwreck_v2/geometry.ts';
 import {
   getBrokenRockSegmentIndices,
   isEntityCracked,
@@ -770,7 +771,7 @@ export function computeVisibleEntitiesSet({
       visible.add(e.id);
       return;
     }
-    if (levelId === 'shipwreck_v2' && e.id === 'sea_witch') {
+    if (levelId === 'shipwreck_v2' && (e.id === 'sea_witch' || e.isGoal || !isInsideShipwreckV2Hull(e.x, e.y))) {
       visible.add(e.id);
       return;
     }

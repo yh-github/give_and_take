@@ -6,29 +6,29 @@ import type {
   WallPolylineObject
 } from '../../types/index.ts';
 
-export const SW2_WORLD_WIDTH = 310;
-export const SW2_WORLD_HEIGHT = 370;
-export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 3.1
-export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~1.97
+export const SW2_WORLD_WIDTH = 224;
+export const SW2_WORLD_HEIGHT = 450;
+export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 2.24
+export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~2.39
 
-export const SW2_PNG_WIDTH = 350;
-export const SW2_PNG_HEIGHT = 250;
-export const SW2_CENTER: Readonly<Point2D> = { x: 166, y: 192 };
-export const SW2_TILT_DEG = -34;
+export const SW2_PNG_WIDTH = 400;
+export const SW2_PNG_HEIGHT = 285;
+export const SW2_CENTER: Readonly<Point2D> = { x: 110, y: 232 };
+export const SW2_TILT_DEG = -68;
 
 const THETA_RAD = (SW2_TILT_DEG * Math.PI) / 180;
 const COS_T = Math.cos(THETA_RAD);
 const SIN_T = Math.sin(THETA_RAD);
 
 /**
- * Horizontal world-space waterline inside the steeply tilted ship (-34 deg):
+ * Horizontal world-space waterline inside the steeply tilted ship (-68 deg):
  * The bow forecastle emerges naturally above `AIR_POCKET_Y_V2 = 171` to form the dry Air Pocket.
  */
 export const AIR_POCKET_Y_V2 = 171;
 
 /**
  * Maps upright PNG percentage coordinates `(uPct, vPct)` in `0..100 x 0..100`
- * into steeply tilted isotropic world coordinates (`310 x 370`).
+ * into steeply tilted isotropic world coordinates (`224 x 450`).
  */
 export function shipPctToWorld(uPct: number, vPct: number): Point2D {
   const lu = (uPct / 100 - 0.5) * SW2_PNG_WIDTH;
@@ -40,19 +40,19 @@ export function shipPctToWorld(uPct: number, vPct: number): Point2D {
 }
 
 const bowBulkheadTop = shipPctToWorld(59.5, 43.5);
-const bowBulkheadMid = shipPctToWorld(59.5, 60.0);
+const bowRoofPeak = shipPctToWorld(72.8, 42.6);
 const tLeftWater = Math.max(
   0,
-  Math.min(1, (AIR_POCKET_Y_V2 - bowBulkheadTop.y) / (bowBulkheadMid.y - bowBulkheadTop.y))
+  Math.min(1, (AIR_POCKET_Y_V2 - bowBulkheadTop.y) / (bowRoofPeak.y - bowBulkheadTop.y))
 );
 
 export const AIR_POCKET_LEFT_WORLD: Readonly<Point2D> = {
-  x: Number((bowBulkheadTop.x + tLeftWater * (bowBulkheadMid.x - bowBulkheadTop.x)).toFixed(2)),
+  x: Number((bowBulkheadTop.x + tLeftWater * (bowRoofPeak.x - bowBulkheadTop.x)).toFixed(2)),
   y: AIR_POCKET_Y_V2
 };
 
-const bowRightUpper = shipPctToWorld(74.8, 55.0);
-const bowRightLower = shipPctToWorld(74.8, 66.0);
+const bowRightUpper = shipPctToWorld(74.8, 65.0);
+const bowRightLower = shipPctToWorld(72.5, 73.5);
 const tRightWater = Math.max(
   0,
   Math.min(1, (AIR_POCKET_Y_V2 - bowRightUpper.y) / (bowRightLower.y - bowRightUpper.y))
@@ -64,12 +64,12 @@ export const AIR_POCKET_RIGHT_WORLD: Readonly<Point2D> = {
 };
 
 export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: number }> = {
-  ...shipPctToWorld(67.2, 50.5),
+  ...shipPctToWorld(69.5, 50.0),
   zone: 5
 };
 
 export const SHIPWRECK_V2_AIR_BOUNCE_POS: Readonly<Point2D & { zone: number }> = {
-  ...shipPctToWorld(67.2, 63.0),
+  ...shipPctToWorld(65.0, 62.5),
   zone: 4
 };
 
@@ -100,11 +100,17 @@ export const SHIPWRECK_V2_HULL_POLYGON: readonly Point2D[] = UPRIGHT_HULL_OPEN_P
 
 export const AIR_POCKET_POLYGON_V2: readonly Point2D[] = [
   AIR_POCKET_LEFT_WORLD,
-  bowBulkheadTop,
-  shipPctToWorld(72.8, 42.6),
+  bowRoofPeak,
   shipPctToWorld(75.0, 49.0),
   bowRightUpper,
   AIR_POCKET_RIGHT_WORLD
+];
+
+export const SHIPWRECK_V2_STERN_LIGHT_POLYGON: readonly Point2D[] = [
+  shipPctToWorld(18.0, 46.0),
+  shipPctToWorld(35.0, 50.0),
+  shipPctToWorld(35.0, 73.0),
+  shipPctToWorld(18.0, 73.0)
 ];
 
 // Starting anchor sits right at the shattered stern breach threshold outside the hull

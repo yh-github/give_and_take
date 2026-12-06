@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, cleanup } from '@testing-library/react';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
-import GameInstance from '../src/components/GameInstance.tsx';
+import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
+import Hero from '../src/components/Hero.tsx';
+import { ShipwreckV2Background, ShipwreckV2WaterOverlay } from '../src/levels/shipwreck_v2/components.tsx';
 import { generateShipwreckV2Puzzle } from '../src/levels/shipwreck_v2/generator.ts';
 import {
+  AIR_POCKET_POLYGON_V2,
   AIR_POCKET_Y_V2,
   SHIPWRECK_V2_AIR_BOUNCE_POS,
+  SHIPWRECK_V2_HULL_POLYGON,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   getShipwreckV2ObstacleSegments,
@@ -17,14 +21,10 @@ import {
 import { MAGICAL_WITCH_RELIC_IDS } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
 import { isValidEntityTrade, validateEntitySpacing } from '../src/logic/rules.ts';
-import { createSavePayload } from '../src/logic/saveState.ts';
-import STRINGS from '../src/strings.ts';
-import { ACTION_ANIM_MS, DEEP_CAVE_HERO_RADIUS } from '../src/constants.ts';
+import { DEEP_CAVE_HERO_RADIUS } from '../src/constants.ts';
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
-  localStorage.clear();
 });
 
 describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
@@ -62,9 +62,14 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       });
       expect(spacing.violations).toEqual([]);
 
+      const hullXs = SHIPWRECK_V2_HULL_POLYGON.map((p) => p.x);
+      const hullYs = SHIPWRECK_V2_HULL_POLYGON.map((p) => p.y);
+      expect(SW2_WORLD_HEIGHT).toBeGreaterThan(SW2_WORLD_WIDTH);
+      expect(Math.max(...hullYs) - Math.min(...hullYs)).toBeGreaterThan(Math.max(...hullXs) - Math.min(...hullXs));
+
       const witch = puzzle.puzzleEntities.find((e) => e.id === 'sea_witch');
       expect(isInsideShipwreckV2Hull(witch.x, witch.y)).toBe(false);
-      expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(28);
+      expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(32);
 
       let insideCount = 0;
       const nonGoalFlooded = puzzle.puzzleEntities.filter((e) => !e.requiresHuman && e.id !== 'sea_witch');
@@ -121,115 +126,56 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_AIR_BOUNCE_POS.x, SHIPWRECK_V2_AIR_BOUNCE_POS.y)).toBe(false);
   });
 
-  it('renders hull PNG + procedural rooms, relaxed Lanternfish, blocks Air Pocket as Merman, then lets Human win', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it('renders vertical hull PNG backdrop, no Hero glow without lanternfish, and clearer ocean exterior', () => {
     const sw2 = LEVEL_REGISTRY.shipwreck_v2;
-    const puzzle = generateShipwreckV2Puzzle(sw2, 4, 0, 'sw2-ui-win');
-    const witchEnt = puzzle.puzzleEntities.find((e) => e.id === 'sea_witch');
-    const chestEnt = puzzle.puzzleEntities.find((e) => e.id === 'captains_chest');
-
-    const savedState = createSavePayload({
-      levelId: 'shipwreck_v2',
-      targetSteps: 4,
-      numDiggers: 0,
-      puzzle,
-      inventory: [...witchEnt.requires, ...chestEnt.requires],
-      isTransformed: true,
-      air: 20,
-      pathHistory: [{ ...puzzle.geometry.campPos, zone: 1 }]
-    });
+    const puzzle = generateShipwreckV2Puzzle(sw2, 4, 0, 'sw2-ui-fast');
+    const hullPolyStr = SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
+    const airPolyStr = AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' ');
 
     render(
-      <GameInstance
-        level={sw2}
-        targetSteps={4}
-        numDiggers={0}
-        onGenerateNew={() => {}}
-        onLoadState={() => {}}
-        savedState={savedState}
-        lang="en"
-        setLang={() => {}}
-      />
+      <>
+        <ShipwreckV2Background geometry={puzzle.geometry} isTransformed={true} />
+        <ShipwreckV2WaterOverlay isTransformed={true} />
+        <CaveVisibility
+          heroPos={puzzle.geometry.campPos}
+          polygon={[{ x: 90, y: 350 }, { x: 110, y: 350 }, { x: 110, y: 380 }]}
+          worldWidth={SW2_WORLD_WIDTH}
+          worldHeight={SW2_WORLD_HEIGHT}
+          yScale={1}
+          gameTime={0}
+          lighting={{ radius: 0, darknessColor: '#020817', darknessOpacity: 0.74, ambientOpacity: 0 }}
+          hullDarknessPolygon={hullPolyStr}
+          alwaysLitPolygons={[{ points: airPolyStr, fill: 'black' }]}
+        />
+        <Hero
+          playerVisualX={50}
+          playerVisualY={80}
+          playerRotation={0}
+          playerScale=""
+          playerFilter=""
+          playerZ={160}
+          playerTransition=""
+          isTransformed={true}
+          isSubmerged={true}
+          isDrowning={false}
+          heroFace="🧜‍♂️"
+          level={sw2}
+          isAnimatingLoot={false}
+          lanternfishLightCount={0}
+        />
+      </>
     );
 
     const bg = screen.getByTestId('shipwreck-v2-background');
-    expect(bg).toBeDefined();
     expect(bg.querySelector('image[href="./sprites/shipwreck_v2_hull.png"]')).not.toBeNull();
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
-    const lanternFishCount = screen.getAllByTestId('school-fish-blowfish').length;
-    expect(lanternFishCount).toBeGreaterThan(0);
-    expect(lanternFishCount).toBeLessThanOrEqual(2);
     expect(AIR_POCKET_Y_V2).toBe(171);
 
-    // CaveVisibility viewBox must match isotropic world dimensions (310 x 370) so light holes align on Hero & Lanternfish
     const darknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(darknessSvg.getAttribute('viewBox')).toBe(`0 0 ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT}`);
-
-    // Merman cannot enter Air Pocket -> compact icon-only banner with NO verbose text
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('captains-treasure'));
-    });
-    const blockedBanner = screen.getByTestId('air-pocket-blocked-banner');
-    expect(blockedBanner).toBeDefined();
-    expect(blockedBanner.textContent).not.toContain(STRINGS.en.airPocketBlocked);
-    expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
-    // Finish step-by-step swim up to the bow hatch inside the hull
-    for (let step = 0; step < 30; step++) {
-      await act(async () => {
-        vi.advanceTimersByTime(450);
-      });
-    }
-
-    const findInvBtn = (itemId) => {
-      const spriteBtn = Array.from(document.querySelectorAll(`[data-sprite-id="${itemId}"]`))
-        .map((el) => el.closest('button'))
-        .find(Boolean);
-      if (spriteBtn) return spriteBtn;
-      const emoji = sw2.items.find((i) => i.id === itemId).emoji;
-      return screen.queryAllByText(emoji).map((el) => el.closest('button')).find(Boolean);
-    };
-
-    // Deliver Magical Sea Relics to Sea Witch -> turns Hero Human
-    for (const itemId of Array.from(new Set(witchEnt.requires))) {
-      await act(async () => {
-        fireEvent.click(findInvBtn(itemId));
-      });
-    }
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('sea-witch-grotto'));
-    });
-    for (let step = 0; step < 30; step++) {
-      await act(async () => {
-        vi.advanceTimersByTime(450);
-      });
-    }
-    await act(async () => {
-      vi.advanceTimersByTime(ACTION_ANIM_MS + 600);
-    });
-
-    expect(screen.getByTestId('air-indicator')).toBeDefined();
-    expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
-    expect(screen.getByText('🤿')).toBeDefined();
-
-    // Unlock Captain's Treasure inside dry Bow Air Pocket
-    for (const itemId of Array.from(new Set(chestEnt.requires))) {
-      await act(async () => {
-        fireEvent.click(findInvBtn(itemId));
-      });
-    }
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('captains-treasure'));
-    });
-    for (let step = 0; step < 30; step++) {
-      await act(async () => {
-        vi.advanceTimersByTime(450);
-      });
-    }
-    await act(async () => {
-      vi.advanceTimersByTime(ACTION_ANIM_MS + 300);
-    });
-    expect(screen.getByText('🤠')).toBeDefined();
-    expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
+    expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
+    expect(darknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
+    expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
   });
 });

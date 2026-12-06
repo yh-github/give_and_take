@@ -55,28 +55,28 @@ export const ShipwreckV2Background = memo(({
       >
         <defs>
           <linearGradient id="sw2OceanBg" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#084c61" />
-            <stop offset="32%" stopColor="#0b3954" />
-            <stop offset="70%" stopColor="#061d38" />
-            <stop offset="100%" stopColor="#020817" />
+            <stop offset="0%" stopColor="#0c5472" />
+            <stop offset="32%" stopColor="#0b3e63" />
+            <stop offset="68%" stopColor="#09294c" />
+            <stop offset="100%" stopColor="#071630" />
           </linearGradient>
 
           <linearGradient id="sw2SunBeam" x1="15%" y1="0%" x2="45%" y2="100%">
-            <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.22" />
-            <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#bae6fd" stopOpacity="0.28" />
+            <stop offset="55%" stopColor="#38bdf8" stopOpacity="0.09" />
             <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
           </linearGradient>
 
           <linearGradient id="sw2CliffGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#1e293b" />
-            <stop offset="55%" stopColor="#0f172a" />
-            <stop offset="100%" stopColor="#020617" />
+            <stop offset="0%" stopColor="#293548" />
+            <stop offset="55%" stopColor="#162033" />
+            <stop offset="100%" stopColor="#09101f" />
           </linearGradient>
 
           <linearGradient id="sw2SandGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#3b3428" />
-            <stop offset="48%" stopColor="#26221b" />
-            <stop offset="100%" stopColor="#090d16" />
+            <stop offset="0%" stopColor="#4b4233" />
+            <stop offset="48%" stopColor="#312b22" />
+            <stop offset="100%" stopColor="#141824" />
           </linearGradient>
 
           <radialGradient id="sw2DryAirGlow" cx="56%" cy="52%" r="60%">
@@ -91,31 +91,41 @@ export const ShipwreckV2Background = memo(({
           </clipPath>
         </defs>
 
-        {/* 1. Deep Ocean Gradient & Sunlit Rays */}
+        {/* 1. Open Deep Ocean Gradient & Sunlit Rays */}
         <rect x="0" y="0" width={SW2_WORLD_WIDTH} height={SW2_WORLD_HEIGHT} fill="url(#sw2OceanBg)" />
-        <polygon points="48,0 124,0 194,255 86,255" fill="url(#sw2SunBeam)" />
-        <polygon points="205,0 288,0 345,220 232,220" fill="url(#sw2SunBeam)" />
+        <polygon points="18,0 76,0 132,330 56,330" fill="url(#sw2SunBeam)" />
+        <polygon points="116,0 184,0 228,280 144,280" fill="url(#sw2SunBeam)" />
 
         {/* Distant Reef Ridge */}
         <path
-          d={`M 0 210 Q 72 175 154 200 Q 238 222 315 162 L ${SW2_WORLD_WIDTH} 126 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} L 0 ${SW2_WORLD_HEIGHT} Z`}
-          fill="#041328"
-          opacity="0.78"
+          d={`M 0 285 Q 52 248 112 276 Q 170 296 226 228 L ${SW2_WORLD_WIDTH} 178 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} L 0 ${SW2_WORLD_HEIGHT} Z`}
+          fill="#0a203b"
+          opacity="0.75"
         />
 
-        {/* 2. Right Abyssal Canyon Cliff Wedging the Raised Bow */}
+        {/* 2. Steep Right Canyon Spire Supporting the Vertical Bow */}
         <path
-          d={`M 236 ${SW2_WORLD_HEIGHT} L 248 258 L 266 210 L 288 164 L 306 118 L ${SW2_WORLD_WIDTH} 96 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} Z`}
+          d={`M 176 ${SW2_WORLD_HEIGHT} L 184 316 L 194 252 L 204 198 L 214 148 L ${SW2_WORLD_WIDTH} 122 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} Z`}
           fill="url(#sw2CliffGrad)"
-          stroke="#334155"
+          stroke="#475569"
           strokeWidth="1.4"
         />
 
-        {/* 3. Seabed Trench Under the Stern */}
+        {/* 3. Sandy Seabed Trench Under the Stern & Witch */}
         <path
-          d={`M -4 290 Q 82 272 158 302 Q 232 322 314 300 L ${SW2_WORLD_WIDTH + 4} 314 L ${SW2_WORLD_WIDTH + 4} ${SW2_WORLD_HEIGHT + 4} L -4 ${SW2_WORLD_HEIGHT + 4} Z`}
+          d={`M -4 374 Q 54 352 114 382 Q 168 402 228 380 L ${SW2_WORLD_WIDTH + 4} 390 L ${SW2_WORLD_WIDTH + 4} ${SW2_WORLD_HEIGHT + 4} L -4 ${SW2_WORLD_HEIGHT + 4} Z`}
           fill="url(#sw2SandGrad)"
         />
+
+        {/* Exterior Barnacles & Seabed Reef Clusters near stern/keel */}
+        <g opacity="0.88">
+          <ellipse cx="42" cy="368" rx="9" ry="5" fill="#475569" stroke="#94a3b8" strokeWidth="0.9" />
+          <path d="M 38 367 L 40 361 L 43 367 Z M 43 367 L 46 360 L 49 367 Z" fill="#cbd5e1" />
+          <ellipse cx="182" cy="322" rx="10" ry="6" fill="#475569" stroke="#94a3b8" strokeWidth="0.9" />
+          <path d="M 177 321 L 180 314 L 183 321 Z M 183 321 L 186 315 L 189 321 Z" fill="#e2e8f0" />
+          <path d="M 148 395 Q 144 385 147 377 Q 150 385 151 395 Z" fill="#0d9488" />
+          <path d="M 62 394 Q 58 384 61 376 Q 64 384 65 394 Z" fill="#14b8a6" />
+        </g>
 
         {/* 4. Rotated Galleon Outer Hull PNG */}
         <g transform={`translate(${SW2_CENTER.x} ${SW2_CENTER.y}) rotate(${SW2_TILT_DEG})`}>

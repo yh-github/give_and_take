@@ -15,6 +15,8 @@ export interface CaveVisibilityProps {
   yScale?: number | null;
   bottomExtensionUnits?: number;
   lighting?: Partial<LightingSettings>;
+  hullDarknessPolygon?: string | null;
+  alwaysLitPolygons?: ReadonlyArray<{ points: string; fill: string }>;
 }
 
 const CaveVisibility = ({
@@ -29,7 +31,9 @@ const CaveVisibility = ({
   worldHeight = null,
   yScale = null,
   bottomExtensionUnits = 0,
-  lighting = {}
+  lighting = {},
+  hullDarknessPolygon = null,
+  alwaysLitPolygons = []
 }: CaveVisibilityProps) => {
   const {
     radius = 50,
@@ -52,7 +56,7 @@ const CaveVisibility = ({
   
   // Torch flicker
   const flicker = (Math.sin(gameTime * 10) * 0.8 + Math.sin(gameTime * 7) * 0.5) * flickerIntensity;
-  const currentRadius = radius + flicker;
+  const currentRadius = radius > 0 ? Math.max(1, radius + flicker) : 0;
   
   const pointsString = React.useMemo(() => polygon ? polygon.map(p => `${p.x},${p.y}`).join(' ') : '', [polygon]);
   const extraPaths = React.useMemo(
@@ -100,8 +104,24 @@ const CaveVisibility = ({
         ))}
 
         <mask id="caveMask">
-          {/* Base: show darkness everywhere */}
-          <rect x="0" y="0" width={effectiveWidth} height={totalHeight} fill="white" />
+          {hullDarknessPolygon ? (
+            <>
+              {/* Outside sunken hull: light ambient deep-water veil so exterior matches Under the Sea */}
+              <rect x="0" y="0" width={effectiveWidth} height={totalHeight} fill="#242424" />
+              {/* Flooded ship hull interior: murky darkness */}
+              <polygon points={hullDarknessPolygon} fill="white" filter="url(#visibilityBlur)" />
+              {alwaysLitPolygons.map((poly, idx) => (
+                <polygon
+                  key={`always-lit-${idx}`}
+                  points={poly.points}
+                  fill={poly.fill}
+                  filter="url(#visibilityBlur)"
+                />
+              ))}
+            </>
+          ) : (
+            <rect x="0" y="0" width={effectiveWidth} height={totalHeight} fill="white" />
+          )}
 
           {/* Explored territory layer: Easy clears darkness, Normal/Hard keeps dim fog-of-war, Expert clears nothing */}
           {darknessMode !== 'darkness' && exploredPolygons.map((pts, idx) => (
@@ -127,7 +147,7 @@ const CaveVisibility = ({
             ) : null
           ))}
 
-          {pointsString && (
+          {pointsString && currentRadius > 0 && (
             <polygon 
               points={pointsString} 
               fill="url(#torchMaskGrad)" 
@@ -159,7 +179,7 @@ const CaveVisibility = ({
           />
         ) : null
       ))}
-      {pointsString && (
+      {pointsString && currentRadius > 0 && ambientOpacity > 0 && (
         <polygon 
           points={pointsString} 
           fill={ambientColor}

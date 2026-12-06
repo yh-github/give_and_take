@@ -17,6 +17,11 @@ import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } f
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
+import {
+  AIR_POCKET_POLYGON_V2,
+  SHIPWRECK_V2_HULL_POLYGON,
+  SHIPWRECK_V2_STERN_LIGHT_POLYGON
+} from '../levels/shipwreck_v2/geometry.ts';
 import { NinjaGardenOverlay, type NinjaGardenOverlayProps } from '../levels/ninja_garden/components.tsx';
 import { GARDEN_SCREENS, getNinjaGardenObstacleSegments } from '../levels/ninja_garden/data.ts';
 import {
@@ -492,15 +497,38 @@ export function WorldViewport({
     : (!debugMode && level.id === 'shipwreck_v2')
       ? {
           ...lightingSettings,
-          radius: 38 + lanternfishLightCount * 12,
-          blur: 0.85,
+          radius: typeof lightingSettings.radius === 'number'
+            ? lightingSettings.radius
+            : (lanternfishLightCount > 0 ? 42 + lanternfishLightCount * 14 : 0),
+          blur: 1.35,
           darknessColor: '#020817',
-          darknessOpacity: 0.82,
+          darknessOpacity: 0.74,
           ambientColor: '#22d3ee',
-          ambientOpacity: 0.03,
-          flickerIntensity: 0.1
+          ambientOpacity: lanternfishLightCount > 0 ? 0.05 : 0,
+          flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
         }
       : lightingSettings;
+
+  const hullDarknessPolygon = useMemo(() => (
+    level.id === 'shipwreck_v2' && !debugMode
+      ? SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ')
+      : null
+  ), [level.id, debugMode]);
+
+  const shipwreckV2AlwaysLitPolygons = useMemo(() => (
+    level.id === 'shipwreck_v2' && !debugMode
+      ? [
+          {
+            points: AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' '),
+            fill: 'black'
+          },
+          {
+            points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
+            fill: '#4a4a4a'
+          }
+        ]
+      : []
+  ), [level.id, debugMode]);
 
   const caveVisibilityWorldWidth = useIsotropic ? worldWidth : null;
   const caveVisibilityWorldHeight = useIsotropic
@@ -591,6 +619,8 @@ export function WorldViewport({
           yScale={yScale}
           bottomExtensionUnits={level.id === 'underground' ? 45 : 0}
           lighting={effectiveCaveLighting}
+          hullDarknessPolygon={hullDarknessPolygon}
+          alwaysLitPolygons={shipwreckV2AlwaysLitPolygons}
         />
       )}
 

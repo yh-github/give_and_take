@@ -107,6 +107,7 @@ import {
   AIR_POCKET_Y_V2,
   SHIPWRECK_V2_AIR_BOUNCE_POS,
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
+  SHIPWRECK_V2_CAMP_POS,
   isInShipwreckV2AirPocket,
   shipPctToWorld
 } from '../levels/shipwreck_v2/geometry.ts';
@@ -540,9 +541,10 @@ export function GameInstance({
     if (level.id === 'shipwreck_v2' && !debugMode) {
       const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
       if (pPos && isInShipwreckV2AirPocket(pPos.x, pPos.y)) {
-        return 58;
+        return 56;
       }
-      return 38 + getHeldLanternfishLightCount(inventory) * 12;
+      const heldLanterns = getHeldLanternfishLightCount(inventory);
+      return heldLanterns > 0 ? 42 + heldLanterns * 14 : 0;
     }
     return lightingSettings?.radius || lightingSettings?.torchRadius || 50;
   }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id, inventory, tempPlayerPos, pathHistory]);
@@ -576,6 +578,7 @@ export function GameInstance({
 
   const polyPoints = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return null;
+    if (activeTorchRadius <= 0) return null;
     const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
     if (!pPos) return null;
     return getVisibilityPolygon(pPos, obstacleSegments, activeTorchRadius, yScale);
@@ -607,10 +610,17 @@ export function GameInstance({
     }
     if (level.id === 'shipwreck_v2') {
       sources.push({
+        id: 'stern_breach_sunlight',
+        x: SHIPWRECK_V2_CAMP_POS.x,
+        y: SHIPWRECK_V2_CAMP_POS.y,
+        radius: 44,
+        ambientColor: '#38bdf8'
+      });
+      sources.push({
         id: 'bow_air_pocket',
         x: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.x,
         y: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.y,
-        radius: 34,
+        radius: 36,
         ambientColor: '#fde68a'
       });
       wildLightSources.forEach((wl, idx) => {
@@ -627,7 +637,7 @@ export function GameInstance({
   }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers, wildLightSources]);
 
   const extraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
-    if (!polyPoints || extraLightSources.length === 0) return [];
+    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || extraLightSources.length === 0) return [];
     return extraLightSources.map(src => ({
       id: src.id,
       x: src.x,
@@ -636,28 +646,30 @@ export function GameInstance({
       ambientColor: src.ambientColor,
       polygon: getVisibilityPolygon({ x: src.x, y: src.y }, obstacleSegments, src.radius, yScale)
     }));
-  }, [polyPoints, extraLightSources, obstacleSegments, yScale]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources, obstacleSegments, yScale]);
+
+  const entityDetectRadius = (level.id === 'shipwreck_v2' && activeTorchRadius <= 0) ? 15 : activeTorchRadius;
 
   const visibleEntitiesSet = useMemo(() => {
-    if (!polyPoints || !puzzle) return null;
+    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return null;
     const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
     if (!pPos) return null;
     return computeVisibleEntitiesSet({
       puzzleEntities: puzzle.puzzleEntities,
       playerPos: pPos,
       obstacleSegments,
-      torchRadius: activeTorchRadius,
+      torchRadius: entityDetectRadius,
       yScale,
       levelId: level.id,
       hasPickaxe: Boolean(level.mechanics.hasPickaxe),
       caveWallVertices: CAVE_WALL_VERTICES,
       extraLightSources
     });
-  }, [polyPoints, puzzle, tempPlayerPos, pathHistory, obstacleSegments, yScale, activeTorchRadius, level.mechanics.hasPickaxe, level.id, extraLightSources]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, level.mechanics.hasPickaxe, level.id, extraLightSources]);
 
   const visibleBraziersSet = useMemo(() => {
     const braziers = puzzle?.geometry?.braziers;
-    if (!polyPoints || !puzzle || !braziers || braziers.length === 0) return null;
+    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || !braziers || braziers.length === 0) return null;
     const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
     if (!pPos) return null;
     const asEntities = braziers.map(b => ({
@@ -673,17 +685,17 @@ export function GameInstance({
       puzzleEntities: asEntities,
       playerPos: pPos,
       obstacleSegments,
-      torchRadius: activeTorchRadius,
+      torchRadius: entityDetectRadius,
       yScale,
       levelId: level.id,
       hasPickaxe: false,
       caveWallVertices: CAVE_WALL_VERTICES,
       extraLightSources
     });
-  }, [polyPoints, puzzle, tempPlayerPos, pathHistory, obstacleSegments, yScale, activeTorchRadius, level.id, extraLightSources]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, level.id, extraLightSources]);
 
   const visibleCampItemsSet = useMemo(() => {
-    if (!polyPoints || !puzzle || campItems.length === 0 || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') {
+    if (!puzzle || campItems.length === 0 || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') {
       return null;
     }
     const worldCampItems = campItems.filter(ci => !isCampChestItem(level.id, ci));
@@ -703,14 +715,14 @@ export function GameInstance({
       puzzleEntities: asEntities,
       playerPos: pPos,
       obstacleSegments,
-      torchRadius: activeTorchRadius,
+      torchRadius: entityDetectRadius,
       yScale,
       levelId: level.id,
       hasPickaxe: false,
       caveWallVertices: CAVE_WALL_VERTICES,
       extraLightSources
     });
-  }, [polyPoints, puzzle, campItems, tempPlayerPos, pathHistory, obstacleSegments, yScale, activeTorchRadius, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources]);
+  }, [puzzle, campItems, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources]);
 
   useEffect(() => {
     if (!puzzle || caveDarknessMode === 'darkness' || !polyPoints || polyPoints.length < 3) return;
@@ -1571,18 +1583,16 @@ export function GameInstance({
       if (isSw2) {
         type = 'blowfish';
         isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
-        const useUpperDeck = customY !== undefined ? customY < 60 : Math.random() < 0.42;
-        const laneV = useUpperDeck ? 52 : 68;
-        const leftU = useUpperDeck ? 21 : 19;
-        const rightU = useUpperDeck ? 57 : 72;
-        const leftPt = shipPctToWorld(leftU, laneV);
-        const rightPt = shipPctToWorld(rightU, laneV);
+        // Cruise OUTSIDE the ship around the barnacles & Sea Witch and into the first 1-2 stern rooms
+        const outerLane = customY !== undefined ? customY < 60 : Math.random() < 0.5;
+        const leftPt = outerLane ? shipPctToWorld(6, 58) : shipPctToWorld(9, 74);
+        const rightPt = outerLane ? shipPctToWorld(33, 67) : shipPctToWorld(35, 69);
         startX = isRight ? leftPt.x : rightPt.x;
         endX = isRight ? rightPt.x : leftPt.x;
         startY = isRight ? leftPt.y : rightPt.y;
         endY = isRight ? rightPt.y : leftPt.y;
         yPos = startY;
-        speed = 18 + Math.random() * 6;
+        speed = 16 + Math.random() * 5;
       } else {
         yPos =
           customY !== undefined

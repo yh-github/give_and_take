@@ -230,7 +230,7 @@ export function getSurfaceSwimDurationMs(
 export function getOutOfAirDropBounds(
   level: Pick<LevelDefinition, 'id'> | null | undefined
 ): { min: number; max: number } {
-  if (level?.id === 'shipwreck_v2') return { min: 190, max: 280 };
+  if (level?.id === 'shipwreck_v2') return { min: 210, max: 350 };
   return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 24, max: 88 };
 }
 

@@ -177,7 +177,7 @@ export function generateShipwreckV2Layout(
   for (let c = 0; c < cols; c++) {
     const uLeft = DECK_COL_BOUNDS_PCT[c];
     const uRight = DECK_COL_BOUNDS_PCT[c + 1];
-    const uMid = (uLeft + uRight) * 0.5;
+    const uMid = c === 3 ? 65.0 : (uLeft + uRight) * 0.5;
     const hatchHalf = 2.9; // ~14.2 world units clear
     const eKey = `0,${c}-1,${c}`;
 
@@ -256,10 +256,10 @@ export function generateShipwreckV2Layout(
     const vBot = DECK_ROW_BOUNDS_PCT[rd.r + 1];
     const vMid = (vTop + vBot) * 0.5;
 
-    const u1 = uLeft + 2.8;
-    const v1 = vMid - 1.4;
-    const u2 = uRight - 2.8;
-    const v2 = vMid + 1.6;
+    const u1 = rd.r === 1 && rd.c === 3 ? 63.2 : uLeft + 2.8;
+    const v1 = rd.r === 1 && rd.c === 3 ? 69.2 : vMid - 1.4;
+    const u2 = rd.r === 1 && rd.c === 3 ? 67.2 : uRight - 2.8;
+    const v2 = rd.r === 1 && rd.c === 3 ? 71.2 : vMid + 1.6;
     const p1 = shipPctToWorld(u1, v1);
     const p2 = shipPctToWorld(u2, v2);
     slots.push(
@@ -288,9 +288,9 @@ export function generateShipwreckV2Layout(
     );
   }
 
-  // 2 Exterior seabed slots (outside stern reef & beneath keel) for subtle outside presence
-  const extStern = shipPctToWorld(12.0, 50.0);
-  const extKeel = shipPctToWorld(42.0, 86.0);
+  // 2 Exterior barnacle/seabed spots outside stern & lower keel for subtle outside presence
+  const extStern = shipPctToWorld(11.5, 50.0);
+  const extKeel = shipPctToWorld(38.0, 83.0);
   slots.push(
     {
       roomKey: 'ext_stern',
@@ -299,7 +299,7 @@ export function generateShipwreckV2Layout(
       zone: 1,
       x: extStern.x,
       y: extStern.y,
-      uPct: 12.0,
+      uPct: 11.5,
       vPct: 50.0,
       isPrimary: false,
       isExterior: true
@@ -311,8 +311,8 @@ export function generateShipwreckV2Layout(
       zone: 1,
       x: extKeel.x,
       y: extKeel.y,
-      uPct: 42.0,
-      vPct: 86.0,
+      uPct: 38.0,
+      vPct: 83.0,
       isPrimary: false,
       isExterior: true
     }
@@ -320,7 +320,7 @@ export function generateShipwreckV2Layout(
 
   // Sea Witch hovers right OUTSIDE the shattered stern breach
   const witchPos = shipPctToWorld(10.5, 66.0);
-  const goalPos = shipPctToWorld(67.2, 49.0);
+  const goalPos = shipPctToWorld(69.5, 48.0);
 
   return {
     geometry: {

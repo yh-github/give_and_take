@@ -124,7 +124,9 @@ export function Hero({
             isDrowning
               ? 'bg-indigo-950 border-2 border-rose-400 shadow-[0_0_24px_rgba(244,63,94,0.95)] animate-drown-limp'
               : isTransformed 
-                ? 'bg-cyan-400 border-2 border-cyan-100 shadow-[0_0_15px_rgba(34,211,238,0.8)]' 
+                ? (level.id === 'shipwreck_v2' && lanternfishLightCount === 0
+                    ? 'bg-cyan-500 border-2 border-cyan-200'
+                    : 'bg-cyan-400 border-2 border-cyan-100 shadow-[0_0_15px_rgba(34,211,238,0.8)]')
                 : isSubmerged 
                   ? `bg-teal-700 border-2 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.9)] ${isHeavy ? 'ring-2 ring-amber-400/90' : ''}` 
                   : level.mechanics.hasAir 
