@@ -41,6 +41,12 @@ import {
   normalizeSettingsForLevel,
   saveSettingsForLevel
 } from '../logic/levelSettings.ts';
+import {
+  checkForAppUpdate,
+  getPwaUpdateState,
+  subscribePwaUpdateState,
+  type PwaUpdateState
+} from '../logic/pwaUpdates.ts';
 import type {
   ActiveGameSettings,
   DeepCaveKnobKey,
@@ -332,8 +338,11 @@ export function GameMenu({
   const [showAdvancedUnderground, setShowAdvancedUnderground] = useState(false);
   const [showAdvancedSea, setShowAdvancedSea] = useState(false);
   const [showAdvancedRiver, setShowAdvancedRiver] = useState(false);
+  const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>(() => getPwaUpdateState());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const levelDraftsRef = useRef<Record<string, ActiveGameSettings>>({});
+
+  useEffect(() => subscribePwaUpdateState(setPwaUpdateState), []);
 
   const resolvedDeepCaveSettings: DeepCaveSettings = normalizeDeepCaveSettings(
     menuSettings.deepCaveSettings || DEFAULT_DEEP_CAVE_SETTINGS
@@ -1215,11 +1224,46 @@ export function GameMenu({
                 {dict.resetDefaults}
               </button>
 
-              <div
-                data-testid="debug-game-version"
-                className="text-center text-xs text-stone-500 font-mono pt-2 border-t border-stone-700/60"
-              >
-                {GAME_VERSION}
+              <div className="pt-2 border-t border-stone-700/60 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    data-testid="debug-game-version"
+                    className="text-xs text-stone-400 font-mono"
+                  >
+                    {GAME_VERSION}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="check-updates-btn"
+                    disabled={pwaUpdateState.status === 'checking' || pwaUpdateState.status === 'updating'}
+                    onClick={() => {
+                      void checkForAppUpdate({ manual: true });
+                    }}
+                    className="text-xs font-sans font-bold px-3 py-1.5 rounded-lg bg-stone-700 hover:bg-stone-600 text-amber-300 border border-stone-600 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {pwaUpdateState.status === 'checking'
+                      ? (dict.updateChecking || 'Checking for updates...')
+                      : (dict.checkForUpdates || '🔄 Check for Updates')}
+                  </button>
+                </div>
+                {pwaUpdateState.status !== 'idle' && (
+                  <div
+                    data-testid="pwa-update-status"
+                    className="text-[11px] font-sans text-stone-400 text-end"
+                  >
+                    {pwaUpdateState.status === 'checking'
+                      ? (dict.updateChecking || 'Checking for updates...')
+                      : pwaUpdateState.status === 'up-to-date'
+                        ? (dict.updateUpToDate || '✓ Up to date')
+                        : pwaUpdateState.status === 'updating'
+                          ? (dict.updateApplying || '⬇️ Updating — reloading...')
+                          : pwaUpdateState.status === 'offline'
+                            ? (dict.updateOffline || 'Offline — cannot check')
+                            : pwaUpdateState.status === 'unavailable'
+                              ? (dict.updateUnavailable || 'Auto-update active in installed app')
+                              : (dict.updateError || 'Update check failed')}
+                  </div>
+                )}
               </div>
             </div>
             <div className="px-5 sm:px-6 pb-4 pt-2 border-t border-stone-700/70 shrink-0 flex justify-center">

@@ -113,6 +113,13 @@ export interface TranslationDictionary {
   saveVersionMismatch: string;
   or: string;
   advancedDebug?: string;
+  checkForUpdates?: string;
+  updateChecking?: string;
+  updateUpToDate?: string;
+  updateApplying?: string;
+  updateOffline?: string;
+  updateUnavailable?: string;
+  updateError?: string;
   lighting: string;
   specialVision: string;
   radius: string;

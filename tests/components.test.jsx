@@ -12,6 +12,12 @@ import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
 import { SpriteIcon, SvgEmbeddedSprite } from '../src/components/sprites/SpriteIcon.tsx';
 import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
 import { getDefaultSettingsForLevel, getSavedSettingsForLevel } from '../src/logic/levelSettings.ts';
+import {
+  attachPwaRegistration,
+  checkForAppUpdate,
+  getPwaUpdateState,
+  resetPwaUpdateMonitorForTests
+} from '../src/logic/pwaUpdates.ts';
 
 describe('GUI Component & Integration Tests', () => {
   beforeEach(() => {
@@ -22,6 +28,8 @@ describe('GUI Component & Integration Tests', () => {
   afterEach(() => {
     cleanup();
     localStorage.clear();
+    resetPwaUpdateMonitorForTests();
+    vi.restoreAllMocks();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
@@ -693,5 +701,51 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.getByTestId('preset-btn-hard').getAttribute('data-filled')).toBe('true');
     expect(screen.getByTestId('preset-btn-expert').getAttribute('data-filled')).toBe('false');
     expect(screen.queryByTestId('deep-cave-custom-badge')).toBeNull();
+  });
+
+  it('checks for PWA updates manually from the Debug menu and throttles automatic foreground checks', async () => {
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const reg = { installing: null, waiting: null, update: updateMock };
+    attachPwaRegistration(reg, '/sw.js');
+    expect(getPwaUpdateState().status).toBe('up-to-date');
+
+    // Immediate automatic foreground check is throttled within 60s
+    await checkForAppUpdate({ manual: false });
+    expect(updateMock).not.toHaveBeenCalled();
+
+    // Advancing 61s allows an automatic foreground visibility check
+    await act(async () => {
+      vi.advanceTimersByTime(61_000);
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    expect(updateMock).toHaveBeenCalledTimes(1);
+
+    // Clicking "Check for Updates" inside Debug menu runs immediately (bypasses throttle)
+    render(<App />);
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('⚙️'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('open-advanced-debug-btn'));
+    });
+
+    const checkBtn = screen.getByTestId('check-updates-btn');
+    expect(checkBtn).toBeDefined();
+
+    reg.waiting = {};
+    await act(async () => {
+      fireEvent.click(checkBtn);
+      await Promise.resolve();
+    });
+    expect(updateMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('pwa-update-status').textContent).toBe(STRINGS.he.updateApplying);
   });
 });
