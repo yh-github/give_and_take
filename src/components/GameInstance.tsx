@@ -47,6 +47,7 @@ import {
   inferTargetZone
 } from '../logic/navigation.ts';
 import {
+  checkCollision,
   computeVisibleEntitiesSet,
   getVisibilityPolygon,
   getObstacleSegments,
@@ -109,6 +110,7 @@ import {
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
   SHIPWRECK_V2_CAMP_POS,
   isInShipwreckV2AirPocket,
+  isInsideShipwreckV2Hull,
   shipPctToWorld
 } from '../levels/shipwreck_v2/geometry.ts';
 import { createShuffleBag } from '../logic/rng.ts';
@@ -150,6 +152,7 @@ import {
   type NinjaWalkOffState
 } from '../levels/ninja_garden/components.tsx';
 import {
+  CRITTER_PERCHES,
   DEFAULT_LIT_BRAZIERS,
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
@@ -550,6 +553,7 @@ export function GameInstance({
   }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id, inventory, tempPlayerPos, pathHistory]);
 
   const caveDarknessMode: CaveDarknessMode = useMemo(() => {
+    if (level.id === 'shipwreck_v2') return 'fog';
     if (!level.mechanics.isCaveType || level.mechanics.darknessType !== 'radial') return 'darkness';
     return resolveCaveDarknessMode(
       level.id,
@@ -609,6 +613,7 @@ export function GameInstance({
       }
     }
     if (level.id === 'shipwreck_v2') {
+      const curPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
       sources.push({
         id: 'stern_breach_sunlight',
         x: SHIPWRECK_V2_CAMP_POS.x,
@@ -616,13 +621,15 @@ export function GameInstance({
         radius: 44,
         ambientColor: '#38bdf8'
       });
-      sources.push({
-        id: 'bow_air_pocket',
-        x: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.x,
-        y: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.y,
-        radius: 36,
-        ambientColor: '#fde68a'
-      });
+      if (!isTransformed || (curPos && curPos.y <= 220)) {
+        sources.push({
+          id: 'bow_air_pocket',
+          x: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.x,
+          y: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.y,
+          radius: 36,
+          ambientColor: '#fde68a'
+        });
+      }
       wildLightSources.forEach((wl, idx) => {
         sources.push({
           id: `wild_lantern_${idx}`,
@@ -634,7 +641,7 @@ export function GameInstance({
       });
     }
     return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers, wildLightSources]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers, wildLightSources, isTransformed, tempPlayerPos, pathHistory]);
 
   const extraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || extraLightSources.length === 0) return [];
@@ -806,7 +813,7 @@ export function GameInstance({
 
   const effectiveVisibleEntitiesSet = useMemo(() => {
     if (caveDarknessMode === 'darkness' || !visibleEntitiesSet) return visibleEntitiesSet;
-    if (caveDarknessMode === 'revealed') {
+    if (caveDarknessMode === 'revealed' || level.id === 'shipwreck_v2') {
       return new Set([...visibleEntitiesSet, ...exploredEntityIds]);
     }
     const entityById = new Map((puzzle?.puzzleEntities || []).map(e => [e.id, e]));
@@ -1403,7 +1410,10 @@ export function GameInstance({
       const dx = wp.x - lastP.x;
       const dy = wp.y - lastP.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const baseDuration = Math.min(800, Math.max(useIsotropic ? 180 : 250, Math.round(dist * (useIsotropic ? 14 : 35))));
+      const stepRate = level.id === 'shipwreck_v2' ? 22 : (useIsotropic ? 14 : 35);
+      const minStepMs = level.id === 'shipwreck_v2' ? 240 : (useIsotropic ? 180 : 250);
+      const maxStepMs = level.id === 'shipwreck_v2' ? 950 : 800;
+      const baseDuration = Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
       const duration = getDivingMoveDurationMs(level, baseDuration, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove);
 
       maybeTriggerWaterSplash(lastP, wp);
@@ -1582,17 +1592,23 @@ export function GameInstance({
 
       if (isSw2) {
         type = 'blowfish';
-        isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
-        // Cruise OUTSIDE the ship around the barnacles & Sea Witch and into the first 1-2 stern rooms
-        const outerLane = customY !== undefined ? customY < 60 : Math.random() < 0.5;
-        const leftPt = outerLane ? shipPctToWorld(6, 58) : shipPctToWorld(9, 74);
-        const rightPt = outerLane ? shipPctToWorld(33, 67) : shipPctToWorld(35, 69);
+        const activeSw2 = schoolsOfFishRef.current.filter(f => !isSchoolFishExpired(f, now));
+        const hasUpper = activeSw2.some(f => ((f.startX + f.endX) * 0.5) < 106);
+        const outerLane = customY !== undefined ? customY < 60 : !hasUpper;
+        isRight = forceRight !== undefined
+          ? forceRight
+          : activeSw2.length > 0
+            ? !activeSw2[0].isRight
+            : outerLane;
+        // Separated lanes: upper outside stern/barnacles vs. lower breach/first hold, swimming opposite ways
+        const leftPt = outerLane ? shipPctToWorld(5, 55) : shipPctToWorld(10, 76);
+        const rightPt = outerLane ? shipPctToWorld(28, 63) : shipPctToWorld(35, 70);
         startX = isRight ? leftPt.x : rightPt.x;
         endX = isRight ? rightPt.x : leftPt.x;
         startY = isRight ? leftPt.y : rightPt.y;
         endY = isRight ? rightPt.y : leftPt.y;
         yPos = startY;
-        speed = 16 + Math.random() * 5;
+        speed = outerLane ? 15 + Math.random() * 4 : 18 + Math.random() * 4;
       } else {
         yPos =
           customY !== undefined
@@ -1659,12 +1675,26 @@ export function GameInstance({
       spawnFish('blowfish', 62);
       spawnFish('blowfish', 88);
     } else if (level.id === 'shipwreck_v2') {
-      spawnFish('blowfish', 68, true);
+      Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
+      fishCleanupTimersRef.current = {};
+      schoolsOfFishRef.current = [];
+      setSchoolsOfFish([]);
+      spawnFish('blowfish', 52, true);
+      spawnFish('blowfish', 72, false);
     }
     const intervalId = setInterval(() => {
       spawnFish();
     }, FISH_SPAWN_INTERVAL_MS);
-    return () => { clearInterval(intervalId); timeoutIds.forEach(clearTimeout); };
+    return () => {
+      clearInterval(intervalId);
+      timeoutIds.forEach(clearTimeout);
+      Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
+      fishCleanupTimersRef.current = {};
+      if (level.id === 'shipwreck_v2') {
+        schoolsOfFishRef.current = [];
+        setSchoolsOfFish([]);
+      }
+    };
   }, [level.mechanics.hasSchoolsOfFish, level.id]);
 
   const hasActiveLanternfish =
@@ -3577,6 +3607,16 @@ export function GameInstance({
   const handleClickGardenCritter = (critter: NinjaCritterState, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
+    const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId);
+    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    if (perch) {
+      const moveDist = Math.hypot(perch.x - lastPos.x, (perch.y - lastPos.y) * GARDEN_SCREENS);
+      const heroApproachX = perch.x + (perch.x > 50 ? -6.5 : 6.5);
+      const approachPt = { x: heroApproachX, y: perch.y, depth: 3, zone: 1 };
+      setMoveDurationMs(Math.min(800, Math.max(220, Math.round(moveDist * 10))));
+      setPathHistory(prev => [...prev, approachPt]);
+      updateGardenAdaptationAt(approachPt, stateRefs.current.litBraziers);
+    }
     ninjaScatterNonceRef.current += 1;
     setNinjaCritters(prev =>
       hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id, {
@@ -3613,6 +3653,32 @@ export function GameInstance({
           isPointInVisibilityPolygon(testPt, polyPoints) ||
           extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
         if (!inLight) {
+          isValidClick = false;
+        }
+      }
+
+      if (level.id === 'shipwreck_v2' && isInsideShipwreckV2Hull(targetX, targetY)) {
+        const curPos = pathHistory[pathHistory.length - 1];
+        const testPt = { x: targetX, y: targetY * yScale };
+        const inCurrentLight =
+          Boolean(polyPoints && isPointInVisibilityPolygon(testPt, polyPoints)) ||
+          extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
+        const inExploredFog = exploredPolygons.some((polyStr) => {
+          const pts = polyStr
+            .split(' ')
+            .map((pair) => {
+              const [px, py] = pair.split(',').map(Number);
+              return { x: px, y: py };
+            })
+            .filter((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y));
+          return pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts);
+        });
+        const nearAndClear = Boolean(
+          curPos &&
+          Math.hypot(targetX - curPos.x, targetY - curPos.y) <= 26 &&
+          !checkCollision(curPos, { x: targetX, y: targetY }, wallSegments)
+        );
+        if (!inCurrentLight && !inExploredFog && !nearAndClear) {
           isValidClick = false;
         }
       }

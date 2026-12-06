@@ -503,9 +503,9 @@ export function WorldViewport({
             : (lanternfishLightCount > 0 ? 42 + lanternfishLightCount * 14 : 0),
           blur: 1.35,
           darknessColor: '#020817',
-          darknessOpacity: 0.74,
+          darknessOpacity: 0.86,
           ambientColor: '#22d3ee',
-          ambientOpacity: lanternfishLightCount > 0 ? 0.05 : 0,
+          ambientOpacity: lanternfishLightCount > 0 ? 0.10 : 0,
           flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
         }
       : lightingSettings;

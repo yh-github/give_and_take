@@ -103,6 +103,12 @@ const CaveVisibility = ({
           </radialGradient>
         ))}
 
+        {hullDarknessPolygon && (
+          <clipPath id="hullExploredClip">
+            <polygon points={hullDarknessPolygon} />
+          </clipPath>
+        )}
+
         <mask id="caveMask">
           {hullDarknessPolygon ? (
             <>
@@ -124,16 +130,20 @@ const CaveVisibility = ({
           )}
 
           {/* Explored territory layer: Easy clears darkness, Normal/Hard keeps dim fog-of-war, Expert clears nothing */}
-          {darknessMode !== 'darkness' && exploredPolygons.map((pts, idx) => (
-            pts ? (
-              <polygon
-                key={`explored-mask-${idx}`}
-                data-testid={`explored-mask-${idx}`}
-                points={pts}
-                fill={darknessMode === 'revealed' ? 'black' : '#8f8f8f'}
-              />
-            ) : null
-          ))}
+          {darknessMode !== 'darkness' && (
+            <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
+              {exploredPolygons.map((pts, idx) => (
+                pts ? (
+                  <polygon
+                    key={`explored-mask-${idx}`}
+                    data-testid={`explored-mask-${idx}`}
+                    points={pts}
+                    fill={darknessMode === 'revealed' ? 'black' : '#8f8f8f'}
+                  />
+                ) : null
+              ))}
+            </g>
+          )}
 
           {/* Cut holes where the hero's torch & lit braziers/campfire shine */}
           {extraPaths.map((src, idx) => (

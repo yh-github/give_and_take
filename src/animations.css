@@ -849,5 +849,15 @@
   animation: gardenRainFall 0.9s linear infinite;
 }
 
+@keyframes gardenPhospheneDrift {
+  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); opacity: 0.42; }
+  33% { transform: translate3d(1.6%, -1.2%, 0) scale(1.04); opacity: 0.62; }
+  66% { transform: translate3d(-1.4%, 1.3%, 0) scale(0.97); opacity: 0.5; }
+}
+.animate-garden-phosphene {
+  transform-origin: center center;
+  animation: gardenPhospheneDrift 8.5s ease-in-out infinite;
+}
+
 
 

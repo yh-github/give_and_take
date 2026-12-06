@@ -57,9 +57,13 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(bg.querySelector('image[href="./sprites/shipwreck_v2_hull.png"]')).not.toBeNull();
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
-    const lanternFishCount = screen.getAllByTestId('school-fish-blowfish').length;
-    expect(lanternFishCount).toBeGreaterThan(0);
-    expect(lanternFishCount).toBeLessThanOrEqual(2);
+    const lanternFishEls = screen.getAllByTestId('school-fish-blowfish');
+    expect(lanternFishEls.length).toBe(2);
+    const f0Left = parseFloat(lanternFishEls[0].style.left);
+    const f0Top = parseFloat(lanternFishEls[0].style.top);
+    const f1Left = parseFloat(lanternFishEls[1].style.left);
+    const f1Top = parseFloat(lanternFishEls[1].style.top);
+    expect(Math.hypot(f1Left - f0Left, f1Top - f0Top)).toBeGreaterThan(15);
     expect(AIR_POCKET_Y_V2).toBe(171);
 
     // CaveVisibility viewBox must match isotropic world dimensions (224 x 450)
@@ -79,9 +83,9 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(blockedBanner.textContent).not.toContain(STRINGS.en.airPocketBlocked);
     expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
 
-    for (let step = 0; step < 30; step++) {
+    for (let step = 0; step < 40; step++) {
       await act(async () => {
-        vi.advanceTimersByTime(450);
+        vi.advanceTimersByTime(550);
       });
     }
 
@@ -103,9 +107,9 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('sea-witch-grotto'));
     });
-    for (let step = 0; step < 30; step++) {
+    for (let step = 0; step < 40; step++) {
       await act(async () => {
-        vi.advanceTimersByTime(450);
+        vi.advanceTimersByTime(550);
       });
     }
     await act(async () => {
@@ -125,9 +129,9 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('captains-treasure'));
     });
-    for (let step = 0; step < 30; step++) {
+    for (let step = 0; step < 40; step++) {
       await act(async () => {
-        vi.advanceTimersByTime(450);
+        vi.advanceTimersByTime(550);
       });
     }
     await act(async () => {

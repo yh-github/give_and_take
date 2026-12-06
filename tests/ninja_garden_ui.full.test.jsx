@@ -40,7 +40,24 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(screen.queryByTestId('ninja-sweep-button')).toBeNull();
     expect(screen.getByTestId('ninja-rain-layer')).toBeTruthy();
     expect(container.querySelector('#ng-nocturnal-noise')).toBeTruthy();
+    expect(screen.getByTestId('ninja-phosphene-layer')).toBeTruthy();
     expect(screen.getByTestId('garden-buffalo-buffalo_1')).toBeTruthy();
+
+    // Clicking a critter commits & moves the hero up to it (just like approaching a ninja!)
+    const heroToken = screen.getByTestId('hero-bob-wrapper').parentElement;
+    expect(heroToken).toBeTruthy();
+    const heroBeforeLeft = heroToken.style.left;
+    const heroBeforeTop = heroToken.style.top;
+    const firstCritter = container.querySelector('[data-testid^="garden-critter-"]');
+    expect(firstCritter).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(firstCritter);
+      vi.advanceTimersByTime(100);
+    });
+    expect(
+      heroToken.style.left !== heroBeforeLeft || heroToken.style.top !== heroBeforeTop
+    ).toBe(true);
+    expect(firstCritter.getAttribute('data-critter-moving')).toBe('true');
 
     // Extinguish Zone 1/2/3 Tōrōs so eyes adapt cleanly into scotopic gray/muddled vision (`data-night-vision`)
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');

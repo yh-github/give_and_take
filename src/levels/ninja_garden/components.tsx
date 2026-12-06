@@ -428,10 +428,10 @@ export function FloorPickupSVG({
   const filter = isShiny
     ? (tintStyle
         ? `brightness(1.22) ${tintStyle.dropShadow}`
-        : 'brightness(0.28) saturate(0.2)')
+        : 'brightness(0.28) saturate(0.2) blur(0.8px)')
     : isWarmDirect
       ? 'brightness(1.06) saturate(1.05)'
-      : `brightness(${(0.42 + adaptRatio * 0.44).toFixed(2)}) saturate(${(0.22 + (isIlluminated ? 0.16 : 0.12)).toFixed(2)})`;
+      : `brightness(${(0.42 + adaptRatio * 0.44).toFixed(2)}) saturate(${(0.22 + (isIlluminated ? 0.16 : 0.12)).toFixed(2)}) blur(${(1.15 - adaptRatio * 0.7).toFixed(2)}px)`;
 
   return (
     <div
@@ -462,10 +462,11 @@ export function FloorPickupSVG({
   );
 }
 
-function WaterBuffaloSVG({ scaleX, isLit }: { scaleX: number; isLit: boolean }) {
+function WaterBuffaloSVG({ scaleX, isLit, adaptRatio = 0 }: { scaleX: number; isLit: boolean; adaptRatio?: number }) {
+  const blurPx = isLit ? 0 : Number((1.35 - adaptRatio * 0.85).toFixed(2));
   const filter = isLit
     ? 'brightness(1.05) saturate(1.05) drop-shadow(0 2px 5px rgba(251,191,36,0.3))'
-    : 'brightness(0.26) saturate(0.35)';
+    : `brightness(0.26) saturate(0.28) blur(${blurPx}px)`;
   return (
     <svg
       viewBox="0 0 88 60"
@@ -1203,6 +1204,29 @@ export function NinjaGardenOverlay({
   const isDarkAdapted = !heroInLight && adaptRatio >= 1;
   const leafCount = Math.round(8 + settings.windIntensity * 11);
   const hintedSpotId = hintedEntityId ? hidingSlots[hintedEntityId] : null;
+  const activeOccupiedSpotIds = new Set(
+    ninjaEntities
+      .filter(n => !foundNinjaIds.includes(n.id) && !defeated.includes(n.id))
+      .map(n => hidingSlots[n.id] || (n.hidingSpotId as string))
+  );
+
+  // Fleeting pareidolia dark mirage (~580ms shimmer in an empty unlit spot every ~4.6s)
+  let activeMirageSpot: HidingSpotSpec | null = null;
+  let mirageOpacity = 0;
+  if (!lightningActive && adaptRatio < 1 && effectiveTime > 600) {
+    const mirageWindowMs = 4600;
+    const phaseMs = effectiveTime % mirageWindowMs;
+    if (phaseMs < 580) {
+      const candidateSpots = HIDING_SPOTS.filter(
+        s => !activeOccupiedSpotIds.has(s.id) && !isPointInBrazierLight(s, brazierPolygons, GARDEN_SCREENS)
+      );
+      if (candidateSpots.length > 0) {
+        const slotIndex = Math.floor(effectiveTime / mirageWindowMs) % candidateSpots.length;
+        activeMirageSpot = candidateSpots[slotIndex];
+        mirageOpacity = Number((Math.sin((phaseMs / 580) * Math.PI) * 0.28).toFixed(2));
+      }
+    }
+  }
 
   return (
     <>
@@ -1471,7 +1495,7 @@ export function NinjaGardenOverlay({
               className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
               style={{ left: `${buf.x}%`, top: `${buf.y}%`, zIndex: Math.round(buf.y * 2.5) }}
             >
-              <WaterBuffaloSVG scaleX={buf.scaleX} isLit={isLit} />
+              <WaterBuffaloSVG scaleX={buf.scaleX} isLit={isLit} adaptRatio={adaptRatio} />
             </div>
             <div
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
@@ -1567,6 +1591,15 @@ export function NinjaGardenOverlay({
           `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg)`;
         const isNinjaClickable = peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light';
 
+        const detailBlurCss =
+          lightningActive || inBrazierLight || inSweepLight || peekPhase.state === 'exposed_light'
+            ? ''
+            : ` blur(${(1.35 - adaptRatio * 0.85).toFixed(2)}px)`;
+        const combinedNinjaFilter =
+          pose.imgFilter === 'none'
+            ? (detailBlurCss.trim() || 'none')
+            : `${pose.imgFilter}${detailBlurCss}`;
+
         return (
           <React.Fragment key={ninja.id}>
             {/* Body sprite (Y-sorted behind cover unless peeking/exposed) */}
@@ -1599,7 +1632,7 @@ export function NinjaGardenOverlay({
                 src={pose.spriteSrc}
                 alt="Hidden Ninja"
                 className="w-full h-full object-contain select-none"
-                style={{ filter: pose.imgFilter }}
+                style={{ filter: combinedNinjaFilter }}
                 draggable={false}
               />
             </div>
@@ -1911,7 +1944,31 @@ export function NinjaGardenOverlay({
         </div>
       ))}
 
-      {/* Plane 2: Atmospheric Noisy Darkness, Scotopic Gray Night Vision, Light Sweeps, Rain & Lightning (`zIndex: 185`) */}
+      {/* Fleeting Dark Pareidolia Mirage (~0.58s phantom shadow in unlit empty cover) */}
+      {activeMirageSpot && mirageOpacity > 0.02 && (
+        <div
+          data-testid="ninja-dark-mirage"
+          className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
+          style={{
+            left: `${activeMirageSpot.x}%`,
+            top: `${activeMirageSpot.y}%`,
+            width: '9cqw',
+            height: '9cqw',
+            opacity: mirageOpacity,
+            filter: 'blur(1.8px) brightness(0.28)',
+            zIndex: 184
+          }}
+        >
+          <img
+            src="./sprites/ninja_scatter_shadow.png"
+            alt=""
+            className="w-full h-full object-contain select-none"
+            draggable={false}
+          />
+        </div>
+      )}
+
+      {/* Plane 2: Atmospheric Eigengrau (#121318), Phosphene/CEV Waves, Scotopic Gray Night Vision, Rain & Lightning (`zIndex: 185`) */}
       <div
         data-testid="ninja-raycast-shadow-layer"
         data-adapt-level={adaptRatio.toFixed(2)}
@@ -1932,9 +1989,15 @@ export function NinjaGardenOverlay({
               <feColorMatrix
                 type="matrix"
                 in="turb"
-                values="0 0 0 0 0.09   0 0 0 0 0.14   0 0 0 0 0.28   0 0 0 0.35 0"
+                values="0 0 0 0 0.14   0 0 0 0 0.18   0 0 0 0 0.32   0 0 0 0.42 0"
               />
             </filter>
+
+            <pattern id="ng-phosphene-cev" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="8" cy="9" r="6" fill="none" stroke="#312e81" strokeWidth="0.6" opacity="0.28" />
+              <circle cx="17" cy="18" r="5" fill="none" stroke="#134e4a" strokeWidth="0.55" opacity="0.24" />
+              <path d="M2 20 Q12 13 22 20" fill="none" stroke="#475569" strokeWidth="0.45" opacity="0.2" />
+            </pattern>
 
             <radialGradient id="ng-cutout-black" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#000000" />
@@ -2012,19 +2075,32 @@ export function NinjaGardenOverlay({
             </mask>
           </defs>
 
-          {/* Nocturnal Raycast Atmospheric Overlay — lifts softly when eyes adjust to scotopic gray vision */}
+          {/* Eigengrau (#121318) Nocturnal Atmospheric Overlay — lifts softly when eyes adjust to scotopic gray vision */}
           <rect
             x="0"
             y="0"
             width="100"
             height="250"
-            fill="#040814"
+            fill="#121318"
             fillOpacity={
               lightningActive
                 ? 0.08
-                : Math.max(0.52, 0.9 - adaptRatio * 0.34 - restorationProgress * 0.06)
+                : Math.max(0.52, 0.91 - adaptRatio * 0.34 - restorationProgress * 0.06)
             }
             style={{ transition: lightningActive ? 'fill-opacity 60ms linear' : 'fill-opacity 900ms ease-out' }}
+            mask="url(#ng-shadow-mask)"
+          />
+
+          {/* Undulating Phosphene / Closed-Eye Visuals (CEV) Field in Unlit Darkness */}
+          <rect
+            data-testid="ninja-phosphene-layer"
+            className="animate-garden-phosphene"
+            x="0"
+            y="0"
+            width="100"
+            height="250"
+            fill="url(#ng-phosphene-cev)"
+            fillOpacity={lightningActive ? 0.04 : Math.max(0.24, 0.68 - adaptRatio * 0.36)}
             mask="url(#ng-shadow-mask)"
           />
 
