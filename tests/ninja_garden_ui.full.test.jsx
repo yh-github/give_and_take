@@ -38,6 +38,7 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(hud.textContent).not.toContain('Lantern');
     expect(hud.textContent).not.toContain('Gong');
     expect(screen.queryByTestId('ninja-sweep-button')).toBeNull();
+    expect(screen.getByTestId('ninja-garden-painted-backdrop')).toBeTruthy();
     expect(screen.getByTestId('ninja-rain-layer')).toBeTruthy();
     expect(container.querySelector('#ng-nocturnal-noise')).toBeTruthy();
     expect(screen.getByTestId('ninja-phosphene-layer')).toBeTruthy();
@@ -59,6 +60,12 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     ).toBe(true);
     expect(firstCritter.getAttribute('data-critter-moving')).toBe('true');
 
+    // Lit Tōrō casts an infinite-range warm amber reflection onto shiny Gold Koban regardless of distance!
+    const shinyPickup = screen.getByTestId('entity-pickup_2_gold_koban').querySelector('[data-testid="garden-floor-pickup"]');
+    expect(shinyPickup?.getAttribute('data-shiny')).toBe('true');
+    expect(shinyPickup?.getAttribute('data-shiny-sparkle')).toBe('true');
+    expect(shinyPickup?.getAttribute('data-reflection-tint')).toBe('amber');
+
     // Extinguish Zone 1/2/3 Tōrōs so eyes adapt cleanly into scotopic gray/muddled vision (`data-night-vision`)
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
     for (const tid of ['toro_pavilion', 'toro_gallery_mid', 'toro_summit_west']) {
@@ -73,12 +80,6 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBeGreaterThan(0);
     expect(shadowLayer.getAttribute('data-night-vision')).toBe('scotopic');
     expect(screen.getByTestId('ninja-scotopic-desaturate')).toBeTruthy();
-
-    // Unobstructed Moonlight ray still reflects across distance onto shiny Gold Koban pickup!
-    const shinyPickup = screen.getByTestId('entity-pickup_2_gold_koban').querySelector('[data-testid="garden-floor-pickup"]');
-    expect(shinyPickup?.getAttribute('data-shiny')).toBe('true');
-    expect(shinyPickup?.getAttribute('data-shiny-sparkle')).toBe('true');
-    expect(shinyPickup?.getAttribute('data-reflection-tint')).toBe('moon');
 
     // Helper: pick up a floor pickup by itemId & wait for walk
     const pickUpFloorItem = async (pickupTestId) => {

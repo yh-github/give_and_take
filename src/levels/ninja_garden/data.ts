@@ -172,7 +172,7 @@ export const entities: EntityTemplate[] = [
 ];
 
 export const TEA_PAVILION_CAMP: Point2D = { x: 14, y: 92 };
-export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 11 };
+export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 20.5 };
 
 export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
   {
@@ -437,7 +437,7 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
 ];
 
 export const LOW_COVER_PROPS: readonly LowCoverPropSpec[] = [
-  { id: 'boulder_t3_center', kind: 'boulder', terrace: 3, x: 50, y: 27, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
+  { id: 'boulder_t3_center', kind: 'boulder', terrace: 3, x: 50, y: 28.5, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
   { id: 'boulder_t2_bridge', kind: 'boulder', terrace: 2, x: 64, y: 42, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
   { id: 'reeds_t2_north', kind: 'reeds', terrace: 2, x: 34, y: 46 },
   { id: 'reeds_t2_south', kind: 'reeds', terrace: 2, x: 21, y: 63 },
@@ -488,7 +488,7 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   // --- Terrace 3 (Zone 3: Summit, y: 5..35) ---
   { id: 'spot_t3_ob_nw_left', propId: 'obelisk_t3_nw', terrace: 3, x: 31.8, y: 20.6, zone: 3, kind: 'behind', method: 'edge_peek', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t3_ob_ne_right', propId: 'obelisk_t3_ne', terrace: 3, x: 68.2, y: 20.6, zone: 3, kind: 'behind', method: 'edge_peek', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
-  { id: 'spot_t3_top_boulder', propId: 'boulder_t3_center', terrace: 3, x: 50.0, y: 25.8, zone: 3, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
+  { id: 'spot_t3_top_boulder', propId: 'boulder_t3_center', terrace: 3, x: 50.0, y: 27.3, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t3_canopy_w', propId: 'sakura_t3_west', terrace: 3, x: 19.6, y: 13.5, zone: 3, kind: 'behind', method: 'canopy_perch', peekSide: 'right', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t3_canopy_e', propId: 'sakura_t3_east', terrace: 3, x: 80.5, y: 12.6, zone: 3, kind: 'behind', method: 'canopy_perch', peekSide: 'left', eyeOffsetX: 0, eyeOffsetY: 0 },
   { id: 'spot_t3_mimic_w', propId: 'statue_t3_west', terrace: 3, x: 25.2, y: 31.0, zone: 3, kind: 'behind', method: 'statue_mimic', peekSide: 'center', eyeOffsetX: 0, eyeOffsetY: 0 },

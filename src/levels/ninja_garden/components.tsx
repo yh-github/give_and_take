@@ -790,85 +790,32 @@ function PropImage({
 
 /**
  * 2.5-Screen Moonlit Zen Garden Terraces Background (`zIndex: 0`):
- * - Terrace 3 (Summit, y: 0..35%): Moonlit Shrine Peaks & Zen Cairn Dais
- * - Terrace 2 (Middle, y: 36..67%): Raked Sand Courtyard, Koi Pond & Terracotta Gallery
- * - Terrace 1 (Lower, y: 68..100%): Tea Pavilion Entry, Honor Walkway & Ascending Stone Steps
+ * Painterly nocturnal bold-ink stone terraces matching `shipwreck_v2_hull.png`:
+ * - Terrace 3 (Summit, y: 0..35%): Misty Peaks, Moon & Carved Stone Dais (`ZEN_CAIRN_POS`)
+ * - Terrace 2 (Middle, y: 36..67%): Raked Sand Courtyard, Painted Koi Pond & Meadow Marsh
+ * - Terrace 1 (Lower, y: 68..100%): Timber Walkway (`TEA_PAVILION_CAMP`) & Stepping Stones
  */
 export function NinjaGardenBackground() {
   return (
     <div
-      className="absolute inset-0 pointer-events-none overflow-hidden select-none"
-      style={{ background: 'linear-gradient(180deg, #091020 0%, #132038 42%, #172740 100%)' }}
+      data-testid="ninja-garden-painted-backdrop"
+      className="absolute inset-0 pointer-events-none overflow-hidden select-none bg-[#0a0f1c]"
     >
-      <svg viewBox="0 0 1000 2500" preserveAspectRatio="none" className="absolute inset-0 w-full h-full opacity-92">
-        <defs>
-          <radialGradient id="ng-moon-glow" cx="50%" cy="6%" r="32%">
-            <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.28" />
-            <stop offset="55%" stopColor="#7dd3fc" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#091020" stopOpacity="0" />
-          </radialGradient>
-          <pattern id="ng-sand-ripples" width="54" height="28" patternUnits="userSpaceOnUse">
-            <path d="M0 14 Q13.5 7 27 14 T54 14" fill="none" stroke="#94a3b8" strokeWidth="1.3" opacity="0.16" />
-          </pattern>
-        </defs>
-
-        <rect width="1000" height="2500" fill="url(#ng-moon-glow)" />
-
-        {/* Distant Misty Mountain Silhouette & Moon */}
-        <path d="M0 240 Q180 95 360 185 Q520 45 690 165 Q850 85 1000 215 L1000 0 L0 0 Z" fill="#070c17" opacity="0.88" />
-        <circle cx="835" cy="96" r="40" fill="#e2e8f0" opacity="0.9" />
-        <circle cx="822" cy="88" r="33" fill="#cbd5e1" opacity="0.25" />
-
-        {/* Terrace 3 — Summit Moonstone Courtyard */}
-        <rect x="115" y="140" width="810" height="720" rx="44" fill="#1e293b" stroke="#334155" strokeWidth="4" opacity="0.62" />
-        <rect x="132" y="158" width="776" height="684" rx="36" fill="url(#ng-sand-ripples)" />
-        <ellipse cx="500" cy="275" rx="145" ry="72" fill="#25334b" stroke="#475569" strokeWidth="3.5" opacity="0.8" />
-
-        {/* Terrace 3 → 2 Retaining Wall & Central Stone Steps */}
-        <path d="M90 878 L935 878" stroke="#0f172a" strokeWidth="16" strokeLinecap="round" opacity="0.85" />
-        <path d="M90 874 L935 874" stroke="#475569" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
-        {[835, 868, 901].map((sy, idx) => (
-          <rect key={idx} x="430" y={sy} width="140" height="22" rx="6" fill="#334155" stroke="#0f172a" strokeWidth="2.5" />
-        ))}
-
-        {/* Terrace 2 — Middle Koi Pond & Terracotta Gallery */}
-        <rect x="115" y="920" width="820" height="740" rx="44" fill="#1b2638" stroke="#334155" strokeWidth="4" opacity="0.6" />
-        <rect x="132" y="938" width="786" height="704" rx="36" fill="url(#ng-sand-ripples)" />
-        <ellipse cx="500" cy="1285" rx="155" ry="88" fill="none" stroke="#cbd5e1" strokeWidth="2.2" strokeDasharray="9 7" opacity="0.16" />
-
-        {/* Terrace 2 → 1 Retaining Wall & Central Stone Steps */}
-        <path d="M90 1678 L935 1678" stroke="#0f172a" strokeWidth="16" strokeLinecap="round" opacity="0.85" />
-        <path d="M90 1674 L935 1674" stroke="#475569" strokeWidth="4" strokeLinecap="round" opacity="0.6" />
-        {[1635, 1668, 1701].map((sy, idx) => (
-          <rect key={idx} x="415" y={sy} width="150" height="22" rx="6" fill="#334155" stroke="#0f172a" strokeWidth="2.5" />
-        ))}
-
-        {/* Terrace 1 — Lower Bamboo Gate & Tea Pavilion */}
-        <rect x="165" y="1720" width="770" height="690" rx="44" fill="#1e293b" stroke="#334155" strokeWidth="4" opacity="0.62" />
-        <rect x="182" y="1738" width="736" height="654" rx="36" fill="url(#ng-sand-ripples)" />
-
-        {/* Winding Ascending Zen Stepping Stones (Terrace 1 → 2 → 3) */}
-        {[
-          [200, 2290], [285, 2210], [375, 2110], [450, 1980], [485, 1840],
-          [490, 1520], [510, 1380], [500, 1140], [500, 990],
-          [500, 740], [500, 560], [500, 410]
-        ].map(([sx, sy], i) => (
-          <ellipse key={i} cx={sx} cy={sy} rx="26" ry="15" fill="#334155" stroke="#0f172a" strokeWidth="3" opacity="0.78" />
-        ))}
-
-        {/* Tea Pavilion Left Honor Walkway */}
-        <rect x="30" y="1780" width="108" height="640" rx="22" fill="#231c1a" stroke="#44362f" strokeWidth="3.5" opacity="0.9" />
-        <line x1="50" y1="1800" x2="50" y2="2395" stroke="#78350f" strokeWidth="2.4" opacity="0.45" />
-        <line x1="118" y1="1800" x2="118" y2="2395" stroke="#78350f" strokeWidth="2.4" opacity="0.45" />
-
-        {/* Framing Bamboo Groves */}
-        {[18, 42, 956, 980].map((bx, i) => (
-          <g key={i} opacity="0.5">
-            <line x1={bx} y1="140" x2={bx + (i % 2 === 0 ? 12 : -10)} y2="2440" stroke="#0f2922" strokeWidth="11" />
-            <line x1={bx} y1="140" x2={bx + (i % 2 === 0 ? 12 : -10)} y2="2440" stroke="#1e463a" strokeWidth="4.5" />
-          </g>
-        ))}
-      </svg>
+      <img
+        src="./sprites/ninja_garden_bg.png"
+        alt="Moonlit Ninja Stone Garden Terraces"
+        className="absolute inset-0 w-full h-full object-fill select-none"
+        draggable={false}
+      />
+      {/* Subtle atmospheric moon halo tint over painted full moon */}
+      <div
+        className="absolute -translate-x-1/2 -translate-y-1/2 w-[36cqw] h-[36cqw] rounded-full pointer-events-none"
+        style={{
+          left: '73%',
+          top: '4.8%',
+          background: 'radial-gradient(circle, rgba(224,242,254,0.22) 0%, rgba(125,211,252,0.06) 45%, transparent 74%)'
+        }}
+      />
     </div>
   );
 }
@@ -1230,48 +1177,43 @@ export function NinjaGardenOverlay({
 
   return (
     <>
-      {/* Progressive Koi Pond in Terrace 2 */}
+      {/* Progressive Living Water Surface & Koi Overlay Aligned Inside the Painted Koi Pond (`Terrace 2`) */}
       <div
         data-testid="ninja-koi-pond"
         className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-        style={{ left: '28%', top: '54%', width: '25cqw', height: '19cqw', zIndex: 5 }}
+        style={{ left: '30%', top: '49.2%', width: '31cqw', height: '18.5cqw', zIndex: 5 }}
       >
         <svg viewBox="0 0 240 170" className="w-full h-full">
           <defs>
-            <radialGradient id="ng-pond-grad" cx="50%" cy="50%" r="55%">
-              <stop offset="0%" stopColor={koiRestored || restorationProgress > 0.35 ? '#0e7490' : '#0f172a'} />
-              <stop offset="75%" stopColor={koiRestored || restorationProgress > 0.35 ? '#155e75' : '#09111e'} />
-              <stop offset="100%" stopColor="#1e293b" />
+            <radialGradient id="ng-pond-glow" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#06b6d4" stopOpacity={koiRestored ? '0.32' : String((restorationProgress * 0.22).toFixed(2))} />
+              <stop offset="70%" stopColor="#0891b2" stopOpacity={koiRestored ? '0.16' : '0.04'} />
+              <stop offset="100%" stopColor="#0891b2" stopOpacity="0" />
             </radialGradient>
           </defs>
-          <path
-            d="M25 82 Q28 24 112 20 Q206 18 218 80 Q222 146 122 150 Q26 148 25 82 Z"
-            fill="url(#ng-pond-grad)"
-            stroke="#475569"
-            strokeWidth="5"
-          />
-          <g style={{ opacity: koiRestored ? 1 : 0.3 + restorationProgress * 0.7 }}>
-            <circle cx="72" cy="64" r="13" fill="#166534" stroke="#052e16" strokeWidth="2" />
-            <circle cx="165" cy="108" r="15" fill="#15803d" stroke="#052e16" strokeWidth="2" />
+          <ellipse cx="120" cy="88" rx="95" ry="56" fill="url(#ng-pond-glow)" />
+          <g style={{ opacity: koiRestored ? 1 : 0.35 + restorationProgress * 0.65 }}>
+            <circle cx="76" cy="70" r="11" fill="#166534" stroke="#052e16" strokeWidth="1.8" />
+            <circle cx="164" cy="106" r="13" fill="#15803d" stroke="#052e16" strokeWidth="1.8" />
             {(koiRestored || restorationProgress > 0.25) && (
               <>
-                <circle cx="72" cy="64" r="5" fill="#f9a8d4" />
-                <circle cx="165" cy="108" r="6" fill="#fbcfe8" />
+                <circle cx="76" cy="70" r="4.5" fill="#f9a8d4" />
+                <circle cx="164" cy="106" r="5.5" fill="#fbcfe8" />
                 <ellipse
-                  cx={110 + Math.sin(effectiveTime * 0.0012) * 28}
-                  cy={86 + Math.cos(effectiveTime * 0.0012) * 14}
+                  cx={115 + Math.sin(effectiveTime * 0.0012) * 30}
+                  cy={88 + Math.cos(effectiveTime * 0.0012) * 14}
                   rx="11"
-                  ry="5"
+                  ry="4.8"
                   fill="#fb923c"
-                  opacity="0.88"
+                  opacity="0.9"
                 />
                 <ellipse
-                  cx={140 + Math.cos(effectiveTime * 0.0009) * 22}
-                  cy={68 + Math.sin(effectiveTime * 0.0009) * 10}
+                  cx={135 + Math.cos(effectiveTime * 0.0009) * 24}
+                  cy={74 + Math.sin(effectiveTime * 0.0009) * 10}
                   rx="9"
                   ry="4"
                   fill="#fde047"
-                  opacity="0.82"
+                  opacity="0.86"
                 />
               </>
             )}
@@ -1279,12 +1221,12 @@ export function NinjaGardenOverlay({
           <ellipse
             cx="120"
             cy="88"
-            rx={32 + (effectiveTime * 0.01) % 24}
-            ry={14 + ((effectiveTime * 0.005) % 10)}
+            rx={28 + (effectiveTime * 0.01) % 26}
+            ry={12 + ((effectiveTime * 0.005) % 11)}
             fill="none"
             stroke="#67e8f9"
-            strokeWidth="1.5"
-            opacity={Math.max(0.08, restorationProgress * 0.45)}
+            strokeWidth="1.4"
+            opacity={Math.max(0.1, restorationProgress * 0.48)}
           />
         </svg>
       </div>
