@@ -2,10 +2,10 @@ import type { TranslationsMap } from './types/i18n.ts';
 
 const en = {
   menu: "Menu", restart: "↺ Restart Level", showSolution: "💡 Show Solution", generateMap: "🗺️ Generate New Map", resume: "Resume Game",
-  exportState: "💾 Export Game State", importState: "📥 Import Game State",
-  exportTitle: "Export Game State", exportDesc: "Copy this state or download the file to save or share your exact progress.",
+  exportState: "Export", importState: "Import",
+  exportTitle: "Export", exportDesc: "Copy this state or download the file to save or share your exact progress.",
   copyToClipboard: "📋 Copy to Clipboard", copied: "✓ Copied to Clipboard!", downloadFile: "💾 Download File",
-  importTitle: "Import Game State", importDesc: "Paste an exported game state (JSON) to restore your game.",
+  importTitle: "Import", importDesc: "Paste an exported game state (JSON) to restore your game.",
   loadState: "Load Game", pastePlaceholder: "Paste JSON state here...", invalidState: "Invalid game state data.",
   uploadFile: "📁 Upload File (.json)",
   continueTitle: "Continue Where You Left Off?", continueDesc: "A saved game was found from a previous session.",
@@ -53,7 +53,7 @@ const en = {
   items: { apple: 'Apple', bread: 'Bread', cheese: 'Cheese', meat: 'Meat', egg: 'Egg', gold: 'Gold', gem: 'Gem', sword: 'Sword', bug_spray: 'Poison', key: 'Key', wand: 'Wand', hat: 'Hat', bone: 'Bone', shield: 'Shield', map: 'Map', lantern: 'Lantern', compass: 'Compass', scroll: 'Scroll', ring: 'Ring', chalice: 'Chalice', flute: 'Flute', flower: 'Flower', fish: 'Fish', gold_fish: 'Goldfish', blowfish: 'Lanternfish', crystal: 'Crystal Ball', gold_nugget: 'Gold Nugget', mushroom: 'Mushroom', emerald: 'Emerald', relic: 'Relic', rope: 'Rope', pickaxe: 'Pickaxe', pearl: 'Pearl', shell: 'Shell', starfish: 'Starfish', trident: 'Trident', comb: 'Dinglehopper', mirror: 'Looking Glass', boot: 'Old Boot', locket: 'Golden Locket', pocket_watch: 'Pocket Watch', music_box: 'Music Box', mermaid_voice: 'Mermaid Song', sea_kelp: 'Glowing Kelp', doubloon: 'Gold Doubloon', anchor_key: 'Anchor Key', abyssal_pearl: 'Abyssal Pearl', crown: 'Sunken Crown', spyglass: 'Brass Spyglass', stone_token: 'Balancing Stone', sea_crown: 'Sea Crown', enchanted_trident: 'Arcane Trident', tide_orb: 'Tidecaller Orb' },
   levels: { river_crossing: 'River Crossing', underground: 'The Cave', underwater: 'Under the Sea', deep_cave: 'The Abyssal Descent', shipwreck: 'Ship Wreck', shipwreck_v2: 'Ship Wreck v2', ninja_garden: 'Ninja Stone Garden' },
   carvingCave: 'Carving the cave...',
-  difficultyPreset: 'Difficulty Preset:',
+  difficultyPreset: 'Difficulty:',
   presets: { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert', custom: 'Custom' },
   advancedSettings: 'Advanced Settings',
   knobs: {
@@ -99,10 +99,10 @@ const en = {
 
 const he: typeof en = {
   menu: "תפריט", restart: "↺ התחל מחדש", showSolution: "💡 הצג פתרון", generateMap: "🗺️ צור מפה חדשה", resume: "חזור למשחק",
-  exportState: "💾 ייצוא מצב משחק", importState: "📥 ייבוא מצב משחק",
-  exportTitle: "ייצוא מצב משחק", exportDesc: "העתק את קוד המצב או הורד את הקובץ כדי לשמור או לשתף את התקדמותך המדויקת.",
+  exportState: "ייצוא", importState: "ייבוא",
+  exportTitle: "ייצוא", exportDesc: "העתק את קוד המצב או הורד את הקובץ כדי לשמור או לשתף את התקדמותך המדויקת.",
   copyToClipboard: "📋 העתק ללוח", copied: "✓ הועתק ללוח!", downloadFile: "💾 הורד קובץ",
-  importTitle: "ייבוא מצב משחק", importDesc: "הדבק כאן קוד מצב משחק (JSON) כדי לשחזר את המשחק שלך.",
+  importTitle: "ייבוא", importDesc: "הדבק כאן קוד מצב משחק (JSON) כדי לשחזר את המשחק שלך.",
   loadState: "טען משחק", pastePlaceholder: "הדבק נתוני JSON כאן...", invalidState: "נתוני מצב משחק לא תקינים.",
   uploadFile: "📁 העלה קובץ (.json)",
   continueTitle: "להמשיך מהמקום שבו עצרת?", continueDesc: "נמצא משחק שמור מפעילות קודמת.",

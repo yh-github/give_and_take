@@ -4,4 +4,47 @@ html, body, #root {
   height: 100%;
   margin: 0;
   background-color: #1a1512;
+  color-scheme: dark;
+}
+
+.custom-scrollbar {
+  color-scheme: dark;
+  --scrollbar-thumb: #78716c;
+  --scrollbar-track: #1c1917;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: auto;
+}
+
+@supports not (scrollbar-color: auto) {
+  .custom-scrollbar {
+    scrollbar-width: auto;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+    border-radius: 9999px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid var(--scrollbar-track);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #d97706;
+  }
+}
+
+.menu-range {
+  color-scheme: dark;
+  accent-color: #f59e0b;
+  height: 0.5rem;
+  background-color: #292524;
+  border-radius: 0.5rem;
 }

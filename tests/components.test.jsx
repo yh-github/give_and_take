@@ -47,16 +47,17 @@ describe('GUI Component & Integration Tests', () => {
     // Floating eye button is removed; Lighting Settings now lives inside Menu -> Advanced / Debug
     expect(screen.queryByTitle('Lighting Settings')).toBeNull();
 
-    // Open settings menu -> language switch and auto-updated GAME_VERSION are inside the menu
+    // Open settings menu -> language switch is in the header (without "Language:" label) and GAME_VERSION is moved inside debug menu
     await act(async () => {
       fireEvent.click(gearBtn);
     });
     expect(screen.getByText(STRINGS.he.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.he.restart)).toBeDefined();
-    expect(screen.getByText(GAME_VERSION)).toBeDefined();
+    expect(screen.queryByText(STRINGS.he.language)).toBeNull();
+    expect(screen.queryByText(GAME_VERSION)).toBeNull();
     expect(GAME_VERSION).toMatch(/^v\d+\.\d+\.\d+-r\d+-[0-9a-f]+$/);
 
-    // Open Advanced / Debug from the menu
+    // Open Advanced / Debug from the menu -> GAME_VERSION lives here
     await act(async () => {
       fireEvent.click(screen.getByTestId('open-advanced-debug-btn'));
     });
@@ -64,6 +65,7 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.getByText(STRINGS.he.specialVision)).toBeDefined();
     expect(screen.getByText(STRINGS.he.radius)).toBeDefined();
     expect(screen.getByText(STRINGS.he.blur)).toBeDefined();
+    expect(screen.getByText(GAME_VERSION)).toBeDefined();
 
     // Return to main menu for the remaining assertions
     await act(async () => {
@@ -78,8 +80,10 @@ describe('GUI Component & Integration Tests', () => {
       fireEvent.click(enBtn);
     });
     expect(screen.getByText(STRINGS.en.menu)).toBeDefined();
-    expect(screen.getByText(STRINGS.en.menu)).toBeDefined();
     expect(screen.getByText(STRINGS.en.restart)).toBeDefined();
+    expect(screen.getByText('Export')).toBeDefined();
+    expect(screen.getByText('Import')).toBeDefined();
+    expect(screen.queryByText(STRINGS.en.language)).toBeNull();
     const summaryCard = screen.getByTestId('current-game-settings-summary');
     expect(summaryCard.textContent).toContain(STRINGS.en.levels.underground);
     expect(summaryCard.textContent).toContain(STRINGS.en.presets.normal);
@@ -89,10 +93,45 @@ describe('GUI Component & Integration Tests', () => {
       fireEvent.click(genMapMenuBtn);
     });
     expect(screen.getByText(STRINGS.en.settings)).toBeDefined();
-    expect(screen.getByText(STRINGS.en.minQuestChain)).toBeDefined();
+    expect(screen.queryByText(STRINGS.en.language)).toBeNull();
+    // Underground difficulty uses 1-4 star rating; other options are collapsed under Advanced Settings
+    expect(screen.getByTestId('underground-preset-easy').getAttribute('data-filled')).toBe('true');
+    expect(screen.getByTestId('underground-preset-normal').getAttribute('data-filled')).toBe('true');
+    expect(screen.getByTestId('underground-preset-hard').getAttribute('data-filled')).toBe('false');
+    expect(screen.getByTestId('underground-preset-expert').getAttribute('data-filled')).toBe('false');
+    expect(screen.queryByTestId('underground-knob-targetSteps')).toBeNull();
+    expect(screen.queryByTestId('underground-knob-numDiggers')).toBeNull();
+
+    // Clicking 3rd star (Hard) fills stars 1..3
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('underground-preset-hard'));
+    });
+    expect(screen.getByTestId('underground-preset-hard').getAttribute('data-filled')).toBe('true');
+    expect(screen.getByTestId('underground-preset-expert').getAttribute('data-filled')).toBe('false');
+
+    // Expanding Advanced Settings reveals all underground knobs including targetSteps and numDiggers
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('toggle-underground-advanced-settings'));
+    });
+    expect(screen.getByTestId('underground-knob-targetSteps')).toBeDefined();
+    expect(screen.getByTestId('underground-knob-numDiggers')).toBeDefined();
     expect(screen.getByText(STRINGS.en.diggersMemory)).toBeDefined();
     expect(screen.getByText('🇺🇸')).toBeDefined();
     expect(screen.getByText('🇮🇱')).toBeDefined();
+
+    // River Crossing also uses 1-4 star presets with other options under Advanced Settings
+    const levelSelect = screen.getByRole('combobox');
+    await act(async () => {
+      fireEvent.change(levelSelect, { target: { value: 'river_crossing' } });
+    });
+    expect(screen.getByTestId('river-preset-easy')).toBeDefined();
+    expect(screen.getByTestId('river-preset-expert')).toBeDefined();
+    expect(screen.queryByTestId('river-knob-targetSteps')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('toggle-river-advanced-settings'));
+    });
+    expect(screen.getByTestId('river-knob-targetSteps')).toBeDefined();
+    expect(screen.getByTestId('river-knob-numDiggers')).toBeDefined();
 
     // Switch back to Hebrew inside Settings view, then return to main menu
     await act(async () => {

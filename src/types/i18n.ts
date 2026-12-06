@@ -112,6 +112,7 @@ export interface TranslationDictionary {
   debugLightOverrideNote: string;
   saveVersionMismatch: string;
   or: string;
+  advancedDebug?: string;
   lighting: string;
   specialVision: string;
   radius: string;
