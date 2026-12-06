@@ -7,6 +7,11 @@ import deepCave from '../src/levels/deep_cave/index.js';
 import shipwreck from '../src/levels/shipwreck/index.js';
 import shipwreckV2 from '../src/levels/shipwreck_v2/index.ts';
 import ninjaGarden from '../src/levels/ninja_garden/index.js';
+import {
+  getDefaultSettingsForLevel,
+  getSavedSettingsForLevel,
+  saveSettingsForLevel
+} from '../src/logic/levelSettings.ts';
 
 describe('Levels Registry & Schema Regression Suite', () => {
   const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
@@ -128,6 +133,30 @@ describe('Levels Registry & Schema Regression Suite', () => {
       expect(ninjaGarden.presets.normal.ninjaCount).toBe(5);
       expect(ninjaGarden.presets.hard.ninjaCount).toBe(7);
       expect(typeof ninjaGarden.generatePuzzle).toBe('function');
+    });
+  });
+
+  describe('Per-level default and saved settings', () => {
+    it('defaults all registered levels to their Normal preset settings', () => {
+      for (const levelId of Object.keys(LEVEL_REGISTRY)) {
+        const def = getDefaultSettingsForLevel(levelId);
+        expect(def.levelId).toBe(levelId);
+        expect(def.steps).toBeGreaterThan(0);
+      }
+      expect(getDefaultSettingsForLevel('underground').deepCaveSettings?.id).toBe('normal');
+      expect(getDefaultSettingsForLevel('deep_cave').deepCaveSettings?.id).toBe('normal');
+      expect(getDefaultSettingsForLevel('underwater').steps).toBe(6);
+      expect(getDefaultSettingsForLevel('underwater').diggers).toBe(2);
+      expect(getDefaultSettingsForLevel('river_crossing').steps).toBe(5);
+      expect(getDefaultSettingsForLevel('river_crossing').diggers).toBe(1);
+    });
+
+    it('falls back to Normal when localStorage is unavailable and normalizes saved values', () => {
+      const saved = getSavedSettingsForLevel('deep_cave');
+      expect(saved.steps).toBe(8);
+      expect(saved.diggers).toBe(1);
+      // saveSettingsForLevel safely returns false in node env without localStorage
+      expect(saveSettingsForLevel(saved)).toBe(false);
     });
   });
 });

@@ -36,6 +36,11 @@ import {
   resolveNinjaGardenSettings,
   type NinjaGardenPresetId
 } from '../levels/ninja_garden/presets.ts';
+import {
+  getSavedSettingsForLevel,
+  normalizeSettingsForLevel,
+  saveSettingsForLevel
+} from '../logic/levelSettings.ts';
 import type {
   ActiveGameSettings,
   DeepCaveKnobKey,
@@ -328,6 +333,7 @@ export function GameMenu({
   const [showAdvancedSea, setShowAdvancedSea] = useState(false);
   const [showAdvancedRiver, setShowAdvancedRiver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const levelDraftsRef = useRef<Record<string, ActiveGameSettings>>({});
 
   const resolvedDeepCaveSettings: DeepCaveSettings = normalizeDeepCaveSettings(
     menuSettings.deepCaveSettings || DEFAULT_DEEP_CAVE_SETTINGS
@@ -351,56 +357,13 @@ export function GameMenu({
   const activeRiverPresetId = detectRiverPresetId(resolvedRiverSettings);
 
   const handleSelectLevel = (newLevelId: string) => {
-    if (newLevelId === 'deep_cave') {
-      const nextDeep = normalizeDeepCaveSettings(
-        menuSettings.deepCaveSettings || DEFAULT_DEEP_CAVE_SETTINGS
-      );
-      setMenuSettings({
-        ...menuSettings,
-        levelId: newLevelId,
-        steps: nextDeep.targetSteps,
-        diggers: nextDeep.numDiggers,
-        deepCaveSettings: nextDeep
-      });
-    } else if (newLevelId === 'underground') {
-      const nextUg = normalizeUndergroundSettings(DEFAULT_UNDERGROUND_SETTINGS);
-      setMenuSettings({
-        ...menuSettings,
-        levelId: newLevelId,
-        steps: nextUg.targetSteps,
-        diggers: nextUg.numDiggers,
-        deepCaveSettings: nextUg
-      });
-    } else if (newLevelId === 'underwater' || newLevelId === 'shipwreck' || newLevelId === 'shipwreck_v2') {
-      const nextSea = normalizeSeaSettings({
-        targetSteps: menuSettings.steps,
-        numDiggers: menuSettings.diggers
-      });
-      setMenuSettings({
-        ...menuSettings,
-        levelId: newLevelId,
-        steps: nextSea.targetSteps,
-        diggers: nextSea.numDiggers
-      });
-    } else if (newLevelId === 'river_crossing') {
-      const nextRiver = normalizeRiverSettings({
-        targetSteps: menuSettings.steps,
-        numDiggers: menuSettings.diggers
-      });
-      setMenuSettings({
-        ...menuSettings,
-        levelId: newLevelId,
-        steps: nextRiver.targetSteps,
-        diggers: nextRiver.numDiggers
-      });
-    } else {
-      const clampedSteps = Math.max(3, Math.min(8, Number(menuSettings.steps) || 5));
-      setMenuSettings({
-        ...menuSettings,
-        levelId: newLevelId,
-        steps: clampedSteps
-      });
-    }
+    levelDraftsRef.current[menuSettings.levelId] = normalizeSettingsForLevel(
+      menuSettings.levelId,
+      menuSettings
+    );
+    const nextSettings =
+      levelDraftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId);
+    setMenuSettings(nextSettings);
   };
 
   const handleSelectUndergroundPreset = (presetId: string) => {
@@ -683,39 +646,44 @@ export function GameMenu({
   const isWideView = menuView === 'settings' || menuView === 'lighting';
 
   const handleGenerateFromSettings = () => {
+    let nextSettings: ActiveGameSettings;
     if (menuSettings.levelId === 'deep_cave') {
-      onGenerateNew({
+      nextSettings = {
         ...menuSettings,
         steps: resolvedDeepCaveSettings.targetSteps,
         diggers: resolvedDeepCaveSettings.numDiggers,
         deepCaveSettings: resolvedDeepCaveSettings
-      });
+      };
     } else if (menuSettings.levelId === 'underground') {
-      onGenerateNew({
+      nextSettings = {
         ...menuSettings,
         steps: resolvedUndergroundSettings.targetSteps,
         diggers: resolvedUndergroundSettings.numDiggers,
         deepCaveSettings: resolvedUndergroundSettings
-      });
+      };
     } else if (
       menuSettings.levelId === 'underwater' ||
       menuSettings.levelId === 'shipwreck' ||
       menuSettings.levelId === 'shipwreck_v2'
     ) {
-      onGenerateNew({
+      nextSettings = {
         ...menuSettings,
         steps: resolvedSeaSettings.targetSteps,
-        diggers: resolvedSeaSettings.numDiggers
-      });
+        diggers: resolvedSeaSettings.numDiggers,
+        deepCaveSettings: null
+      };
     } else if (menuSettings.levelId === 'river_crossing') {
-      onGenerateNew({
+      nextSettings = {
         ...menuSettings,
         steps: resolvedRiverSettings.targetSteps,
-        diggers: resolvedRiverSettings.numDiggers
-      });
+        diggers: resolvedRiverSettings.numDiggers,
+        deepCaveSettings: null
+      };
     } else {
-      onGenerateNew(menuSettings);
+      nextSettings = normalizeSettingsForLevel(menuSettings.levelId, menuSettings);
     }
+    saveSettingsForLevel(nextSettings);
+    onGenerateNew(nextSettings);
   };
 
   return (
@@ -786,7 +754,10 @@ export function GameMenu({
             <button
               onClick={() => {
                 if (activeGameSettings) {
+                  levelDraftsRef.current = { [activeGameSettings.levelId]: activeGameSettings };
                   setMenuSettings(activeGameSettings);
+                } else {
+                  levelDraftsRef.current = {};
                 }
                 setMenuView('settings');
               }}

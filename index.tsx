@@ -4,7 +4,7 @@ import ErrorBoundary from './src/components/ErrorBoundary.tsx';
 import GameInstance from './src/components/GameInstance.tsx';
 import { SpriteIcon } from './src/components/sprites/SpriteIcon.tsx';
 import { getAutoSaveWithStatus, clearAutoSave } from './src/logic/saveState.ts';
-import { DEFAULT_UNDERGROUND_SETTINGS } from './src/levels/cave_shared/presets.ts';
+import { getSavedSettingsForLevel, saveSettingsForLevel } from './src/logic/levelSettings.ts';
 import STRINGS from './src/strings.ts';
 import type {
   ActiveGameSettings,
@@ -36,12 +36,17 @@ const App = ({ autoResumePrompt = (process.env.NODE_ENV !== 'test') }: AppProps)
   const [pendingResumeState, setPendingResumeState] = useState<SavePayload | null>(() => initialAutoSave.state);
   const [saveVersionWarning, setSaveVersionWarning] = useState(() => Boolean(initialAutoSave.versionMismatch));
   const [showResumePrompt, setShowResumePrompt] = useState(() => Boolean(initialAutoSave.state));
-  const [activeSettings, setActiveSettings] = useState<ActiveGameSettings>(() => ({
-    levelId: pendingResumeState?.levelId || 'underground',
-    steps: pendingResumeState?.targetSteps || DEFAULT_UNDERGROUND_SETTINGS.targetSteps,
-    diggers: pendingResumeState?.numDiggers ?? DEFAULT_UNDERGROUND_SETTINGS.numDiggers,
-    deepCaveSettings: pendingResumeState?.settings || DEFAULT_UNDERGROUND_SETTINGS
-  }));
+  const [activeSettings, setActiveSettings] = useState<ActiveGameSettings>(() => {
+    if (pendingResumeState) {
+      return {
+        levelId: pendingResumeState.levelId,
+        steps: pendingResumeState.targetSteps,
+        diggers: pendingResumeState.numDiggers,
+        deepCaveSettings: pendingResumeState.settings || null
+      };
+    }
+    return getSavedSettingsForLevel('underground');
+  });
   const [gameKey, setGameKey] = useState(0);
   const [lang, setLang] = useState<LanguageCode>('he');
   const [savedState, setSavedState] = useState<SavePayload | null>(() => pendingResumeState);
@@ -85,6 +90,7 @@ const App = ({ autoResumePrompt = (process.env.NODE_ENV !== 'test') }: AppProps)
   };
 
   const applyAndGenerate = (newSettings: ActiveGameSettings) => {
+    saveSettingsForLevel(newSettings);
     setActiveSettings(newSettings);
     setSavedState(null);
     setSaveVersionWarning(false);

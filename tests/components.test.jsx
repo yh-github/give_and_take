@@ -7,18 +7,21 @@ import STRINGS from '../src/strings.js';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import InventoryBar from '../src/components/InventoryBar.jsx';
 import GameEntity from '../src/components/GameEntity.jsx';
-import { GAME_VERSION } from '../src/components/GameMenu.tsx';
+import { GAME_VERSION, GameMenu } from '../src/components/GameMenu.tsx';
 import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
 import { SpriteIcon, SvgEmbeddedSprite } from '../src/components/sprites/SpriteIcon.tsx';
 import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
+import { getDefaultSettingsForLevel, getSavedSettingsForLevel } from '../src/logic/levelSettings.ts';
 
 describe('GUI Component & Integration Tests', () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
   afterEach(() => {
     cleanup();
+    localStorage.clear();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
@@ -595,5 +598,100 @@ describe('GUI Component & Integration Tests', () => {
     rerender(<CaveVisibility {...baseProps} darknessMode="darkness" />);
     expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('darkness');
     expect(screen.queryByTestId('explored-mask-0')).toBeNull();
+  });
+
+  it('defaults every level to Normal when switching in Settings and remembers last-used settings per level', async () => {
+    const onGenerateNew = vi.fn();
+    const initialSettings = getDefaultSettingsForLevel('underground');
+
+    function MenuHarness() {
+      const [menuView, setMenuView] = React.useState('settings');
+      const [menuSettings, setMenuSettings] = React.useState(initialSettings);
+      const [debugMode, setDebugMode] = React.useState(false);
+      const [lightingSettings, setLightingSettings] = React.useState({
+        radius: 50,
+        blur: 0.45,
+        darknessColor: '#080604',
+        darknessOpacity: 0.95,
+        ambientColor: '#ffaa3c',
+        ambientOpacity: 0.06,
+        flickerIntensity: 1.0
+      });
+      return (
+        <GameMenu
+          isOpen
+          onClose={() => {}}
+          menuView={menuView}
+          setMenuView={setMenuView}
+          dict={STRINGS.en}
+          lang="en"
+          levelDictionary={LEVEL_REGISTRY}
+          menuSettings={menuSettings}
+          setMenuSettings={setMenuSettings}
+          onReplay={() => {}}
+          onShowSolution={() => {}}
+          onGenerateNew={onGenerateNew}
+          isVictorious={false}
+          isDemonstrating={false}
+          isAnimatingLoot={false}
+          puzzle={null}
+          debugMode={debugMode}
+          setDebugMode={setDebugMode}
+          lightingSettings={lightingSettings}
+          setLightingSettings={setLightingSettings}
+          activeGameSettings={initialSettings}
+        />
+      );
+    }
+
+    const { unmount } = render(<MenuHarness />);
+    const levelSelect = screen.getByRole('combobox');
+
+    // Switching from underground to every other level defaults to Normal (never Custom)
+    const checks = [
+      { id: 'deep_cave', prefix: 'preset-btn', customBadge: 'deep-cave-custom-badge' },
+      { id: 'underwater', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
+      { id: 'shipwreck', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
+      { id: 'shipwreck_v2', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
+      { id: 'river_crossing', prefix: 'river-preset', customBadge: 'river-custom-badge' },
+      { id: 'ninja_garden', prefix: 'ninja-preset', customBadge: null }
+    ];
+
+    for (const chk of checks) {
+      await act(async () => {
+        fireEvent.change(levelSelect, { target: { value: chk.id } });
+      });
+      expect(screen.getByTestId(`${chk.prefix}-easy`).getAttribute('data-filled')).toBe('true');
+      expect(screen.getByTestId(`${chk.prefix}-normal`).getAttribute('data-filled')).toBe('true');
+      expect(screen.getByTestId(`${chk.prefix}-hard`).getAttribute('data-filled')).toBe('false');
+      if (chk.customBadge) {
+        expect(screen.queryByTestId(chk.customBadge)).toBeNull();
+      }
+    }
+
+    // Select Hard on deep_cave and click Generate Map -> persisted per-level
+    await act(async () => {
+      fireEvent.change(levelSelect, { target: { value: 'deep_cave' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('preset-btn-hard'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.en.genMap));
+    });
+    expect(onGenerateNew).toHaveBeenCalledTimes(1);
+    expect(getSavedSettingsForLevel('deep_cave').steps).toBe(12);
+    // Other levels remain at Normal
+    expect(getSavedSettingsForLevel('underwater').steps).toBe(6);
+
+    // Remount fresh MenuHarness and switch to deep_cave -> recalls Hard (3 stars)
+    unmount();
+    render(<MenuHarness />);
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'deep_cave' } });
+    });
+    expect(screen.getByTestId('preset-btn-hard').getAttribute('data-filled')).toBe('true');
+    expect(screen.getByTestId('preset-btn-expert').getAttribute('data-filled')).toBe('false');
+    expect(screen.queryByTestId('deep-cave-custom-badge')).toBeNull();
   });
 });
