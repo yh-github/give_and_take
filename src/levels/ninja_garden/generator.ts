@@ -91,27 +91,24 @@ export function generateNinjaGardenPuzzle(
     ];
   } else if (settings.presetId === 'hard') {
     pickups = [
-      { itemId: 'bamboo_shoot', zone: 1, isShiny: false },
       { itemId: 'gold_koban', zone: 1, isShiny: true },
-      { itemId: 'lotus_flower', zone: 2, isShiny: false },
-      { itemId: 'moon_shard', zone: 2, isShiny: true },
-      { itemId: 'incense_stick', zone: 3, isShiny: false },
-      { itemId: 'brass_mirror', zone: 3, isShiny: true }
+      { itemId: 'bamboo_shoot', zone: 2, isShiny: false },
+      { itemId: 'moon_shard', zone: 3, isShiny: true }
     ];
     sanctuaryPlans = [
       { specId: 'shrine_sakura', requires: ['bamboo_shoot'], reward: 'stone_token' },
       { specId: 'shrine_koi_basin', requires: ['incense_stick'], reward: 'stone_token' },
       { specId: 'shrine_lantern_altar', requires: ['brass_mirror'], reward: 'stone_token' },
-      { specId: 'shrine_komainu', requires: ['lotus_flower'], reward: 'stone_token' }
+      { specId: 'shrine_komainu', requires: ['brass_mirror'], reward: 'stone_token' }
     ];
     ninjaPlans = [
       { terrace: 1, requires: ['gold_koban'], reward: 'incense_stick' },
-      { terrace: 1, requires: [], reward: 'stone_token' },
+      { terrace: 1, requires: [], reward: 'lotus_flower' },
+      { terrace: 2, requires: ['lotus_flower'], reward: 'brass_mirror' },
       { terrace: 2, requires: ['moon_shard'], reward: 'gold_koban' },
-      { terrace: 2, requires: ['gold_koban'], reward: 'brass_mirror' },
-      { terrace: 2, requires: [], reward: 'stone_token' },
-      { terrace: 3, requires: ['brass_mirror'], reward: 'stone_token' },
-      { terrace: 3, requires: ['incense_stick'], reward: 'stone_token' }
+      { terrace: 2, requires: ['gold_koban'], reward: 'lotus_flower' },
+      { terrace: 3, requires: ['lotus_flower'], reward: 'brass_mirror' },
+      { terrace: 3, requires: [], reward: 'stone_token' }
     ];
   } else {
     // Normal (5 ninjas, 3 restored sanctuaries + summit cairn)
@@ -202,7 +199,7 @@ export function generateNinjaGardenPuzzle(
       y: cushion.y,
       meditateX: cushion.x,
       meditateY: cushion.y,
-      zone: spot.zone,
+      zone: 1,
       isGatekeeper: false,
       hidingSpotId: spot.id,
       hidingKind: spot.kind,
@@ -242,12 +239,12 @@ export function generateNinjaGardenPuzzle(
       rewardCount: 1,
       x: pickSpot.x,
       y: pickSpot.y,
-      zone: plan.zone,
+      zone: 1,
       isGatekeeper: false
     });
   });
 
-  // 3. Place Evocative Sanctuary Restoration Sites
+  // 3. Place Evocative Sanctuary Restoration Sites (no way blockers — all terraces open!)
   sanctuaryPlans.forEach(sPlan => {
     const spec = SANCTUARY_SPECS.find(s => s.id === sPlan.specId);
     if (!spec) return;
@@ -261,9 +258,8 @@ export function generateNinjaGardenPuzzle(
       rewardCount: sPlan.reward ? 1 : 0,
       x: spec.x,
       y: spec.y,
-      zone: spec.zone,
-      isGatekeeper: Boolean(spec.isGatekeeper),
-      unlocksZones: spec.unlocksZones
+      zone: 1,
+      isGatekeeper: false
     });
   });
 
@@ -284,7 +280,7 @@ export function generateNinjaGardenPuzzle(
     reward: null,
     x: ZEN_CAIRN_POS.x,
     y: ZEN_CAIRN_POS.y,
-    zone: 3,
+    zone: 1,
     isGoal: true,
     isGatekeeper: false
   });

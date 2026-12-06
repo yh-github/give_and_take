@@ -3433,14 +3433,6 @@ export function GameInstance({
   const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     if (ninjaFoundRef.current.includes(ninja.id) || defeated.includes(ninja.id)) return;
-    if (!unlockedZones.includes(spot.zone) && puzzle) {
-      const gk = puzzle.puzzleEntities.find(ent => ent.isGatekeeper && ent.unlocksZones?.includes(spot.zone));
-      if (gk) {
-        setAlertEntityId(gk.id);
-        scheduleTimeout(() => setAlertEntityId(prev => (prev === gk.id ? null : prev)), 1400);
-      }
-      return;
-    }
 
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const spotInLight = isPointInBrazierLight(spot, ninjaBrazierPolys, GARDEN_SCREENS);
@@ -3882,7 +3874,7 @@ export function GameInstance({
       return;
     }
 
-    if ((level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && !unlockedZones.includes(entity.zone) && !isReverseAccess) || isBlockedByTransformation) {
+    if ((level.id !== 'ninja_garden' && level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && !unlockedZones.includes(entity.zone) && !isReverseAccess) || isBlockedByTransformation) {
       // In cave levels, clicking a visible creature across a barrier with empty hands shows what it wants without moving or blocking
       if (
         level.mechanics.isCaveType &&

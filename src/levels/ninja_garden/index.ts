@@ -1,6 +1,5 @@
 import {
   entities,
-  getNinjaGardenObstacleSegments,
   items,
   mapNodes,
   sceneryNodes,
@@ -25,7 +24,6 @@ const ninjaGarden: LevelDefinition = {
     hasNinjas: true,
     hasEyeAdaptation: true
   },
-  getObstacleSegments: getNinjaGardenObstacleSegments,
   presets: NINJA_GARDEN_PRESETS,
   BackgroundComponent: NinjaGardenBackground,
   GatekeeperPropComponent: () => null,

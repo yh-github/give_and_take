@@ -118,8 +118,6 @@ export interface SanctuarySpec {
   zone: NinjaTerraceId;
   x: number;
   y: number;
-  unlocksZones?: number[];
-  isGatekeeper?: boolean;
 }
 
 export const items: ItemDefinition[] = [
@@ -191,9 +189,7 @@ export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
     emoji: '🌊',
     zone: 1,
     x: 50,
-    y: 67,
-    isGatekeeper: true,
-    unlocksZones: [2]
+    y: 67
   },
   {
     id: 'shrine_lantern_altar',
@@ -209,9 +205,7 @@ export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
     emoji: '🦁',
     zone: 2,
     x: 50,
-    y: 35,
-    isGatekeeper: true,
-    unlocksZones: [3]
+    y: 35
   }
 ];
 
@@ -477,13 +471,14 @@ function appendRectSegments(
 }
 
 export function getNinjaGardenObstacleSegments(screens: number = GARDEN_SCREENS): ObstacleSegment[] {
+  const safeScreens = typeof screens === 'number' && Number.isFinite(screens) ? screens : GARDEN_SCREENS;
   const segments: ObstacleSegment[] = [];
   for (const prop of GARDEN_PROPS) {
-    appendRectSegments(segments, prop.id, prop.x, prop.y, prop.blocker, screens);
+    appendRectSegments(segments, prop.id, prop.x, prop.y, prop.blocker, safeScreens);
   }
   for (const low of LOW_COVER_PROPS) {
     if (low.blocker) {
-      appendRectSegments(segments, low.id, low.x, low.y, low.blocker, screens);
+      appendRectSegments(segments, low.id, low.x, low.y, low.blocker, safeScreens);
     }
   }
   return segments;
@@ -559,21 +554,20 @@ export const mapNodes: MapNode[] = [
     id: `ninja_slot_${idx + 1}`,
     x: spot.x,
     y: spot.y,
-    zone: spot.zone
+    zone: 1
   })),
   ...SANCTUARY_SPECS.map(s => ({
     id: s.id,
     x: s.x,
     y: s.y,
-    zone: s.zone,
-    isGatekeeper: Boolean(s.isGatekeeper),
-    unlocksZones: s.unlocksZones
+    zone: 1,
+    isGatekeeper: false
   })),
   {
     id: 'zen_cairn',
     x: ZEN_CAIRN_POS.x,
     y: ZEN_CAIRN_POS.y,
-    zone: 3,
+    zone: 1,
     isGoal: true,
     isGoalNode: true
   }

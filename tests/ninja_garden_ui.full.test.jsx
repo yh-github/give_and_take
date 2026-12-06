@@ -113,23 +113,25 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       });
     };
 
-    // 1. Zone 1: Gather Matte Bamboo & Shiny Gold Koban, Catch Ninja 1 (Direct Stone)
+    // 1. Open Garden (zero way blockers!): pick up Terrace 2 Lotus FIRST before touching any sanctuary,
+    // plus Terrace 1 Bamboo & Gold Koban — hero never bounces to gatekeepers or gets blocked!
+    await pickUpFloorItem('entity-pickup_3_lotus_flower');
     await pickUpFloorItem('entity-pickup_1_bamboo_shoot');
     await pickUpFloorItem('entity-pickup_2_gold_koban');
+    expect(screen.queryByText(/blocked/i)).toBeNull();
     await catchNinjaInStealth('ninja_1');
     expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('1/3');
 
-    // 2. Restore Sanctuary 1 (`shrine_koi_basin` wants 🎍 Bamboo) -> unlocks Zone 2 + yields 1 stone!
+    // 2. Restore Sanctuary 1 (`shrine_koi_basin` wants 🎍 Bamboo) -> yields 1 stone!
     await tradeWithEntity('entity-shrine_koi_basin', ['🎍']);
     expect(screen.getByTestId('sanctuary-shrine_koi_basin').getAttribute('data-restored')).toBe('true');
 
-    // 3. Zone 2: Gather Matte Lotus, Catch Trader Ninja 2 (waits meditating!), trade 🪙 Koban -> 💎 Moon Shard!
-    await pickUpFloorItem('entity-pickup_3_lotus_flower');
+    // 3. Terrace 2: Catch Trader Ninja 2 (waits meditating!), trade 🪙 Koban -> 💎 Moon Shard!
     await catchNinjaInStealth('ninja_2');
     // Ninja 2 now appears in GameEntity as a meditating trader!
     await tradeWithEntity('entity-ninja_2', ['🪙']);
 
-    // 4. Restore Sanctuary 2 (`shrine_komainu` wants 💎 + 🪷) -> unlocks Zone 3, clears rain, yields 1 stone!
+    // 4. Restore Sanctuary 2 (`shrine_komainu` wants 💎 + 🪷) -> clears rain, yields 1 stone!
     await tradeWithEntity('entity-shrine_komainu', ['💎', '🪷']);
     expect(screen.getByTestId('sanctuary-shrine_komainu').getAttribute('data-restored')).toBe('true');
     expect(screen.queryByTestId('ninja-rain-layer')).toBeNull();
