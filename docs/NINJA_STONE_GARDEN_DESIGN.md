@@ -2,7 +2,7 @@
 
 **Status:** Finalized Concept & Art-Coupled Prototype Spec  
 **Target Game:** *Give and Take* (Standalone Island Sanctuary Level)  
-**Related Docs:** [GAME_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/GAME_DESIGN.md), [UNDERWATER_KRAKEN_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/UNDERWATER_KRAKEN_DESIGN.md), [cave_sprites_wiring_plan.md](file:///home/yoavh/code/antigravity/give_and_take/docs/cave_sprites_wiring_plan.md)
+**Related Docs:** [GAME_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/GAME_DESIGN.md), [DARKNESS_PERCEPTION_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/DARKNESS_PERCEPTION_DESIGN.md), [UNDERWATER_KRAKEN_DESIGN.md](file:///home/yoavh/code/antigravity/give_and_take/docs/UNDERWATER_KRAKEN_DESIGN.md), [cave_sprites_wiring_plan.md](file:///home/yoavh/code/antigravity/give_and_take/docs/cave_sprites_wiring_plan.md)
 
 ---
 
