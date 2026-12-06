@@ -516,7 +516,8 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
   const p = clamp((nowMs - spawnTime) / durationMs, 0, 1);
   const cfg = getFishChaseConfig(fish.type);
 
-  const maxSwimY = fish.type === 'blowfish' ? 96 : 66;
+  const hasLaneY = fish.endY !== undefined;
+  const maxSwimY = hasLaneY ? 440 : (fish.type === 'blowfish' ? 96 : 66);
 
   if (fish.isSpooked) {
     const spookStart = fish.spookedAt ?? spawnTime;
@@ -562,7 +563,6 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
   }
 
   const startY = fish.startY ?? fish.y;
-  const hasLaneY = fish.endY !== undefined;
   const baseY = hasLaneY ? startY + (fish.endY! - startY) * xProgress : fish.y;
   const nextY = baseY + yOffset;
 
@@ -579,11 +579,14 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
 export function createSpookedFishState(fish: SchoolFishState, nowMs: number): SchoolFishState {
   const curPos = getSchoolFishPosition(fish, nowMs);
   const cfg = getFishChaseConfig(fish.type);
+  const hasLaneY = fish.endY !== undefined;
   const prevStartX = fish.startX ?? (fish.isRight ? -12 : 112);
   const prevEndX = fish.endX ?? (fish.isRight ? 115 : -15);
-  const endX = fish.type === 'blowfish'
-    ? (fish.isRight ? 128 : -28)
-    : (fish.isRight ? 118 : -18);
+  const endX = hasLaneY
+    ? -28
+    : fish.type === 'blowfish'
+      ? (fish.isRight ? 128 : -28)
+      : (fish.isRight ? 118 : -18);
   const origVel = Math.max(4, Math.abs(prevEndX - prevStartX) / Math.max(0.5, fish.speed || 10));
   const boost = fish.isSpooked ? 1.2 : cfg.fleeSpeedMultiplier;
   const remainingDist = Math.max(1, Math.abs(endX - curPos.x));
@@ -591,7 +594,7 @@ export function createSpookedFishState(fish: SchoolFishState, nowMs: number): Sc
 
   const prevCount = fish.spookCount || 0;
   let dodgeDir = prevCount % 2 === 0 ? -1 : 1;
-  const maxSpookY = fish.type === 'blowfish' ? 95 : 62;
+  const maxSpookY = hasLaneY ? 420 : (fish.type === 'blowfish' ? 95 : 62);
   if (curPos.y < 24) dodgeDir = 1;
   else if (curPos.y > maxSpookY - 6) dodgeDir = -1;
   const nextY = Number(clamp(curPos.y + dodgeDir * cfg.fleeDodgeY, 18, maxSpookY).toFixed(2));

@@ -127,35 +127,24 @@ export function ZenCairnSVG({
       data-cairn-stones={placedCount}
       className="relative w-[15.5cqw] h-[16cqw] flex items-center justify-center pointer-events-none"
     >
-      <svg viewBox="0 0 120 130" className="w-full h-full overflow-visible drop-shadow-lg">
-        {/* Serene raked sand bed */}
-        <ellipse cx="60" cy="112" rx="48" ry="12" fill="#334155" stroke="#0f172a" strokeWidth="2.2" opacity="0.88" />
-        <ellipse cx="60" cy="112" rx="41" ry="8.5" fill="none" stroke="#94a3b8" strokeWidth="1" strokeDasharray="5 3" opacity="0.45" />
-
-        {/* Empty carved mossy plinth */}
-        <path
-          d="M22 104 Q24 94 60 93 Q96 94 98 104 L93 111 Q60 116 27 111 Z"
-          fill="#475569"
-          stroke="#0f172a"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <ellipse cx="60" cy="97" rx="31" ry="6.5" fill="#64748b" stroke="#1e293b" strokeWidth="1.8" />
-        {/* Moss accents on plinth */}
-        <path d="M27 104 Q32 97 41 103 Q33 107 27 104 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.2" />
-        <path d="M79 102 Q88 97 93 104 Q85 107 79 102 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.2" />
-
+      <img
+        src="./sprites/zen_cairn_plinth.png"
+        alt="Carved Zen Cairn Plinth"
+        className="absolute inset-x-[12%] bottom-[2%] w-[76%] h-auto object-contain select-none drop-shadow-lg"
+        draggable={false}
+      />
+      <svg viewBox="0 0 120 130" className="relative w-full h-full overflow-visible drop-shadow-lg">
         {placedCount === 0 && (
           <ellipse
             cx="60"
-            cy="97"
+            cy="95"
             rx="16"
-            ry="3.6"
-            fill="#1e293b"
+            ry="4.2"
+            fill="rgba(15,23,42,0.48)"
             stroke="#38bdf8"
             strokeWidth="1.2"
             strokeDasharray="3 2"
-            opacity="0.7"
+            opacity="0.8"
           />
         )}
 
@@ -228,39 +217,27 @@ export function MeditatingNinjaSVG({
             : 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.12) 55%, transparent 74%)'
         }}
       />
-      <svg viewBox="0 0 84 78" className="w-full h-full drop-shadow-lg">
-        {/* Woven reed cushion */}
-        <ellipse cx="42" cy="64" rx="28" ry="8" fill="#78350f" stroke="#1c110a" strokeWidth="2.5" />
-        <ellipse cx="42" cy="63" rx="23" ry="5.5" fill="#92400e" />
-        {/* Cross-legged dark shinobi robes */}
-        <path
-          d="M22 61 Q20 50 32 45 L52 45 Q64 50 62 61 Q42 66 22 61 Z"
-          fill="#1e293b"
-          stroke="#090d16"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <path d="M29 44 Q42 35 55 44 L52 57 L32 57 Z" fill="#0f172a" stroke="#090d16" strokeWidth="2.2" />
-        {/* Folded hands in calm mudra */}
-        <circle cx="42" cy="52" r="4.5" fill="#fde68a" stroke="#1c110a" strokeWidth="1.6" opacity="0.85" />
-        {/* Head + Crimson Headband */}
-        <circle cx="42" cy="27" r="14.5" fill="#1e293b" stroke="#090d16" strokeWidth="2.8" />
-        <path d="M28 24 Q42 20 56 24 L56 29 Q42 25 28 29 Z" fill="#991b1b" stroke="#1c110a" strokeWidth="1.8" />
-        <path d="M55 26 L65 23 L62 29 Z" fill="#991b1b" stroke="#1c110a" strokeWidth="1.5" />
-        {/* Calm serene eyes (closed lines) */}
-        <rect x="33" y="29" width="18" height="6" rx="3" fill="#fed7aa" stroke="#0f172a" strokeWidth="1.4" />
-        <path d="M36 32 Q38.5 33.5 41 32 M43 32 Q45.5 33.5 48 32" stroke="#1e293b" strokeWidth="1.5" strokeLinecap="round" fill="none" />
-        {/* Tiny glowing incense bowl beside cushion */}
-        <circle cx="67" cy="61" r="4.5" fill="#475569" stroke="#0f172a" strokeWidth="1.6" />
-        <circle cx="67" cy="58" r="2" fill={hasPendingTrade ? '#fbbf24' : '#67e8f9'} />
-      </svg>
+      <img
+        src="./sprites/ninja_meditating.png"
+        alt="Meditating Ninja"
+        className="w-full h-full object-contain select-none drop-shadow-lg"
+        draggable={false}
+      />
+      {/* Tiny incense status spark synced to pending trade vs calm complete */}
+      <div
+        className="absolute right-[4%] bottom-[13%] w-[1.2cqw] h-[1.2cqw] rounded-full pointer-events-none"
+        style={{
+          backgroundColor: hasPendingTrade ? '#fbbf24' : '#67e8f9',
+          boxShadow: hasPendingTrade ? '0 0 8px #fbbf24' : '0 0 7px #67e8f9'
+        }}
+      />
     </div>
   );
 }
 
 /**
- * Interactive 2.5D Garden Sanctuaries (`shrine_koi_basin`, `shrine_sakura`, `shrine_komainu`, `shrine_lantern_altar`)
- * transforming visibly when restored through Give & Take trades.
+ * Interactive 2.5D Painted Garden Sanctuaries (`shrine_koi_basin`, `shrine_sakura`, `shrine_komainu`,
+ * `shrine_lantern_altar`) switching visibly from weathered dormant stonework to luminous restored art.
  */
 export function GardenSanctuarySVG({
   shrineId,
@@ -272,91 +249,43 @@ export function GardenSanctuarySVG({
   isAlerting?: boolean;
 }) {
   const glowStyle = isDefeated
-    ? { filter: 'drop-shadow(0 0 12px rgba(103,232,249,0.55))' }
+    ? { filter: 'drop-shadow(0 0 12px rgba(103,232,249,0.58))' }
     : isAlerting
       ? { filter: 'drop-shadow(0 0 10px rgba(248,113,113,0.75))' }
       : undefined;
 
-  if (shrineId === 'shrine_koi_basin') {
-    return (
-      <div data-testid="sanctuary-shrine_koi_basin" data-restored={isDefeated ? 'true' : 'false'} className="w-[14cqw] h-[12cqw]" style={glowStyle}>
-        <svg viewBox="0 0 120 96" className="w-full h-full drop-shadow-lg">
-          {/* Carved stone basin & bridge step */}
-          <ellipse cx="60" cy="66" rx="44" ry="20" fill="#475569" stroke="#0f172a" strokeWidth="3" />
-          <ellipse cx="60" cy="63" rx="34" ry="13" fill={isDefeated ? '#0891b2' : '#1e293b'} stroke="#0f172a" strokeWidth="2" />
-          {/* Bamboo shishi-odoshi spout */}
-          <path d="M18 52 L54 34" stroke={isDefeated ? '#15803d' : '#57534e'} strokeWidth="8" strokeLinecap="round" />
-          <path d="M18 52 L54 34" stroke="#052e16" strokeWidth="8" strokeLinecap="round" fill="none" opacity="0.25" />
-          {isDefeated ? (
-            <>
-              <path d="M54 35 Q62 46 60 62" stroke="#67e8f9" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-              <ellipse cx="60" cy="63" rx="18" ry="6" fill="none" stroke="#a5f3fc" strokeWidth="1.5" opacity="0.8" />
-              <circle cx="48" cy="62" r="5" fill="#f472b6" stroke="#831843" strokeWidth="1.4" />
-            </>
-          ) : (
-            <path d="M35 62 L52 66 L68 58" stroke="#0f172a" strokeWidth="2" fill="none" opacity="0.6" />
-          )}
-        </svg>
-      </div>
-    );
-  }
+  const sizeClass =
+    shrineId === 'shrine_koi_basin'
+      ? 'w-[14cqw] h-[13cqw]'
+      : shrineId === 'shrine_lantern_altar'
+        ? 'w-[11.5cqw] h-[14.5cqw]'
+        : 'w-[13.5cqw] h-[14cqw]';
+  const spriteSrc = `./sprites/${shrineId}_${isDefeated ? 'restored' : 'dormant'}.png`;
 
-  if (shrineId === 'shrine_sakura') {
-    return (
-      <div data-testid="sanctuary-shrine_sakura" data-restored={isDefeated ? 'true' : 'false'} className="w-[12.5cqw] h-[12.5cqw]" style={glowStyle}>
-        <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-lg">
-          <rect x="24" y="64" width="52" height="20" rx="5" fill="#475569" stroke="#0f172a" strokeWidth="2.8" />
-          <rect x="34" y="42" width="32" height="24" rx="4" fill="#64748b" stroke="#0f172a" strokeWidth="2.5" />
-          <path d="M26 42 Q50 26 74 42 Z" fill={isDefeated ? '#be123c' : '#334155'} stroke="#0f172a" strokeWidth="2.5" />
-          {/* Incense urn & blossoms */}
-          <ellipse cx="50" cy="57" rx="10" ry="6" fill="#78350f" stroke="#1c110a" strokeWidth="2" />
-          {isDefeated && (
-            <>
-              <circle cx="34" cy="36" r="6" fill="#fbcfe8" stroke="#be185d" strokeWidth="1.5" />
-              <circle cx="66" cy="36" r="6" fill="#fbcfe8" stroke="#be185d" strokeWidth="1.5" />
-              <circle cx="50" cy="28" r="7" fill="#f9a8d4" stroke="#be185d" strokeWidth="1.5" />
-              <path d="M47 52 Q44 42 50 36 M53 52 Q56 44 51 38" stroke="#fde68a" strokeWidth="2" fill="none" opacity="0.85" />
-            </>
-          )}
-        </svg>
-      </div>
-    );
-  }
-
-  if (shrineId === 'shrine_komainu') {
-    return (
-      <div data-testid="sanctuary-shrine_komainu" data-restored={isDefeated ? 'true' : 'false'} className="w-[14cqw] h-[12.5cqw]" style={glowStyle}>
-        <svg viewBox="0 0 110 98" className="w-full h-full drop-shadow-lg">
-          {/* Stone gate plinth */}
-          <rect x="18" y="70" width="74" height="18" rx="5" fill="#334155" stroke="#0f172a" strokeWidth="3" />
-          {/* Stylized Seated Lion-Dog Silhouette */}
-          <path
-            d="M34 70 L32 42 Q30 22 50 18 Q72 18 74 38 L78 70 Z"
-            fill={isDefeated ? '#64748b' : '#475569'}
-            stroke="#0f172a"
-            strokeWidth="3"
-            strokeLinejoin="round"
-          />
-          <circle cx="44" cy="35" r="3.8" fill={isDefeated ? '#22d3ee' : '#0f172a'} />
-          <circle cx="62" cy="35" r="3.8" fill={isDefeated ? '#22d3ee' : '#0f172a'} />
-          <path d="M46 47 Q54 52 62 47" stroke="#0f172a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-          {isDefeated && (
-            <ellipse cx="54" cy="14" rx="14" ry="5" fill="#67e8f9" opacity="0.55" />
-          )}
-        </svg>
-      </div>
-    );
-  }
-
-  // `shrine_lantern_altar`
   return (
-    <div data-testid="sanctuary-shrine_lantern_altar" data-restored={isDefeated ? 'true' : 'false'} className="w-[11.5cqw] h-[12cqw]" style={glowStyle}>
-      <svg viewBox="0 0 90 98" className="w-full h-full drop-shadow-lg">
-        <rect x="24" y="72" width="42" height="14" rx="4" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
-        <rect x="36" y="42" width="18" height="32" fill="#64748b" stroke="#0f172a" strokeWidth="2.5" />
-        <rect x="28" y="28" width="34" height="20" rx="3" fill={isDefeated ? '#fbbf24' : '#1e293b'} stroke="#0f172a" strokeWidth="2.5" />
-        <path d="M20 28 L45 10 L70 28 Z" fill="#334155" stroke="#0f172a" strokeWidth="2.8" strokeLinejoin="round" />
-      </svg>
+    <div
+      data-testid={`sanctuary-${shrineId}`}
+      data-restored={isDefeated ? 'true' : 'false'}
+      className={`relative flex items-center justify-center ${sizeClass}`}
+      style={glowStyle}
+    >
+      {isDefeated && (
+        <div
+          className="absolute inset-[-14%] rounded-full pointer-events-none animate-pulse"
+          style={{
+            background:
+              shrineId === 'shrine_lantern_altar'
+                ? 'radial-gradient(circle, rgba(251,191,36,0.34) 0%, transparent 72%)'
+                : 'radial-gradient(circle, rgba(103,232,249,0.28) 0%, transparent 72%)'
+          }}
+        />
+      )}
+      <img
+        src={spriteSrc}
+        alt={shrineId}
+        className="w-full h-full object-contain select-none drop-shadow-lg"
+        draggable={false}
+      />
     </div>
   );
 }
@@ -402,6 +331,7 @@ const REFLECTION_TINT_STYLES: Record<
  * - Matte pickups never glare from afar and resolve softly in muddled/gray tones under night vision.
  */
 export function FloorPickupSVG({
+  itemId,
   emoji,
   isShiny,
   isIlluminated,
@@ -439,7 +369,7 @@ export function FloorPickupSVG({
       data-shiny={isShiny ? 'true' : 'false'}
       data-shiny-sparkle={isShiny && isIlluminated ? 'true' : 'false'}
       data-reflection-tint={effectiveTint || 'none'}
-      className="relative w-[7.2cqw] h-[7.2cqw] flex items-center justify-center transition-all duration-300"
+      className="relative w-[7.8cqw] h-[7.8cqw] flex items-center justify-center transition-all duration-300"
       style={{ opacity, filter }}
     >
       {tintStyle && (
@@ -457,7 +387,11 @@ export function FloorPickupSVG({
           </span>
         </>
       )}
-      <span className="text-[4.6cqw] leading-none select-none drop-shadow-md">{emoji}</span>
+      <SpriteIcon
+        id={itemId}
+        emoji={emoji}
+        sizeClassName="w-[6.2cqw] h-[6.2cqw] drop-shadow-md"
+      />
     </div>
   );
 }
@@ -468,29 +402,13 @@ function WaterBuffaloSVG({ scaleX, isLit, adaptRatio = 0 }: { scaleX: number; is
     ? 'brightness(1.05) saturate(1.05) drop-shadow(0 2px 5px rgba(251,191,36,0.3))'
     : `brightness(0.26) saturate(0.28) blur(${blurPx}px)`;
   return (
-    <svg
-      viewBox="0 0 88 60"
-      className="w-[11.2cqw] h-[7.6cqw] transition-all duration-300"
+    <img
+      src="./sprites/water_buffalo.png"
+      alt="Resting Water Buffalo"
+      className="w-[12.2cqw] h-[9.2cqw] object-contain select-none transition-all duration-300 drop-shadow-md"
       style={{ filter, transform: `scaleX(${scaleX})` }}
-    >
-      {/* Muddy shallow water ripple */}
-      <ellipse cx="44" cy="50" rx="34" ry="7" fill="#1e293b" opacity="0.65" />
-      {/* Broad dark slate-charcoal buffalo body */}
-      <path
-        d="M16 48 Q12 30 28 24 Q48 20 64 26 Q76 32 72 48 Z"
-        fill="#334155"
-        stroke="#0f172a"
-        strokeWidth="2.8"
-        strokeLinejoin="round"
-      />
-      {/* Head tucked calmly */}
-      <ellipse cx="66" cy="37" rx="11" ry="9" fill="#1e293b" stroke="#0f172a" strokeWidth="2.5" />
-      {/* Sweeping crescent water-buffalo horns */}
-      <path d="M60 30 Q52 16 42 20 Q50 24 58 31 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2" />
-      <path d="M68 29 Q78 16 86 21 Q78 25 70 31 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2" />
-      {/* Snout */}
-      <ellipse cx="68" cy="43" rx="5.5" ry="3.5" fill="#475569" stroke="#0f172a" strokeWidth="1.5" />
-    </svg>
+      draggable={false}
+    />
   );
 }
 
@@ -526,60 +444,57 @@ function SharedEyeSlitsSVG({
   );
 }
 
+const OWL_FLIGHT_FRAMES = ['owl_flap_up', 'owl_flap_mid', 'owl_glide', 'owl_flap_mid'] as const;
+
 /**
- * Full-color bold-ink cel-shaded nocturnal critters (eyes shadowed so SharedEyeSlitsSVG aligns cleanly).
- * Rendered dark in shadow and illuminated to vivid full color when hit by real Tōrō raycast light!
+ * Multi-frame sprite-sheet animated nocturnal critters:
+ * - Owl cycles `owl_perch` when idle and flaps/glides through 4 wing frames when soaring between perches.
+ * - Frog uses `frog_idle` when sitting, stretches into `frog_leap` on hop arcs, and braces with `frog_land`.
+ * Keep eye sockets darkened so SharedEyeSlitsSVG reflects light rays seamlessly.
  */
-function CritterSpriteSVG({ kind, isLit }: { kind: 'frog' | 'owl'; isLit: boolean }) {
+function CritterSpriteSVG({
+  kind,
+  isLit,
+  isMoving = false,
+  hopArcHeight = 0,
+  frameTick = 0
+}: {
+  kind: 'frog' | 'owl';
+  isLit: boolean;
+  isMoving?: boolean;
+  hopArcHeight?: number;
+  frameTick?: number;
+}) {
   const lightFilter = isLit
     ? 'brightness(1.06) saturate(1.12) drop-shadow(0 2px 6px rgba(251,191,36,0.45))'
-    : 'brightness(0.24) saturate(0.25) contrast(1.05)';
+    : 'brightness(0.28) saturate(0.28) contrast(1.05)';
 
   if (kind === 'owl') {
+    const frameKey = isMoving ? OWL_FLIGHT_FRAMES[frameTick % OWL_FLIGHT_FRAMES.length] : 'owl_perch';
+    const sizeCls = isMoving ? 'w-[10.4cqw] h-[9.2cqw]' : 'w-[7.2cqw] h-[8.4cqw]';
     return (
-      <svg
-        viewBox="0 0 52 56"
-        className="w-[8.2cqw] h-[8.8cqw] transition-all duration-300"
+      <img
+        src={`./sprites/${frameKey}.png`}
+        alt="Garden Owl"
+        data-critter-frame={frameKey}
+        className={`${sizeCls} object-contain select-none transition-all duration-150`}
         style={{ filter: lightFilter }}
-      >
-        <path
-          d="M14 14 L10 5 L20 10 Q26 8 32 10 L42 5 L38 14 Q44 23 41 38 Q38 48 26 49 Q14 48 11 38 Q8 23 14 14 Z"
-          fill="#7c5238"
-          stroke="#1a110b"
-          strokeWidth="2.8"
-          strokeLinejoin="round"
-        />
-        <ellipse cx="26" cy="34" rx="9" ry="11" fill="#e7d3b3" stroke="#3b2618" strokeWidth="1.6" />
-        <path d="M22 31 Q24 33 26 31 M26 36 Q28 38 30 36" fill="none" stroke="#85583a" strokeWidth="1.5" strokeLinecap="round" />
-        <path d="M12 24 Q7 33 13 42 M40 24 Q45 33 39 42" fill="none" stroke="#422a1b" strokeWidth="2.4" strokeLinecap="round" />
-        <circle cx="20" cy="21" r="5" fill="#543725" />
-        <circle cx="32" cy="21" r="5" fill="#543725" />
-        <path d="M23 23 L29 23 L26 28 Z" fill="#f59e0b" stroke="#1a110b" strokeWidth="1.8" strokeLinejoin="round" />
-        <path d="M20 48 L18 52 M22 48 L22 52 M30 48 L30 52 M32 48 L34 52" stroke="#d97706" strokeWidth="2.2" strokeLinecap="round" />
-      </svg>
+        draggable={false}
+      />
     );
   }
 
+  const frogFrame = !isMoving ? 'frog_idle' : hopArcHeight > 0.3 ? 'frog_leap' : 'frog_land';
+  const frogSizeCls = frogFrame === 'frog_leap' ? 'w-[9.8cqw] h-[8.2cqw]' : 'w-[7.6cqw] h-[6.4cqw]';
   return (
-    <svg
-      viewBox="0 0 56 44"
-      className="w-[8.4cqw] h-[6.6cqw] transition-all duration-300"
+    <img
+      src={`./sprites/${frogFrame}.png`}
+      alt="Garden Frog"
+      data-critter-frame={frogFrame}
+      className={`${frogSizeCls} object-contain select-none transition-all duration-150`}
       style={{ filter: lightFilter }}
-    >
-      <path
-        d="M12 31 Q6 23 14 17 Q17 9 23 12 Q28 11 33 12 Q39 9 42 17 Q50 23 44 31 Q46 37 36 38 L20 38 Q10 37 12 31 Z"
-        fill="#4d8b31"
-        stroke="#13260c"
-        strokeWidth="2.8"
-        strokeLinejoin="round"
-      />
-      <ellipse cx="28" cy="31" rx="11" ry="6" fill="#d9f99d" stroke="#365314" strokeWidth="1.4" />
-      <circle cx="17" cy="24" r="2.2" fill="#365314" opacity="0.65" />
-      <circle cx="39" cy="23" r="2.5" fill="#365314" opacity="0.65" />
-      <circle cx="21" cy="14" r="3.6" fill="#2f571d" />
-      <circle cx="35" cy="14" r="3.6" fill="#2f571d" />
-      <path d="M22 23 Q28 26 34 23" fill="none" stroke="#1a2e05" strokeWidth="2" strokeLinecap="round" />
-    </svg>
+      draggable={false}
+    />
   );
 }
 
@@ -603,18 +518,12 @@ function LowCoverPropSVG({ kind, phaseSec = 0 }: { kind: 'boulder' | 'reeds'; ph
     );
   }
   return (
-    <svg viewBox="0 0 110 74" className="w-[15.5cqw] h-[10.5cqw] drop-shadow-lg">
-      <path
-        d="M10 58 Q8 34 26 22 Q48 8 78 18 Q100 28 98 58 Q74 68 38 66 Q16 64 10 58 Z"
-        fill="#64748b"
-        stroke="#0f172a"
-        strokeWidth="3.5"
-        strokeLinejoin="round"
-      />
-      <path d="M24 28 Q48 16 74 23" fill="none" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
-      <path d="M18 48 Q26 38 36 46 Q28 54 18 48 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.8" />
-      <path d="M72 34 Q82 28 90 38 Q80 44 72 34 Z" fill="#4d7c0f" stroke="#1a2e05" strokeWidth="1.8" />
-    </svg>
+    <img
+      src="./sprites/garden_boulder.png"
+      alt="Mossy Zen Boulder"
+      className="w-[14.8cqw] h-[11.2cqw] object-contain select-none drop-shadow-lg"
+      draggable={false}
+    />
   );
 }
 
@@ -881,6 +790,7 @@ function resolveNinjaVisualPose(
   bodyOpacity: number;
   imgFilter: string;
   rotationDeg: number;
+  scaleX?: number;
   slideXPct: number;
   slideYPct: number;
   spriteSize: string;
@@ -933,19 +843,18 @@ function resolveNinjaVisualPose(
   const slideOut = 0.35 + 0.65 * peekProgress;
 
   if (spot.method === 'edge_peek') {
-    // Rotate flat bottom of `ninja_peek_over.png` flush against the prop's vertical edge!
-    const rot = spot.peekSide === 'left' ? -90 : 90;
     const dirX = spot.peekSide === 'left' ? -1 : 1;
     return {
-      spriteSrc: './sprites/ninja_peek_over.png',
+      spriteSrc: './sprites/ninja_edge_peek.png',
       bodyOpacity: 0.96,
-      imgFilter: 'brightness(0.62) contrast(1.06)',
-      rotationDeg: rot,
-      slideXPct: dirX * (28 * slideOut),
+      imgFilter: 'brightness(0.66) contrast(1.06)',
+      rotationDeg: 0,
+      scaleX: dirX,
+      slideXPct: dirX * (22 * slideOut),
       slideYPct: 0,
-      spriteSize: '8.8cqw',
-      eyeLeftPct: 49.9,
-      eyeTopPct: 61.2
+      spriteSize: '10.6cqw',
+      eyeLeftPct: 62,
+      eyeTopPct: 21
     };
   }
 
@@ -995,15 +904,15 @@ function resolveNinjaVisualPose(
 
   if (spot.method === 'statue_mimic') {
     return {
-      spriteSrc: './sprites/ninja_revealed.png',
-      bodyOpacity: 0.95,
-      imgFilter: 'sepia(0.88) hue-rotate(-14deg) saturate(0.72) brightness(0.68) contrast(1.08)',
+      spriteSrc: './sprites/ninja_statue_mimic.png',
+      bodyOpacity: 0.96,
+      imgFilter: 'brightness(0.74) contrast(1.08)',
       rotationDeg: Math.round((peekProgress - 0.5) * 4),
       slideXPct: 0,
       slideYPct: 0,
-      spriteSize: '11.0cqw',
-      eyeLeftPct: 49.2,
-      eyeTopPct: 32.6
+      spriteSize: '11.4cqw',
+      eyeLeftPct: 49.5,
+      eyeTopPct: 19.5
     };
   }
 
@@ -1530,7 +1439,7 @@ export function NinjaGardenOverlay({
         const glintStrength = inBlinkWindow ? rawGlint : 0;
 
         const boxTransform =
-          `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg)`;
+          `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg) scaleX(${pose.scaleX ?? 1})`;
         const isNinjaClickable = peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light';
 
         const detailBlurCss =
@@ -1600,7 +1509,7 @@ export function NinjaGardenOverlay({
               {isSpooked && spookReason === 'adapting' && (
                 <div
                   className="absolute -top-6 left-1/2 bg-slate-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-sm font-bold whitespace-nowrap shadow-lg"
-                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg)` }}
+                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg) scaleX(${pose.scaleX ?? 1})` }}
                 >
                   🌒
                 </div>
@@ -1678,10 +1587,9 @@ export function NinjaGardenOverlay({
               />
               {/* Graceful Bowing Ninja */}
               <img
-                src="./sprites/ninja_revealed.png"
+                src="./sprites/ninja_surrender_bow.png"
                 alt="Bowing Ninja"
                 className="w-full h-full object-contain select-none drop-shadow-[0_4px_14px_rgba(34,211,238,0.55)] transition-transform duration-300 group-hover:scale-105"
-                style={{ transform: 'translateY(8%) scaleY(0.86) rotate(-10deg)' }}
                 draggable={false}
               />
               {/* Glowing Clickable Balancing Stone Gift Orb */}
@@ -1743,6 +1651,7 @@ export function NinjaGardenOverlay({
         let facing = 1;
         let hopTilt = 0;
         let hopScale = 1;
+        let hopArcNormalized = 0;
         let showStartlePop = false;
 
         if (isMoving && fromPerch) {
@@ -1755,6 +1664,7 @@ export function NinjaGardenOverlay({
             drawX = fromPerch.x;
             drawY = fromPerch.y - Math.sin(st * Math.PI) * 2.4;
             hopScale = 1.1;
+            hopArcNormalized = 1;
             showStartlePop = true;
           } else {
             const tMove = (rawT - startleSplit) / (1 - startleSplit);
@@ -1763,15 +1673,17 @@ export function NinjaGardenOverlay({
             const linearY = fromPerch.y + (perch.y - fromPerch.y) * ease;
             if (critter.kind === 'frog') {
               // 3 organic rhythmic frog hops along path
-              const arc = Math.abs(Math.sin(tMove * Math.PI * 3)) * 2.1;
-              drawY = linearY - arc;
-              hopTilt = Math.cos(tMove * Math.PI * 3) * 8 * facing;
+              const sinHop = Math.abs(Math.sin(tMove * Math.PI * 3));
+              hopArcNormalized = sinHop;
+              drawY = linearY - sinHop * 2.1;
+              hopTilt = Math.cos(tMove * Math.PI * 3) * 8;
             } else {
-              // Smooth owl flight swoop
-              const arc = Math.sin(tMove * Math.PI) * 4.8;
+              // Smooth owl flight swoop with wing flap/glide cadence
+              hopArcNormalized = Math.sin(tMove * Math.PI);
+              const arc = hopArcNormalized * 4.8;
               drawY = linearY - arc;
-              hopScale = 1 + Math.sin(tMove * Math.PI * 5) * 0.08;
-              hopTilt = (perch.y - fromPerch.y) * 0.4 * facing;
+              hopScale = 1 + Math.sin(tMove * Math.PI * 5) * 0.06;
+              hopTilt = (perch.y - fromPerch.y) * 0.35;
             }
           }
         }
@@ -1817,7 +1729,13 @@ export function NinjaGardenOverlay({
                   !
                 </div>
               )}
-              <CritterSpriteSVG kind={critter.kind} isLit={isLit} />
+              <CritterSpriteSVG
+                kind={critter.kind}
+                isLit={isLit}
+                isMoving={isMoving}
+                hopArcHeight={hopArcNormalized}
+                frameTick={Math.floor(animNow / 140)}
+              />
             </div>
 
             <div

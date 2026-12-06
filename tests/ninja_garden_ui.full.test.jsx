@@ -59,6 +59,8 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       heroToken.style.left !== heroBeforeLeft || heroToken.style.top !== heroBeforeTop
     ).toBe(true);
     expect(firstCritter.getAttribute('data-critter-moving')).toBe('true');
+    const frameAttr = firstCritter.querySelector('[data-critter-frame]')?.getAttribute('data-critter-frame');
+    expect(frameAttr).toMatch(/^(owl_flap_|owl_glide|frog_leap|frog_land)/);
 
     // Lit Tōrō casts an infinite-range warm amber reflection onto shiny Gold Koban regardless of distance!
     const shinyPickup = screen.getByTestId('entity-pickup_2_gold_koban').querySelector('[data-testid="garden-floor-pickup"]');
@@ -116,10 +118,22 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     };
 
     // Helper: select required items in inventory dock then interact with trader/sanctuary
+    const EMOJI_TO_SPRITE_ID = {
+      '🎍': 'bamboo_shoot',
+      '🪙': 'gold_koban',
+      '💎': 'moon_shard',
+      '🪷': 'lotus_flower',
+      '🪞': 'brass_mirror',
+      '🕯️': 'incense_stick',
+      '🪨': 'stone_token'
+    };
     const tradeWithEntity = async (entityTestId, reqEmojis) => {
       const dock = screen.getByTestId('inventory-backpack-dock');
       for (const em of reqEmojis) {
-        const itemBtn = Array.from(dock.querySelectorAll('button')).find(b => b.textContent?.includes(em));
+        const sid = EMOJI_TO_SPRITE_ID[em];
+        const itemBtn = Array.from(dock.querySelectorAll('button')).find(
+          b => b.textContent?.includes(em) || (sid && b.querySelector(`[data-sprite-id="${sid}"]`))
+        );
         expect(itemBtn).toBeTruthy();
         await act(async () => {
           fireEvent.click(itemBtn);

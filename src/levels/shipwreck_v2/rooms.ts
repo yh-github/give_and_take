@@ -6,7 +6,8 @@ import {
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   shipPctToWorld,
-  type ShipwreckV2Geometry
+  type ShipwreckV2Geometry,
+  type ShipwreckV2RoomTheme
 } from './geometry.ts';
 
 export const DECK_COL_BOUNDS_PCT = [24.5, 36.5, 48.0, 59.5, 73.5] as const;
@@ -23,6 +24,7 @@ export interface ShipwreckRoomSlot {
   vPct: number;
   isPrimary: boolean;
   isExterior?: boolean;
+  exteriorSide?: 'left_mast' | 'right_keel';
 }
 
 export interface GeneratedShipwreckLayout {
@@ -33,6 +35,16 @@ export interface GeneratedShipwreckLayout {
 }
 
 const roomKey = (r: number, c: number) => `${r},${c}`;
+
+const ROOM_THEME_MAP: Record<string, ShipwreckV2RoomTheme> = {
+  '0,0': 'captains_chartroom',
+  '1,0': 'stern_bilge',
+  '0,1': 'gun_deck',
+  '1,1': 'cargo_rum_hold',
+  '0,2': 'galley_mess',
+  '1,2': 'coral_armory',
+  '1,3': 'forepeak_brig'
+};
 
 /**
  * Builds randomized interior wooden bulkheads, deck floors, doorways, hatches, and
@@ -95,7 +107,7 @@ export function generateShipwreckV2Layout(
     pushAdjacent(nextRoom[0], nextRoom[1]);
   }
 
-  const extraCount = difficultySteps <= 4 ? 2 : difficultySteps <= 6 ? 1 : 0;
+  const extraCount = difficultySteps <= 5 ? 2 : 1;
   const closedCandidates = shuffle(
     floodedEdges.filter((e) => !openSet.has(e.key)),
     rng
@@ -111,6 +123,7 @@ export function generateShipwreckV2Layout(
   const wallPolylines: WallPolylineObject[] = [];
   const decorItemsPct: ShipwreckV2Geometry['decorItemsPct'] = [];
   const roomConnections: ShipwreckV2Geometry['roomConnections'] = [];
+  const roomThemes: ShipwreckV2Geometry['roomThemes'] = [];
 
   const addWallSegmentPct = (
     u1: number,
@@ -196,48 +209,87 @@ export function generateShipwreckV2Layout(
     }
   }
 
-  // 3. Procedural Room Decor
-  const decorPools: Array<'barrel' | 'crate' | 'cannon' | 'kelp'> = ['barrel', 'crate', 'cannon', 'kelp'];
+  // 3. Hull Breaches (Upper Gunport Breach & Lower Keel Breach) + Distinct Room Themes, Corals & Wreckage Trash
+  decorItemsPct.push(
+    { id: 'breach_upper_0_1', kind: 'breach_upper', uPct: 42.4, vPct: 44.0 },
+    { id: 'breach_lower_1_1', kind: 'breach_lower', uPct: 42.5, vPct: 76.65 }
+  );
+
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (r === 0 && c === 3) continue;
+      const rKey = roomKey(r, c);
+      const theme = ROOM_THEME_MAP[rKey] || 'cargo_rum_hold';
       const uLeft = DECK_COL_BOUNDS_PCT[c];
       const uRight = DECK_COL_BOUNDS_PCT[c + 1];
       const vTop = DECK_ROW_BOUNDS_PCT[r];
       const vBot = DECK_ROW_BOUNDS_PCT[r + 1];
       const uMid = (uLeft + uRight) * 0.5;
 
-      if (c >= 1 && c <= 2) {
-        decorItemsPct.push({
-          id: `porthole_${r}_${c}`,
-          kind: 'porthole',
-          uPct: uMid + (rng() - 0.5) * 1.8,
-          vPct: vTop + 4.2
-        });
-      }
+      roomThemes.push({ roomKey: rKey, theme, uLeft, uRight, vTop, vBot });
 
-      const pick = r === 0 && rng() < 0.45 ? 'cannon' : decorPools[Math.floor(rng() * decorPools.length)];
-      const onLeft = rng() < 0.5;
-      decorItemsPct.push({
-        id: `prop_${r}_${c}`,
-        kind: pick,
-        uPct: onLeft ? uLeft + 1.8 : uRight - 1.8,
-        vPct: vBot - 2.0,
-        rot: Math.round((rng() - 0.5) * 24)
-      });
+      const jitter = (amt: number) => (rng() - 0.5) * amt;
 
-      if (rng() < 0.55) {
-        decorItemsPct.push({
-          id: `chain_${r}_${c}`,
-          kind: 'chain',
-          uPct: uLeft + 2.5 + rng() * (uRight - uLeft - 5.0),
-          vPct: vTop + 1.0
-        });
+      if (theme === 'captains_chartroom') {
+        decorItemsPct.push(
+          { id: `${rKey}_rug`, kind: 'rug', uPct: uMid, vPct: vBot - 3.6 },
+          { id: `${rKey}_chart`, kind: 'chart_table', uPct: uMid - 1.5, vPct: vTop + 4.8 },
+          { id: `${rKey}_bottle`, kind: 'bottle', uPct: uRight - 2.3, vPct: vBot - 2.2, rot: -18 },
+          { id: `${rKey}_kelp`, kind: 'kelp', uPct: uLeft + 1.9, vPct: vBot - 2.2 }
+        );
+      } else if (theme === 'stern_bilge') {
+        decorItemsPct.push(
+          { id: `${rKey}_plank`, kind: 'plank_debris', uPct: uLeft + 2.4, vPct: vBot - 2.2, rot: 14 },
+          { id: `${rKey}_boot`, kind: 'boot', uPct: uMid + 1.8, vPct: vBot - 2.4, rot: -15 },
+          { id: `${rKey}_coral`, kind: 'coral_orange', uPct: uLeft + 1.6, vPct: vTop + 4.4 },
+          { id: `${rKey}_kelp`, kind: 'kelp', uPct: uRight - 2.1, vPct: vBot - 2.0 },
+          { id: `${rKey}_chain`, kind: 'chain', uPct: uMid - 1.5, vPct: vTop + 1.0 }
+        );
+      } else if (theme === 'gun_deck') {
+        decorItemsPct.push(
+          { id: `${rKey}_cannon_a`, kind: 'cannon', uPct: uLeft + 2.6, vPct: vTop + 4.5, rot: -6 },
+          { id: `${rKey}_cannon_b`, kind: 'cannon', uPct: uRight - 2.6, vPct: vTop + 4.6, rot: 5 },
+          { id: `${rKey}_balls`, kind: 'cannonballs', uPct: uRight - 2.4, vPct: vBot - 2.1 },
+          { id: `${rKey}_coral`, kind: 'coral_pink', uPct: uLeft + 2.2, vPct: vTop + 1.8 },
+          { id: `${rKey}_plank`, kind: 'plank_debris', uPct: uMid + jitter(1.5), vPct: vBot - 2.0, rot: -12 }
+        );
+      } else if (theme === 'cargo_rum_hold') {
+        decorItemsPct.push(
+          { id: `${rKey}_barrel`, kind: 'barrel', uPct: uLeft + 2.1, vPct: vBot - 2.4, rot: -14 },
+          { id: `${rKey}_crate`, kind: 'crate', uPct: uRight - 2.3, vPct: vBot - 2.2, rot: 10 },
+          { id: `${rKey}_net`, kind: 'net', uPct: uLeft + 2.4, vPct: vTop + 3.8 },
+          { id: `${rKey}_rope`, kind: 'rope_coil', uPct: uMid + 2.0, vPct: vBot - 2.1 },
+          { id: `${rKey}_anemone`, kind: 'anemone', uPct: uMid - 1.4, vPct: vBot - 1.6 }
+        );
+      } else if (theme === 'galley_mess') {
+        decorItemsPct.push(
+          { id: `${rKey}_porthole`, kind: 'porthole', uPct: uMid, vPct: vTop + 3.8 },
+          { id: `${rKey}_pot`, kind: 'galley_pot', uPct: uLeft + 2.5, vPct: vBot - 2.4 },
+          { id: `${rKey}_bottle`, kind: 'bottle', uPct: uRight - 2.4, vPct: vBot - 2.1, rot: 28 },
+          { id: `${rKey}_barrel`, kind: 'barrel', uPct: uRight - 2.1, vPct: vTop + 4.8, rot: 18 },
+          { id: `${rKey}_kelp`, kind: 'kelp', uPct: uLeft + 1.8, vPct: vTop + 4.8 }
+        );
+      } else if (theme === 'coral_armory') {
+        decorItemsPct.push(
+          { id: `${rKey}_arms`, kind: 'cutlass_shield', uPct: uMid, vPct: vTop + 4.0 },
+          { id: `${rKey}_coral_p`, kind: 'coral_pink', uPct: uLeft + 2.2, vPct: vBot - 2.4 },
+          { id: `${rKey}_coral_v`, kind: 'coral_purple', uPct: uRight - 2.2, vPct: vBot - 2.5 },
+          { id: `${rKey}_kelp`, kind: 'kelp', uPct: uMid + 2.4, vPct: vBot - 2.2 },
+          { id: `${rKey}_chain`, kind: 'chain', uPct: uLeft + 2.4, vPct: vTop + 1.0 }
+        );
+      } else if (theme === 'forepeak_brig') {
+        decorItemsPct.push(
+          { id: `${rKey}_bars`, kind: 'brig_bars', uPct: uMid + 1.0, vPct: vTop + 5.2 },
+          { id: `${rKey}_anemone`, kind: 'anemone', uPct: uLeft + 2.3, vPct: vBot - 2.2 },
+          { id: `${rKey}_coral_o`, kind: 'coral_orange', uPct: uRight - 3.6, vPct: vBot - 2.0 },
+          { id: `${rKey}_boot`, kind: 'boot', uPct: uLeft + 4.0, vPct: vBot - 2.4, rot: 12 },
+          { id: `${rKey}_barnacles`, kind: 'barnacles', uPct: uRight - 2.4, vPct: vTop + 5.4 }
+        );
       }
     }
   }
 
-  // 4. Interior Room Slots (all 7 flooded rooms!) + 2 Optional Exterior Seabed Spots
+  // 4. Interior Room Slots (all 7 flooded rooms!) + 2 Opposite-Side Exterior Spots
   const slots: ShipwreckRoomSlot[] = [];
   const roomDefs: Array<{ r: number; c: number; zone: number }> = [
     { r: 1, c: 0, zone: 2 },
@@ -288,39 +340,44 @@ export function generateShipwreckV2Layout(
     );
   }
 
-  // 2 Exterior barnacle/seabed spots outside stern & lower keel for subtle outside presence
-  const extStern = shipPctToWorld(11.5, 50.0);
-  const extKeel = shipPctToWorld(38.0, 83.0);
+  // 2 Opposite-Side Exterior Spots:
+  // - Left/Upper Mast & Coral Reef outside Upper Gunport Breach (0, 1)
+  // - Right/Lower Keel Cargo Spill outside Lower Keel Breach (1, 1)
+  const extMast = shipPctToWorld(42.5, 33.0);
+  const extKeel = shipPctToWorld(39.5, 83.5);
   slots.push(
     {
-      roomKey: 'ext_stern',
+      roomKey: 'ext_mast',
       row: 0,
-      col: -1,
-      zone: 1,
-      x: extStern.x,
-      y: extStern.y,
-      uPct: 11.5,
-      vPct: 50.0,
+      col: 1,
+      zone: 2,
+      x: extMast.x,
+      y: extMast.y,
+      uPct: 42.5,
+      vPct: 33.0,
       isPrimary: false,
-      isExterior: true
+      isExterior: true,
+      exteriorSide: 'left_mast'
     },
     {
       roomKey: 'ext_keel',
       row: 1,
       col: 1,
-      zone: 1,
+      zone: 2,
       x: extKeel.x,
       y: extKeel.y,
-      uPct: 38.0,
-      vPct: 83.0,
+      uPct: 39.5,
+      vPct: 83.5,
       isPrimary: false,
-      isExterior: true
+      isExterior: true,
+      exteriorSide: 'right_keel'
     }
   );
 
   // Sea Witch hovers right OUTSIDE the shattered stern breach
   const witchPos = shipPctToWorld(10.5, 66.0);
-  const goalPos = shipPctToWorld(69.5, 48.0);
+  // Captain's Chest rests level on the wedged oak shelf inside the dry Bow Air Pocket
+  const goalPos = shipPctToWorld(70.5, 52.5);
 
   return {
     geometry: {
@@ -329,6 +386,7 @@ export function generateShipwreckV2Layout(
       campPos: { ...SHIPWRECK_V2_CAMP_POS },
       wallPolylines,
       interiorWallsPct,
+      roomThemes,
       decorItemsPct,
       roomConnections
     },

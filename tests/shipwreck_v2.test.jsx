@@ -5,6 +5,7 @@ import { render, screen, cleanup } from '@testing-library/react';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
 import Hero from '../src/components/Hero.tsx';
+import { CaptainsTreasureSVG } from '../src/levels/shipwreck/components.tsx';
 import { ShipwreckV2Background, ShipwreckV2WaterOverlay } from '../src/levels/shipwreck_v2/components.tsx';
 import { generateShipwreckV2Puzzle } from '../src/levels/shipwreck_v2/generator.ts';
 import {
@@ -16,7 +17,8 @@ import {
   SW2_WORLD_WIDTH,
   getShipwreckV2ObstacleSegments,
   isInShipwreckV2AirPocket,
-  isInsideShipwreckV2Hull
+  isInsideShipwreckV2Hull,
+  shipPctToWorld
 } from '../src/levels/shipwreck_v2/geometry.ts';
 import { MAGICAL_WITCH_RELIC_IDS } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
@@ -85,6 +87,17 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
         }
       }
       expect(insideCount / nonGoalFlooded.length).toBeGreaterThanOrEqual(0.75);
+
+      // Verify both opposite exterior sides (Left Mast Reef & Right Keel Spill) are populated and reachable through side breaches
+      const exteriorNonWitch = nonGoalFlooded.filter((e) => !isInsideShipwreckV2Hull(e.x, e.y));
+      expect(exteriorNonWitch.some((e) => e.x < 90)).toBe(true);
+      expect(exteriorNonWitch.some((e) => e.x > 155)).toBe(true);
+      const gunDeckPt = shipPctToWorld(42.4, 51.0);
+      const mastReefPt = shipPctToWorld(42.5, 33.0);
+      const cargoHoldPt = shipPctToWorld(42.5, 69.0);
+      const keelSpillPt = shipPctToWorld(39.5, 83.5);
+      expect(findGlobalPath(gunDeckPt, mastReefPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(findGlobalPath(cargoHoldPt, keelSpillPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
     }
   });
 
@@ -170,6 +183,22 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(bg.querySelector('image[href="./sprites/shipwreck_v2_hull.png"]')).not.toBeNull();
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
+    expect(screen.getByTestId('air-pocket-chest-shelf')).toBeDefined();
+    expect(screen.getByTestId('air-pocket-dry-lantern')).toBeDefined();
+    expect(screen.getByTestId('sw2-exterior-reefs')).toBeDefined();
+    expect(screen.getByTestId('hull-breach_upper')).toBeDefined();
+    expect(screen.getByTestId('hull-breach_lower')).toBeDefined();
+    for (const theme of [
+      'captains_chartroom',
+      'stern_bilge',
+      'gun_deck',
+      'cargo_rum_hold',
+      'galley_mess',
+      'coral_armory',
+      'forepeak_brig'
+    ]) {
+      expect(screen.getByTestId(`room-theme-${theme}`)).toBeDefined();
+    }
     expect(AIR_POCKET_Y_V2).toBe(171);
 
     const darknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
@@ -177,5 +206,19 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
     expect(darknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
     expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
+  });
+
+  it('keeps Captain Chest locked and closed until defeated, then opens to reveal treasure hoard', () => {
+    const { rerender } = render(<CaptainsTreasureSVG isDefeated={false} isTransformed={false} />);
+    const closedChest = screen.getByTestId('captains-treasure');
+    expect(closedChest.getAttribute('data-chest-open')).toBe('false');
+    expect(closedChest.textContent).not.toContain('👑');
+    expect(closedChest.textContent).not.toContain('💎');
+
+    rerender(<CaptainsTreasureSVG isDefeated={true} isTransformed={false} />);
+    const openChest = screen.getByTestId('captains-treasure');
+    expect(openChest.getAttribute('data-chest-open')).toBe('true');
+    expect(openChest.textContent).toContain('👑');
+    expect(openChest.textContent).toContain('💎');
   });
 });

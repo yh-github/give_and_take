@@ -106,12 +106,13 @@ import {
   AIR_POCKET_LEFT_WORLD,
   AIR_POCKET_RIGHT_WORLD,
   AIR_POCKET_Y_V2,
+  LOWER_BREACH_WORLD,
   SHIPWRECK_V2_AIR_BOUNCE_POS,
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
   SHIPWRECK_V2_CAMP_POS,
+  UPPER_BREACH_WORLD,
   isInShipwreckV2AirPocket,
-  isInsideShipwreckV2Hull,
-  shipPctToWorld
+  isInsideShipwreckV2Hull
 } from '../levels/shipwreck_v2/geometry.ts';
 import { createShuffleBag } from '../logic/rng.ts';
 import { CAVE_WALL_VERTICES } from '../levels/underground/components.tsx';
@@ -614,13 +615,29 @@ export function GameInstance({
     }
     if (level.id === 'shipwreck_v2') {
       const curPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-      sources.push({
-        id: 'stern_breach_sunlight',
-        x: SHIPWRECK_V2_CAMP_POS.x,
-        y: SHIPWRECK_V2_CAMP_POS.y,
-        radius: 44,
-        ambientColor: '#38bdf8'
-      });
+      sources.push(
+        {
+          id: 'stern_breach_sunlight',
+          x: SHIPWRECK_V2_CAMP_POS.x,
+          y: SHIPWRECK_V2_CAMP_POS.y,
+          radius: 44,
+          ambientColor: '#38bdf8'
+        },
+        {
+          id: 'upper_breach_sunlight',
+          x: UPPER_BREACH_WORLD.x,
+          y: UPPER_BREACH_WORLD.y,
+          radius: 26,
+          ambientColor: '#38bdf8'
+        },
+        {
+          id: 'lower_breach_sunlight',
+          x: LOWER_BREACH_WORLD.x,
+          y: LOWER_BREACH_WORLD.y,
+          radius: 24,
+          ambientColor: '#0ea5e9'
+        }
+      );
       if (!isTransformed || (curPos && curPos.y <= 220)) {
         sources.push({
           id: 'bow_air_pocket',
@@ -1568,12 +1585,26 @@ export function GameInstance({
   useEffect(() => {
     if (!level.mechanics.hasSchoolsOfFish) return;
     const timeoutIds: Array<ReturnType<typeof setTimeout>> = [];
-    const spawnFish = (tierOverride?: 'fish' | 'gold_fish' | 'blowfish', customY?: number, forceRight?: boolean) => {
+    let sw2LastActiveAt = 0;
+    let sw2LaneIndex = 0;
+    const spawnFish = (
+      tierOverride?: 'fish' | 'gold_fish' | 'blowfish',
+      customY?: number,
+      forceRight?: boolean,
+      isInitial = false
+    ) => {
       if (isDemoRef.current || isVicRef.current) return;
       const now = Date.now();
       const isSw2 = level.id === 'shipwreck_v2';
-      if (isSw2 && schoolsOfFishRef.current.filter(f => !isSchoolFishExpired(f, now)).length >= 2) {
-        return;
+      if (isSw2) {
+        const activeSw2 = schoolsOfFishRef.current.filter(f => !isSchoolFishExpired(f, now));
+        if (activeSw2.length >= 1) {
+          sw2LastActiveAt = now;
+          return;
+        }
+        if (!isInitial && sw2LastActiveAt > 0 && now - sw2LastActiveAt < 6500) {
+          return;
+        }
       }
       const id = `fish_${fishUidRef.current++}`;
       let type: 'fish' | 'gold_fish' | 'blowfish' = tierOverride || (isSw2 ? 'blowfish' : 'fish');
@@ -1592,23 +1623,18 @@ export function GameInstance({
 
       if (isSw2) {
         type = 'blowfish';
-        const activeSw2 = schoolsOfFishRef.current.filter(f => !isSchoolFishExpired(f, now));
-        const hasUpper = activeSw2.some(f => ((f.startX + f.endX) * 0.5) < 106);
-        const outerLane = customY !== undefined ? customY < 60 : !hasUpper;
-        isRight = forceRight !== undefined
-          ? forceRight
-          : activeSw2.length > 0
-            ? !activeSw2[0].isRight
-            : outerLane;
-        // Separated lanes: upper outside stern/barnacles vs. lower breach/first hold, swimming opposite ways
-        const leftPt = outerLane ? shipPctToWorld(5, 55) : shipPctToWorld(10, 76);
-        const rightPt = outerLane ? shipPctToWorld(28, 63) : shipPctToWorld(35, 70);
+        const lane = sw2LaneIndex++ % 2;
+        isRight = forceRight !== undefined ? forceRight : lane === 0;
+        // Side-trench patrol strictly OUTSIDE the ship hull (x = 10..44), never swimming inside compartments
+        const leftPt = lane === 0 ? { x: 10, y: 222 } : { x: 8, y: 296 };
+        const rightPt = lane === 0 ? { x: 42, y: 312 } : { x: 44, y: 214 };
         startX = isRight ? leftPt.x : rightPt.x;
         endX = isRight ? rightPt.x : leftPt.x;
         startY = isRight ? leftPt.y : rightPt.y;
         endY = isRight ? rightPt.y : leftPt.y;
         yPos = startY;
-        speed = outerLane ? 15 + Math.random() * 4 : 18 + Math.random() * 4;
+        speed = 17 + Math.random() * 4;
+        sw2LastActiveAt = now;
       } else {
         yPos =
           customY !== undefined
@@ -1652,13 +1678,14 @@ export function GameInstance({
       };
       setSchoolsOfFish(prev => {
         const activePrev = prev.filter(f => !isSchoolFishExpired(f, now));
-        const maxActive = isSw2 ? 1 : 11;
-        const next = [...activePrev.slice(-maxActive), fishObj];
+        const keptPrev = isSw2 ? [] : activePrev.slice(-11);
+        const next = [...keptPrev, fishObj];
         schoolsOfFishRef.current = next;
         return next;
       });
       const tId = setTimeout(() => {
         delete fishCleanupTimersRef.current[String(id)];
+        if (isSw2) sw2LastActiveAt = Date.now();
         setSchoolsOfFish(prev => {
           const next = prev.filter(f => f.id !== id);
           schoolsOfFishRef.current = next;
@@ -1679,8 +1706,7 @@ export function GameInstance({
       fishCleanupTimersRef.current = {};
       schoolsOfFishRef.current = [];
       setSchoolsOfFish([]);
-      spawnFish('blowfish', 52, true);
-      spawnFish('blowfish', 72, false);
+      spawnFish('blowfish', undefined, true, true);
     }
     const intervalId = setInterval(() => {
       spawnFish();
@@ -3472,17 +3498,32 @@ export function GameInstance({
     const spotInSweep = Boolean(
       sweepPolyNow && isPointInVisibilityPolygon({ x: spot.x, y: spot.y * GARDEN_SCREENS }, sweepPolyNow)
     );
+    const clickNow = Date.now();
+    const peekDurMs = resolvedNinjaGardenSettings.glintDurationMs + 1450;
     const peekPhase = getNinjaPeekPhase(
       ninja.id,
       spot,
-      Date.now(),
+      clickNow,
       ninjaHideUntilRef.current[ninja.id] || 0,
       spotInLight,
-      resolvedNinjaGardenSettings.glintDurationMs + 1450,
+      peekDurMs,
       resolvedNinjaGardenSettings.glintIntervalMs,
       spotInSweep
     );
-    const isPeekingNow = peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light';
+    const peekGracePhase = getNinjaPeekPhase(
+      ninja.id,
+      spot,
+      Math.max(0, clickNow - 260),
+      ninjaHideUntilRef.current[ninja.id] || 0,
+      spotInLight,
+      peekDurMs,
+      resolvedNinjaGardenSettings.glintIntervalMs,
+      spotInSweep
+    );
+    const isPeekingNow =
+      peekPhase.state === 'peeking' ||
+      peekPhase.state === 'exposed_light' ||
+      peekGracePhase.state === 'peeking';
 
     const nextAdapt = spotInLight
       ? 0

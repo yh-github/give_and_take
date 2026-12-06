@@ -72,6 +72,36 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     kind: 'image',
     src: './sprites/zen_cairn.png',
     alt: 'Zen Balance Cairn'
+  },
+  moon_shard: {
+    kind: 'image',
+    src: './sprites/moon_shard.png',
+    alt: 'Moonstone Shard'
+  },
+  gold_koban: {
+    kind: 'image',
+    src: './sprites/gold_koban.png',
+    alt: 'Gold Koban'
+  },
+  brass_mirror: {
+    kind: 'image',
+    src: './sprites/brass_mirror.png',
+    alt: 'Brass Mirror'
+  },
+  lotus_flower: {
+    kind: 'image',
+    src: './sprites/lotus_flower.png',
+    alt: 'Lotus Blossom'
+  },
+  bamboo_shoot: {
+    kind: 'image',
+    src: './sprites/bamboo_shoot.png',
+    alt: 'Bamboo Shoot'
+  },
+  incense_stick: {
+    kind: 'image',
+    src: './sprites/incense_stick.png',
+    alt: 'Pine Incense'
   }
 };
 

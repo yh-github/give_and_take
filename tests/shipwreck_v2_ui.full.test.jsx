@@ -8,7 +8,8 @@ import { generateShipwreckV2Puzzle } from '../src/levels/shipwreck_v2/generator.
 import {
   AIR_POCKET_Y_V2,
   SW2_WORLD_HEIGHT,
-  SW2_WORLD_WIDTH
+  SW2_WORLD_WIDTH,
+  isInsideShipwreckV2Hull
 } from '../src/levels/shipwreck_v2/geometry.ts';
 import { createSavePayload } from '../src/logic/saveState.ts';
 import STRINGS from '../src/strings.ts';
@@ -58,12 +59,12 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
     const lanternFishEls = screen.getAllByTestId('school-fish-blowfish');
-    expect(lanternFishEls.length).toBe(2);
-    const f0Left = parseFloat(lanternFishEls[0].style.left);
-    const f0Top = parseFloat(lanternFishEls[0].style.top);
-    const f1Left = parseFloat(lanternFishEls[1].style.left);
-    const f1Top = parseFloat(lanternFishEls[1].style.top);
-    expect(Math.hypot(f1Left - f0Left, f1Top - f0Top)).toBeGreaterThan(15);
+    expect(lanternFishEls.length).toBe(1);
+    const f0WorldX = (parseFloat(lanternFishEls[0].style.left) / 100) * SW2_WORLD_WIDTH;
+    const f0WorldY = (parseFloat(lanternFishEls[0].style.top) / 100) * SW2_WORLD_HEIGHT;
+    expect(f0WorldX).toBeLessThan(55);
+    expect(isInsideShipwreckV2Hull(f0WorldX, f0WorldY)).toBe(false);
+    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('false');
     expect(AIR_POCKET_Y_V2).toBe(171);
 
     // CaveVisibility viewBox must match isotropic world dimensions (224 x 450)
@@ -138,6 +139,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       vi.advanceTimersByTime(ACTION_ANIM_MS + 300);
     });
     expect(screen.getByText('🤠')).toBeDefined();
+    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('true');
     expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
 
     // Verify holding a captured Lanternfish DOES activate the Hero lantern glow & torch cone

@@ -61,44 +61,91 @@ export function generateShipwreckV2Puzzle(
     if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS) break;
 
     const layout = generateShipwreckV2Layout(rng, difficultySteps);
-    // Keep majority of gameplay inside the ship: at most 1–2 salvage pickups outside, all core traders/clams inside
+    // Distribute presets & traders across BOTH decks (upper row 0 vs lower row 1) and BOTH exterior sides (left mast vs right keel)
     const interiorPrimary = shuffle(layout.slots.filter((s) => !s.isExterior && s.isPrimary), rng);
     const interiorSecondary = shuffle(layout.slots.filter((s) => !s.isExterior && !s.isPrimary), rng);
     const exteriorSlots = shuffle(layout.slots.filter((s) => Boolean(s.isExterior)), rng);
     const allSlots = [...interiorPrimary, ...interiorSecondary];
     if (allSlots.length < 9) continue;
 
-    // Place 1 salvage pickup outside near the stern/keel and 3 inside stern/mid flooded rooms
+    // Place 1 salvage pickup on one exterior side (left mast or right keel), and 3 across upper deck & lower hold rooms
     const presetPool = shuffle(['kelp', 'starfish', 'doubloon', 'spyglass'] as const, rng);
-    const nearInteriorSecondary = shuffle(
-      interiorSecondary.filter((s) => s.zone <= 3),
-      rng
-    );
-    const presetSlots = [
+    const upperSec = shuffle(interiorSecondary.filter((s) => s.row === 0), rng);
+    const lowerSec = shuffle(interiorSecondary.filter((s) => s.row === 1), rng);
+    const presetCandidates = [
       exteriorSlots[0],
-      nearInteriorSecondary[0] || interiorSecondary[0],
-      nearInteriorSecondary[1] || interiorSecondary[1],
-      nearInteriorSecondary[2] || interiorSecondary[2]
+      upperSec[0],
+      lowerSec[0],
+      upperSec[1] || lowerSec[1],
+      ...interiorSecondary
     ].filter(Boolean);
-    const usedSlotKeys = new Set(presetSlots.map((s) => `${s.uPct},${s.vPct}`));
+    const presetSlots: typeof presetCandidates = [];
+    const usedSlotKeys = new Set<string>();
+    for (const cand of presetCandidates) {
+      const k = `${cand.uPct},${cand.vPct}`;
+      if (usedSlotKeys.has(k)) continue;
+      usedSlotKeys.add(k);
+      presetSlots.push(cand);
+      if (presetSlots.length >= 4) break;
+    }
 
-    // Reserve deep interior slots (zone >= 3, col >= 1) for the traders holding Magical Sea Relics & chest keys!
+    // Build non-linear alternating slot order:
+    // - Guarantee the opposite exterior side (`exteriorSlots[1]`) holds a required trader
+    // - Interleave Upper Deck (row 0, col >= 1) and Lower Hold (row 1, col >= 1) so chains weave back & forth
+    // - Keep all Magical Sea Relic providers in col >= 1 or exterior (dist > 75 from campPos)
     const availableTraderSlots = [...allSlots, ...exteriorSlots.slice(1)].filter(
       (s) => !usedSlotKeys.has(`${s.uPct},${s.vPct}`)
     );
-    const deepInteriorSlots = shuffle(
-      availableTraderSlots.filter((s) => !s.isExterior && s.col >= 2),
+    const otherExt = availableTraderSlots.filter((s) => Boolean(s.isExterior));
+    const upperDeep = shuffle(
+      availableTraderSlots.filter((s) => !s.isExterior && s.row === 0 && s.col >= 1),
       rng
     );
-    const midInteriorSlots = shuffle(
-      availableTraderSlots.filter((s) => !s.isExterior && s.col === 1),
+    const lowerDeep = shuffle(
+      availableTraderSlots.filter((s) => !s.isExterior && s.row === 1 && s.col >= 1),
       rng
     );
-    const nearSlots = shuffle(
-      availableTraderSlots.filter((s) => Boolean(s.isExterior) || s.col === 0),
+    const sternUpper = shuffle(
+      availableTraderSlots.filter((s) => !s.isExterior && s.row === 0 && s.col === 0),
       rng
     );
-    const orderedSlotsForAssignment = [...deepInteriorSlots, ...midInteriorSlots, ...nearSlots];
+    const sternLower = shuffle(
+      availableTraderSlots.filter((s) => !s.isExterior && s.row === 1 && s.col === 0),
+      rng
+    );
+
+    const interleavedDeep: typeof availableTraderSlots = [];
+    const startUpper = rng() < 0.5;
+    const maxLen = Math.max(upperDeep.length, lowerDeep.length);
+    for (let i = 0; i < maxLen; i++) {
+      if (startUpper) {
+        if (upperDeep[i]) interleavedDeep.push(upperDeep[i]);
+        if (lowerDeep[i]) interleavedDeep.push(lowerDeep[i]);
+      } else {
+        if (lowerDeep[i]) interleavedDeep.push(lowerDeep[i]);
+        if (upperDeep[i]) interleavedDeep.push(upperDeep[i]);
+      }
+    }
+
+    // Place `otherExt` early (index 2 in 4-step so it gets anchor_key, index 0 in 5+ step so it starts/bridges a chain)
+    const deepAndExt = [...interleavedDeep];
+    if (otherExt[0]) {
+      const insertAt = difficultySteps <= 4 ? Math.min(2, deepAndExt.length) : 0;
+      deepAndExt.splice(insertAt, 0, otherExt[0]);
+    }
+    // Insert Captain's Chartroom `(0, 0)` into a non-Witch-relic slot (`anchor_key` on 5+ step)
+    const orderedSlotsForAssignment = [...deepAndExt];
+    const anchorKeyIdx =
+      difficultySteps <= 4 ? -1 :
+      difficultySteps === 5 ? 3 :
+      difficultySteps === 6 ? 4 :
+      difficultySteps === 7 ? 4 : 5;
+    if (anchorKeyIdx >= 0 && sternUpper[0] && anchorKeyIdx <= orderedSlotsForAssignment.length) {
+      orderedSlotsForAssignment.splice(anchorKeyIdx, 0, sternUpper[0]);
+      orderedSlotsForAssignment.push(...sternUpper.slice(1), ...sternLower);
+    } else {
+      orderedSlotsForAssignment.push(...sternUpper, ...sternLower);
+    }
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];

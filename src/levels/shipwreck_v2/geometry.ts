@@ -64,7 +64,7 @@ export const AIR_POCKET_RIGHT_WORLD: Readonly<Point2D> = {
 };
 
 export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: number }> = {
-  ...shipPctToWorld(69.5, 50.0),
+  ...shipPctToWorld(68.2, 50.5),
   zone: 5
 };
 
@@ -74,9 +74,8 @@ export const SHIPWRECK_V2_AIR_BOUNCE_POS: Readonly<Point2D & { zone: number }> =
 };
 
 /**
- * Open U-shaped outer hull polyline (in upright PNG-%): starts at top of stern breach,
- * wraps around upper deck, bow, and lower keel, and ends at bottom of stern breach,
- * leaving the shattered stern breach (`v = 56..70`) wide open for swimming in/out.
+ * Closed outer hull silhouette polygon (in upright PNG-%): used for `isInsideShipwreckV2Hull`
+ * and `hullDarknessPolygon` inside `CaveVisibility`.
  */
 export const UPRIGHT_HULL_OPEN_PCT: readonly Point2D[] = [
   { x: 20.5, y: 56.0 }, // Top lip of shattered stern breach
@@ -94,9 +93,56 @@ export const UPRIGHT_HULL_OPEN_PCT: readonly Point2D[] = [
   { x: 21.5, y: 71.0 }  // Bottom lip of shattered stern breach
 ];
 
+/**
+ * Upper Gunport Breach (opens Upper Gun Deck `(0, 1)` to the Left Mast & Coral Reef)
+ * and Lower Keel Breach (opens Cargo Hold `(1, 1)` to the Right Keel Spill & Cliff Shelf).
+ */
+export const UPPER_BREACH_LEFT_PCT: Readonly<Point2D> = { x: 39.2, y: 44.1 };
+export const UPPER_BREACH_RIGHT_PCT: Readonly<Point2D> = { x: 45.6, y: 43.9 };
+export const LOWER_BREACH_LEFT_PCT: Readonly<Point2D> = { x: 39.2, y: 76.6 };
+export const LOWER_BREACH_RIGHT_PCT: Readonly<Point2D> = { x: 45.8, y: 76.7 };
+
+export const UPPER_BREACH_WORLD: Readonly<Point2D> = shipPctToWorld(42.4, 44.0);
+export const LOWER_BREACH_WORLD: Readonly<Point2D> = shipPctToWorld(42.5, 76.65);
+
+/**
+ * Three open-ended outer hull wall polylines (in upright PNG-%) leaving:
+ * 1. Shattered Stern Breach (`v = 56..71`)
+ * 2. Upper Gunport Breach (`u = 39.2..45.6, v ~ 44.0`)
+ * 3. Lower Keel Bilge Breach (`u = 39.2..45.8, v ~ 76.65`)
+ * wide open so players weave inside and out across both sides of the wreck.
+ */
+export const UPRIGHT_HULL_WALL_POLYLINES_PCT: readonly (readonly Point2D[])[] = [
+  [
+    { x: 20.5, y: 56.0 },
+    { x: 24.5, y: 52.0 },
+    { x: 24.5, y: 44.5 },
+    UPPER_BREACH_LEFT_PCT
+  ],
+  [
+    UPPER_BREACH_RIGHT_PCT,
+    { x: 59.5, y: 43.5 },
+    { x: 72.8, y: 42.6 },
+    { x: 75.0, y: 49.0 },
+    { x: 74.8, y: 65.0 },
+    { x: 72.5, y: 73.5 },
+    { x: 66.0, y: 76.8 },
+    { x: 48.0, y: 76.8 },
+    LOWER_BREACH_RIGHT_PCT
+  ],
+  [
+    LOWER_BREACH_LEFT_PCT,
+    { x: 25.5, y: 76.5 },
+    { x: 21.5, y: 71.0 }
+  ]
+];
+
 export const SHIPWRECK_V2_HULL_POLYGON: readonly Point2D[] = UPRIGHT_HULL_OPEN_PCT.map((p) =>
   shipPctToWorld(p.x, p.y)
 );
+
+export const SHIPWRECK_V2_OUTER_POLYLINES: readonly (readonly Point2D[])[] =
+  UPRIGHT_HULL_WALL_POLYLINES_PCT.map((poly) => poly.map((p) => shipPctToWorld(p.x, p.y)));
 
 export const AIR_POCKET_POLYGON_V2: readonly Point2D[] = [
   AIR_POCKET_LEFT_WORLD,
@@ -125,26 +171,73 @@ export function isInsideShipwreckV2Hull(x: number, y: number): boolean {
   return isPointInPolygon({ x, y }, SHIPWRECK_V2_HULL_POLYGON);
 }
 
+export type ShipwreckV2RoomTheme =
+  | 'captains_chartroom'
+  | 'stern_bilge'
+  | 'gun_deck'
+  | 'cargo_rum_hold'
+  | 'galley_mess'
+  | 'coral_armory'
+  | 'forepeak_brig';
+
+export type ShipwreckV2DecorKind =
+  | 'barrel'
+  | 'crate'
+  | 'cannon'
+  | 'cannonballs'
+  | 'chain'
+  | 'porthole'
+  | 'kelp'
+  | 'coral_pink'
+  | 'coral_orange'
+  | 'coral_purple'
+  | 'anemone'
+  | 'barnacles'
+  | 'ladder'
+  | 'doorframe'
+  | 'breach_upper'
+  | 'breach_lower'
+  | 'chart_table'
+  | 'rug'
+  | 'bottle'
+  | 'boot'
+  | 'net'
+  | 'rope_coil'
+  | 'galley_pot'
+  | 'cutlass_shield'
+  | 'brig_bars'
+  | 'anchor_junk'
+  | 'plank_debris';
+
 export interface ShipwreckV2Geometry extends ProceduralGeometry {
   worldWidth: number;
   worldHeight: number;
   campPos: Point2D;
   wallPolylines: WallPolylineObject[];
   interiorWallsPct: Array<{ a: Point2D; b: Point2D; kind: 'bulkhead' | 'deck' | 'watertight' }>;
+  roomThemes: Array<{
+    roomKey: string;
+    theme: ShipwreckV2RoomTheme;
+    uLeft: number;
+    uRight: number;
+    vTop: number;
+    vBot: number;
+  }>;
   decorItemsPct: Array<{
     id: string;
-    kind: 'barrel' | 'crate' | 'cannon' | 'chain' | 'porthole' | 'kelp' | 'ladder' | 'doorframe';
+    kind: ShipwreckV2DecorKind;
     uPct: number;
     vPct: number;
     rot?: number;
+    scale?: number;
   }>;
   roomConnections: Array<{ from: string; to: string; kind: 'door' | 'hatch' }>;
 }
 
 /**
- * Converts the steeply tilted Ship Wreck v2 open-stern outer hull, procedural interior
+ * Converts the steeply tilted Ship Wreck v2 multi-breach outer hull, procedural interior
  * bulkheads/decks, and (while Merman) the horizontal bow Air Pocket waterline barrier into
- * ObstacleSegments in `230 x 285` isotropic space.
+ * ObstacleSegments in `224 x 450` isotropic space.
  */
 export function getShipwreckV2ObstacleSegments(
   _puzzleEntities: unknown = [],
@@ -161,17 +254,18 @@ export function getShipwreckV2ObstacleSegments(
     { a: { x: 0, y: SW2_WORLD_HEIGHT }, b: { x: 0, y: 0 }, blocksSight: false }
   ];
 
-  // Open U-shaped outer hull (leaves shattered stern breach open!)
-  const hull = SHIPWRECK_V2_HULL_POLYGON;
-  for (let i = 0; i < hull.length - 1; i++) {
-    const a = hull[i];
-    const b = hull[i + 1];
-    segments.push({
-      a: { x: a.x, y: a.y },
-      b: { x: b.x, y: b.y },
-      isOuterWall: true,
-      blocksSight: true
-    });
+  // Outer hull polylines (leaves shattered stern breach, upper gunport breach, and lower keel breach open!)
+  for (const hullPoly of SHIPWRECK_V2_OUTER_POLYLINES) {
+    for (let i = 0; i < hullPoly.length - 1; i++) {
+      const a = hullPoly[i];
+      const b = hullPoly[i + 1];
+      segments.push({
+        a: { x: a.x, y: a.y },
+        b: { x: b.x, y: b.y },
+        isOuterWall: true,
+        blocksSight: true
+      });
+    }
   }
 
   // Procedural interior walls (bulkheads & decks)

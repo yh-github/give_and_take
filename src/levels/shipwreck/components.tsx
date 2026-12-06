@@ -338,11 +338,11 @@ export interface CaptainsTreasureSVGProps {
 export const CaptainsTreasureSVG = ({
   isDefeated = false,
   isTransformed = true,
-  isAlerting = false,
-  reqEmojis = []
+  isAlerting = false
 }: CaptainsTreasureSVGProps) => (
   <div
     data-testid="captains-treasure"
+    data-chest-open={isDefeated ? 'true' : 'false'}
     className={`relative flex flex-col items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
   >
     <svg
@@ -351,8 +351,8 @@ export const CaptainsTreasureSVG = ({
     >
       <defs>
         <radialGradient id="captChestAura" cx="50%" cy="54%" r="54%">
-          <stop offset="0%" stopColor="#fef08a" stopOpacity={isTransformed ? '0.55' : '0.95'} />
-          <stop offset="55%" stopColor="#f59e0b" stopOpacity={isTransformed ? '0.22' : '0.45'} />
+          <stop offset="0%" stopColor="#fef08a" stopOpacity={isDefeated ? '0.98' : isTransformed ? '0.28' : '0.68'} />
+          <stop offset="55%" stopColor="#f59e0b" stopOpacity={isDefeated ? '0.48' : isTransformed ? '0.12' : '0.28'} />
           <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="captGoldTrim" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -362,43 +362,67 @@ export const CaptainsTreasureSVG = ({
         </linearGradient>
       </defs>
 
-      {/* Radiant treasure aura */}
-      <circle cx="70" cy="60" r="62" fill="url(#captChestAura)" />
-      <ellipse cx="70" cy="106" rx="54" ry="10" fill="#451a03" opacity="0.65" />
+      {/* Subtle chest aura (brightens when Human approaches or chest opens) */}
+      <circle cx="70" cy="64" r="56" fill="url(#captChestAura)" />
+      <ellipse cx="70" cy="105" rx="52" ry="9" fill="#451a03" opacity="0.7" />
 
-      {/* Spilling gold coin mounds around the base */}
-      <g>
-        <ellipse cx="26" cy="99" rx="14" ry="6" fill="#ca8a04" stroke="#fef08a" strokeWidth="1" />
-        <ellipse cx="114" cy="99" rx="14" ry="6" fill="#ca8a04" stroke="#fef08a" strokeWidth="1" />
-        <circle cx="22" cy="96" r="3.5" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
-        <circle cx="30" cy="98" r="3.5" fill="#facc15" stroke="#92400e" strokeWidth="0.8" />
-        <circle cx="110" cy="98" r="3.5" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
-        <circle cx="118" cy="95" r="3.5" fill="#facc15" stroke="#92400e" strokeWidth="0.8" />
-        <circle cx="48" cy="105" r="3.2" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
-        <circle cx="92" cy="105" r="3.2" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
-      </g>
+      {isDefeated ? (
+        <>
+          {/* Spilling gold coin mounds around the base (only after opening!) */}
+          <g>
+            <ellipse cx="26" cy="99" rx="14" ry="6" fill="#ca8a04" stroke="#fef08a" strokeWidth="1" />
+            <ellipse cx="114" cy="99" rx="14" ry="6" fill="#ca8a04" stroke="#fef08a" strokeWidth="1" />
+            <circle cx="22" cy="96" r="3.5" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
+            <circle cx="30" cy="98" r="3.5" fill="#facc15" stroke="#92400e" strokeWidth="0.8" />
+            <circle cx="110" cy="98" r="3.5" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
+            <circle cx="118" cy="95" r="3.5" fill="#facc15" stroke="#92400e" strokeWidth="0.8" />
+            <circle cx="48" cy="105" r="3.2" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
+            <circle cx="92" cy="105" r="3.2" fill="#fde047" stroke="#92400e" strokeWidth="0.8" />
+          </g>
 
-      {/* Propped-open ornate lid revealing overflowing hoard */}
-      <path d="M 20 50 L 14 20 Q 70 4 126 20 L 120 50 Z" fill="#5c2808" stroke="url(#captGoldTrim)" strokeWidth="3" />
-      <path d="M 36 48 L 32 16 M 104 48 L 108 16" stroke="url(#captGoldTrim)" strokeWidth="5.5" strokeLinecap="round" />
+          {/* Propped-open ornate lid revealing overflowing hoard */}
+          <path d="M 20 50 L 14 20 Q 70 4 126 20 L 120 50 Z" fill="#5c2808" stroke="url(#captGoldTrim)" strokeWidth="3" />
+          <path d="M 36 48 L 32 16 M 104 48 L 108 16" stroke="url(#captGoldTrim)" strokeWidth="5.5" strokeLinecap="round" />
 
-      {/* Overflowing treasure hoard inside the open rim */}
-      <g>
-        <ellipse cx="70" cy="52" rx="46" ry="11" fill="#eab308" stroke="#fef08a" strokeWidth="1.2" />
-        {/* Pearl strand */}
-        <circle cx="36" cy="53" r="3" fill="#f8fafc" />
-        <circle cx="42" cy="55" r="3" fill="#f8fafc" />
-        <circle cx="48" cy="56" r="3" fill="#e2e8f0" />
-        {/* Gold coins & jewels */}
-        <circle cx="56" cy="49" r="4" fill="#fde047" />
-        <circle cx="84" cy="49" r="4" fill="#fde047" />
-        <circle cx="96" cy="53" r="3.8" fill="#facc15" />
-        <text x="41" y="47" textAnchor="middle" fontSize="18">💎</text>
-        <text x="99" y="47" textAnchor="middle" fontSize="18">🏆</text>
-        <text x="70" y="43" textAnchor="middle" fontSize="28" className="drop-shadow-lg">👑</text>
-        <text x="54" y="54" textAnchor="middle" fontSize="14">🪙</text>
-        <text x="86" y="54" textAnchor="middle" fontSize="14">🪙</text>
-      </g>
+          {/* Overflowing treasure hoard inside the open rim */}
+          <g>
+            <ellipse cx="70" cy="52" rx="46" ry="11" fill="#eab308" stroke="#fef08a" strokeWidth="1.2" />
+            <circle cx="36" cy="53" r="3" fill="#f8fafc" />
+            <circle cx="42" cy="55" r="3" fill="#f8fafc" />
+            <circle cx="48" cy="56" r="3" fill="#e2e8f0" />
+            <circle cx="56" cy="49" r="4" fill="#fde047" />
+            <circle cx="84" cy="49" r="4" fill="#fde047" />
+            <circle cx="96" cy="53" r="3.8" fill="#facc15" />
+            <text x="41" y="47" textAnchor="middle" fontSize="18">💎</text>
+            <text x="99" y="47" textAnchor="middle" fontSize="18">🏆</text>
+            <text x="70" y="43" textAnchor="middle" fontSize="28" className="drop-shadow-lg">👑</text>
+            <text x="54" y="54" textAnchor="middle" fontSize="14">🪙</text>
+            <text x="86" y="54" textAnchor="middle" fontSize="14">🪙</text>
+          </g>
+        </>
+      ) : (
+        /* Closed domed oak lid bound with brass straps & iron chains while locked */
+        <g>
+          <path
+            d="M 20 58 Q 22 30 70 28 Q 118 30 120 58 Z"
+            fill="#5c2808"
+            stroke="url(#captGoldTrim)"
+            strokeWidth="3"
+          />
+          <path d="M 26 44 Q 70 39 114 44" fill="none" stroke="#78350f" strokeWidth="2.2" />
+          <path d="M 35 56 Q 37 32 43 30" fill="none" stroke="url(#captGoldTrim)" strokeWidth="6" strokeLinecap="round" />
+          <path d="M 105 56 Q 103 32 97 30" fill="none" stroke="url(#captGoldTrim)" strokeWidth="6" strokeLinecap="round" />
+          {/* Heavy iron chain wrapped across the closed chest */}
+          <path
+            d="M 22 57 Q 70 67 118 57"
+            fill="none"
+            stroke="#475569"
+            strokeWidth="3.6"
+            strokeDasharray="4 2.4"
+            strokeLinecap="round"
+          />
+        </g>
+      )}
 
       {/* Heavy iron-and-gold chest base */}
       <rect x="20" y="54" width="100" height="46" rx="7" fill="#451a03" stroke="url(#captGoldTrim)" strokeWidth="3.2" />
@@ -407,14 +431,26 @@ export const CaptainsTreasureSVG = ({
       <rect x="34" y="54" width="10" height="46" fill="url(#captGoldTrim)" opacity="0.92" />
       <rect x="96" y="54" width="10" height="46" fill="url(#captGoldTrim)" opacity="0.92" />
 
-      {/* Ornate lock plate */}
+      {/* Ornate lock plate (padlock shackle closed while locked) */}
+      {!isDefeated && (
+        <path
+          d="M 63 52 V 45 A 7 7 0 0 1 77 45 V 52"
+          fill="none"
+          stroke="#cbd5e1"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+      )}
       <rect x="59" y="51" width="22" height="22" rx="5" fill="#1e293b" stroke="#fde047" strokeWidth="2.4" />
       <circle cx="70" cy="60" r="3.6" fill="#fde047" />
       <polygon points="68,62 72,62 73,69 67,69" fill="#fde047" />
 
-      {/* Sparkle glints */}
-      <text x="14" y="34" fontSize="12" opacity="0.9">✨</text>
-      <text x="116" y="32" fontSize="12" opacity="0.9">✨</text>
+      {isDefeated && (
+        <>
+          <text x="14" y="34" fontSize="12" opacity="0.9">✨</text>
+          <text x="116" y="32" fontSize="12" opacity="0.9">✨</text>
+        </>
+      )}
     </svg>
   </div>
 );
