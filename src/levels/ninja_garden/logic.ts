@@ -6,13 +6,11 @@ import {
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
-  MEDITATION_CUSHIONS,
   MOONLIGHT_ORIGIN,
   MOONLIGHT_RADIUS,
   type CritterPerchSpec,
   type HidingMethod,
   type HidingSpotSpec,
-  type NinjaTerraceId,
   type PeekSide
 } from './data.ts';
 
@@ -340,11 +338,48 @@ export function getNinjaEyeGlintStrength(
 }
 
 /**
- * Picks an unused serene meditation cushion in the ninja's terrace.
+ * Computes deliberate garden walk duration (ms) proportional to vertical-scaled distance.
  */
-export function pickMeditationCushion(terrace: NinjaTerraceId, indexInTerrace: number): Point2D {
-  const pool = MEDITATION_CUSHIONS[terrace] || MEDITATION_CUSHIONS[1];
-  return pool[indexInTerrace % pool.length];
+export function computeGardenWalkDurationMs(
+  from: Point2D,
+  to: Point2D,
+  screens: number = GARDEN_SCREENS
+): number {
+  const scaledDist = Math.hypot(to.x - from.x, (to.y - from.y) * screens);
+  return Math.min(1800, Math.max(320, Math.round(scaledDist * 18)));
+}
+
+/**
+ * Returns true if the player can currently see or reach `target` in the garden:
+ * - Lit Tōrō lantern cones, Hero Quick Light Sweep, and Lightning flashes are always reachable.
+ * - In unlit darkness, click reach scales from a close cautious radius (30) when dazzled,
+ *   widening through adapting (30..46), up to 54 once night-vision adapted.
+ */
+export function isGardenPointClickable(
+  target: Point2D,
+  heroPos: Point2D,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  sweepPolygon: readonly Point2D[] | null | undefined,
+  adaptationMoves: number,
+  requiredAdaptMoves: number,
+  lightningActive: boolean,
+  screens: number = GARDEN_SCREENS
+): boolean {
+  if (lightningActive) return true;
+  if (isPointInBrazierLight(target, brazierPolygons, screens)) return true;
+  if (sweepPolygon && sweepPolygon.length > 0 && isPointInVisibilityPolygon({ x: target.x, y: target.y * screens }, sweepPolygon)) {
+    return true;
+  }
+
+  const scaledDist = Math.hypot(target.x - heroPos.x, (target.y - heroPos.y) * screens);
+  const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
+  const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, screens);
+  const reachRadius = heroInLight || ratio === 0
+    ? 30
+    : ratio < 1
+      ? 30 + ratio * 16
+      : 54;
+  return scaledDist <= reachRadius;
 }
 
 /**

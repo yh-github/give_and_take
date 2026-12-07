@@ -557,11 +557,16 @@ export function WorldViewport({
         foundIds: [] as string[]
       };
     }
-    const segs = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
-    const brazierPolys = computeBrazierLightPolygons(ninjaGardenProps.litBraziers, segs, GARDEN_SCREENS);
-    const sweepPoly = ninjaGardenProps.sweepActive
-      ? computeSweepLightPolygon(ninjaGardenProps.heroPos, segs, GARDEN_SCREENS)
-      : null;
+    const segs = ninjaGardenProps.obstacleSegments || getNinjaGardenObstacleSegments(GARDEN_SCREENS);
+    const brazierPolys =
+      ninjaGardenProps.brazierPolygons ||
+      computeBrazierLightPolygons(ninjaGardenProps.litBraziers, segs, GARDEN_SCREENS);
+    const sweepPoly =
+      ninjaGardenProps.sweepPolygon !== undefined
+        ? ninjaGardenProps.sweepPolygon
+        : (ninjaGardenProps.sweepActive
+            ? computeSweepLightPolygon(ninjaGardenProps.heroPos, segs, GARDEN_SCREENS)
+            : null);
     const heroInLight = isPointInBrazierLight(ninjaGardenProps.heroPos, brazierPolys, GARDEN_SCREENS);
     const reqMoves = Math.max(1, ninjaGardenProps.settings.adaptMoves);
     const adaptRatio = heroInLight ? 0 : Math.min(1, ninjaGardenProps.adaptationMoves / reqMoves);

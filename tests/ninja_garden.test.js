@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
+import STRINGS from '../src/strings.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { isPointInVisibilityPolygon } from '../src/logic/visibility.ts';
 import {
@@ -8,11 +9,14 @@ import {
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  SANCTUARY_SPECS,
   WATER_BUFFALO_HERD,
+  entities as GARDEN_ENTITIES,
   getNinjaGardenObstacleSegments
 } from '../src/levels/ninja_garden/data.ts';
 import {
   computeBrazierLightPolygons,
+  computeGardenWalkDurationMs,
   computeMoonlightPolygon,
   computeSweepLightPolygon,
   createInitialCritters,
@@ -20,14 +24,16 @@ import {
   getNinjaPeekPhase,
   getPointReflectionState,
   hopCritters,
+  isGardenPointClickable,
   isNinjaCatchableAtSpot,
   isPointIlluminatedForSparkle,
   isPointInBrazierLight,
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
+import { NINJA_GARDEN_PRESETS } from '../src/levels/ninja_garden/presets.ts';
 
 describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
-  it('generates solvable V3 Give & Take chains with ninjas, shiny/matte pickups, and multiple sanctuaries', () => {
+  it('generates solvable procedural V3 Give & Take chains with variety across seeds', () => {
     const level = LEVEL_REGISTRY.ninja_garden;
     expect(level.mechanics.screens).toBe(2.14);
     expect(level.mechanics.isVertical).toBe(true);
@@ -35,6 +41,22 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     expect(segments.length).toBeGreaterThanOrEqual(40);
     expect(WATER_BUFFALO_HERD).toHaveLength(4);
+
+    // Data consistency & i18n coverage
+    const altarTemplate = GARDEN_ENTITIES.find(e => e.id === 'shrine_lantern_altar');
+    const altarSpec = SANCTUARY_SPECS.find(s => s.id === 'shrine_lantern_altar');
+    expect(altarTemplate?.name).toBe(altarSpec?.name);
+    const summitBoulderSpot = HIDING_SPOTS.find(s => s.id === 'spot_t3_top_boulder');
+    expect(summitBoulderSpot?.zone).toBe(3);
+
+    for (const lang of ['en', 'he']) {
+      for (const itemId of ['moon_shard', 'gold_koban', 'brass_mirror', 'stone_seal', 'shinobi_scroll', 'smoke_pouch', 'stone_token']) {
+        expect(STRINGS[lang].items[itemId], `${lang}.items.${itemId}`).toBeTruthy();
+      }
+      for (const shrineId of ['shrine_monolith', 'shrine_koi_basin', 'shrine_lantern_altar', 'shrine_komainu']) {
+        expect(STRINGS[lang].entities[shrineId], `${lang}.entities.${shrineId}`).toBeTruthy();
+      }
+    }
 
     for (const [steps, expectedCount] of [
       [3, 3],
@@ -83,9 +105,22 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
       );
       expect(distinctTerraces.size).toBeGreaterThanOrEqual(2);
     }
+
+    // Multiple seeds produce varied procedural trade graphs & sanctuary subsets
+    const signatures = new Set();
+    for (let i = 0; i < 6; i++) {
+      const p = generateLevelPuzzle(level, 5, 1, `procedural-variety-${i}`);
+      expect(p).toBeTruthy();
+      const sig = p.puzzleEntities
+        .filter(e => e.id.startsWith('shrine_') || e.id.startsWith('ninja_'))
+        .map(e => `${e.id}:${(e.requires || []).join('+')}=>${e.reward}`)
+        .join('|');
+      signatures.add(sig);
+    }
+    expect(signatures.size).toBeGreaterThanOrEqual(3);
   });
 
-  it('casts real 2D raycast shadows under Moonlight, fixed Tōrōs, and Hero Quick Light Sweep', () => {
+  it('casts real 2D raycast shadows, gates dark click reach, and scales deliberate walk speed', () => {
     const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     const moonPoly = computeMoonlightPolygon(segments, GARDEN_SCREENS);
     const allLitPolys = computeBrazierLightPolygons(
@@ -110,8 +145,8 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(isPointIlluminatedForSparkle({ x: 37, y: 11.2 }, [], sweepPoly, false, GARDEN_SCREENS)).toBe(true);
     // Lightning reveals shinies cleanly across any coordinate
     expect(isPointIlluminatedForSparkle({ x: 85, y: 88 }, [], null, true, GARDEN_SCREENS)).toBe(true);
-    // Infinite-range raycast reflections tint shiny points by light source across the whole map:
-    // Summit Tōrō at (26, 13.6) reflects warm amber clear down onto Terrace 1 at (35, 69.6)!
+
+    // Infinite-range raycast reflections tint shiny points by light source across the whole map
     const summitPoly = computeBrazierLightPolygons(['toro_summit_west'], segments, GARDEN_SCREENS);
     const farAmberRefl = getPointReflectionState(
       { x: 35, y: 69.6 },
@@ -123,7 +158,6 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     );
     expect(farAmberRefl.lit).toBe(true);
     expect(farAmberRefl.tint).toBe('amber');
-    // Unobstructed in darkness catches silver Moonlight tint instead
     const moonRefl = getPointReflectionState(
       { x: 35, y: 69.6 },
       [],
@@ -134,7 +168,6 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     );
     expect(moonRefl.lit).toBe(true);
     expect(moonRefl.tint).toBe('moon');
-    // Blocked inside obelisk shadow (zero direct ray from west summit or moonlight)
     const occluded = getPointReflectionState(
       { x: 38.2, y: 9.8 },
       [],
@@ -150,6 +183,29 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     for (const pSpot of FLOOR_PICKUP_SPOTS) {
       expect(isPointInBrazierLight(pSpot, allLitPolys, GARDEN_SCREENS), `${pSpot.id} should be clearly lit with all Tōrōs ON`).toBe(true);
     }
+
+    // Preset adaptMoves have been raised (+1 step) so darkness lingers longer
+    expect(NINJA_GARDEN_PRESETS.easy.adaptMoves).toBe(3);
+    expect(NINJA_GARDEN_PRESETS.normal.adaptMoves).toBe(3);
+    expect(NINJA_GARDEN_PRESETS.hard.adaptMoves).toBe(4);
+
+    // Darkness click reachability: distant unseen summit is blocked while dazzled at camp,
+    // nearby dark steps work, lit Tōrō zones are always clickable, and adapted reach expands
+    const campPos = { x: 14, y: 90.7 };
+    expect(isGardenPointClickable({ x: 50, y: 12 }, campPos, [], null, 0, 3, false, GARDEN_SCREENS)).toBe(false);
+    expect(isGardenPointClickable({ x: 24, y: 86 }, campPos, [], null, 0, 3, false, GARDEN_SCREENS)).toBe(true);
+    // Mid-distance (~42 units) is blocked when dazzled (0/3), allowed when scotopic (3/3)
+    expect(isGardenPointClickable({ x: 14, y: 71 }, campPos, [], null, 0, 3, false, GARDEN_SCREENS)).toBe(false);
+    expect(isGardenPointClickable({ x: 14, y: 71 }, campPos, [], null, 3, 3, false, GARDEN_SCREENS)).toBe(true);
+    // Lit Tōrō target is always clickable regardless of distance
+    expect(isGardenPointClickable({ x: 26, y: 13.6 }, campPos, summitPoly, null, 0, 3, false, GARDEN_SCREENS)).toBe(true);
+
+    // Walk duration scales deliberately with vertical distance
+    const shortWalk = computeGardenWalkDurationMs({ x: 14, y: 90 }, { x: 20, y: 88 }, GARDEN_SCREENS);
+    const longWalk = computeGardenWalkDurationMs({ x: 14, y: 90 }, { x: 50, y: 10 }, GARDEN_SCREENS);
+    expect(shortWalk).toBeGreaterThanOrEqual(320);
+    expect(longWalk).toBeGreaterThan(shortWalk);
+    expect(longWalk).toBeLessThanOrEqual(1800);
   });
 
   it('enforces shadow/sweep expose vs. cover ducking, buffalo spots, and terrace-locked vanishes', () => {
@@ -168,25 +224,21 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     // Shadow spot exposed by Tōrō OR Light Sweep (`inSweepLight`)
     expect(getNinjaPeekPhase('ninja_1', shadowSpot, 5000, 0, true).state).toBe('exposed_light');
     expect(getNinjaPeekPhase('ninja_1', shadowSpot, 5000, 0, false, 2200, 2400, true).state).toBe('exposed_light');
-    expect(isNinjaCatchableAtSpot(shadowSpot, [], 0, 2, true, GARDEN_SCREENS, true)).toBe(true);
+    expect(isNinjaCatchableAtSpot(shadowSpot, [], 0, 3, true, GARDEN_SCREENS, true)).toBe(true);
 
     // Cover spot DUCKS under Tōrō light (`ducked`)
     expect(getNinjaPeekPhase('ninja_2', coverSpot, 5000, 0, true).state).toBe('ducked');
-    expect(isNinjaCatchableAtSpot(coverSpot, litWestPolys, 3, 2, false, GARDEN_SCREENS)).toBe(false);
-    expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 2, 'ducked', GARDEN_SCREENS)).toBe(0);
+    expect(isNinjaCatchableAtSpot(coverSpot, litWestPolys, 3, 3, false, GARDEN_SCREENS)).toBe(false);
+    expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 3, 'ducked', GARDEN_SCREENS)).toBe(0);
 
-    // Eye reflections ONLY appear for creatures lurking in unlit darkness (clearly lit targets have 0 artificial glare)
+    // Eye reflections ONLY appear for creatures lurking in unlit darkness
     const farMoonRefl = getPointReflectionState({ x: 35, y: 69.6 }, [], null, false, segments, GARDEN_SCREENS);
     expect(farMoonRefl.lit).toBe(true);
-    // Directly inside light cone or sweep -> NO eye glare overlay
-    expect(getNinjaEyeGlintStrength(shadowSpot, litWestPolys, 0, 2, 'exposed_light', GARDEN_SCREENS, false, farMoonRefl, true)).toBe(0);
-    expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 2, 2, 'peeking', GARDEN_SCREENS, true, farMoonRefl, false)).toBe(0);
-    // Dazzled after leaving light (heroInLight=false, adapt=0 < 2): nearly blind -> no dim glints in dark
-    expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBe(0);
-    // Standing near light source (heroInLight=true) catches distant specular reflection rays in darkness
-    expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, true)).toBeGreaterThanOrEqual(0.75);
-    // Dark-adapted in darkness (heroInLight=false, adapt=2 >= 2) resolves shadows & eye glints again
-    expect(getNinjaEyeGlintStrength(coverSpot, [], 2, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBeGreaterThanOrEqual(0.68);
+    expect(getNinjaEyeGlintStrength(shadowSpot, litWestPolys, 0, 3, 'exposed_light', GARDEN_SCREENS, false, farMoonRefl, true)).toBe(0);
+    expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 3, 'peeking', GARDEN_SCREENS, true, farMoonRefl, false)).toBe(0);
+    expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 3, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBe(0);
+    expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 3, 'peeking', GARDEN_SCREENS, false, farMoonRefl, true)).toBeGreaterThanOrEqual(0.75);
+    expect(getNinjaEyeGlintStrength(coverSpot, [], 3, 3, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBeGreaterThanOrEqual(0.68);
 
     // Unlit cover peeks periodically and strictly stays within same terrace on scatter
     const unlitPolys = computeBrazierLightPolygons([], segments, GARDEN_SCREENS);

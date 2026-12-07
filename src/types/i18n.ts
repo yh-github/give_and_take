@@ -140,6 +140,12 @@ export interface TranslationDictionary {
     fog: string;
     darkness: string;
   };
+  gardenAdaptLit?: string;
+  gardenAdaptAdjusting?: string;
+  gardenAdaptReady?: string;
+  gardenBellTooltip?: string;
+  gardenProgressTooltip?: string;
+  gardenAcceptBow?: string;
 }
 
 export type TranslationsMap = Record<LanguageCode, TranslationDictionary>;

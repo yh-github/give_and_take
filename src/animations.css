@@ -859,5 +859,14 @@
   animation: gardenPhospheneDrift 8.5s ease-in-out infinite;
 }
 
+@keyframes gardenBellRipple {
+  0% { transform: translate(-50%, -50%) scale(0.12); opacity: 0.85; }
+  65% { opacity: 0.42; }
+  100% { transform: translate(-50%, -50%) scale(3.2); opacity: 0; }
+}
+.animate-garden-bell-ripple {
+  animation: gardenBellRipple 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 
 
