@@ -175,6 +175,16 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(isNinjaCatchableAtSpot(coverSpot, litWestPolys, 3, 2, false, GARDEN_SCREENS)).toBe(false);
     expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 2, 'ducked', GARDEN_SCREENS)).toBe(0);
 
+    // Eye reflections respect Dazzled vs Standing-in-Light vs Dark-Adapted states:
+    const farMoonRefl = getPointReflectionState({ x: 35, y: 74 }, [], null, false, segments, GARDEN_SCREENS);
+    expect(farMoonRefl.lit).toBe(true);
+    // Dazzled after leaving light (heroInLight=false, adapt=0 < 2): nearly blind -> no dim glints in dark
+    expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBe(0);
+    // Standing near light source (heroInLight=true) catches distant specular reflection rays
+    expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, true)).toBeGreaterThanOrEqual(0.75);
+    // Dark-adapted in darkness (heroInLight=false, adapt=2 >= 2) resolves shadows & eye glints again
+    expect(getNinjaEyeGlintStrength(coverSpot, [], 2, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBeGreaterThanOrEqual(0.68);
+
     // Unlit cover peeks periodically and strictly stays within same terrace on scatter
     const unlitPolys = computeBrazierLightPolygons([], segments, GARDEN_SCREENS);
     const { nextSlotMap, vanishGhosts } = scatterHiddenNinjas(

@@ -80,7 +80,7 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(matteWrap.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-direct-lit')).toBe('true');
     expect(Number(matteWrap.style.zIndex)).toBeGreaterThan(185);
 
-    // Extinguish Zone 1/2/3 Tōrōs so eyes adapt cleanly into scotopic gray/muddled vision (`data-night-vision`)
+    // Extinguish all Zone 1/2/3 Tōrōs: turning off a Tōrō in your face leaves eyes dazzled (`0` adaptation, blinded by darkness)
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
     for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_gallery_mid', 'toro_summit_west']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
@@ -91,9 +91,8 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
         });
       }
     }
-    expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBeGreaterThan(0);
-    expect(shadowLayer.getAttribute('data-night-vision')).toBe('scotopic');
-    expect(screen.getByTestId('ninja-scotopic-desaturate')).toBeTruthy();
+    expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBe(0);
+    expect(shadowLayer.getAttribute('data-night-vision')).toBe('dazzled');
 
     // Helper: pick up a floor pickup by itemId & wait for walk
     const pickUpFloorItem = async (pickupTestId) => {
@@ -104,7 +103,14 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       });
     };
 
-    // Helper: catch a hidden ninja when peeking or light-exposed, accept bow offer
+    // Moving 2 steps in unlit darkness adjusts eyes cleanly into grayscale scotopic vision (`data-night-vision="scotopic"`)
+    await pickUpFloorItem('entity-pickup_1_gold_koban');
+    await pickUpFloorItem('entity-pickup_2_smoke_pouch');
+    expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBe(1);
+    expect(shadowLayer.getAttribute('data-night-vision')).toBe('scotopic');
+    expect(screen.getByTestId('ninja-scotopic-desaturate')).toBeTruthy();
+
+    // Helper: catch a hidden ninja when peeking or light-exposed, verify walk-off doesn't duplicate destination ninja prematurely
     const catchNinjaInStealth = async (ninjaId) => {
       let caught = false;
       for (let step = 0; step < 30 && !caught; step++) {
@@ -121,8 +127,16 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
           });
           await act(async () => {
             fireEvent.click(screen.getByTestId(`ninja-offer-accept-${ninjaId}`));
-            vi.advanceTimersByTime(1000);
+            vi.advanceTimersByTime(100);
           });
+          // Mid-walk: walking sprite exists AND destination trader entity is NOT mounted prematurely!
+          expect(screen.getByTestId(`revealed-ninja-${ninjaId}`)).toBeTruthy();
+          expect(screen.queryByTestId(`entity-${ninjaId}`)).toBeNull();
+          await act(async () => {
+            vi.advanceTimersByTime(900);
+          });
+          expect(screen.queryByTestId(`revealed-ninja-${ninjaId}`)).toBeNull();
+          expect(screen.getByTestId(`entity-${ninjaId}`)).toBeTruthy();
           caught = true;
         }
       }
@@ -158,9 +172,7 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       });
     };
 
-    // 1. Open Garden: pick up Terrace 1 Gold Koban & Smoke Pouch + Terrace 2 Shinobi Scroll
-    await pickUpFloorItem('entity-pickup_1_gold_koban');
-    await pickUpFloorItem('entity-pickup_2_smoke_pouch');
+    // 1. Open Garden: pick up remaining Terrace 2 Shinobi Scroll (Gold Koban & Smoke Pouch already collected above)
     await pickUpFloorItem('entity-pickup_3_shinobi_scroll');
     expect(screen.queryByText(/blocked/i)).toBeNull();
 

@@ -293,8 +293,11 @@ export function isNinjaCatchableAtSpot(
  * Computes reflective eye glint strength (`0..1`):
  * - Ducked cover ninjas show zero eyes (`0`).
  * - Light-exposed shadow ninjas are fully visible (`1`).
- * - Peeking ninjas catch bright reflections during Quick Light Sweep, Lightning, nearby Tōrōs,
- *   or when the hero's eyes are dark-adapted.
+ * - Peeking eyes catch crisp specular reflections when the hero stands by a light source (`heroInLight`)
+ *   with an unobstructed light ray (`reflectionState?.lit`), during Quick Light Sweep / Lightning,
+ *   or once dark-adapted (`adaptationMoves >= requiredAdaptMoves`).
+ * - When dazzled (`!heroInLight && adaptationMoves < requiredAdaptMoves`) in unlit darkness,
+ *   vision is at its worst and distant reflections in the dark are lost (`0`) until adjusted.
  */
 export function getNinjaEyeGlintStrength(
   spot: HidingSpotSpec,
@@ -304,7 +307,8 @@ export function getNinjaEyeGlintStrength(
   peekState: NinjaPeekState,
   screens: number = GARDEN_SCREENS,
   inSweepOrLightning = false,
-  reflectionState?: PointReflectionState | null
+  reflectionState?: PointReflectionState | null,
+  heroInLight = false
 ): number {
   if (peekState === 'ducked') return 0;
   if (peekState === 'exposed_light') return 1;
@@ -312,21 +316,33 @@ export function getNinjaEyeGlintStrength(
 
   const nearBrazierGlow = brazierPolygons.some(poly => {
     const d = Math.hypot(spot.x - poly.x, (spot.y - poly.y) * screens);
-    return d <= poly.radius * 1.45;
+    return d <= poly.radius * 1.15;
   });
+  const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
+  const isAdapted = !heroInLight && ratio >= 1;
 
   if (peekState === 'peeking') {
-    if (reflectionState?.lit) {
-      return Math.max(0.75, reflectionState.intensity);
+    if (nearBrazierGlow) {
+      return reflectionState?.lit ? Math.max(0.75, reflectionState.intensity) : 0.78;
     }
-    const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
-    if (nearBrazierGlow) return Math.max(0.68, 0.45 + 0.55 * ratio);
-    return 0.35 + 0.65 * ratio;
+    if (heroInLight) {
+      return reflectionState?.lit ? Math.max(0.78, reflectionState.intensity) : 0;
+    }
+    if (isAdapted) {
+      return reflectionState?.lit ? Math.max(0.72, reflectionState.intensity) : 0.68;
+    }
+    // Dazzled after stepping out of or extinguishing a light: nearly blind until adapted
+    return 0;
   }
 
-  const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
-  if (ratio >= 1) return nearBrazierGlow ? 0.52 : 0.32;
-  return nearBrazierGlow ? 0.24 : 0;
+  // Resting/hidden occasional subtle blink
+  if (heroInLight) {
+    return reflectionState?.lit && reflectionState.tint === 'amber' ? 0.52 : 0;
+  }
+  if (isAdapted) {
+    return nearBrazierGlow ? 0.48 : 0.28;
+  }
+  return 0;
 }
 
 /**

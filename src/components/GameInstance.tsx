@@ -3157,7 +3157,7 @@ export function GameInstance({
         setAir(maxAir);
       }
       if (level.id === 'ninja_garden' && finalPos) {
-        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers);
+        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
       }
       if (chestConfig.enabled && (openChestOnArrival || (!itemToDrop && !level.mechanics.hasAir))) {
         setIsCampChestOpen(true);
@@ -3403,18 +3403,31 @@ export function GameInstance({
     }
   }, [puzzle, level.id, ninjaObstacleSegments, resolvedNinjaGardenSettings.hasKawarimiDecoy, scheduleTimeout]);
 
-  const updateGardenAdaptationAt = useCallback((pos: Point2D, nextBraziers: readonly string[]) => {
+  const updateGardenAdaptationAt = useCallback((
+    pos: Point2D,
+    nextBraziers: readonly string[],
+    prevPos?: Point2D,
+    prevBraziers?: readonly string[]
+  ) => {
     if (level.id !== 'ninja_garden') return;
     const polys = computeBrazierLightPolygons(nextBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
     const inLight = isPointInBrazierLight(pos, polys, GARDEN_SCREENS);
     if (inLight) {
       setNinjaAdaptationMoves(0);
-    } else {
-      setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
+      return;
     }
+    if (prevPos && prevBraziers) {
+      const prevPolys = computeBrazierLightPolygons(prevBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
+      if (isPointInBrazierLight(prevPos, prevPolys, GARDEN_SCREENS)) {
+        // Stepping out of or extinguishing light starts eyes dazzled at 0
+        setNinjaAdaptationMoves(0);
+        return;
+      }
+    }
+    setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
   }, [level.id, ninjaObstacleSegments, resolvedNinjaGardenSettings.adaptMoves]);
 
-  // Gentle passive dark-adaptation recovery when standing in moonlight/shadows outside Tōrō light
+  // Gentle passive dark-adaptation recovery when standing quietly in moonlight/shadows outside Tōrō light
   useEffect(() => {
     if (level.id !== 'ninja_garden') return;
     if (ninjaAdaptationMoves >= resolvedNinjaGardenSettings.adaptMoves) return;
@@ -3423,7 +3436,7 @@ export function GameInstance({
     if (curPos && isPointInBrazierLight(curPos, ninjaBrazierPolys, GARDEN_SCREENS)) return;
     const timer = window.setTimeout(() => {
       setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
-    }, 1800);
+    }, 2800);
     return () => window.clearTimeout(timer);
   }, [level.id, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, ninjaBrazierPolys]);
 
@@ -3483,7 +3496,12 @@ export function GameInstance({
       ? litBraziers.filter(id => id !== brazier.id)
       : [...litBraziers, brazier.id];
     setLitBraziers(nextBraziers);
-    updateGardenAdaptationAt({ x: brazier.x, y: brazier.y }, nextBraziers);
+    updateGardenAdaptationAt(
+      { x: brazier.x, y: brazier.y },
+      nextBraziers,
+      { x: brazier.x, y: brazier.y },
+      litBraziers
+    );
   };
 
   const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
@@ -3656,7 +3674,7 @@ export function GameInstance({
       const approachPt = { x: heroApproachX, y: perch.y, depth: 3, zone: 1 };
       setMoveDurationMs(Math.min(800, Math.max(220, Math.round(moveDist * 10))));
       setPathHistory(prev => [...prev, approachPt]);
-      updateGardenAdaptationAt(approachPt, stateRefs.current.litBraziers);
+      updateGardenAdaptationAt(approachPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
     }
     ninjaScatterNonceRef.current += 1;
     setNinjaCritters(prev =>
@@ -3834,7 +3852,7 @@ export function GameInstance({
         handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: lastP });
       }
       if (level.id === 'ninja_garden') {
-        updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers);
+        updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers, startP, stateRefs.current.litBraziers);
         ninjaScatterNonceRef.current += 1;
         if (ninjaScatterNonceRef.current % 3 === 0) {
           setNinjaCritters(prev => {
@@ -4200,6 +4218,10 @@ export function GameInstance({
         if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
         return [...prev, ...newPath];
       });
+    }
+
+    if (level.id === 'ninja_garden' && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
+      updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
     }
 
     const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';

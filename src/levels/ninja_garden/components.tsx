@@ -1445,7 +1445,8 @@ export function NinjaGardenOverlay({
               peekPhase.state,
               GARDEN_SCREENS,
               inSweepLight || lightningActive,
-              eyeRefl
+              eyeRefl,
+              heroInLight
             );
         const glintStrength = inBlinkWindow ? rawGlint : 0;
 
@@ -1712,7 +1713,17 @@ export function NinjaGardenOverlay({
         const cycleMs = settings.glintIntervalMs + 420 * (idx + 1);
         const phaseMs = (effectiveTime + 450 * (idx + 1)) % cycleMs;
         const blinkOn = !isMoving && phaseMs < settings.glintDurationMs * 1.15;
-        const eyeOpacity = blinkOn ? (critterRefl.lit ? Math.max(0.75, critterRefl.intensity) : isDarkAdapted ? 0.65 : 0.34) : 0;
+        const canSeeCritterEyes =
+          isLit ||
+          lightningActive ||
+          (critterRefl.lit && (heroInLight || isDarkAdapted));
+        const eyeOpacity = !blinkOn
+          ? 0
+          : canSeeCritterEyes
+            ? Math.max(0.76, critterRefl.intensity)
+            : isDarkAdapted
+              ? 0.56
+              : 0;
         const critterEyeTop = critter.kind === 'owl' ? '37%' : '32%';
 
         return (
@@ -1842,7 +1853,67 @@ export function NinjaGardenOverlay({
         </div>
       )}
 
-      {/* Plane 2: Atmospheric Eigengrau (#121318), Phosphene/CEV Waves, Scotopic Gray Night Vision, Rain & Lightning (`zIndex: 185`) */}
+      {/* True Scotopic Grayscale Saturation Filter outside lit Tōrōs when dark-adapted (`zIndex: 184`) */}
+      {adaptRatio > 0 && !lightningActive && (
+        <svg
+          data-testid="ninja-scotopic-desaturate"
+          viewBox="0 0 100 250"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          style={{ zIndex: 184, mixBlendMode: 'saturation', transition: 'opacity 750ms ease-out' }}
+        >
+          <defs>
+            <radialGradient id="ng-scotopic-cutout" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" />
+              <stop offset="68%" stopColor="#262626" />
+              <stop offset="100%" stopColor="#ffffff" />
+            </radialGradient>
+            {brazierPolygons.map(poly => (
+              <clipPath key={`sc-clip-${poly.id}`} id={`ng-sc-brazier-${poly.id}`}>
+                <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
+              </clipPath>
+            ))}
+            {sweepPointsStr && (
+              <clipPath id="ng-sc-sweep-clip">
+                <polygon points={sweepPointsStr} />
+              </clipPath>
+            )}
+            <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
+              <rect x="0" y="0" width="100" height="250" fill="#ffffff" />
+              {sweepPointsStr && (
+                <circle
+                  cx={heroPos.x}
+                  cy={heroPos.y * GARDEN_SCREENS}
+                  r={SWEEP_RADIUS}
+                  fill="url(#ng-scotopic-cutout)"
+                  clipPath="url(#ng-sc-sweep-clip)"
+                />
+              )}
+              {brazierPolygons.map(poly => (
+                <circle
+                  key={`sc-mask-${poly.id}`}
+                  cx={poly.x}
+                  cy={poly.y * GARDEN_SCREENS}
+                  r={poly.radius}
+                  fill="url(#ng-scotopic-cutout)"
+                  clipPath={`url(#ng-sc-brazier-${poly.id})`}
+                />
+              ))}
+            </mask>
+          </defs>
+          <rect
+            x="0"
+            y="0"
+            width="100"
+            height="250"
+            fill="#808080"
+            fillOpacity={Number((adaptRatio * 0.95).toFixed(2))}
+            mask="url(#ng-scotopic-mask)"
+          />
+        </svg>
+      )}
+
+      {/* Plane 2: Atmospheric Eigengrau (#121318), Noisy Dazzle, Phosphene/CEV Waves, Scotopic Clarity, Rain & Lightning (`zIndex: 185`) */}
       <div
         data-testid="ninja-raycast-shadow-layer"
         data-adapt-level={adaptRatio.toFixed(2)}
@@ -1859,18 +1930,23 @@ export function NinjaGardenOverlay({
         >
           <defs>
             <filter id="ng-nocturnal-noise" x="0%" y="0%" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="2" stitchTiles="stitch" result="turb" />
+              <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="turb" />
               <feColorMatrix
                 type="matrix"
                 in="turb"
-                values="0 0 0 0 0.14   0 0 0 0 0.18   0 0 0 0 0.32   0 0 0 0.42 0"
+                values="0 0 0 0 0.24   0 0 0 0 0.28   0 0 0 0 0.44   0 0 0 0.72 0"
               />
             </filter>
 
-            <pattern id="ng-phosphene-cev" width="24" height="24" patternUnits="userSpaceOnUse">
-              <circle cx="8" cy="9" r="6" fill="none" stroke="#312e81" strokeWidth="0.6" opacity="0.28" />
-              <circle cx="17" cy="18" r="5" fill="none" stroke="#134e4a" strokeWidth="0.55" opacity="0.24" />
-              <path d="M2 20 Q12 13 22 20" fill="none" stroke="#475569" strokeWidth="0.45" opacity="0.2" />
+            <filter id="ng-phosphene-blur" x="-15%" y="-15%" width="130%" height="130%">
+              <feGaussianBlur stdDeviation="0.55" />
+            </filter>
+
+            <pattern id="ng-phosphene-cev" width="32" height="32" patternUnits="userSpaceOnUse">
+              <circle cx="11" cy="11" r="7.5" fill="none" stroke="#818cf8" strokeWidth="0.95" opacity="0.62" />
+              <circle cx="11" cy="11" r="4.2" fill="none" stroke="#a5b4fc" strokeWidth="0.65" opacity="0.46" />
+              <circle cx="24" cy="23" r="6.5" fill="none" stroke="#2dd4bf" strokeWidth="0.85" opacity="0.52" />
+              <path d="M2 27 Q16 17 30 27" fill="none" stroke="#94a3b8" strokeWidth="0.7" opacity="0.44" />
             </pattern>
 
             <radialGradient id="ng-cutout-black" cx="50%" cy="50%" r="50%">
@@ -1949,7 +2025,7 @@ export function NinjaGardenOverlay({
             </mask>
           </defs>
 
-          {/* Eigengrau (#121318) Nocturnal Atmospheric Overlay — lifts softly when eyes adjust to scotopic gray vision */}
+          {/* Eigengrau (#121318) Nocturnal Darkness: near-blind when dazzled or in bright light periphery, clearing once adapted */}
           <rect
             x="0"
             y="0"
@@ -1959,13 +2035,15 @@ export function NinjaGardenOverlay({
             fillOpacity={
               lightningActive
                 ? 0.08
-                : Math.max(0.52, 0.91 - adaptRatio * 0.34 - restorationProgress * 0.06)
+                : heroInLight
+                  ? 0.89
+                  : Number(Math.max(0.56, 0.95 - adaptRatio * 0.36 - restorationProgress * 0.05).toFixed(2))
             }
             style={{ transition: lightningActive ? 'fill-opacity 60ms linear' : 'fill-opacity 900ms ease-out' }}
             mask="url(#ng-shadow-mask)"
           />
 
-          {/* Undulating Phosphene / Closed-Eye Visuals (CEV) Field in Unlit Darkness */}
+          {/* Undulating Phosphene / Closed-Eye Visuals (CEV) Field — strongest while dazzled/adjusting in darkness */}
           <rect
             data-testid="ninja-phosphene-layer"
             className="animate-garden-phosphene"
@@ -1974,33 +2052,31 @@ export function NinjaGardenOverlay({
             width="100"
             height="250"
             fill="url(#ng-phosphene-cev)"
-            fillOpacity={lightningActive ? 0.04 : Math.max(0.24, 0.68 - adaptRatio * 0.36)}
+            filter="url(#ng-phosphene-blur)"
+            fillOpacity={
+              lightningActive
+                ? 0.03
+                : heroInLight
+                  ? 0.1
+                  : Number(Math.max(0.06, (1 - adaptRatio) * 0.88).toFixed(2))
+            }
             mask="url(#ng-shadow-mask)"
           />
 
-          {/* Scotopic Grayscale / Muddled-Color Desaturation Outside Lit Tōrō Cones When Eyes Adapt */}
-          {adaptRatio > 0 && !lightningActive && (
-            <rect
-              data-testid="ninja-scotopic-desaturate"
-              x="0"
-              y="0"
-              width="100"
-              height="250"
-              fill="#788296"
-              fillOpacity={Number((adaptRatio * 0.88).toFixed(2))}
-              style={{ mixBlendMode: 'color', transition: 'fill-opacity 900ms ease-out' }}
-              mask="url(#ng-shadow-mask)"
-            />
-          )}
-
-          {/* True Noisy Darkness Grain (breaks up flat shadow contrast; dims softly when adapted) */}
+          {/* True Noisy Darkness Grain (worst while unadjusted in dark; calms softly once eyes adapt) */}
           <rect
             x="0"
             y="0"
             width="100"
             height="250"
             filter="url(#ng-nocturnal-noise)"
-            opacity={lightningActive ? 0.05 : Math.max(0.18, 0.72 - adaptRatio * 0.45)}
+            opacity={
+              lightningActive
+                ? 0.04
+                : heroInLight
+                  ? 0.34
+                  : Number(Math.max(0.18, 0.94 - adaptRatio * 0.7).toFixed(2))
+            }
             mask="url(#ng-shadow-mask)"
           />
 
@@ -2050,27 +2126,28 @@ export function NinjaGardenOverlay({
           />
         )}
 
-        {/* Mountain Drizzle / Rain (clears into serene starlight once >= 2 sanctuaries are restored!) */}
+        {/* Mountain Rain (clear diagonal sheets across the courtyard until sanctuaries calm the storm) */}
         {isRaining && (
           <div
             data-testid="ninja-rain-layer"
-            className="absolute inset-0 pointer-events-none overflow-hidden opacity-45"
+            className="absolute inset-0 pointer-events-none overflow-hidden opacity-65"
           >
-            <svg viewBox="0 0 100 250" preserveAspectRatio="none" className="w-[115%] h-[115%] animate-garden-rain">
-              {Array.from({ length: 34 }).map((_, i) => {
-                const rx = (i * 19 + (i % 3) * 7) % 100;
-                const ry = (i * 29 + (i % 5) * 11) % 245;
+            <svg viewBox="0 0 100 250" preserveAspectRatio="none" className="w-[118%] h-[118%] animate-garden-rain">
+              {Array.from({ length: 72 }).map((_, i) => {
+                const rx = (i * 13 + (i % 5) * 4.7) % 100;
+                const ry = (i * 23 + (i % 7) * 9.3) % 245;
+                const len = 6.5 + (i % 3) * 2.4;
                 return (
                   <line
                     key={i}
                     x1={rx}
                     y1={ry}
-                    x2={rx - 1.4}
-                    y2={ry + 6.5}
-                    stroke="#bae6fd"
-                    strokeWidth="0.24"
+                    x2={rx - 1.7}
+                    y2={ry + len}
+                    stroke={i % 2 === 0 ? '#bae6fd' : '#cbd5e1'}
+                    strokeWidth={i % 3 === 0 ? '0.36' : '0.28'}
                     strokeLinecap="round"
-                    opacity={0.35 + (i % 4) * 0.14}
+                    opacity={0.44 + (i % 4) * 0.13}
                   />
                 );
               })}

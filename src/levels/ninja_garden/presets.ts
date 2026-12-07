@@ -19,7 +19,7 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     targetSteps: 3,
     ninjaCount: 3,
     critterCount: 1,
-    adaptMoves: 1,
+    adaptMoves: 2,
     critterTriggersScatter: false,
     windIntensity: 0.4,
     glintDurationMs: 1150,

@@ -555,6 +555,8 @@ export function WorldViewport({
     const heroInLight = isPointInBrazierLight(ninjaGardenProps.heroPos, brazierPolys, GARDEN_SCREENS);
     const reqMoves = Math.max(1, ninjaGardenProps.settings.adaptMoves);
     const adaptRatio = heroInLight ? 0 : Math.min(1, ninjaGardenProps.adaptationMoves / reqMoves);
+    const walkingNinjaIds = new Set((ninjaGardenProps.walkOffs || []).map(w => w.ninjaId));
+    const visibleFoundIds = ninjaGardenProps.foundNinjaIds.filter(id => !walkingNinjaIds.has(id));
 
     const illuminatedIds = new Set<string>();
     const directLitIds = new Set<string>();
@@ -582,7 +584,7 @@ export function WorldViewport({
         illuminatedIds.add(ent.id);
       }
     }
-    return { illuminatedIds, directLitIds, reflections, adaptRatio, foundIds: ninjaGardenProps.foundNinjaIds };
+    return { illuminatedIds, directLitIds, reflections, adaptRatio, foundIds: visibleFoundIds };
   }, [level.id, ninjaGardenProps, puzzle]);
 
   return (
