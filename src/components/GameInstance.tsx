@@ -1382,6 +1382,34 @@ export function GameInstance({
     triggerVictory();
   }, [level.id, scheduleTimeout, triggerVictory]);
 
+  const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
+    const burstSpecs = [
+      { itemId: 'crown', emoji: '👑', dx: 0, dy: -16, delay: 0 },
+      { itemId: 'gem', emoji: '💎', dx: -14, dy: -12, delay: 110 },
+      { itemId: 'chalice', emoji: '🏆', dx: 14, dy: -11, delay: 190 },
+      { itemId: 'doubloon', emoji: '🪙', dx: -8, dy: -20, delay: 270 },
+      { itemId: 'pearl', emoji: '⚪', dx: 9, dy: -19, delay: 340 },
+      { itemId: 'compass', emoji: '🧭', dx: -17, dy: -4, delay: 420 },
+      { itemId: 'tide_orb', emoji: '🔮', dx: 16, dy: -5, delay: 490 }
+    ];
+    setMassFlyingTreasures(
+      burstSpecs.map((b) => ({
+        itemId: b.itemId,
+        emoji: b.emoji,
+        x: chestPos.x + b.dx,
+        y: chestPos.y + b.dy,
+        delay: b.delay
+      }))
+    );
+    setIsAnimatingLoot(true);
+    scheduleTimeout(() => {
+      setMassFlyingTreasures([]);
+      setIsAnimatingLoot(false);
+      if (onComplete) onComplete();
+      else triggerVictory();
+    }, ACTION_ANIM_MS + 520);
+  }, [scheduleTimeout, triggerVictory]);
+
   const navigateTo = useCallback((
     targetX: number,
     targetY: number,
@@ -5043,34 +5071,6 @@ export function GameInstance({
     isInventoryFullAlert,
     isSubmerged
   });
-
-  const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
-    const burstSpecs = [
-      { itemId: 'crown', emoji: '👑', dx: 0, dy: -16, delay: 0 },
-      { itemId: 'gem', emoji: '💎', dx: -14, dy: -12, delay: 110 },
-      { itemId: 'chalice', emoji: '🏆', dx: 14, dy: -11, delay: 190 },
-      { itemId: 'doubloon', emoji: '🪙', dx: -8, dy: -20, delay: 270 },
-      { itemId: 'pearl', emoji: '⚪', dx: 9, dy: -19, delay: 340 },
-      { itemId: 'compass', emoji: '🧭', dx: -17, dy: -4, delay: 420 },
-      { itemId: 'tide_orb', emoji: '🔮', dx: 16, dy: -5, delay: 490 }
-    ];
-    setMassFlyingTreasures(
-      burstSpecs.map((b) => ({
-        itemId: b.itemId,
-        emoji: b.emoji,
-        x: chestPos.x + b.dx,
-        y: chestPos.y + b.dy,
-        delay: b.delay
-      }))
-    );
-    setIsAnimatingLoot(true);
-    scheduleTimeout(() => {
-      setMassFlyingTreasures([]);
-      setIsAnimatingLoot(false);
-      if (onComplete) onComplete();
-      else triggerVictory();
-    }, ACTION_ANIM_MS + 520);
-  }, [scheduleTimeout, triggerVictory]);
 
   const handleStrongroomChestClick = async (e: MouseEvent) => {
     e.stopPropagation();

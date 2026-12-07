@@ -219,4 +219,24 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
 
     expect(screen.getByTestId('main-menu-screen')).toBeDefined();
   });
+
+  it('launches a fresh Ship Wreck v2 game from Single Level without hook-order errors', async () => {
+    render(<App startAtMainMenu autoResumePrompt={false} />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('🇺🇸'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('main-menu-single-btn'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('single-level-card-shipwreck_v2'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('single-level-play-btn'));
+      vi.advanceTimersByTime(600);
+    });
+
+    expect(screen.getByText('⚙️')).toBeDefined();
+  });
 });
