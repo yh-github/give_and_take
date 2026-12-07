@@ -6,14 +6,14 @@ import type {
   WallPolylineObject
 } from '../../types/index.ts';
 
-export const SW2_WORLD_WIDTH = 224;
+export const SW2_WORLD_WIDTH = 276;
 export const SW2_WORLD_HEIGHT = 450;
-export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 2.24
+export const SW2_SCREENS_X = SW2_WORLD_WIDTH / 100; // 2.76
 export const SW2_SCREENS_Y = SW2_WORLD_HEIGHT / 188; // ~2.39
 
 export const SW2_PNG_WIDTH = 400;
 export const SW2_PNG_HEIGHT = 285;
-export const SW2_CENTER: Readonly<Point2D> = { x: 110, y: 232 };
+export const SW2_CENTER: Readonly<Point2D> = { x: 138, y: 232 };
 export const SW2_TILT_DEG = -68;
 
 const THETA_RAD = (SW2_TILT_DEG * Math.PI) / 180;
@@ -64,9 +64,12 @@ export const AIR_POCKET_RIGHT_WORLD: Readonly<Point2D> = {
 };
 
 export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: number }> = {
-  ...shipPctToWorld(65.8, 46.5),
+  ...shipPctToWorld(67.8, 46.2),
   zone: 5
 };
+
+export const SHIPWRECK_V2_CHEST_POS: Readonly<Point2D> = shipPctToWorld(71.5, 55.0);
+export const SHIPWRECK_V2_GHOST_FREED_POS: Readonly<Point2D> = shipPctToWorld(65.2, 45.2);
 
 export const SHIPWRECK_V2_AIR_BOUNCE_POS: Readonly<Point2D & { zone: number }> = {
   ...shipPctToWorld(65.0, 62.5),
@@ -202,6 +205,7 @@ export interface ShipwreckV2Geometry extends ProceduralGeometry {
   worldWidth: number;
   worldHeight: number;
   campPos: Point2D;
+  chestPos?: Point2D;
   wallPolylines: WallPolylineObject[];
   interiorWallsPct: Array<{ a: Point2D; b: Point2D; kind: 'bulkhead' | 'deck' | 'watertight' }>;
   roomThemes: Array<{
@@ -224,9 +228,35 @@ export interface ShipwreckV2Geometry extends ProceduralGeometry {
 }
 
 /**
+ * Natural jagged underwater canyon cliffs framing both the Left Mast Trench and
+ * Right Keel Shelf + rocky sandy seabed floor (aligned 1:1 with `ShipwreckV2Background`).
+ */
+export const SHIPWRECK_V2_LEFT_CLIFF_WALL: readonly Point2D[] = [
+  { x: 24, y: 0 },
+  { x: 30, y: 78 },
+  { x: 22, y: 158 },
+  { x: 28, y: 236 },
+  { x: 21, y: 312 },
+  { x: 29, y: 374 },
+  { x: 48, y: 422 },
+  { x: 98, y: 428 }
+];
+
+export const SHIPWRECK_V2_RIGHT_CLIFF_WALL: readonly Point2D[] = [
+  { x: 256, y: 0 },
+  { x: 250, y: 86 },
+  { x: 258, y: 166 },
+  { x: 252, y: 246 },
+  { x: 255, y: 316 },
+  { x: 244, y: 378 },
+  { x: 212, y: 424 },
+  { x: 98, y: 428 }
+];
+
+/**
  * Converts the steeply tilted Ship Wreck v2 multi-breach outer hull, procedural interior
- * bulkheads/decks, and (while Merman) the horizontal bow Air Pocket waterline barrier into
- * ObstacleSegments in `224 x 450` isotropic space.
+ * bulkheads/decks, underwater canyon cliff rock walls, and (while Merman) the horizontal
+ * bow Air Pocket waterline barrier into ObstacleSegments in `276 x 450` isotropic space.
  */
 export function getShipwreckV2ObstacleSegments(
   _puzzleEntities: unknown = [],
@@ -242,6 +272,20 @@ export function getShipwreckV2ObstacleSegments(
     { a: { x: SW2_WORLD_WIDTH, y: SW2_WORLD_HEIGHT }, b: { x: 0, y: SW2_WORLD_HEIGHT }, blocksSight: false },
     { a: { x: 0, y: SW2_WORLD_HEIGHT }, b: { x: 0, y: 0 }, blocksSight: false }
   ];
+
+  // Natural underwater canyon cliff walls & seabed floor
+  for (const cliffPoly of [SHIPWRECK_V2_LEFT_CLIFF_WALL, SHIPWRECK_V2_RIGHT_CLIFF_WALL]) {
+    for (let i = 0; i < cliffPoly.length - 1; i++) {
+      const a = cliffPoly[i];
+      const b = cliffPoly[i + 1];
+      segments.push({
+        a: { x: a.x, y: a.y },
+        b: { x: b.x, y: b.y },
+        isOuterWall: true,
+        blocksSight: false
+      });
+    }
+  }
 
   // Outer hull polylines (leaves shattered stern breach, upper gunport breach, and lower keel breach open!)
   for (const hullPoly of SHIPWRECK_V2_OUTER_POLYLINES) {

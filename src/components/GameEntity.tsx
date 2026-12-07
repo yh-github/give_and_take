@@ -479,7 +479,7 @@ export function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated) 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn') 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
@@ -539,8 +539,8 @@ export function GameEntity({
                   ? (rockBounds ? 'w-full h-full' : ((ent.size || (ent.isGatekeeper ? 'large' : 'small')) === 'small' ? 'w-[20cqw] text-[20cqw]' : (ent.size || (ent.isGatekeeper ? 'large' : 'small')) === 'medium' ? 'w-[28cqw] text-[28cqw]' : 'w-[36cqw] text-[36cqw]')) 
                   : ent.id === 'zen_cairn'
                     ? 'text-[16cqw]'
-                    : ent.isGatekeeper || isGoal 
-                      ? 'text-[15cqw]' 
+                    : ent.isGatekeeper || (isGoal && ent.id !== 'marooned_spirit')
+                      ? 'text-[15cqw]'
                       : isMinerSprite
                         ? 'text-[12.5cqw]'
                         : 'text-[9.5cqw]'
@@ -736,8 +736,8 @@ export function GameEntity({
                         className={`relative flex items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
                       >
                         <span
-                          className={`inline-block drop-shadow-[0_0_12px_rgba(125,211,252,0.7)] ${
-                            isDefeated ? 'opacity-50' : 'animate-bob'
+                          className={`inline-block drop-shadow-[0_0_10px_rgba(125,211,252,0.65)] transition-opacity duration-700 ${
+                            isDefeated ? 'opacity-45' : 'animate-bob'
                           }`}
                         >
                           {ent.emoji || '👻'}

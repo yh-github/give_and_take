@@ -332,30 +332,45 @@ export interface CaptainsTreasureSVGProps {
   isDefeated?: boolean;
   isTransformed?: boolean;
   isAlerting?: boolean;
+  isShaking?: boolean;
+  isGuarded?: boolean;
+  unlockClicks?: number;
   reqEmojis?: string[];
   tiltDeg?: number;
+  sizeClassName?: string;
 }
 
 export const CaptainsTreasureSVG = ({
   isDefeated = false,
   isTransformed = true,
   isAlerting = false,
-  tiltDeg = 0
-}: CaptainsTreasureSVGProps) => (
+  isShaking = false,
+  isGuarded = false,
+  unlockClicks = 0,
+  tiltDeg = 0,
+  sizeClassName = 'w-20 h-18 sm:w-24 sm:h-22'
+}: CaptainsTreasureSVGProps) => {
+  const effectiveOpen = isDefeated || unlockClicks >= 3;
+  const lidCrackOffset = !effectiveOpen && unlockClicks >= 2 ? -4.5 : !effectiveOpen && unlockClicks === 1 ? -1.5 : 0;
+
+  return (
   <div
     data-testid="captains-treasure"
-    data-chest-open={isDefeated ? 'true' : 'false'}
-    className={`relative flex flex-col items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
+    data-chest-open={effectiveOpen ? 'true' : 'false'}
+    data-chest-clicks={String(unlockClicks)}
+    className={`relative flex flex-col items-center justify-center ${
+      isAlerting ? 'animate-troll-mad' : isShaking ? 'animate-chest-shake' : ''
+    }`}
   >
     <svg
       viewBox="0 0 140 124"
       style={tiltDeg ? { transform: `rotate(${tiltDeg}deg)` } : undefined}
-      className="w-20 h-18 sm:w-24 sm:h-22 overflow-visible drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)]"
+      className={`${sizeClassName} overflow-visible drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)]`}
     >
       <defs>
         <radialGradient id="captChestAura" cx="50%" cy="54%" r="54%">
-          <stop offset="0%" stopColor="#fef08a" stopOpacity={isDefeated ? '0.98' : isTransformed ? '0.28' : '0.68'} />
-          <stop offset="55%" stopColor="#f59e0b" stopOpacity={isDefeated ? '0.48' : isTransformed ? '0.12' : '0.28'} />
+          <stop offset="0%" stopColor="#fef08a" stopOpacity={effectiveOpen ? '0.98' : isGuarded ? '0.24' : unlockClicks > 0 ? '0.82' : isTransformed ? '0.28' : '0.68'} />
+          <stop offset="55%" stopColor="#f59e0b" stopOpacity={effectiveOpen ? '0.48' : unlockClicks > 0 ? '0.36' : isTransformed ? '0.12' : '0.28'} />
           <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="captGoldTrim" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -365,11 +380,11 @@ export const CaptainsTreasureSVG = ({
         </linearGradient>
       </defs>
 
-      {/* Subtle chest aura (brightens when Human approaches or chest opens) */}
+      {/* Subtle chest aura (brightens when unguarded / clicked / opened) */}
       <circle cx="70" cy="64" r="56" fill="url(#captChestAura)" />
       <ellipse cx="70" cy="105" rx="52" ry="9" fill="#451a03" opacity="0.7" />
 
-      {isDefeated ? (
+      {effectiveOpen ? (
         <>
           {/* Spilling gold coin mounds around the base (only after opening!) */}
           <g>
@@ -405,7 +420,10 @@ export const CaptainsTreasureSVG = ({
         </>
       ) : (
         /* Closed domed oak lid bound with brass straps & iron chains while locked */
-        <g>
+        <g transform={lidCrackOffset ? `translate(0 ${lidCrackOffset})` : undefined}>
+          {unlockClicks >= 2 && (
+            <ellipse cx="70" cy="57" rx="44" ry="4" fill="#fef08a" opacity="0.88" />
+          )}
           <path
             d="M 20 58 Q 22 30 70 28 Q 118 30 120 58 Z"
             fill="#5c2808"
@@ -415,15 +433,17 @@ export const CaptainsTreasureSVG = ({
           <path d="M 26 44 Q 70 39 114 44" fill="none" stroke="#78350f" strokeWidth="2.2" />
           <path d="M 35 56 Q 37 32 43 30" fill="none" stroke="url(#captGoldTrim)" strokeWidth="6" strokeLinecap="round" />
           <path d="M 105 56 Q 103 32 97 30" fill="none" stroke="url(#captGoldTrim)" strokeWidth="6" strokeLinecap="round" />
-          {/* Heavy iron chain wrapped across the closed chest */}
-          <path
-            d="M 22 57 Q 70 67 118 57"
-            fill="none"
-            stroke="#475569"
-            strokeWidth="3.6"
-            strokeDasharray="4 2.4"
-            strokeLinecap="round"
-          />
+          {/* Heavy iron chain falls away after click 1 */}
+          {unlockClicks === 0 && (
+            <path
+              d="M 22 57 Q 70 67 118 57"
+              fill="none"
+              stroke="#475569"
+              strokeWidth="3.6"
+              strokeDasharray="4 2.4"
+              strokeLinecap="round"
+            />
+          )}
         </g>
       )}
 
@@ -434,12 +454,12 @@ export const CaptainsTreasureSVG = ({
       <rect x="34" y="54" width="10" height="46" fill="url(#captGoldTrim)" opacity="0.92" />
       <rect x="96" y="54" width="10" height="46" fill="url(#captGoldTrim)" opacity="0.92" />
 
-      {/* Ornate lock plate (padlock shackle closed while locked) */}
-      {!isDefeated && (
+      {/* Ornate lock plate (padlock shackle lifts on click 2, gone when open) */}
+      {!effectiveOpen && (
         <path
-          d="M 63 52 V 45 A 7 7 0 0 1 77 45 V 52"
+          d={unlockClicks >= 2 ? 'M 63 46 V 39 A 7 7 0 0 1 77 39' : 'M 63 52 V 45 A 7 7 0 0 1 77 45 V 52'}
           fill="none"
-          stroke="#cbd5e1"
+          stroke={unlockClicks >= 2 ? '#fef08a' : '#cbd5e1'}
           strokeWidth="3.2"
           strokeLinecap="round"
         />
@@ -448,7 +468,7 @@ export const CaptainsTreasureSVG = ({
       <circle cx="70" cy="60" r="3.6" fill="#fde047" />
       <polygon points="68,62 72,62 73,69 67,69" fill="#fde047" />
 
-      {isDefeated && (
+      {(effectiveOpen || unlockClicks > 0) && (
         <>
           <text x="14" y="34" fontSize="12" opacity="0.9">✨</text>
           <text x="116" y="32" fontSize="12" opacity="0.9">✨</text>
@@ -456,7 +476,8 @@ export const CaptainsTreasureSVG = ({
       )}
     </svg>
   </div>
-);
+  );
+};
 
 export const ShipwreckCampIcon = () => (
   <div data-testid="shipwreck-anchor-camp" className="relative flex flex-col items-center justify-center">

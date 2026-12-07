@@ -121,7 +121,12 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
     expect(screen.getByText('🤿')).toBeDefined();
 
-    // Deliver items to Marooned Spirit inside dry Bow Strongroom
+    // Ghost is normal size (not extra big)
+    const ghostWrapper = screen.getByTestId('entity-marooned_spirit');
+    expect(ghostWrapper.innerHTML).not.toContain('text-[15cqw]');
+    expect(ghostWrapper.innerHTML).toContain('text-[9.5cqw]');
+
+    // Deliver items to Marooned Spirit inside dry Bow Strongroom -> Ghost leaves chest unguarded, level does NOT end yet!
     for (const itemId of Array.from(new Set(spiritEnt.requires))) {
       await act(async () => {
         fireEvent.click(findInvBtn(itemId));
@@ -139,6 +144,33 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       vi.advanceTimersByTime(ACTION_ANIM_MS + 300);
     });
     expect(screen.getByText('🤠')).toBeDefined();
+    expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+
+    const strongroomChest = screen.getByTestId('shipwreck-v2-strongroom-chest');
+    expect(strongroomChest.getAttribute('data-chest-guarded')).toBe('false');
+
+    // Click unguarded chest 3 times: 1/3 -> 2/3 -> opens with popping treasures -> ends level
+    await act(async () => {
+      fireEvent.click(strongroomChest);
+    });
+    expect(screen.getByTestId('shipwreck-v2-strongroom-chest').getAttribute('data-chest-clicks')).toBe('1');
+    expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('shipwreck-v2-strongroom-chest'));
+    });
+    expect(screen.getByTestId('shipwreck-v2-strongroom-chest').getAttribute('data-chest-clicks')).toBe('2');
+    expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('shipwreck-v2-strongroom-chest'));
+    });
+    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('true');
+    expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+
+    await act(async () => {
+      vi.advanceTimersByTime(ACTION_ANIM_MS + 700);
+    });
     expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
 
     // Verify holding a captured Lanternfish DOES activate the Hero lantern glow & torch cone
@@ -196,6 +228,14 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     const airBtn = screen.getByTestId('air-indicator');
     expect(airBtn.getAttribute('title')).toBe('Swim to Air Pocket');
     expect(screen.getByTestId('air-count-badge').textContent).toBe('5/20');
+
+    // Clicking starting Anchor underwater MUST NOT refill air!
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('shipwreck-anchor-camp'));
+    });
+    expect(screen.getByTestId('air-count-badge').textContent).toBe('5/20');
+
+    // Clicking Air Indicator sends Hero to Bow Air Pocket & refills air to 20/20
     await act(async () => {
       fireEvent.click(airBtn);
     });
@@ -206,5 +246,40 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     }
     expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
     expect(screen.getByText('🤠')).toBeDefined();
+
+    // Also verify walking directly into Air Pocket manually via map click refills low air
+    cleanup();
+    const walkPocketSave = createSavePayload({
+      levelId: 'shipwreck_v2',
+      targetSteps: 4,
+      numDiggers: 0,
+      puzzle,
+      inventory: [],
+      isTransformed: false,
+      air: 8,
+      pathHistory: [{ x: 158, y: 182, zone: 4 }]
+    });
+    render(
+      <GameInstance
+        level={sw2}
+        targetSteps={4}
+        numDiggers={0}
+        onGenerateNew={() => {}}
+        onLoadState={() => {}}
+        savedState={walkPocketSave}
+        lang="en"
+        setLang={() => {}}
+      />
+    );
+    expect(screen.getByTestId('air-count-badge').textContent).toBe('8/20');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('marooned-spirit'));
+    });
+    for (let step = 0; step < 20; step++) {
+      await act(async () => {
+        vi.advanceTimersByTime(400);
+      });
+    }
+    expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
   });
 });

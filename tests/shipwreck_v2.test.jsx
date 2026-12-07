@@ -14,6 +14,7 @@ import {
   SHIPWRECK_V2_AIR_BOUNCE_POS,
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
   SHIPWRECK_V2_CAMP_POS,
+  SHIPWRECK_V2_CHEST_POS,
   SHIPWRECK_V2_HULL_POLYGON,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
@@ -95,16 +96,21 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       }
       expect(insideCount / nonGoalFlooded.length).toBeGreaterThanOrEqual(0.75);
 
-      // Verify both opposite exterior sides (Left Mast Reef & Right Keel Spill) are populated and reachable through side breaches
+      // Verify both opposite exterior sides (Left Mast Reef & Right Keel Spill) plus wider ship-viewing ocean channels up to the canyon cliffs are reachable
       const exteriorNonWitch = nonGoalFlooded.filter((e) => !isInsideShipwreckV2Hull(e.x, e.y));
       expect(exteriorNonWitch.some((e) => e.x < 90)).toBe(true);
       expect(exteriorNonWitch.some((e) => e.x > 155)).toBe(true);
       const gunDeckPt = shipPctToWorld(42.4, 51.0);
       const mastReefPt = shipPctToWorld(42.5, 33.0);
+      const farLeftCanyonPt = { x: 42, y: 245 };
       const cargoHoldPt = shipPctToWorld(42.5, 69.0);
       const keelSpillPt = shipPctToWorld(39.5, 83.5);
+      const farRightCanyonPt = { x: 238, y: 290 };
       expect(findGlobalPath(gunDeckPt, mastReefPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(findGlobalPath(mastReefPt, farLeftCanyonPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
       expect(findGlobalPath(cargoHoldPt, keelSpillPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(findGlobalPath(keelSpillPt, farRightCanyonPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_CHEST_POS.x, SHIPWRECK_V2_CHEST_POS.y)).toBe(true);
     }
   });
 
@@ -204,6 +210,7 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.queryByTestId('air-pocket-chest-shelf')).toBeNull();
     expect(screen.queryByTestId('air-pocket-dry-lantern')).toBeNull();
     expect(screen.getByTestId('sw2-exterior-reefs')).toBeDefined();
+    expect(screen.getByTestId('sw2-canyon-cliffs')).toBeDefined();
     expect(screen.getByTestId('hull-breach_upper')).toBeDefined();
     expect(screen.getByTestId('hull-breach_lower')).toBeDefined();
     for (const theme of [
@@ -226,14 +233,19 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
   });
 
-  it('keeps Captain Chest locked and closed until defeated, then opens to reveal treasure hoard', () => {
-    const { rerender } = render(<CaptainsTreasureSVG isDefeated={false} isTransformed={false} />);
+  it('keeps Captain Chest locked and progresses across 3 clicks until open, then reveals treasure hoard', () => {
+    const { rerender } = render(<CaptainsTreasureSVG isDefeated={false} unlockClicks={0} isTransformed={false} />);
     const closedChest = screen.getByTestId('captains-treasure');
     expect(closedChest.getAttribute('data-chest-open')).toBe('false');
+    expect(closedChest.getAttribute('data-chest-clicks')).toBe('0');
     expect(closedChest.textContent).not.toContain('👑');
     expect(closedChest.textContent).not.toContain('💎');
 
-    rerender(<CaptainsTreasureSVG isDefeated={true} isTransformed={false} />);
+    rerender(<CaptainsTreasureSVG isDefeated={false} unlockClicks={2} isTransformed={false} />);
+    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('false');
+    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-clicks')).toBe('2');
+
+    rerender(<CaptainsTreasureSVG isDefeated={true} unlockClicks={3} isTransformed={false} />);
     const openChest = screen.getByTestId('captains-treasure');
     expect(openChest.getAttribute('data-chest-open')).toBe('true');
     expect(openChest.textContent).toContain('👑');

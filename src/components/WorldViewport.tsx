@@ -15,10 +15,11 @@ import {
 } from '../logic/campChest.ts';
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
-import { ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
+import { CaptainsTreasureSVG, ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import {
   AIR_POCKET_POLYGON_V2,
+  SHIPWRECK_V2_CHEST_POS,
   SHIPWRECK_V2_HULL_POLYGON,
   SHIPWRECK_V2_STERN_LIGHT_POLYGON
 } from '../levels/shipwreck_v2/geometry.ts';
@@ -168,6 +169,9 @@ export interface WorldViewportProps {
   onFlushKelp?: (habitat: ReefKelpHabitat, e: MouseEvent) => void;
   rustlingKelpId?: string | null;
   ninjaGardenProps?: NinjaGardenOverlayProps | null;
+  shipwreckChestClicks?: number;
+  isChestShaking?: boolean;
+  onStrongroomChestClick?: (e: MouseEvent) => void;
   showTrophy: boolean;
   onCellClick: (e: MouseEvent<HTMLDivElement>) => void;
 }
@@ -466,6 +470,9 @@ export function WorldViewport({
   onFlushKelp,
   rustlingKelpId = null,
   ninjaGardenProps = null,
+  shipwreckChestClicks = 0,
+  isChestShaking = false,
+  onStrongroomChestClick,
   showTrophy,
   onCellClick,
 }: WorldViewportProps) {
@@ -907,6 +914,50 @@ export function WorldViewport({
           )}
         </div>
       )}
+
+      {level.id === 'shipwreck_v2' && !isLevelEditor && puzzle && (() => {
+        const chestPos = puzzle.geometry?.chestPos || SHIPWRECK_V2_CHEST_POS;
+        const spiritDefeated = defeated.includes('marooned_spirit');
+        const chestOpen = shipwreckChestClicks >= 3;
+        return (
+          <div
+            data-testid="shipwreck-v2-strongroom-chest"
+            data-chest-clicks={String(shipwreckChestClicks)}
+            data-chest-guarded={spiritDefeated ? 'false' : 'true'}
+            onClick={(e) => onStrongroomChestClick && onStrongroomChestClick(e)}
+            style={{
+              left: `${toCssX(chestPos.x)}%`,
+              top: `${toCssY(chestPos.y)}%`,
+              zIndex: 102
+            }}
+            className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-transform ${
+              chestOpen
+                ? 'pointer-events-none scale-105'
+                : spiritDefeated
+                  ? 'cursor-pointer hover:scale-110'
+                  : 'cursor-pointer'
+            }`}
+          >
+            <CaptainsTreasureSVG
+              isDefeated={chestOpen}
+              isTransformed={isTransformed}
+              isGuarded={!spiritDefeated}
+              isShaking={isChestShaking}
+              unlockClicks={shipwreckChestClicks}
+              sizeClassName="w-[14cqw] h-[12cqw]"
+              tiltDeg={18}
+            />
+            {spiritDefeated && !chestOpen && shipwreckChestClicks > 0 && (
+              <div
+                data-testid="shipwreck-chest-progress"
+                className="absolute -top-3 left-1/2 -translate-x-1/2 bg-amber-950/90 border border-amber-300 text-amber-200 text-[2cqw] font-black px-1.5 py-0.2 rounded-full shadow-md whitespace-nowrap pointer-events-none"
+              >
+                🔓 {shipwreckChestClicks}/3
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {!isLevelEditor && puzzle?.puzzleEntities.map(ent => (
         (level.id === 'underwater' && witchCameoActive && ent.id === 'sea_witch') ? null : (

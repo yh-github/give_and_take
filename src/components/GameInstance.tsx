@@ -110,6 +110,8 @@ import {
   SHIPWRECK_V2_AIR_BOUNCE_POS,
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
   SHIPWRECK_V2_CAMP_POS,
+  SHIPWRECK_V2_CHEST_POS,
+  SHIPWRECK_V2_GHOST_FREED_POS,
   UPPER_BREACH_WORLD,
   isInShipwreckV2AirPocket,
   isInsideShipwreckV2Hull
@@ -428,6 +430,8 @@ export function GameInstance({
   const [breakingRockSegment, setBreakingRockSegment] = useState<Record<string, number | null>>({});
   const [openingCrateIds, setOpeningCrateIds] = useState<Record<string, boolean>>({});
   const [bridgingChasmIds, setBridgingChasmIds] = useState<Record<string, boolean>>({});
+  const [shipwreckChestClicks, setShipwreckChestClicks] = useState(0);
+  const [isChestShaking, setIsChestShaking] = useState(false);
   const [ninjaAdaptationMoves, setNinjaAdaptationMoves] = useState(0);
   const [ninjaHidingSlots, setNinjaHidingSlots] = useState<Record<string, string>>({});
   const [ninjaFoundIds, setNinjaFoundIds] = useState<string[]>(() => savedState?.ninjaFoundIds || []);
@@ -1013,6 +1017,8 @@ export function GameInstance({
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
+      setShipwreckChestClicks(0);
+      setIsChestShaking(false);
       kelpCooldownsRef.current = {};
       if (level.id === 'ninja_garden') {
         const initSlots: Record<string, string> = {};
@@ -1498,16 +1504,17 @@ export function GameInstance({
     if (!isDivingLevel(level)) return;
     const effectiveInv = options?.nextInventory ?? inventoryRef.current;
 
-    const checkX = options?.dropPos?.x ?? effectiveCampPos.x;
-    const isAtRefill = isAtAirRefillZone(level, { x: checkX, y: finalY }, effectiveCampPos);
+    const checkPos = options?.dropPos
+      ? { x: options.dropPos.x, y: options.dropPos.y }
+      : { x: effectiveCampPos.x, y: finalY };
+    const isAtRefill = isAtAirRefillZone(level, checkPos, effectiveCampPos);
 
     if (isAtRefill || isVentAction) {
       if (isAtRefill && !isVentAction) {
         revertMermanOnSurface();
-      } else {
-        airRef.current = maxAir;
-        setAir(maxAir);
       }
+      airRef.current = maxAir;
+      setAir(maxAir);
       return;
     }
     if (isTransformedRef.current) return;
@@ -1658,10 +1665,10 @@ export function GameInstance({
         type = 'blowfish';
         const lane = sw2LaneIndex++ % 2;
         isRight = true;
-        // Spawn strictly offscreen left (-28), swim smoothly in to the side trench (x = 42), turn around, and exit offscreen left (-28)
-        startX = -28;
-        endX = -28;
-        turnaroundX = 42;
+        // Spawn strictly offscreen left (-30), swim smoothly into left trench channel (x = 62), turn around, and exit offscreen left (-30)
+        startX = -30;
+        endX = -30;
+        turnaroundX = 62;
         startY = lane === 0 ? 220 : 285;
         endY = lane === 0 ? 305 : 360;
         yPos = startY;
@@ -1969,6 +1976,8 @@ export function GameInstance({
     }
     setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
     setMassFlyingTreasures([]);
+    setShipwreckChestClicks(0);
+    setIsChestShaking(false);
   };
 
   const resetGameState = () => {
@@ -2013,6 +2022,8 @@ export function GameInstance({
     setShowVictoryMsg(false);
     setIsDemonstrating(false);
     setIsAnimatingLoot(false);
+    setShipwreckChestClicks(0);
+    setIsChestShaking(false);
     setIsSwimmingToSurface(false);
     setIsRefillingAir(false);
     setFishReachCue(null);
@@ -2492,6 +2503,31 @@ export function GameInstance({
       }
 
       if (isFinalPhaseDefeat && entity.id === puzzle.goalEntityId && (level.id === 'underwater' || !level.mechanics.hasTransformation || level.mechanics.startsTransformed)) {
+        if (level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit') {
+          const chestPos = puzzle.geometry?.chestPos || SHIPWRECK_V2_CHEST_POS;
+          await new Promise<void>(r => scheduleTimeout(r, 550));
+          if (!demoRef.current) break;
+          currentPath.push({ x: chestPos.x, y: chestPos.y, depth: 3, zone: 5 });
+          setPathHistory([...currentPath]);
+          for (let c = 1; c <= 3; c++) {
+            if (!demoRef.current) break;
+            setShipwreckChestClicks(c);
+            if (c < 3) {
+              setIsChestShaking(true);
+              await new Promise<void>(r => scheduleTimeout(r, 420));
+              setIsChestShaking(false);
+            }
+          }
+          if (demoRef.current) {
+            await new Promise<void>((resolve) => {
+              launchStrongroomChestFinale(chestPos, () => {
+                triggerVictory();
+                resolve();
+              });
+            });
+          }
+          continue;
+        }
         if (level.mechanics.isCaveType) {
           const exitEnt = puzzle.puzzleEntities.find(e => e.isExit);
           if (exitEnt) {
@@ -3131,7 +3167,7 @@ export function GameInstance({
     const lastPos = pathHistory[pathHistory.length - 1];
     const alreadyAtCamp = isHeroAtCamp(level, lastPos, effectiveCampPos, yScale);
     if (alreadyAtCamp && !itemToDrop) {
-      if (level.mechanics.hasAir) {
+      if (level.mechanics.hasAir && isAtAirRefillZone(level, lastPos, effectiveCampPos)) {
         revertMermanOnSurface();
         airRef.current = maxAir;
         setAir(maxAir);
@@ -3197,10 +3233,20 @@ export function GameInstance({
         setSelectedItemTypes([]);
       }
       setIsAnimatingLoot(false);
-      revertMermanOnSurface();
       if (level.mechanics.hasAir) {
-        airRef.current = maxAir;
-        setAir(maxAir);
+        const landedPos = finalPos || lastPos;
+        if (isAtAirRefillZone(level, landedPos, effectiveCampPos)) {
+          revertMermanOnSurface();
+          airRef.current = maxAir;
+          setAir(maxAir);
+        } else if (!alreadyAtCamp) {
+          handlePostActionAir(landedPos.y, false, {
+            nextInventory: inventoryRef.current,
+            wasFullBeforeMove,
+            preMoveItemCount,
+            dropPos: landedPos
+          });
+        }
       }
       if (level.id === 'ninja_garden' && finalPos) {
         updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
@@ -3940,7 +3986,7 @@ export function GameInstance({
         }
       }
     } else {
-      if (level.mechanics.hasAir && Math.abs(targetY - level.campPos.y) < 5) {
+      if (level.id === 'underwater' && Math.abs(targetY - level.campPos.y) < 5) {
         handlePostActionAir(targetY);
       }
     }
@@ -3957,6 +4003,15 @@ export function GameInstance({
   };
 
   const getCustomEntityMovement = (ent: PuzzleEntity): CustomEntityMovement | null => {
+    if (level.id === 'shipwreck_v2' && ent.id === 'marooned_spirit' && defeated.includes('marooned_spirit')) {
+      return {
+        x: SHIPWRECK_V2_GHOST_FREED_POS.x,
+        y: SHIPWRECK_V2_GHOST_FREED_POS.y,
+        rotate: -10,
+        flip: true,
+        isActiveMotion: false
+      };
+    }
     if (ent.id === 'sea_witch' && transformCinematic && !witchCameoActive) {
       return {
         x: transformCinematic.fromX,
@@ -4809,11 +4864,12 @@ export function GameInstance({
         } else {
           handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
         }
-        if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && entity.id === puzzle.goalEntityId) {
+        if (level.id === 'shipwreck' && entity.id === puzzle.goalEntityId) {
           setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
         }
-        if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+        const endsDirectlyOnGoal = !(level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit');
+        if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
           if (level.id === 'underwater') triggerUnderwaterGoalVictory();
           else triggerVictory();
         }
@@ -4987,6 +5043,91 @@ export function GameInstance({
     isInventoryFullAlert,
     isSubmerged
   });
+
+  const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
+    const burstSpecs = [
+      { itemId: 'crown', emoji: '👑', dx: 0, dy: -16, delay: 0 },
+      { itemId: 'gem', emoji: '💎', dx: -14, dy: -12, delay: 110 },
+      { itemId: 'chalice', emoji: '🏆', dx: 14, dy: -11, delay: 190 },
+      { itemId: 'doubloon', emoji: '🪙', dx: -8, dy: -20, delay: 270 },
+      { itemId: 'pearl', emoji: '⚪', dx: 9, dy: -19, delay: 340 },
+      { itemId: 'compass', emoji: '🧭', dx: -17, dy: -4, delay: 420 },
+      { itemId: 'tide_orb', emoji: '🔮', dx: 16, dy: -5, delay: 490 }
+    ];
+    setMassFlyingTreasures(
+      burstSpecs.map((b) => ({
+        itemId: b.itemId,
+        emoji: b.emoji,
+        x: chestPos.x + b.dx,
+        y: chestPos.y + b.dy,
+        delay: b.delay
+      }))
+    );
+    setIsAnimatingLoot(true);
+    scheduleTimeout(() => {
+      setMassFlyingTreasures([]);
+      setIsAnimatingLoot(false);
+      if (onComplete) onComplete();
+      else triggerVictory();
+    }, ACTION_ANIM_MS + 520);
+  }, [scheduleTimeout, triggerVictory]);
+
+  const handleStrongroomChestClick = async (e: MouseEvent) => {
+    e.stopPropagation();
+    if (level.id !== 'shipwreck_v2' || !puzzle) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
+    if (shipwreckChestClicks >= 3) return;
+
+    if (isTransformedRef.current) {
+      triggerAirPocketBlocked();
+      return;
+    }
+
+    const chestPos = puzzle.geometry?.chestPos || SHIPWRECK_V2_CHEST_POS;
+    const curPos = pathHistory[pathHistory.length - 1];
+    const spiritDefeated = defeated.includes('marooned_spirit');
+
+    if (!spiritDefeated) {
+      const spiritEnt = puzzle.puzzleEntities.find(ent => ent.id === 'marooned_spirit');
+      if (spiritEnt && Math.hypot(curPos.x - chestPos.x, curPos.y - chestPos.y) > 22) {
+        const approachPath = navigateTo(spiritEnt.x, spiritEnt.y, 5, 3, true);
+        if (approachPath && approachPath.length > 0) {
+          const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, false);
+          saveHistory();
+          const completed = await walkWaypointsStepByStep(approachPath, curPos, wasFullBeforeMove);
+          setIsAnimatingLoot(false);
+          if (!completed) return;
+          const landed = approachPath[approachPath.length - 1];
+          handlePostActionAir(landed.y, false, { wasFullBeforeMove, dropPos: landed });
+        }
+      }
+      setAlertEntityId('marooned_spirit');
+      scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+      return;
+    }
+
+    if (!isInShipwreckV2AirPocket(curPos.x, curPos.y) || Math.hypot(curPos.x - chestPos.x, curPos.y - chestPos.y) > 20) {
+      const walkPath = navigateTo(chestPos.x, chestPos.y, 5, 3, true);
+      if (!walkPath || walkPath.length === 0) return;
+      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, false);
+      saveHistory();
+      const completed = await walkWaypointsStepByStep(walkPath, curPos, wasFullBeforeMove);
+      setIsAnimatingLoot(false);
+      if (!completed) return;
+      const landed = walkPath[walkPath.length - 1];
+      handlePostActionAir(landed.y, false, { wasFullBeforeMove, dropPos: landed });
+    }
+
+    const nextClicks = Math.min(3, shipwreckChestClicks + 1);
+    setShipwreckChestClicks(nextClicks);
+
+    if (nextClicks < 3) {
+      setIsChestShaking(true);
+      scheduleTimeout(() => setIsChestShaking(false), 380);
+    } else {
+      launchStrongroomChestFinale(chestPos);
+    }
+  };
 
   const handleSwimToSurface = async (e?: MouseEvent) => {
     e?.stopPropagation();
@@ -5258,6 +5399,9 @@ export function GameInstance({
               isHeavyUnderwater={isHeavyUnderwater}
               onFlushKelp={handleFlushKelp}
               rustlingKelpId={rustlingKelpId}
+              shipwreckChestClicks={shipwreckChestClicks}
+              isChestShaking={isChestShaking}
+              onStrongroomChestClick={handleStrongroomChestClick}
               ninjaGardenProps={
                 level.id === 'ninja_garden' && puzzle
                   ? {

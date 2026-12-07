@@ -6,6 +6,8 @@ import {
   AIR_POCKET_POLYGON_V2,
   AIR_POCKET_RIGHT_WORLD,
   AIR_POCKET_Y_V2,
+  SHIPWRECK_V2_LEFT_CLIFF_WALL,
+  SHIPWRECK_V2_RIGHT_CLIFF_WALL,
   SW2_CENTER,
   SW2_PNG_HEIGHT,
   SW2_PNG_WIDTH,
@@ -24,6 +26,41 @@ const vToLocal = (vPct: number) => (vPct / 100 - 0.5) * SW2_PNG_HEIGHT;
 
 const HULL_POINTS_WORLD = SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
 const AIR_POCKET_POINTS_WORLD = AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' ');
+
+const LEFT_CLIFF_FILL_POINTS = [
+  { x: 0, y: 0 },
+  ...SHIPWRECK_V2_LEFT_CLIFF_WALL,
+  { x: 98, y: SW2_WORLD_HEIGHT },
+  { x: 0, y: SW2_WORLD_HEIGHT }
+]
+  .map((p) => `${p.x},${p.y}`)
+  .join(' ');
+
+const LEFT_CLIFF_EDGE_POINTS = SHIPWRECK_V2_LEFT_CLIFF_WALL.map((p) => `${p.x},${p.y}`).join(' ');
+
+const RIGHT_CLIFF_FILL_POINTS = [
+  { x: SW2_WORLD_WIDTH, y: 0 },
+  ...SHIPWRECK_V2_RIGHT_CLIFF_WALL,
+  { x: 98, y: SW2_WORLD_HEIGHT },
+  { x: SW2_WORLD_WIDTH, y: SW2_WORLD_HEIGHT }
+]
+  .map((p) => `${p.x},${p.y}`)
+  .join(' ');
+
+const RIGHT_CLIFF_EDGE_POINTS = SHIPWRECK_V2_RIGHT_CLIFF_WALL.map((p) => `${p.x},${p.y}`).join(' ');
+
+const extMastAnchor = shipPctToWorld(41.5, 39.2);
+const extSternAnchor = shipPctToWorld(15.5, 58.0);
+const extKeelAnchor = shipPctToWorld(41.5, 79.8);
+const airDripSpots = [
+  { ...shipPctToWorld(65.0, 43.4), delay: '0s' },
+  { ...shipPctToWorld(68.8, 43.2), delay: '1.1s' },
+  { ...shipPctToWorld(72.6, 44.8), delay: '2.2s' }
+].map((p) => ({
+  left: `${(p.x / SW2_WORLD_WIDTH) * 100}%`,
+  top: `${(p.y / SW2_WORLD_HEIGHT) * 100}%`,
+  delay: p.delay
+}));
 
 // Bottom corner puddle triangle inside the ship-square Bow Strongroom (below y = 171 waterline)
 const strongroomCorner = shipPctToWorld(67.2, 60.0);
@@ -128,49 +165,75 @@ export const ShipwreckV2Background = memo(({
 
         {/* 1. Open Deep Ocean Gradient & Sunlit Rays */}
         <rect x="0" y="0" width={SW2_WORLD_WIDTH} height={SW2_WORLD_HEIGHT} fill="url(#sw2OceanBg)" />
-        <polygon points="18,0 76,0 132,330 56,330" fill="url(#sw2SunBeam)" />
-        <polygon points="116,0 184,0 228,280 144,280" fill="url(#sw2SunBeam)" />
+        <polygon points="46,0 108,0 164,330 88,330" fill="url(#sw2SunBeam)" />
+        <polygon points="146,0 218,0 258,280 174,280" fill="url(#sw2SunBeam)" />
 
         {/* Distant Reef Ridge */}
         <path
-          d={`M 0 285 Q 52 248 112 276 Q 170 296 226 228 L ${SW2_WORLD_WIDTH} 178 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} L 0 ${SW2_WORLD_HEIGHT} Z`}
+          d={`M 0 285 Q 72 248 140 276 Q 204 296 ${SW2_WORLD_WIDTH} 224 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} L 0 ${SW2_WORLD_HEIGHT} Z`}
           fill="#0a203b"
           opacity="0.75"
         />
 
-        {/* 2. Right Canyon Spire Supporting the Vertical Bow (carved shelf below for Keel Cargo Spill) */}
-        <path
-          d={`M 196 ${SW2_WORLD_HEIGHT} L 201 356 L 205 292 L 208 232 L 213 166 L ${SW2_WORLD_WIDTH} 126 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT} Z`}
-          fill="url(#sw2CliffGrad)"
-          stroke="#475569"
-          strokeWidth="1.4"
-        />
+        {/* 2. Left & Right Underwater Canyon Cliff Walls framing the Abyssal Trench (1:1 collision aligned) */}
+        <g data-testid="sw2-canyon-cliffs">
+          <polygon points={LEFT_CLIFF_FILL_POINTS} fill="url(#sw2CliffGrad)" />
+          <polyline
+            points={LEFT_CLIFF_EDGE_POINTS}
+            fill="none"
+            stroke="#475569"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points="10,40 21,95 14,175 19,265 13,345 36,412"
+            fill="none"
+            stroke="#334155"
+            strokeWidth="1.0"
+            opacity="0.55"
+          />
+
+          <polygon points={RIGHT_CLIFF_FILL_POINTS} fill="url(#sw2CliffGrad)" />
+          <polyline
+            points={RIGHT_CLIFF_EDGE_POINTS}
+            fill="none"
+            stroke="#475569"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <polyline
+            points="266,52 259,130 264,215 259,296 252,374 224,420"
+            fill="none"
+            stroke="#334155"
+            strokeWidth="1.0"
+            opacity="0.55"
+          />
+        </g>
 
         {/* 3. Sandy Seabed Trench Under the Stern, Witch & Keel Shelf */}
         <path
-          d={`M -4 374 Q 54 352 114 382 Q 164 402 206 368 L ${SW2_WORLD_WIDTH + 4} 378 L ${SW2_WORLD_WIDTH + 4} ${SW2_WORLD_HEIGHT + 4} L -4 ${SW2_WORLD_HEIGHT + 4} Z`}
+          d={`M 0 418 Q 68 410 138 424 Q 202 430 ${SW2_WORLD_WIDTH} 418 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L 0 ${SW2_WORLD_HEIGHT + 4} Z`}
           fill="url(#sw2SandGrad)"
         />
 
         {/* 3b. Subtle Muted Exterior Reef & Wreckage Silhouettes (strictly non-interactive background) */}
         <g data-testid="sw2-exterior-reefs" opacity="0.58">
           {/* Left Mast-Side Dark Reef & Kelp Silhouettes */}
-          <ellipse cx="47" cy="257" rx="14" ry="5" fill="#0f172a" />
-          <path d="M 39 257 Q 36 244 40 232 Q 43 244 42 257 Z" fill="#0d4a4c" />
-          <path d="M 45 257 Q 43 240 47 228 Q 50 241 49 257 Z" fill="#115e59" />
-          <line x1="30" y1="264" x2="58" y2="252" stroke="#2c180b" strokeWidth="2.8" strokeLinecap="round" opacity="0.7" />
+          <ellipse cx={extMastAnchor.x - 14} cy={extMastAnchor.y + 12} rx="14" ry="5" fill="#0f172a" />
+          <path d={`M ${extMastAnchor.x - 22} ${extMastAnchor.y + 12} Q ${extMastAnchor.x - 25} ${extMastAnchor.y - 1} ${extMastAnchor.x - 21} ${extMastAnchor.y - 13} Q ${extMastAnchor.x - 18} ${extMastAnchor.y - 1} ${extMastAnchor.x - 19} ${extMastAnchor.y + 12} Z`} fill="#0d4a4c" />
+          <path d={`M ${extMastAnchor.x - 16} ${extMastAnchor.y + 12} Q ${extMastAnchor.x - 18} ${extMastAnchor.y - 5} ${extMastAnchor.x - 14} ${extMastAnchor.y - 17} Q ${extMastAnchor.x - 11} ${extMastAnchor.y - 4} ${extMastAnchor.x - 12} ${extMastAnchor.y + 12} Z`} fill="#115e59" />
 
           {/* Left Stern Trench Dark Kelp & Barnacles */}
-          <ellipse cx="42" cy="368" rx="9" ry="4.5" fill="#1e293b" />
-          <path d="M 38 367 L 40 362 L 43 367 Z M 43 367 L 46 361 L 49 367 Z" fill="#475569" />
-          <path d="M 24 388 Q 20 374 23 362 Q 26 374 27 388 Z" fill="#0d4a4c" />
-          <path d="M 62 394 Q 58 384 61 376 Q 64 384 65 394 Z" fill="#115e59" />
+          <ellipse cx={extSternAnchor.x - 14} cy={extSternAnchor.y + 14} rx="9" ry="4.5" fill="#1e293b" />
+          <path d={`M ${extSternAnchor.x - 18} ${extSternAnchor.y + 13} L ${extSternAnchor.x - 16} ${extSternAnchor.y + 8} L ${extSternAnchor.x - 13} ${extSternAnchor.y + 13} Z`} fill="#475569" />
+          <path d="M 54 420 Q 50 404 53 390 Q 56 404 57 420 Z" fill="#0d4a4c" />
+          <path d="M 92 426 Q 88 414 91 404 Q 94 414 95 426 Z" fill="#115e59" />
 
           {/* Right Keel Shelf Dark Rocks & Kelp */}
-          <ellipse cx="186" cy="324" rx="13" ry="5.5" fill="#1e293b" />
-          <path d="M 178 323 L 181 317 L 184 323 Z M 184 323 L 187 316 L 190 323 Z" fill="#475569" />
-          <path d="M 193 336 Q 190 325 193 315 Q 196 325 196 336 Z" fill="#0d4a4c" />
-          <path d="M 148 395 Q 144 385 147 377 Q 150 385 151 395 Z" fill="#0d4a4c" />
+          <ellipse cx={extKeelAnchor.x + 16} cy={extKeelAnchor.y + 18} rx="13" ry="5.5" fill="#1e293b" />
+          <path d={`M ${extKeelAnchor.x + 10} ${extKeelAnchor.y + 17} L ${extKeelAnchor.x + 13} ${extKeelAnchor.y + 11} L ${extKeelAnchor.x + 16} ${extKeelAnchor.y + 17} Z`} fill="#475569" />
+          <path d={`M ${extKeelAnchor.x + 22} ${extKeelAnchor.y + 28} Q ${extKeelAnchor.x + 19} ${extKeelAnchor.y + 17} ${extKeelAnchor.x + 22} ${extKeelAnchor.y + 7} Q ${extKeelAnchor.x + 25} ${extKeelAnchor.y + 17} ${extKeelAnchor.x + 25} ${extKeelAnchor.y + 28} Z`} fill="#0d4a4c" />
+          <path d="M 192 424 Q 188 412 191 402 Q 194 412 195 424 Z" fill="#0d4a4c" />
         </g>
 
         {/* 4. Rotated Galleon Outer Hull PNG */}
@@ -420,11 +483,7 @@ export const ShipwreckV2Background = memo(({
       </svg>
 
       {/* Animated Ceiling Water Droplets Inside Dry Bow Air Pocket */}
-      {[
-        { left: '61%', top: '31.5%', delay: '0s' },
-        { left: '66%', top: '31%', delay: '1.1s' },
-        { left: '72%', top: '33%', delay: '2.2s' }
-      ].map((drip, idx) => (
+      {airDripSpots.map((drip, idx) => (
         <div
           key={`sw2-drip-${idx}`}
           className="absolute w-1.5 h-2 rounded-full bg-cyan-200/90 shadow-[0_0_6px_rgba(125,211,252,0.85)] animate-ceiling-drip"

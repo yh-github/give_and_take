@@ -3,6 +3,7 @@ import type { RNG } from '../../logic/rng.ts';
 import type { Point2D, WallPolylineObject } from '../../types/index.ts';
 import {
   SHIPWRECK_V2_CAMP_POS,
+  SHIPWRECK_V2_CHEST_POS,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   shipPctToWorld,
@@ -372,14 +373,15 @@ export function generateShipwreckV2Layout(
 
   // Sea Witch hovers right OUTSIDE the shattered stern breach
   const witchPos = shipPctToWorld(10.5, 66.0);
-  // Captain's Chest slid by gravity into the damp lower corner (67.2, 60.0) of the ship-square Bow Strongroom
-  const goalPos = shipPctToWorld(69.5, 55.0);
+  // Marooned Spirit guards the Captain's Chest in the dry Bow Strongroom until appeased
+  const goalPos = shipPctToWorld(68.8, 50.8);
 
   return {
     geometry: {
       worldWidth: SW2_WORLD_WIDTH,
       worldHeight: SW2_WORLD_HEIGHT,
       campPos: { ...SHIPWRECK_V2_CAMP_POS },
+      chestPos: { ...SHIPWRECK_V2_CHEST_POS },
       wallPolylines,
       interiorWallsPct,
       roomThemes,
