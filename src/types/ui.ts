@@ -44,6 +44,7 @@ export interface SchoolFishState {
   spawnTime?: number;
   startX?: number;
   endX?: number;
+  turnaroundX?: number;
   startY?: number;
   endY?: number;
   isSpooked?: boolean;

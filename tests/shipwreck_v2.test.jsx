@@ -12,6 +12,8 @@ import {
   AIR_POCKET_POLYGON_V2,
   AIR_POCKET_Y_V2,
   SHIPWRECK_V2_AIR_BOUNCE_POS,
+  SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
+  SHIPWRECK_V2_CAMP_POS,
   SHIPWRECK_V2_HULL_POLYGON,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
@@ -20,6 +22,11 @@ import {
   isInsideShipwreckV2Hull,
   shipPctToWorld
 } from '../src/levels/shipwreck_v2/geometry.ts';
+import {
+  getSchoolFishPosition,
+  isAtAirRefillZone,
+  isPointIlluminatedByWildLight
+} from '../src/logic/underwater.ts';
 import { MAGICAL_WITCH_RELIC_IDS } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
 import { isValidEntityTrade, validateEntitySpacing } from '../src/logic/rules.ts';
@@ -221,5 +228,34 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(openChest.getAttribute('data-chest-open')).toBe('true');
     expect(openChest.textContent).toContain('👑');
     expect(openChest.textContent).toContain('💎');
+  });
+
+  it('keeps air refill strictly inside Air Pocket, uses isotropic 1:1 wild light radius, and loops side lanternfish offscreen-to-offscreen', () => {
+    const sw2 = LEVEL_REGISTRY.shipwreck_v2;
+    expect(isAtAirRefillZone(sw2, SHIPWRECK_V2_CAMP_POS, SHIPWRECK_V2_CAMP_POS)).toBe(false);
+    expect(isAtAirRefillZone(sw2, SHIPWRECK_V2_AIR_POCKET_RETURN_POS, SHIPWRECK_V2_CAMP_POS)).toBe(true);
+
+    // Isotropic 1:1 distance: vertical delta 16 from lanternfish at (30, 260) is within radius 20
+    expect(isPointIlluminatedByWildLight(sw2, { x: 30, y: 276 }, [{ x: 30, y: 260 }])).toBe(true);
+
+    const sideFish = {
+      id: 'lf_test',
+      type: 'blowfish',
+      y: 220,
+      startX: -28,
+      endX: -28,
+      turnaroundX: 42,
+      startY: 220,
+      endY: 305,
+      speed: 20,
+      spawnTime: 1000
+    };
+    const atStart = getSchoolFishPosition(sideFish, 1000);
+    const atMid = getSchoolFishPosition(sideFish, 11000);
+    const atEnd = getSchoolFishPosition(sideFish, 21000);
+    expect(atStart.x).toBe(-28);
+    expect(atMid.x).toBeCloseTo(42, 1);
+    expect(isInsideShipwreckV2Hull(atMid.x, atMid.y)).toBe(false);
+    expect(atEnd.x).toBeCloseTo(-28, 1);
   });
 });

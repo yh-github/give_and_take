@@ -215,6 +215,7 @@ function SchoolFishSprite({
   onClick
 }: SchoolFishSpriteProps) {
   const spriteRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLSpanElement | null>(null);
   const glowRef = useRef<HTMLDivElement | null>(null);
   const grabRingRef = useRef<HTMLDivElement | null>(null);
   const heroPosRef = useRef(heroPos);
@@ -252,6 +253,12 @@ function SchoolFishSprite({
         }
         if (glowRef.current) {
           glowRef.current.style.opacity = String(getLanternfishGlowOpacity(level, pos));
+        }
+        if (bodyRef.current && fish.turnaroundX !== undefined && fish.spawnTime !== undefined) {
+          const durationMs = Math.max(250, (fish.speed || 10) * 1000);
+          const p = Math.max(0, Math.min(1, (now - fish.spawnTime) / durationMs));
+          const facingRight = fish.turnaroundX >= (fish.startX ?? 0) ? p < 0.5 : p >= 0.5;
+          bodyRef.current.style.transform = facingRight ? 'scaleX(-1)' : 'scaleX(1)';
         }
         if (grabRingRef.current) {
           const canGrabNow =
@@ -345,7 +352,10 @@ function SchoolFishSprite({
               }}
             />
           )}
-          <span className={`text-4xl inline-flex items-center justify-center ${fish.isRight ? 'scale-x-[-1]' : ''} ${fish.type === 'blowfish' ? 'drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]' : ''}`}>
+          <span
+            ref={bodyRef}
+            className={`text-4xl inline-flex items-center justify-center ${fish.isRight ? 'scale-x-[-1]' : ''} ${fish.type === 'blowfish' ? 'drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]' : ''}`}
+          >
             <SpriteIcon id={fish.type} emoji={emoji} />
           </span>
         </div>

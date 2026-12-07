@@ -62,7 +62,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(lanternFishEls.length).toBe(1);
     const f0WorldX = (parseFloat(lanternFishEls[0].style.left) / 100) * SW2_WORLD_WIDTH;
     const f0WorldY = (parseFloat(lanternFishEls[0].style.top) / 100) * SW2_WORLD_HEIGHT;
-    expect(f0WorldX).toBeLessThan(55);
+    expect(f0WorldX).toBeLessThanOrEqual(-20);
     expect(isInsideShipwreckV2Hull(f0WorldX, f0WorldY)).toBe(false);
     expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('false');
     expect(AIR_POCKET_Y_V2).toBe(171);
@@ -169,5 +169,43 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('hero-lantern-glow')).not.toBeNull();
     const litDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(litDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
+
+    // Verify clicking the air bar as Human sends Hero to the Bow Air Pocket (not the underwater anchor) & refills air
+    cleanup();
+    const lowAirHumanSave = createSavePayload({
+      levelId: 'shipwreck_v2',
+      targetSteps: 4,
+      numDiggers: 0,
+      puzzle,
+      inventory: [...chestEnt.requires],
+      isTransformed: false,
+      air: 5,
+      pathHistory: [{ ...puzzle.geometry.campPos, zone: 1 }]
+    });
+    render(
+      <GameInstance
+        level={sw2}
+        targetSteps={4}
+        numDiggers={0}
+        onGenerateNew={() => {}}
+        onLoadState={() => {}}
+        savedState={lowAirHumanSave}
+        lang="en"
+        setLang={() => {}}
+      />
+    );
+    const airBtn = screen.getByTestId('air-indicator');
+    expect(airBtn.getAttribute('title')).toBe('Swim to Air Pocket');
+    expect(screen.getByTestId('air-count-badge').textContent).toBe('5/20');
+    await act(async () => {
+      fireEvent.click(airBtn);
+    });
+    for (let step = 0; step < 40; step++) {
+      await act(async () => {
+        vi.advanceTimersByTime(550);
+      });
+    }
+    expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
+    expect(screen.getByText('🤠')).toBeDefined();
   });
 });

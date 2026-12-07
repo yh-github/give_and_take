@@ -101,7 +101,7 @@ import {
   shouldSpookFishFromPoint
 } from '../logic/underwater.ts';
 import type { ReefKelpHabitat } from '../levels/underwater/data.ts';
-import { AIR_POCKET_Y, isInShipwreckAirPocket } from '../levels/shipwreck/geometry.ts';
+import { AIR_POCKET_Y, SHIPWRECK_AIR_POCKET_RETURN_POS, isInShipwreckAirPocket } from '../levels/shipwreck/geometry.ts';
 import {
   AIR_POCKET_LEFT_WORLD,
   AIR_POCKET_RIGHT_WORLD,
@@ -652,7 +652,7 @@ export function GameInstance({
           id: `wild_lantern_${idx}`,
           x: wl.x,
           y: wl.y,
-          radius: LANTERNFISH_WILD_LIGHT_RADIUS,
+          radius: LANTERNFISH_WILD_LIGHT_RADIUS + 12,
           ambientColor: '#67e8f9'
         });
       });
@@ -1618,22 +1618,22 @@ export function GameInstance({
       let isRight: boolean;
       let startX: number;
       let endX: number;
+      let turnaroundX: number | undefined;
       let startY: number | undefined;
       let endY: number | undefined;
 
       if (isSw2) {
         type = 'blowfish';
         const lane = sw2LaneIndex++ % 2;
-        isRight = forceRight !== undefined ? forceRight : lane === 0;
-        // Side-trench patrol strictly OUTSIDE the ship hull (x = 10..44), never swimming inside compartments
-        const leftPt = lane === 0 ? { x: 10, y: 222 } : { x: 8, y: 296 };
-        const rightPt = lane === 0 ? { x: 42, y: 312 } : { x: 44, y: 214 };
-        startX = isRight ? leftPt.x : rightPt.x;
-        endX = isRight ? rightPt.x : leftPt.x;
-        startY = isRight ? leftPt.y : rightPt.y;
-        endY = isRight ? rightPt.y : leftPt.y;
+        isRight = true;
+        // Spawn strictly offscreen left (-28), swim smoothly in to the side trench (x = 42), turn around, and exit offscreen left (-28)
+        startX = -28;
+        endX = -28;
+        turnaroundX = 42;
+        startY = lane === 0 ? 220 : 285;
+        endY = lane === 0 ? 305 : 360;
         yPos = startY;
-        speed = 17 + Math.random() * 4;
+        speed = 20 + Math.random() * 4;
         sw2LastActiveAt = now;
       } else {
         yPos =
@@ -1671,6 +1671,7 @@ export function GameInstance({
         spawnTime: now,
         startX,
         endX,
+        ...(turnaroundX !== undefined ? { turnaroundX } : {}),
         ...(startY !== undefined ? { startY } : {}),
         ...(endY !== undefined ? { endY } : {}),
         isSpooked: false,
@@ -4887,38 +4888,67 @@ export function GameInstance({
     isSubmerged
   });
 
-  const handleSwimToSurface = (e?: MouseEvent) => {
+  const handleSwimToSurface = async (e?: MouseEvent) => {
     e?.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     const curPos = pathHistory[pathHistory.length - 1];
-    if (level.id === 'shipwreck' || level.id === 'shipwreck_v2') {
-      if (Math.hypot(curPos.x - effectiveCampPos.x, curPos.y - effectiveCampPos.y) <= 6) return;
+    const isShipwreckLevel = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
+    if (isShipwreckLevel) {
+      if (isTransformedRef.current) return;
+      if (isShipwreckAirPocketPos(level.id, curPos.x, curPos.y)) {
+        if (airRef.current < maxAir) {
+          airRef.current = maxAir;
+          setAir(maxAir);
+        }
+        return;
+      }
     } else if (curPos.y <= effectiveCampPos.y + 2) {
       return;
     }
-    const preMoveItemCount = inventoryRef.current.length;
+
+    const airTarget = level.id === 'shipwreck_v2'
+      ? { ...SHIPWRECK_V2_AIR_POCKET_RETURN_POS, depth: 3 }
+      : level.id === 'shipwreck'
+        ? { ...SHIPWRECK_AIR_POCKET_RETURN_POS, depth: 3 }
+        : { ...effectiveCampPos, zone: 1, depth: effectiveCampPos.depth || 3 };
+
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
+    const returnPath = navigateTo(airTarget.x, airTarget.y, airTarget.zone, airTarget.depth || 3, false);
+    if (isShipwreckLevel && returnPath.length === 0) return;
+
+    const resolvedReturnPath = returnPath.length > 0
+      ? returnPath
+      : [{ x: airTarget.x, y: airTarget.y, depth: airTarget.depth || 3, zone: airTarget.zone || 1 }];
+
+    if (dolphinStateRef.current === 'idle_deep') {
+      startDolphinReturn(false);
+    }
+    setAttachedEntityId(null);
+    saveHistory();
+    setIsSwimmingToSurface(true);
+
+    if (level.id === 'shipwreck_v2' && resolvedReturnPath.length > 1) {
+      triggerAirLossBubbles(curPos.x, curPos.y, wasFullBeforeMove);
+      const completed = await walkWaypointsStepByStep(resolvedReturnPath, curPos, wasFullBeforeMove);
+      setIsSwimmingToSurface(false);
+      setIsAnimatingLoot(false);
+      if (!completed) return;
+      airRef.current = maxAir;
+      setAir(maxAir);
+      return;
+    }
+
     const swimDuration = getSurfaceSwimDurationMs(
       level,
       curPos,
-      effectiveCampPos,
+      airTarget,
       inventoryRef.current,
       isTransformedRef.current,
       wasFullBeforeMove
     );
     setMoveDurationMs(swimDuration);
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
     triggerAirLossBubbles(curPos.x, curPos.y, wasFullBeforeMove);
-    setAttachedEntityId(null);
-    saveHistory();
-    setIsSwimmingToSurface(true);
     setIsAnimatingLoot(true);
-    const returnPath = navigateTo(effectiveCampPos.x, effectiveCampPos.y, 1, effectiveCampPos.depth || 3, false);
-    const resolvedReturnPath = returnPath.length > 0
-      ? returnPath
-      : [{ x: effectiveCampPos.x, y: effectiveCampPos.y, depth: effectiveCampPos.depth || 3, zone: 1 }];
     maybeTriggerWaterSplash(curPos, resolvedReturnPath[resolvedReturnPath.length - 1]);
     setPathHistory(prev => [...prev, ...resolvedReturnPath]);
     scheduleTimeout(() => {

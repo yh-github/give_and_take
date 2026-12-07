@@ -157,12 +157,10 @@ export function isAtAirRefillZone(
 ): boolean {
   if (!level?.mechanics?.hasAir) return false;
   if (level.id === 'shipwreck') {
-    const anchor = campPos || level.campPos;
-    return isInShipwreckAirPocket(pos.x, pos.y) || Math.hypot(pos.x - anchor.x, pos.y - anchor.y) <= 10;
+    return isInShipwreckAirPocket(pos.x, pos.y);
   }
   if (level.id === 'shipwreck_v2') {
-    const anchor = campPos || level.campPos;
-    return isInShipwreckV2AirPocket(pos.x, pos.y) || Math.hypot(pos.x - anchor.x, pos.y - anchor.y) <= 16;
+    return isInShipwreckV2AirPocket(pos.x, pos.y);
   }
   return pos.y <= 20;
 }
@@ -387,6 +385,9 @@ function getLightYScale(
   if (level?.mechanics?.yScaleOverride != null) {
     return level.mechanics.yScaleOverride;
   }
+  if (level?.mechanics?.useIsotropicCoords) {
+    return 1;
+  }
   return (level?.mechanics?.screens || 1) * UNDERWATER_LIGHT_Y_ASPECT;
 }
 
@@ -563,11 +564,14 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
   }
 
   const startY = fish.startY ?? fish.y;
-  const baseY = hasLaneY ? startY + (fish.endY! - startY) * xProgress : fish.y;
+  const baseY = hasLaneY ? startY + (fish.endY! - startY) * p : fish.y;
   const nextY = baseY + yOffset;
+  const xPos = fish.turnaroundX !== undefined
+    ? startX + (fish.turnaroundX - startX) * Math.sin(Math.PI * p)
+    : startX + (endX - startX) * xProgress;
 
   return {
-    x: startX + (endX - startX) * xProgress,
+    x: xPos,
     y: hasLaneY ? nextY : clamp(nextY, 14, maxSwimY)
   };
 }
