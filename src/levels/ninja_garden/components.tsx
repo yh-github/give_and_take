@@ -236,8 +236,8 @@ export function MeditatingNinjaSVG({
 }
 
 /**
- * Interactive 2.5D Painted Garden Sanctuaries (`shrine_koi_basin`, `shrine_sakura`, `shrine_komainu`,
- * `shrine_lantern_altar`) switching visibly from weathered dormant stonework to luminous restored art.
+ * Interactive 2.5D Painted Stone Sanctuaries (`shrine_koi_basin`, `shrine_monolith`, `shrine_komainu`,
+ * `shrine_lantern_altar`) switching visibly from weathered dormant stonework to luminous mystical art.
  */
 export function GardenSanctuarySVG({
   shrineId,
@@ -326,14 +326,18 @@ const REFLECTION_TINT_STYLES: Record<
 
 /**
  * Shiny vs. Matte Floor Collectible:
- * - Shiny pickups reflect any unobstructed ray across the whole garden (no range cap!),
- *   tinted by the light source color (`amber`, `moon`, `lightning`, `sweep`).
- * - Matte pickups never glare from afar and resolve softly in muddled/gray tones under night vision.
+ * - Any item (shiny OR matte) directly inside a lit Tōrō lantern radius (`isDirectLit`) is
+ *   completely crisp, bright, and unmistakable above the darkness veil.
+ * - Outside direct light cones:
+ *   - Shiny items still catch unobstructed light rays across the whole garden without range limit,
+ *     glowing cleanly with the hitting light's tint (subtle rim + gentle glint, no beacon pulsing!).
+ *   - Matte items stay dim in unadapted dark and clarify calmly into readable muted/gray forms under night vision.
  */
 export function FloorPickupSVG({
   itemId,
   emoji,
   isShiny,
+  isDirectLit = false,
   isIlluminated,
   reflectionTint = null,
   reflectionIntensity = 1,
@@ -342,50 +346,56 @@ export function FloorPickupSVG({
   itemId: string;
   emoji: string;
   isShiny: boolean;
+  isDirectLit?: boolean;
   isIlluminated: boolean;
   reflectionTint?: ReflectionLightTint | null;
   reflectionIntensity?: number;
   adaptRatio: number;
 }) {
   const effectiveTint: ReflectionLightTint | null = isShiny && isIlluminated ? (reflectionTint || 'amber') : null;
-  const tintStyle = effectiveTint ? REFLECTION_TINT_STYLES[effectiveTint] : null;
-  const isWarmDirect = reflectionTint === 'amber' && reflectionIntensity >= 0.95;
+  const subtleRim =
+    effectiveTint === 'amber'
+      ? 'drop-shadow(0 0 5px rgba(251,191,36,0.72)) sepia(0.24) hue-rotate(-8deg)'
+      : effectiveTint === 'moon'
+        ? 'drop-shadow(0 0 5px rgba(186,230,253,0.72))'
+        : effectiveTint === 'lightning'
+          ? 'drop-shadow(0 0 7px rgba(224,242,254,0.9))'
+          : effectiveTint === 'sweep'
+            ? 'drop-shadow(0 0 6px rgba(165,243,252,0.8))'
+            : '';
 
-  const opacity = isShiny
-    ? (isIlluminated ? Math.max(0.76, Math.min(1, reflectionIntensity + 0.18)) : 0.2)
-    : Math.max(0.36, 0.44 + adaptRatio * 0.52);
+  const opacity = isDirectLit
+    ? 1
+    : isShiny
+      ? (isIlluminated ? Math.max(0.84, Math.min(1, reflectionIntensity + 0.14)) : 0.28)
+      : Math.max(0.4, 0.4 + adaptRatio * 0.56);
 
-  const filter = isShiny
-    ? (tintStyle
-        ? `brightness(1.22) ${tintStyle.dropShadow}`
-        : 'brightness(0.28) saturate(0.2) blur(0.8px)')
-    : isWarmDirect
-      ? 'brightness(1.06) saturate(1.05)'
-      : `brightness(${(0.42 + adaptRatio * 0.44).toFixed(2)}) saturate(${(0.22 + (isIlluminated ? 0.16 : 0.12)).toFixed(2)}) blur(${(1.15 - adaptRatio * 0.7).toFixed(2)}px)`;
+  const filter = isDirectLit
+    ? `brightness(1.1) saturate(1.06) drop-shadow(0 2px 6px rgba(251,191,36,0.38))`
+    : isShiny
+      ? (effectiveTint
+          ? `brightness(1.12) ${subtleRim}`
+          : 'brightness(0.38) saturate(0.28) blur(0.6px)')
+      : `brightness(${(0.46 + adaptRatio * 0.44).toFixed(2)}) saturate(${(0.28 + adaptRatio * 0.14).toFixed(2)}) blur(${Math.max(0.25, 0.85 - adaptRatio * 0.6).toFixed(2)}px)`;
 
   return (
     <div
       data-testid="garden-floor-pickup"
       data-shiny={isShiny ? 'true' : 'false'}
+      data-direct-lit={isDirectLit ? 'true' : 'false'}
       data-shiny-sparkle={isShiny && isIlluminated ? 'true' : 'false'}
       data-reflection-tint={effectiveTint || 'none'}
       className="relative w-[7.8cqw] h-[7.8cqw] flex items-center justify-center transition-all duration-300"
       style={{ opacity, filter }}
     >
-      {tintStyle && (
-        <>
-          <div
-            className="absolute inset-[-38%] rounded-full pointer-events-none animate-ping"
-            style={{ background: tintStyle.glow }}
-          />
-          <div
-            className="absolute inset-0 rounded-full pointer-events-none"
-            style={{ backgroundColor: tintStyle.tintWash, mixBlendMode: 'color' }}
-          />
-          <span className={`absolute -top-2 -right-2 text-[2.1cqw] ${tintStyle.starColor} animate-pulse pointer-events-none`}>
-            {tintStyle.starText}
-          </span>
-        </>
+      {effectiveTint && !isDirectLit && (
+        <span
+          className={`absolute -top-1 -right-1 text-[1.45cqw] opacity-85 pointer-events-none ${
+            effectiveTint === 'amber' ? 'text-amber-200' : 'text-sky-100'
+          }`}
+        >
+          ✦
+        </span>
       )}
       <SpriteIcon
         id={itemId}
@@ -805,23 +815,23 @@ function resolveNinjaVisualPose(
       rotationDeg: 0,
       slideXPct: 0,
       slideYPct: -8,
-      spriteSize: '11.2cqw',
-      eyeLeftPct: 49.5,
-      eyeTopPct: 33.0
+      spriteSize: '10.6cqw',
+      eyeLeftPct: 62,
+      eyeTopPct: 40
     };
   }
 
   if (peekState === 'exposed_light') {
     return {
-      spriteSrc: './sprites/ninja_scatter.png',
+      spriteSrc: './sprites/ninja_revealed.png',
       bodyOpacity: 1,
       imgFilter: 'brightness(1.08) drop-shadow(0 0 10px rgba(251,191,36,0.8))',
       rotationDeg: 0,
       slideXPct: 0,
       slideYPct: -4,
-      spriteSize: '10.6cqw',
-      eyeLeftPct: 50,
-      eyeTopPct: 32
+      spriteSize: '10.2cqw',
+      eyeLeftPct: 62,
+      eyeTopPct: 40
     };
   }
 
@@ -847,14 +857,14 @@ function resolveNinjaVisualPose(
     return {
       spriteSrc: './sprites/ninja_edge_peek.png',
       bodyOpacity: 0.96,
-      imgFilter: 'brightness(0.66) contrast(1.06)',
+      imgFilter: 'brightness(0.68) contrast(1.06)',
       rotationDeg: 0,
       scaleX: dirX,
-      slideXPct: dirX * (22 * slideOut),
+      slideXPct: dirX * (20 * slideOut),
       slideYPct: 0,
-      spriteSize: '10.6cqw',
-      eyeLeftPct: 62,
-      eyeTopPct: 21
+      spriteSize: '10.2cqw',
+      eyeLeftPct: 76,
+      eyeTopPct: 33
     };
   }
 
@@ -865,7 +875,7 @@ function resolveNinjaVisualPose(
       imgFilter: spot.method === 'pond_reed' ? 'brightness(0.55) saturate(0.8)' : 'brightness(0.65) contrast(1.06)',
       rotationDeg: 0,
       slideXPct: 0,
-      slideYPct: -28 * slideOut,
+      slideYPct: -26 * slideOut,
       spriteSize: spot.method === 'top_peek' ? '9.2cqw' : '8.4cqw',
       eyeLeftPct: 49.9,
       eyeTopPct: 61.2
@@ -873,22 +883,23 @@ function resolveNinjaVisualPose(
   }
 
   if (spot.method === 'canopy_perch') {
-    const rot = spot.peekSide === 'left' ? -135 : 135;
+    const dirX = spot.peekSide === 'left' ? -1 : 1;
     return {
-      spriteSrc: './sprites/ninja_peek_over.png',
-      bodyOpacity: 0.88,
-      imgFilter: 'brightness(0.42) contrast(1.08)',
-      rotationDeg: rot,
-      slideXPct: 0,
-      slideYPct: 14 * slideOut,
-      spriteSize: '8.0cqw',
-      eyeLeftPct: 49.9,
-      eyeTopPct: 61.2
+      spriteSrc: './sprites/ninja_edge_peek.png',
+      bodyOpacity: 0.92,
+      imgFilter: 'brightness(0.46) contrast(1.08)',
+      rotationDeg: dirX * 14,
+      scaleX: dirX,
+      slideXPct: dirX * (12 * slideOut),
+      slideYPct: 6 * slideOut,
+      spriteSize: '8.6cqw',
+      eyeLeftPct: 76,
+      eyeTopPct: 33
     };
   }
 
   if (spot.method === 'buffalo_herd') {
-    const rot = spot.peekSide === 'left' ? -38 : 38;
+    const rot = spot.peekSide === 'left' ? -28 : 28;
     return {
       spriteSrc: './sprites/ninja_peek_over.png',
       bodyOpacity: 0.92,
@@ -906,27 +917,27 @@ function resolveNinjaVisualPose(
     return {
       spriteSrc: './sprites/ninja_statue_mimic.png',
       bodyOpacity: 0.96,
-      imgFilter: 'brightness(0.74) contrast(1.08)',
-      rotationDeg: Math.round((peekProgress - 0.5) * 4),
+      imgFilter: 'brightness(0.76) contrast(1.06)',
+      rotationDeg: Math.round((peekProgress - 0.5) * 3),
       slideXPct: 0,
       slideYPct: 0,
-      spriteSize: '11.4cqw',
-      eyeLeftPct: 49.5,
-      eyeTopPct: 19.5
+      spriteSize: '11.0cqw',
+      eyeLeftPct: 50,
+      eyeTopPct: 34
     };
   }
 
   // `ground_shadow` peeking subtly while still inside real shadow
   return {
-    spriteSrc: './sprites/ninja_scatter_shadow.png',
-    bodyOpacity: 0.82,
-    imgFilter: 'none',
-    rotationDeg: -10,
+    spriteSrc: './sprites/ninja_revealed.png',
+    bodyOpacity: 0.84,
+    imgFilter: 'brightness(0.16) contrast(1.4) drop-shadow(0 2px 6px rgba(2,6,23,0.9))',
+    rotationDeg: -6,
     slideXPct: 0,
     slideYPct: -4 * slideOut,
-    spriteSize: '9.8cqw',
-    eyeLeftPct: 68,
-    eyeTopPct: 30
+    spriteSize: '9.4cqw',
+    eyeLeftPct: 62,
+    eyeTopPct: 40
   };
 }
 
@@ -1001,7 +1012,7 @@ export function NinjaGardenOverlay({
     [puzzleEntities]
   );
   const restoredShrineCount = sanctuaryEntities.filter(s => defeated.includes(s.id)).length;
-  const sakuraLit = defeated.includes('shrine_sakura');
+  const monolithLit = defeated.includes('shrine_monolith');
   const koiRestored = defeated.includes('shrine_koi_basin');
   const isRaining = restoredShrineCount < Math.min(2, Math.max(1, sanctuaryEntities.length));
 
@@ -1025,7 +1036,7 @@ export function NinjaGardenOverlay({
       (restoredShrineCount / Math.max(1, sanctuaryEntities.length)) * 0.35 +
       (foundNinjaCount / totalNinjas) * 0.2
   );
-  const sakuraProgress = sakuraLit ? 1 : restorationProgress;
+  const sakuraProgress = monolithLit ? 1 : restorationProgress;
 
   // Real 2D Raycast Polygons (Moonlight + lit Tōrōs + Hero Quick Light Sweep)
   const obstacleSegments = useMemo(() => getNinjaGardenObstacleSegments(GARDEN_SCREENS), []);
@@ -1563,7 +1574,7 @@ export function NinjaGardenOverlay({
                 💨
               </div>
               <img
-                src="./sprites/ninja_scatter.png"
+                src="./sprites/ninja_revealed.png"
                 alt="Stepping Out Ninja"
                 className="w-full h-full object-contain select-none drop-shadow-[0_0_14px_rgba(251,191,36,0.75)] transition-transform duration-300"
                 draggable={false}
@@ -1781,10 +1792,13 @@ export function NinjaGardenOverlay({
           >
             <div className="relative w-[10cqw] h-[10cqw] flex items-center justify-center">
               <img
-                src={ghost.isShadow ? './sprites/ninja_scatter_shadow.png' : './sprites/ninja_scatter.png'}
+                src="./sprites/ninja_revealed.png"
                 alt="Vanishing Ninja Afterimage"
                 className="w-full h-full object-contain select-none opacity-80"
-                style={{ transform: `rotate(${ghostRot}deg) scale(${0.92 + (1 - fade) * 0.16})` }}
+                style={{
+                  transform: `rotate(${ghostRot}deg) scale(${0.92 + (1 - fade) * 0.16})`,
+                  filter: ghost.isShadow ? 'brightness(0.18) contrast(1.4)' : undefined
+                }}
                 draggable={false}
               />
               <span className="absolute -top-2 text-2xl">💨</span>
@@ -1815,12 +1829,12 @@ export function NinjaGardenOverlay({
             width: '9cqw',
             height: '9cqw',
             opacity: mirageOpacity,
-            filter: 'blur(1.8px) brightness(0.28)',
+            filter: 'blur(1.8px) brightness(0.16) contrast(1.4)',
             zIndex: 184
           }}
         >
           <img
-            src="./sprites/ninja_scatter_shadow.png"
+            src="./sprites/ninja_revealed.png"
             alt=""
             className="w-full h-full object-contain select-none"
             draggable={false}

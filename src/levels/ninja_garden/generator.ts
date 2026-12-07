@@ -4,15 +4,18 @@ import { sanitizePuzzleEntities } from '../../logic/rules.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import type {
   LevelDefinition,
+  Point2D,
   PuzzleData,
   PuzzleEntityArray
 } from '../../types/index.ts';
 import {
   DEFAULT_LIT_BRAZIERS,
   FLOOR_PICKUP_SPOTS,
+  GARDEN_PROPS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
   SANCTUARY_SPECS,
+  TEA_PAVILION_CAMP,
   ZEN_CAIRN_POS,
   getNinjaGardenObstacleSegments,
   type FloorPickupSpotSpec,
@@ -23,7 +26,7 @@ import {
 import {
   computeBrazierLightPolygons,
   isPointInBrazierLight,
-  pickMeditationCushion
+  pickNearbyMeditationPos
 } from './logic.ts';
 import { resolveNinjaGardenSettings } from './presets.ts';
 
@@ -34,7 +37,7 @@ interface NinjaPlan {
 }
 
 interface SanctuaryPlan {
-  specId: 'shrine_koi_basin' | 'shrine_sakura' | 'shrine_komainu' | 'shrine_lantern_altar';
+  specId: 'shrine_koi_basin' | 'shrine_monolith' | 'shrine_komainu' | 'shrine_lantern_altar';
   requires: string[];
   reward: string | null;
 }
@@ -49,12 +52,13 @@ interface PickupPlan {
  * Procedural V3 generator for Ninja Stone Garden (`ninja_garden`):
  * - Spawns `3` (Easy), `5` (Normal), or `7` (Hard) hidden ninjas across terraces & hiding methods
  *   (`ground_shadow`, `buffalo_herd`, `edge_peek`, `top_peek`, `canopy_perch`, `statue_mimic`, `pond_reed`).
- * - Once caught & bowed, ninjas become stationary **Meditating Traders** (`requires -> reward`) or gift-bearers.
- * - Scatters both **Shiny** (`moon_shard`, `gold_koban`, `brass_mirror`) & **Matte** (`lotus_flower`,
- *   `bamboo_shoot`, `incense_stick`) floor pickups to create Light Sweep vs. Night-Vision foraging contrast.
- * - Restores `2–4` **Evocative Sanctuary Sites** (`shrine_koi_basin`, `shrine_sakura`, `shrine_komainu`,
- *   `shrine_lantern_altar`) acting as terrace gates & stone sources leading to the Summit `zen_cairn`.
- * - Verified by `solvePuzzle` on every seed so trading & `<= 4`-slot capacity remain 100% deterministic.
+ * - Caught ninjas bow and meditate right beside their hiding spot so players immediately recognize them,
+ *   forming multi-hop Give & Take trading chains alongside mystical stone sanctuaries.
+ * - Scatters both **Shiny** (`moon_shard`, `gold_koban`, `brass_mirror`) & **Matte** (`stone_seal`,
+ *   `shinobi_scroll`, `smoke_pouch`) floor pickups to create Light Sweep vs. Night-Vision foraging contrast.
+ * - Restores `2–4` **Stone Sanctuaries** (`shrine_monolith`, `shrine_koi_basin`, `shrine_lantern_altar`,
+ *   `shrine_komainu`) that turn mystical when completed and advance trade chains to the Summit `zen_cairn`.
+ * - Verified by `solvePuzzle` on every seed with zero soft-locks and `<= 4`-slot capacity.
  */
 export function generateNinjaGardenPuzzle(
   level: LevelDefinition,
@@ -69,67 +73,68 @@ export function generateNinjaGardenPuzzle(
   const defaultSegments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
   const defaultLitPolys = computeBrazierLightPolygons(DEFAULT_LIT_BRAZIERS, defaultSegments, GARDEN_SCREENS);
 
-  // Build deterministic Give & Take quest templates per difficulty
+  // Build zero-dead-end multi-hop Give & Take chains per difficulty (zero freebie handouts)
   let pickups: PickupPlan[];
   let ninjaPlans: NinjaPlan[];
   let sanctuaryPlans: SanctuaryPlan[];
 
   if (settings.presetId === 'easy') {
     pickups = [
-      { itemId: 'bamboo_shoot', zone: 1, isShiny: false },
       { itemId: 'gold_koban', zone: 1, isShiny: true },
-      { itemId: 'lotus_flower', zone: 2, isShiny: false }
+      { itemId: 'smoke_pouch', zone: 1, isShiny: false },
+      { itemId: 'shinobi_scroll', zone: 2, isShiny: false }
     ];
     sanctuaryPlans = [
-      { specId: 'shrine_koi_basin', requires: ['bamboo_shoot'], reward: 'stone_token' },
-      { specId: 'shrine_komainu', requires: ['moon_shard', 'lotus_flower'], reward: 'stone_token' }
+      { specId: 'shrine_koi_basin', requires: ['stone_seal', 'smoke_pouch'], reward: 'stone_token' },
+      { specId: 'shrine_komainu', requires: ['moon_shard'], reward: 'brass_mirror' }
     ];
     ninjaPlans = [
-      { terrace: 1, requires: [], reward: 'stone_token' },
-      { terrace: 2, requires: ['gold_koban'], reward: 'moon_shard' },
-      { terrace: 3, requires: [], reward: 'stone_token' }
+      { terrace: 1, requires: ['gold_koban'], reward: 'stone_seal' },
+      { terrace: 2, requires: ['shinobi_scroll'], reward: 'moon_shard' },
+      { terrace: 3, requires: ['brass_mirror'], reward: 'stone_token' }
     ];
   } else if (settings.presetId === 'hard') {
+    // Hard (7 ninjas + 4 mystical stone shrines = 11 entities, monotone zero-shortcut chain -> 3 stones)
     pickups = [
+      { itemId: 'smoke_pouch', zone: 1, isShiny: false },
       { itemId: 'gold_koban', zone: 1, isShiny: true },
-      { itemId: 'bamboo_shoot', zone: 2, isShiny: false },
-      { itemId: 'moon_shard', zone: 3, isShiny: true }
+      { itemId: 'moon_shard', zone: 2, isShiny: true },
+      { itemId: 'shinobi_scroll', zone: 2, isShiny: false }
     ];
     sanctuaryPlans = [
-      { specId: 'shrine_sakura', requires: ['bamboo_shoot'], reward: 'stone_token' },
-      { specId: 'shrine_koi_basin', requires: ['incense_stick'], reward: 'stone_token' },
+      { specId: 'shrine_monolith', requires: ['moon_shard'], reward: 'brass_mirror' },
+      { specId: 'shrine_koi_basin', requires: ['shinobi_scroll'], reward: 'stone_seal' },
       { specId: 'shrine_lantern_altar', requires: ['brass_mirror'], reward: 'stone_token' },
-      { specId: 'shrine_komainu', requires: ['brass_mirror'], reward: 'stone_token' }
+      { specId: 'shrine_komainu', requires: ['brass_mirror', 'stone_seal'], reward: 'stone_token' }
     ];
     ninjaPlans = [
-      { terrace: 1, requires: ['gold_koban'], reward: 'incense_stick' },
-      { terrace: 1, requires: [], reward: 'lotus_flower' },
-      { terrace: 2, requires: ['lotus_flower'], reward: 'brass_mirror' },
-      { terrace: 2, requires: ['moon_shard'], reward: 'gold_koban' },
-      { terrace: 2, requires: ['gold_koban'], reward: 'lotus_flower' },
-      { terrace: 3, requires: ['lotus_flower'], reward: 'brass_mirror' },
-      { terrace: 3, requires: [], reward: 'stone_token' }
+      { terrace: 1, requires: ['smoke_pouch'], reward: 'gold_koban' },
+      { terrace: 1, requires: ['gold_koban'], reward: 'moon_shard' },
+      { terrace: 2, requires: ['gold_koban'], reward: 'shinobi_scroll' },
+      { terrace: 2, requires: ['moon_shard'], reward: 'shinobi_scroll' },
+      { terrace: 2, requires: ['shinobi_scroll'], reward: 'brass_mirror' },
+      { terrace: 3, requires: ['shinobi_scroll'], reward: 'stone_seal' },
+      { terrace: 3, requires: ['stone_seal'], reward: 'stone_token' }
     ];
   } else {
-    // Normal (5 ninjas, 3 restored sanctuaries + summit cairn)
+    // Normal (5 ninjas + 3 mystical stone shrines = 8 entities, multi-hop zero-dead-end web)
     pickups = [
-      { itemId: 'bamboo_shoot', zone: 1, isShiny: false },
+      { itemId: 'smoke_pouch', zone: 1, isShiny: false },
       { itemId: 'gold_koban', zone: 1, isShiny: true },
-      { itemId: 'incense_stick', zone: 1, isShiny: false },
-      { itemId: 'lotus_flower', zone: 2, isShiny: false },
-      { itemId: 'moon_shard', zone: 2, isShiny: true }
+      { itemId: 'moon_shard', zone: 2, isShiny: true },
+      { itemId: 'shinobi_scroll', zone: 2, isShiny: false }
     ];
     sanctuaryPlans = [
-      { specId: 'shrine_sakura', requires: ['incense_stick'], reward: 'stone_token' },
-      { specId: 'shrine_koi_basin', requires: ['bamboo_shoot'], reward: 'stone_token' },
-      { specId: 'shrine_komainu', requires: ['brass_mirror', 'lotus_flower'], reward: 'stone_token' }
+      { specId: 'shrine_monolith', requires: ['smoke_pouch', 'stone_seal'], reward: 'stone_token' },
+      { specId: 'shrine_koi_basin', requires: ['brass_mirror'], reward: 'gold_koban' },
+      { specId: 'shrine_komainu', requires: ['brass_mirror', 'gold_koban'], reward: 'stone_token' }
     ];
     ninjaPlans = [
-      { terrace: 1, requires: ['gold_koban'], reward: 'brass_mirror' },
-      { terrace: 1, requires: [], reward: 'stone_token' },
-      { terrace: 2, requires: ['moon_shard'], reward: 'stone_token' },
-      { terrace: 2, requires: [], reward: 'stone_token' },
-      { terrace: 3, requires: [], reward: 'stone_token' }
+      { terrace: 1, requires: ['gold_koban'], reward: 'stone_seal' },
+      { terrace: 1, requires: ['shinobi_scroll'], reward: 'smoke_pouch' },
+      { terrace: 2, requires: ['smoke_pouch'], reward: 'brass_mirror' },
+      { terrace: 2, requires: ['moon_shard'], reward: 'shinobi_scroll' },
+      { terrace: 3, requires: ['shinobi_scroll'], reward: 'brass_mirror' }
     ];
   }
 
@@ -140,7 +145,12 @@ export function generateNinjaGardenPuzzle(
   );
   const desiredMethodQueue: HidingMethod[] = ['ground_shadow', ...otherMethods];
   const chosenSpotIds = new Set<string>();
-  const terraceUsedCount: Record<NinjaTerraceId, number> = { 1: 0, 2: 0, 3: 0 };
+  const occupiedMeditatePositions: Point2D[] = [
+    TEA_PAVILION_CAMP,
+    ZEN_CAIRN_POS,
+    ...SANCTUARY_SPECS.map(s => ({ x: s.x, y: s.y })),
+    ...GARDEN_PROPS.map(p => ({ x: p.x, y: p.y }))
+  ];
 
   const selectSpotForTerrace = (terrace: NinjaTerraceId, preferShadow: boolean): HidingSpotSpec | null => {
     const candidatesInTerrace = shuffle(
@@ -183,8 +193,8 @@ export function generateNinjaGardenPuzzle(
     if (!spot) return;
     if (spot.kind === 'shadow') shadowAssigned = true;
     chosenSpotIds.add(spot.id);
-    const cushion = pickMeditationCushion(spot.terrace, terraceUsedCount[spot.terrace]);
-    terraceUsedCount[spot.terrace] += 1;
+    const cushion = pickNearbyMeditationPos(spot, occupiedMeditatePositions);
+    occupiedMeditatePositions.push(cushion);
 
     puzzleEntities.push({
       id: `ninja_${idx + 1}`,

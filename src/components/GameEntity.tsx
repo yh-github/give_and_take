@@ -85,6 +85,7 @@ export interface GameEntityProps {
   yScale?: number | null;
   ninjaFoundIds?: readonly string[];
   ninjaIlluminatedIds?: ReadonlySet<string> | null;
+  ninjaDirectLit?: boolean;
   ninjaReflectionState?: PointReflectionState | null;
   ninjaAdaptRatio?: number;
 }
@@ -124,6 +125,7 @@ export function GameEntity({
   yScale = null,
   ninjaFoundIds = [],
   ninjaIlluminatedIds = null,
+  ninjaDirectLit = false,
   ninjaReflectionState = null,
   ninjaAdaptRatio = 0
 }: GameEntityProps) {
@@ -172,7 +174,7 @@ export function GameEntity({
     (ent.id.startsWith('ninja_') ||
       ent.id.startsWith('shrine_') ||
       ent.id === 'zen_cairn' ||
-      (ent.id.startsWith('pickup_') && Boolean(ent.isShiny && ninjaIlluminatedIds?.has(ent.id))));
+      (ent.id.startsWith('pickup_') && Boolean(ninjaIlluminatedIds?.has(ent.id) || ninjaDirectLit)));
   const entZ = isClearedFloorObstacle
     ? 40
     : isSelected
@@ -825,7 +827,8 @@ export function GameEntity({
                       itemId={ent.reward || ''}
                       emoji={rewardItem?.emoji || ent.emoji || '✨'}
                       isShiny={Boolean(ent.isShiny)}
-                      isIlluminated={Boolean(ninjaReflectionState?.lit ?? ninjaIlluminatedIds?.has(ent.id))}
+                      isDirectLit={ninjaDirectLit}
+                      isIlluminated={Boolean(ninjaDirectLit || (ent.isShiny && (ninjaReflectionState?.lit ?? ninjaIlluminatedIds?.has(ent.id))))}
                       reflectionTint={ninjaReflectionState?.tint ?? null}
                       reflectionIntensity={ninjaReflectionState?.intensity ?? 0}
                       adaptRatio={ninjaAdaptRatio}

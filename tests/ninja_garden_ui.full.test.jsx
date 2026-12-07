@@ -62,15 +62,27 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     const frameAttr = firstCritter.querySelector('[data-critter-frame]')?.getAttribute('data-critter-frame');
     expect(frameAttr).toMatch(/^(owl_flap_|owl_glide|frog_leap|frog_land)/);
 
-    // Lit Tōrō casts an infinite-range warm amber reflection onto shiny Gold Koban regardless of distance!
-    const shinyPickup = screen.getByTestId('entity-pickup_2_gold_koban').querySelector('[data-testid="garden-floor-pickup"]');
+    // Lit Tōrō casts an infinite-range subtle warm amber reflection onto shiny Gold Koban regardless of distance,
+    // and turning on Zone 1 Tōrōs lifts Zone 1 matte relics cleanly into full brightness (`data-direct-lit="true"`).
+    const shinyPickup = screen.getByTestId('entity-pickup_1_gold_koban').querySelector('[data-testid="garden-floor-pickup"]');
     expect(shinyPickup?.getAttribute('data-shiny')).toBe('true');
     expect(shinyPickup?.getAttribute('data-shiny-sparkle')).toBe('true');
     expect(shinyPickup?.getAttribute('data-reflection-tint')).toBe('amber');
 
+    const eastGateToro = screen.getByTestId('garden-brazier-toro_gate_east');
+    if (eastGateToro.getAttribute('data-lit') !== 'true') {
+      await act(async () => {
+        fireEvent.click(eastGateToro);
+        vi.advanceTimersByTime(50);
+      });
+    }
+    const matteWrap = screen.getByTestId('entity-pickup_2_smoke_pouch');
+    expect(matteWrap.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-direct-lit')).toBe('true');
+    expect(Number(matteWrap.style.zIndex)).toBeGreaterThan(185);
+
     // Extinguish Zone 1/2/3 Tōrōs so eyes adapt cleanly into scotopic gray/muddled vision (`data-night-vision`)
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
-    for (const tid of ['toro_pavilion', 'toro_gallery_mid', 'toro_summit_west']) {
+    for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_gallery_mid', 'toro_summit_west']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') === 'true') {
         await act(async () => {
@@ -119,12 +131,12 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
 
     // Helper: select required items in inventory dock then interact with trader/sanctuary
     const EMOJI_TO_SPRITE_ID = {
-      '🎍': 'bamboo_shoot',
+      '🧱': 'stone_seal',
       '🪙': 'gold_koban',
       '💎': 'moon_shard',
-      '🪷': 'lotus_flower',
+      '📜': 'shinobi_scroll',
       '🪞': 'brass_mirror',
-      '🕯️': 'incense_stick',
+      '💨': 'smoke_pouch',
       '🪨': 'stone_token'
     };
     const tradeWithEntity = async (entityTestId, reqEmojis) => {
@@ -146,41 +158,37 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       });
     };
 
-    // 1. Open Garden (zero way blockers!): pick up Terrace 2 Lotus FIRST before touching any sanctuary,
-    // plus Terrace 1 Bamboo & Gold Koban — hero never bounces to gatekeepers or gets blocked!
-    await pickUpFloorItem('entity-pickup_3_lotus_flower');
-    await pickUpFloorItem('entity-pickup_1_bamboo_shoot');
-    await pickUpFloorItem('entity-pickup_2_gold_koban');
+    // 1. Open Garden: pick up Terrace 1 Gold Koban & Smoke Pouch + Terrace 2 Shinobi Scroll
+    await pickUpFloorItem('entity-pickup_1_gold_koban');
+    await pickUpFloorItem('entity-pickup_2_smoke_pouch');
+    await pickUpFloorItem('entity-pickup_3_shinobi_scroll');
     expect(screen.queryByText(/blocked/i)).toBeNull();
+
+    // Multi-hop Chain 1: Catch Ninja 1 -> trade Koban -> Carved Stone Seal -> restore Koi Basin -> Balancing Stone #1
     await catchNinjaInStealth('ninja_1');
     expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('1/3');
-
-    // 2. Restore Sanctuary 1 (`shrine_koi_basin` wants 🎍 Bamboo) -> yields 1 stone!
-    await tradeWithEntity('entity-shrine_koi_basin', ['🎍']);
+    await tradeWithEntity('entity-ninja_1', ['🪙']);
+    await tradeWithEntity('entity-shrine_koi_basin', ['🧱', '💨']);
     expect(screen.getByTestId('sanctuary-shrine_koi_basin').getAttribute('data-restored')).toBe('true');
 
-    // 3. Terrace 2: Catch Trader Ninja 2 (waits meditating!), trade 🪙 Koban -> 💎 Moon Shard!
+    // Multi-hop Chain 2: Catch Ninja 2 -> trade Scroll -> Moonstone -> restore Komainu -> Brass Mirror -> Ninja 3 -> Balancing Stone #2
     await catchNinjaInStealth('ninja_2');
-    // Ninja 2 now appears in GameEntity as a meditating trader!
-    await tradeWithEntity('entity-ninja_2', ['🪙']);
-
-    // 4. Restore Sanctuary 2 (`shrine_komainu` wants 💎 + 🪷) -> clears rain, yields 1 stone!
-    await tradeWithEntity('entity-shrine_komainu', ['💎', '🪷']);
+    await tradeWithEntity('entity-ninja_2', ['📜']);
+    await tradeWithEntity('entity-shrine_komainu', ['💎']);
     expect(screen.getByTestId('sanctuary-shrine_komainu').getAttribute('data-restored')).toBe('true');
     expect(screen.queryByTestId('ninja-rain-layer')).toBeNull();
 
-    // 5. Zone 3: Catch Ninja 3 (1 stone), then stack all 4 Balancing Stones at Zen Balance Cairn -> Complete!
     await catchNinjaInStealth('ninja_3');
     expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('3/3');
+    await tradeWithEntity('entity-ninja_3', ['🪞']);
 
+    // Place both earned Balancing Stones at Summit Zen Balance Cairn -> Level Complete!
     const cairnEl = screen.getByTestId('entity-zen_cairn');
-    for (const expectedCount of ['1', '2', '3']) {
-      await act(async () => {
-        fireEvent.click(cairnEl);
-        vi.advanceTimersByTime(1800);
-      });
-      expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe(expectedCount);
-    }
+    await act(async () => {
+      fireEvent.click(cairnEl);
+      vi.advanceTimersByTime(1800);
+    });
+    expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe('1');
     await act(async () => {
       fireEvent.click(cairnEl);
       vi.advanceTimersByTime(1800);

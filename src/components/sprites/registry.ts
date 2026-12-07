@@ -88,20 +88,25 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     src: './sprites/brass_mirror.png',
     alt: 'Brass Mirror'
   },
-  lotus_flower: {
+  stone_seal: {
     kind: 'image',
-    src: './sprites/lotus_flower.png',
-    alt: 'Lotus Blossom'
+    src: './sprites/stone_seal.png',
+    alt: 'Carved Stone Seal'
   },
-  bamboo_shoot: {
+  shinobi_scroll: {
     kind: 'image',
-    src: './sprites/bamboo_shoot.png',
-    alt: 'Bamboo Shoot'
+    src: './sprites/shinobi_scroll.png',
+    alt: 'Shinobi Scroll'
   },
-  incense_stick: {
+  smoke_pouch: {
     kind: 'image',
-    src: './sprites/incense_stick.png',
-    alt: 'Pine Incense'
+    src: './sprites/smoke_pouch.png',
+    alt: 'Smoke Pouch'
+  },
+  stone_token: {
+    kind: 'image',
+    src: './sprites/stone_token.png',
+    alt: 'Balancing Stone'
   }
 };
 

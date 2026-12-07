@@ -338,6 +338,68 @@ export function pickMeditationCushion(terrace: NinjaTerraceId, indexInTerrace: n
 }
 
 /**
+ * Places a caught ninja's meditation mat right beside the hiding spot where they
+ * were discovered (~4.5–7.5 units away), so the player immediately recognizes
+ * it is the exact same ninja stepping out to meditate and trade.
+ */
+export function pickNearbyMeditationPos(
+  spot: HidingSpotSpec,
+  occupied: readonly Point2D[]
+): Point2D {
+  const preferLeft = spot.peekSide === 'left';
+  const preferRight = spot.peekSide === 'right';
+  const candidateOffsets: readonly Point2D[] = preferLeft
+    ? [
+        { x: -5.0, y: 2.2 },
+        { x: -4.2, y: 4.6 },
+        { x: -6.0, y: -1.4 },
+        { x: 0.0, y: 5.4 },
+        { x: 5.0, y: 2.4 },
+        { x: -7.5, y: 3.0 },
+        { x: 4.5, y: 5.2 }
+      ]
+    : preferRight
+      ? [
+          { x: 5.0, y: 2.2 },
+          { x: 4.2, y: 4.6 },
+          { x: 6.0, y: -1.4 },
+          { x: 0.0, y: 5.4 },
+          { x: -5.0, y: 2.4 },
+          { x: 7.5, y: 3.0 },
+          { x: -4.5, y: 5.2 }
+        ]
+      : [
+          { x: 0.0, y: 5.0 },
+          { x: -4.8, y: 3.2 },
+          { x: 4.8, y: 3.2 },
+          { x: -5.8, y: -1.6 },
+          { x: 5.8, y: -1.6 },
+          { x: 0.0, y: 7.5 },
+          { x: -7.2, y: 4.0 }
+        ];
+
+  const clampPt = (px: number, py: number): Point2D => ({
+    x: Number(Math.max(9, Math.min(91, px)).toFixed(1)),
+    y: Number(Math.max(13, Math.min(94, py)).toFixed(1))
+  });
+
+  for (const off of candidateOffsets) {
+    const pt = clampPt(spot.x + off.x, spot.y + off.y);
+    const tooClose = occupied.some(o => Math.hypot(o.x - pt.x, o.y - pt.y) < 5.6);
+    if (!tooClose) return pt;
+  }
+
+  // Fallback spiral around spot if tight neighborhood is crowded
+  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 4) {
+    const pt = clampPt(spot.x + Math.cos(angle) * 7.2, spot.y + Math.sin(angle) * 5.8);
+    if (!occupied.some(o => Math.hypot(o.x - pt.x, o.y - pt.y) < 4.5)) {
+      return pt;
+    }
+  }
+  return clampPt(spot.x + (preferLeft ? -5 : 5), spot.y + 3);
+}
+
+/**
  * Sleight-of-hand scatter:
  * - Reassigns unfound ninjas to unused spots **within their current terrace** (`spot.terrace`)
  *   whenever available, avoiding `excludeSpotIds` and lit shadow pools.

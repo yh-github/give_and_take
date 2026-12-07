@@ -112,7 +112,7 @@ export interface FloorPickupSpotSpec {
 }
 
 export interface SanctuarySpec {
-  id: 'shrine_koi_basin' | 'shrine_sakura' | 'shrine_komainu' | 'shrine_lantern_altar';
+  id: 'shrine_koi_basin' | 'shrine_monolith' | 'shrine_komainu' | 'shrine_lantern_altar';
   name: string;
   emoji: string;
   zone: NinjaTerraceId;
@@ -124,9 +124,9 @@ export const items: ItemDefinition[] = [
   { id: 'moon_shard', name: 'Moonstone Shard', emoji: '💎', isShiny: true },
   { id: 'gold_koban', name: 'Gold Koban', emoji: '🪙', isShiny: true },
   { id: 'brass_mirror', name: 'Brass Mirror', emoji: '🪞', isShiny: true },
-  { id: 'lotus_flower', name: 'Lotus Blossom', emoji: '🪷', isShiny: false },
-  { id: 'bamboo_shoot', name: 'Bamboo Shoot', emoji: '🎍', isShiny: false },
-  { id: 'incense_stick', name: 'Pine Incense', emoji: '🕯️', isShiny: false },
+  { id: 'stone_seal', name: 'Carved Stone Seal', emoji: '🧱', isShiny: false },
+  { id: 'shinobi_scroll', name: 'Shinobi Scroll', emoji: '📜', isShiny: false },
+  { id: 'smoke_pouch', name: 'Smoke Pouch', emoji: '💨', isShiny: false },
   { id: 'stone_token', name: 'Balancing Stone', emoji: '🪨', isShiny: false }
 ];
 
@@ -136,25 +136,25 @@ export const entities: EntityTemplate[] = [
     name: 'Shadow Ninja',
     emoji: '🥷',
     spriteId: 'ninja_revealed',
-    allowedReqs: ['lotus_flower', 'bamboo_shoot', 'incense_stick', 'moon_shard', 'gold_koban', 'brass_mirror']
+    allowedReqs: ['stone_seal', 'shinobi_scroll', 'smoke_pouch', 'moon_shard', 'gold_koban', 'brass_mirror']
   },
   {
-    id: 'shrine_sakura',
-    name: 'Ancient Sakura Altar',
-    emoji: '🌸',
-    allowedReqs: ['incense_stick', 'lotus_flower']
+    id: 'shrine_monolith',
+    name: 'Runed Stone Obelisk',
+    emoji: '🗿',
+    allowedReqs: ['stone_seal', 'shinobi_scroll', 'smoke_pouch']
   },
   {
     id: 'shrine_koi_basin',
-    name: 'Lotus Koi Basin',
+    name: 'Carved Koi Basin',
     emoji: '🌊',
-    allowedReqs: ['bamboo_shoot', 'lotus_flower']
+    allowedReqs: ['stone_seal', 'smoke_pouch', 'moon_shard']
   },
   {
     id: 'shrine_lantern_altar',
     name: 'Eternal Flame Altar',
     emoji: '🏮',
-    allowedReqs: ['brass_mirror', 'gold_koban']
+    allowedReqs: ['brass_mirror', 'gold_koban', 'shinobi_scroll']
   },
   {
     id: 'shrine_komainu',
@@ -176,16 +176,16 @@ export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 20.5 };
 
 export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
   {
-    id: 'shrine_sakura',
-    name: 'Ancient Sakura Altar',
-    emoji: '🌸',
+    id: 'shrine_monolith',
+    name: 'Runed Stone Obelisk',
+    emoji: '🗿',
     zone: 1,
     x: 24,
     y: 84
   },
   {
     id: 'shrine_koi_basin',
-    name: 'Lotus Koi Basin',
+    name: 'Carved Koi Basin',
     emoji: '🌊',
     zone: 1,
     x: 50,
@@ -250,19 +250,19 @@ export const WATER_BUFFALO_HERD: readonly WaterBuffaloSpec[] = [
 
 export const FLOOR_PICKUP_SPOTS: readonly FloorPickupSpotSpec[] = [
   // Zone 1 — Lower Bamboo Terrace
-  { id: 'pick_z1_shiny_sand', zone: 1, x: 56.5, y: 89.0, isShiny: true },
+  { id: 'pick_z1_shiny_sand', zone: 1, x: 58.0, y: 88.5, isShiny: true },
   { id: 'pick_z1_shiny_east', zone: 1, x: 75.5, y: 86.5, isShiny: true },
   { id: 'pick_z1_shiny_west', zone: 1, x: 35.0, y: 74.0, isShiny: true },
-  { id: 'pick_z1_matte_pond', zone: 1, x: 18.5, y: 76.0, isShiny: false },
-  { id: 'pick_z1_matte_step', zone: 1, x: 46.5, y: 93.0, isShiny: false },
+  { id: 'pick_z1_matte_pond', zone: 1, x: 21.5, y: 81.5, isShiny: false },
+  { id: 'pick_z1_matte_step', zone: 1, x: 48.0, y: 90.0, isShiny: false },
   { id: 'pick_z1_matte_east', zone: 1, x: 89.0, y: 75.0, isShiny: false },
 
   // Zone 2 — Koi Pond & Buffalo Meadow
   { id: 'pick_z2_shiny_w', zone: 2, x: 24.5, y: 46.5, isShiny: true },
   { id: 'pick_z2_shiny_mid', zone: 2, x: 64.0, y: 47.0, isShiny: true },
-  { id: 'pick_z2_shiny_herd', zone: 2, x: 85.0, y: 62.5, isShiny: true },
+  { id: 'pick_z2_shiny_herd', zone: 2, x: 85.0, y: 61.0, isShiny: true },
   { id: 'pick_z2_matte_lily', zone: 2, x: 26.5, y: 58.0, isShiny: false },
-  { id: 'pick_z2_matte_reeds', zone: 2, x: 37.5, y: 42.5, isShiny: false },
+  { id: 'pick_z2_matte_reeds', zone: 2, x: 38.5, y: 48.0, isShiny: false },
   { id: 'pick_z2_matte_grass', zone: 2, x: 58.5, y: 63.5, isShiny: false },
 
   // Zone 3 — Moonlit Summit
@@ -273,13 +273,13 @@ export const FLOOR_PICKUP_SPOTS: readonly FloorPickupSpotSpec[] = [
 ];
 
 export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
-  { id: 'toro_pavilion', name: 'Tea Gate Tōrō', terrace: 1, x: 31, y: 87, zone: 1, radius: 26 },
-  { id: 'toro_gate_east', name: 'East Pine Tōrō', terrace: 1, x: 77, y: 80, zone: 1, radius: 26 },
-  { id: 'toro_pond_west', name: 'Koi Bank Tōrō', terrace: 2, x: 20, y: 52, zone: 2, radius: 26 },
-  { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', terrace: 2, x: 52, y: 57, zone: 2, radius: 27 },
-  { id: 'toro_gallery_east', name: 'Warrior Walk Tōrō', terrace: 2, x: 81, y: 47, zone: 2, radius: 26 },
-  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', terrace: 3, x: 26, y: 26, zone: 3, radius: 26 },
-  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', terrace: 3, x: 74, y: 26, zone: 3, radius: 26 }
+  { id: 'toro_pavilion', name: 'Tea Gate Tōrō', terrace: 1, x: 31, y: 87, zone: 1, radius: 34 },
+  { id: 'toro_gate_east', name: 'East Pine Tōrō', terrace: 1, x: 77, y: 80, zone: 1, radius: 34 },
+  { id: 'toro_pond_west', name: 'Koi Bank Tōrō', terrace: 2, x: 20, y: 52, zone: 2, radius: 34 },
+  { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', terrace: 2, x: 52, y: 57, zone: 2, radius: 35 },
+  { id: 'toro_gallery_east', name: 'Warrior Walk Tōrō', terrace: 2, x: 81, y: 47, zone: 2, radius: 35 },
+  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', terrace: 3, x: 26, y: 26, zone: 3, radius: 32 },
+  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', terrace: 3, x: 74, y: 26, zone: 3, radius: 32 }
 ];
 
 export const DEFAULT_LIT_BRAZIERS: readonly string[] = [

@@ -28,6 +28,7 @@ import {
   computeBrazierLightPolygons,
   computeSweepLightPolygon,
   getPointReflectionState,
+  isPointIlluminatedForSparkle,
   isPointInBrazierLight,
   type PointReflectionState
 } from '../levels/ninja_garden/logic.ts';
@@ -540,6 +541,7 @@ export function WorldViewport({
     if (level.id !== 'ninja_garden' || !ninjaGardenProps || !puzzle) {
       return {
         illuminatedIds: null as Set<string> | null,
+        directLitIds: null as Set<string> | null,
         reflections: {} as Record<string, PointReflectionState>,
         adaptRatio: 0,
         foundIds: [] as string[]
@@ -555,8 +557,14 @@ export function WorldViewport({
     const adaptRatio = heroInLight ? 0 : Math.min(1, ninjaGardenProps.adaptationMoves / reqMoves);
 
     const illuminatedIds = new Set<string>();
+    const directLitIds = new Set<string>();
     const reflections: Record<string, PointReflectionState> = {};
     for (const ent of puzzle.puzzleEntities) {
+      const inBrazier = isPointInBrazierLight(ent, brazierPolys, GARDEN_SCREENS);
+      const inSweep = Boolean(
+        sweepPoly && sweepPoly.length > 0 && isPointIlluminatedForSparkle(ent, [], sweepPoly, false, GARDEN_SCREENS)
+      );
+      const inDirect = inBrazier || inSweep || ninjaGardenProps.lightningActive;
       const refl = getPointReflectionState(
         ent,
         brazierPolys,
@@ -567,11 +575,14 @@ export function WorldViewport({
         ninjaGardenProps.heroPos
       );
       reflections[ent.id] = refl;
-      if (refl.lit) {
+      if (inDirect) {
+        directLitIds.add(ent.id);
+      }
+      if (inDirect || (ent.isShiny && refl.lit)) {
         illuminatedIds.add(ent.id);
       }
     }
-    return { illuminatedIds, reflections, adaptRatio, foundIds: ninjaGardenProps.foundNinjaIds };
+    return { illuminatedIds, directLitIds, reflections, adaptRatio, foundIds: ninjaGardenProps.foundNinjaIds };
   }, [level.id, ninjaGardenProps, puzzle]);
 
   return (
@@ -918,6 +929,7 @@ export function WorldViewport({
           yScale={yScale}
           ninjaFoundIds={ninjaGardenLightState.foundIds}
           ninjaIlluminatedIds={ninjaGardenLightState.illuminatedIds}
+          ninjaDirectLit={Boolean(ninjaGardenLightState.directLitIds?.has(ent.id))}
           ninjaReflectionState={ninjaGardenLightState.reflections[ent.id] || null}
           ninjaAdaptRatio={ninjaGardenLightState.adaptRatio}
         />

@@ -4,6 +4,7 @@ import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { isPointInVisibilityPolygon } from '../src/logic/visibility.ts';
 import {
   DEFAULT_LIT_BRAZIERS,
+  FLOOR_PICKUP_SPOTS,
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
@@ -51,8 +52,20 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
       expect(shrines.length).toBeGreaterThanOrEqual(2);
       expect(pickups.some(p => p.isShiny)).toBe(true);
       expect(pickups.some(p => !p.isShiny)).toBe(true);
-      expect(ninjas.some(n => (n.requires || []).length > 0)).toBe(true);
-      expect(ninjas.every(n => typeof n.meditateX === 'number' && typeof n.meditateY === 'number')).toBe(true);
+      // Every ninja and stone sanctuary participates in real multi-hop chains (zero free handouts)
+      expect(ninjas.every(n => (n.requires || []).length > 0)).toBe(true);
+      expect(shrines.every(s => (s.requires || []).length > 0)).toBe(true);
+      // Pure Ninjas & Stones theme (zero plants/candles/sakura shrines)
+      const allIds = puzzle.puzzleEntities.map(e => `${e.id}:${e.reward || ''}`);
+      expect(allIds.join(',')).not.toMatch(/lotus_flower|bamboo_shoot|incense_stick|shrine_sakura/);
+      // Caught ninjas meditate right beside where they were spotted (easy recognition)
+      for (const n of ninjas) {
+        const spot = HIDING_SPOTS.find(s => s.id === n.hidingSpotId);
+        expect(spot).toBeTruthy();
+        expect(typeof n.meditateX).toBe('number');
+        expect(typeof n.meditateY).toBe('number');
+        expect(Math.hypot(n.meditateX - spot.x, n.meditateY - spot.y)).toBeLessThanOrEqual(10.5);
+      }
 
       const totalStones = puzzle.puzzleEntities.reduce(
         (sum, ent) => sum + (ent.reward === 'stone_token' ? (ent.rewardCount ?? 1) : 0),
@@ -132,6 +145,11 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     );
     expect(occluded.lit).toBe(false);
     expect(DEFAULT_LIT_BRAZIERS.length).toBe(3);
+
+    // Every floor pickup (shiny OR matte) becomes directly illuminated when all garden Tōrōs are lit
+    for (const pSpot of FLOOR_PICKUP_SPOTS) {
+      expect(isPointInBrazierLight(pSpot, allLitPolys, GARDEN_SCREENS), `${pSpot.id} should be clearly lit with all Tōrōs ON`).toBe(true);
+    }
   });
 
   it('enforces shadow/sweep expose vs. cover ducking, buffalo spots, and terrace-locked vanishes', () => {
