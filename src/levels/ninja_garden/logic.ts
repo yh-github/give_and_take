@@ -290,14 +290,13 @@ export function isNinjaCatchableAtSpot(
 }
 
 /**
- * Computes reflective eye glint strength (`0..1`):
- * - Ducked cover ninjas show zero eyes (`0`).
- * - Light-exposed shadow ninjas are fully visible (`1`).
- * - Peeking eyes catch crisp specular reflections when the hero stands by a light source (`heroInLight`)
- *   with an unobstructed light ray (`reflectionState?.lit`), during Quick Light Sweep / Lightning,
- *   or once dark-adapted (`adaptationMoves >= requiredAdaptMoves`).
- * - When dazzled (`!heroInLight && adaptationMoves < requiredAdaptMoves`) in unlit darkness,
- *   vision is at its worst and distant reflections in the dark are lost (`0`) until adjusted.
+ * Computes reflective eye glint strength (`0..1`) strictly for creatures/ninjas lurking in DARKNESS:
+ * - A creature/ninja directly inside any lit light radius (lit Tōrō cone, Light Sweep, or Lightning)
+ *   can already be seen clearly and has ZERO artificial eye glare (`0`).
+ * - Ducked cover ninjas also show zero eyes (`0`).
+ * - In unlit darkness, standing near a lit Tōrō (`heroInLight`) catches crisp eye glare along
+ *   unobstructed light rays (`reflectionState?.lit`), whereas dazzled eyes (`!heroInLight && ratio < 1`)
+ *   see zero eye glints until dark-adapted (`ratio >= 1`).
  */
 export function getNinjaEyeGlintStrength(
   spot: HidingSpotSpec,
@@ -310,21 +309,16 @@ export function getNinjaEyeGlintStrength(
   reflectionState?: PointReflectionState | null,
   heroInLight = false
 ): number {
-  if (peekState === 'ducked') return 0;
-  if (peekState === 'exposed_light') return 1;
-  if (inSweepOrLightning) return 0.95;
+  const inDirectLight =
+    inSweepOrLightning ||
+    peekState === 'exposed_light' ||
+    isPointInBrazierLight(spot, brazierPolygons, screens);
+  if (peekState === 'ducked' || inDirectLight) return 0;
 
-  const nearBrazierGlow = brazierPolygons.some(poly => {
-    const d = Math.hypot(spot.x - poly.x, (spot.y - poly.y) * screens);
-    return d <= poly.radius * 1.15;
-  });
   const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
   const isAdapted = !heroInLight && ratio >= 1;
 
   if (peekState === 'peeking') {
-    if (nearBrazierGlow) {
-      return reflectionState?.lit ? Math.max(0.75, reflectionState.intensity) : 0.78;
-    }
     if (heroInLight) {
       return reflectionState?.lit ? Math.max(0.78, reflectionState.intensity) : 0;
     }
@@ -335,12 +329,12 @@ export function getNinjaEyeGlintStrength(
     return 0;
   }
 
-  // Resting/hidden occasional subtle blink
+  // Resting/hidden occasional subtle blink in darkness
   if (heroInLight) {
-    return reflectionState?.lit && reflectionState.tint === 'amber' ? 0.52 : 0;
+    return reflectionState?.lit && reflectionState.tint === 'amber' ? 0.54 : 0;
   }
   if (isAdapted) {
-    return nearBrazierGlow ? 0.48 : 0.28;
+    return 0.34;
   }
   return 0;
 }
@@ -396,7 +390,7 @@ export function pickNearbyMeditationPos(
 
   const clampPt = (px: number, py: number): Point2D => ({
     x: Number(Math.max(9, Math.min(91, px)).toFixed(1)),
-    y: Number(Math.max(13, Math.min(94, py)).toFixed(1))
+    y: Number(Math.max(6.5, Math.min(94, py)).toFixed(1))
   });
 
   for (const off of candidateOffsets) {

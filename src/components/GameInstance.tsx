@@ -3707,6 +3707,11 @@ export function GameInstance({
       const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
       let isValidClick = true;
 
+      if (level.id === 'ninja_garden' && (targetY < 4.5 || targetX < 6.5 || targetX > 93.5)) {
+        // Sky / stone coping border wall & outer bamboo fence are outside the playable courtyard
+        isValidClick = false;
+      }
+
       if (level.mechanics.isCaveType && polyPoints) {
         const testPt = { x: targetX, y: targetY * yScale };
         const inLight =

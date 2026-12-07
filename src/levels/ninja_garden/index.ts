@@ -19,7 +19,7 @@ const ninjaGarden: LevelDefinition = {
   sceneryNodes,
   campPos: TEA_PAVILION_CAMP,
   mechanics: {
-    screens: 2.5,
+    screens: 2.14,
     isVertical: true,
     hasNinjas: true,
     hasEyeAdaptation: true

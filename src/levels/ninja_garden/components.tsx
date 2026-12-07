@@ -707,12 +707,12 @@ function PropImage({
   );
 }
 
+export const GARDEN_WORLD_H = Math.round(GARDEN_SCREENS * 100);
+
 /**
- * 2.5-Screen Moonlit Zen Garden Terraces Background (`zIndex: 0`):
- * Painterly nocturnal bold-ink stone terraces matching `shipwreck_v2_hull.png`:
- * - Terrace 3 (Summit, y: 0..35%): Misty Peaks, Moon & Carved Stone Dais (`ZEN_CAIRN_POS`)
- * - Terrace 2 (Middle, y: 36..67%): Raked Sand Courtyard, Painted Koi Pond & Meadow Marsh
- * - Terrace 1 (Lower, y: 68..100%): Timber Walkway (`TEA_PAVILION_CAMP`) & Stepping Stones
+ * Top-Down / Isometric Moonlit Zen Garden Terraces Background (`zIndex: 0`):
+ * Pure courtyard terraces from top stone rim wall (`y: 0%`) down to the lower walkway (`y: 100%`)
+ * — sky sits offscreen above the game board.
  */
 export function NinjaGardenBackground() {
   return (
@@ -725,15 +725,6 @@ export function NinjaGardenBackground() {
         alt="Moonlit Ninja Stone Garden Terraces"
         className="absolute inset-0 w-full h-full object-fill select-none"
         draggable={false}
-      />
-      {/* Subtle atmospheric moon halo tint over painted full moon */}
-      <div
-        className="absolute -translate-x-1/2 -translate-y-1/2 w-[36cqw] h-[36cqw] rounded-full pointer-events-none"
-        style={{
-          left: '73%',
-          top: '4.8%',
-          background: 'radial-gradient(circle, rgba(224,242,254,0.22) 0%, rgba(125,211,252,0.06) 45%, transparent 74%)'
-        }}
       />
     </div>
   );
@@ -1709,21 +1700,25 @@ export function NinjaGardenOverlay({
           GARDEN_SCREENS,
           heroPos
         );
-        const isLit = isPointInBrazierLight({ x: drawX, y: drawY }, brazierPolygons, GARDEN_SCREENS) || lightningActive;
+        const inCritterSweep = Boolean(
+          sweepPolygon && isPointInVisibilityPolygon({ x: drawX, y: drawY * GARDEN_SCREENS }, sweepPolygon)
+        );
+        const isLit =
+          isPointInBrazierLight({ x: drawX, y: drawY }, brazierPolygons, GARDEN_SCREENS) ||
+          inCritterSweep ||
+          lightningActive;
         const cycleMs = settings.glintIntervalMs + 420 * (idx + 1);
         const phaseMs = (effectiveTime + 450 * (idx + 1)) % cycleMs;
         const blinkOn = !isMoving && phaseMs < settings.glintDurationMs * 1.15;
-        const canSeeCritterEyes =
-          isLit ||
-          lightningActive ||
-          (critterRefl.lit && (heroInLight || isDarkAdapted));
-        const eyeOpacity = !blinkOn
-          ? 0
-          : canSeeCritterEyes
-            ? Math.max(0.76, critterRefl.intensity)
-            : isDarkAdapted
-              ? 0.56
-              : 0;
+        // Eye glare ONLY appears on creatures lurking in unlit darkness (clearly lit creatures show zero artificial glare)
+        const eyeOpacity =
+          !blinkOn || isLit
+            ? 0
+            : heroInLight
+              ? (critterRefl.lit ? Math.max(0.78, critterRefl.intensity) : 0)
+              : isDarkAdapted
+                ? (critterRefl.lit ? Math.max(0.66, critterRefl.intensity) : 0.56)
+                : 0;
         const critterEyeTop = critter.kind === 'owl' ? '37%' : '32%';
 
         return (
@@ -1857,7 +1852,7 @@ export function NinjaGardenOverlay({
       {adaptRatio > 0 && !lightningActive && (
         <svg
           data-testid="ninja-scotopic-desaturate"
-          viewBox="0 0 100 250"
+          viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
           preserveAspectRatio="none"
           className="absolute inset-0 w-full h-full pointer-events-none"
           style={{ zIndex: 184, mixBlendMode: 'saturation', transition: 'opacity 750ms ease-out' }}
@@ -1878,8 +1873,8 @@ export function NinjaGardenOverlay({
                 <polygon points={sweepPointsStr} />
               </clipPath>
             )}
-            <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
-              <rect x="0" y="0" width="100" height="250" fill="#ffffff" />
+            <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
+              <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
               {sweepPointsStr && (
                 <circle
                   cx={heroPos.x}
@@ -1905,7 +1900,7 @@ export function NinjaGardenOverlay({
             x="0"
             y="0"
             width="100"
-            height="250"
+            height={GARDEN_WORLD_H}
             fill="#808080"
             fillOpacity={Number((adaptRatio * 0.95).toFixed(2))}
             mask="url(#ng-scotopic-mask)"
@@ -1924,7 +1919,7 @@ export function NinjaGardenOverlay({
         style={{ zIndex: 185 }}
       >
         <svg
-          viewBox="0 0 100 250"
+          viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
           preserveAspectRatio="none"
           className="w-full h-full pointer-events-none"
         >
@@ -1985,9 +1980,9 @@ export function NinjaGardenOverlay({
               </clipPath>
             )}
 
-            <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="250">
+            <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
               {/* Unadapted dazzled state keeps periphery dense indigo; Night Vision clears moonlight sharpness */}
-              <rect x="0" y="0" width="100" height="250" fill={adaptRatio > 0.5 ? '#c2c2cc' : '#ececf2'} />
+              <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={adaptRatio > 0.5 ? '#c2c2cc' : '#ececf2'} />
               {moonlightPointsStr && (
                 <polygon
                   points={moonlightPointsStr}
@@ -2030,7 +2025,7 @@ export function NinjaGardenOverlay({
             x="0"
             y="0"
             width="100"
-            height="250"
+            height={GARDEN_WORLD_H}
             fill="#121318"
             fillOpacity={
               lightningActive
@@ -2050,7 +2045,7 @@ export function NinjaGardenOverlay({
             x="0"
             y="0"
             width="100"
-            height="250"
+            height={GARDEN_WORLD_H}
             fill="url(#ng-phosphene-cev)"
             filter="url(#ng-phosphene-blur)"
             fillOpacity={
@@ -2068,7 +2063,7 @@ export function NinjaGardenOverlay({
             x="0"
             y="0"
             width="100"
-            height="250"
+            height={GARDEN_WORLD_H}
             filter="url(#ng-nocturnal-noise)"
             opacity={
               lightningActive
@@ -2132,10 +2127,10 @@ export function NinjaGardenOverlay({
             data-testid="ninja-rain-layer"
             className="absolute inset-0 pointer-events-none overflow-hidden opacity-65"
           >
-            <svg viewBox="0 0 100 250" preserveAspectRatio="none" className="w-[118%] h-[118%] animate-garden-rain">
+            <svg viewBox={`0 0 100 ${GARDEN_WORLD_H}`} preserveAspectRatio="none" className="w-[118%] h-[118%] animate-garden-rain">
               {Array.from({ length: 72 }).map((_, i) => {
                 const rx = (i * 13 + (i % 5) * 4.7) % 100;
-                const ry = (i * 23 + (i % 7) * 9.3) % 245;
+                const ry = (i * 23 + (i % 7) * 9.3) % Math.max(100, GARDEN_WORLD_H - 5);
                 const len = 6.5 + (i % 3) * 2.4;
                 return (
                   <line

@@ -80,6 +80,18 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(matteWrap.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-direct-lit')).toBe('true');
     expect(Number(matteWrap.style.zIndex)).toBeGreaterThan(185);
 
+    // Hero cannot walk onto top stone rim wall / outside outer bamboo borders (`y < 4.5%`)
+    const worldSurface = heroToken.parentElement;
+    if (worldSurface) {
+      worldSurface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 2140, right: 1000, bottom: 2140, x: 0, y: 0, toJSON: () => {} });
+      const topBefore = heroToken.style.top;
+      await act(async () => {
+        fireEvent.click(worldSurface, { clientX: 500, clientY: 20 }); // y = 0.9% (border wall)
+        vi.advanceTimersByTime(100);
+      });
+      expect(heroToken.style.top).toBe(topBefore);
+    }
+
     // Extinguish all Zone 1/2/3 Tōrōs: turning off a Tōrō in your face leaves eyes dazzled (`0` adaptation, blinded by darkness)
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
     for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_gallery_mid', 'toro_summit_west']) {

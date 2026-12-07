@@ -29,7 +29,7 @@ import {
 describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
   it('generates solvable V3 Give & Take chains with ninjas, shiny/matte pickups, and multiple sanctuaries', () => {
     const level = LEVEL_REGISTRY.ninja_garden;
-    expect(level.mechanics.screens).toBe(2.5);
+    expect(level.mechanics.screens).toBe(2.14);
     expect(level.mechanics.isVertical).toBe(true);
 
     const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
@@ -106,15 +106,15 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     }
 
     // Hero Quick Light Sweep cone reaches unobstructed points & sparkles shiny pickups
-    const sweepPoly = computeSweepLightPolygon({ x: 30, y: 26 }, segments, GARDEN_SCREENS);
-    expect(isPointIlluminatedForSparkle({ x: 37, y: 24 }, [], sweepPoly, false, GARDEN_SCREENS)).toBe(true);
+    const sweepPoly = computeSweepLightPolygon({ x: 30, y: 13.6 }, segments, GARDEN_SCREENS);
+    expect(isPointIlluminatedForSparkle({ x: 37, y: 11.2 }, [], sweepPoly, false, GARDEN_SCREENS)).toBe(true);
     // Lightning reveals shinies cleanly across any coordinate
-    expect(isPointIlluminatedForSparkle({ x: 85, y: 90 }, [], null, true, GARDEN_SCREENS)).toBe(true);
+    expect(isPointIlluminatedForSparkle({ x: 85, y: 88 }, [], null, true, GARDEN_SCREENS)).toBe(true);
     // Infinite-range raycast reflections tint shiny points by light source across the whole map:
-    // Summit Tōrō at (26, 26) reflects warm amber clear down onto Terrace 1 at (35, 74)!
+    // Summit Tōrō at (26, 13.6) reflects warm amber clear down onto Terrace 1 at (35, 69.6)!
     const summitPoly = computeBrazierLightPolygons(['toro_summit_west'], segments, GARDEN_SCREENS);
     const farAmberRefl = getPointReflectionState(
-      { x: 35, y: 74 },
+      { x: 35, y: 69.6 },
       summitPoly,
       null,
       false,
@@ -125,7 +125,7 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(farAmberRefl.tint).toBe('amber');
     // Unobstructed in darkness catches silver Moonlight tint instead
     const moonRefl = getPointReflectionState(
-      { x: 35, y: 74 },
+      { x: 35, y: 69.6 },
       [],
       null,
       false,
@@ -136,7 +136,7 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(moonRefl.tint).toBe('moon');
     // Blocked inside obelisk shadow (zero direct ray from west summit or moonlight)
     const occluded = getPointReflectionState(
-      { x: 38.2, y: 22.8 },
+      { x: 38.2, y: 9.8 },
       [],
       null,
       false,
@@ -175,12 +175,15 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(isNinjaCatchableAtSpot(coverSpot, litWestPolys, 3, 2, false, GARDEN_SCREENS)).toBe(false);
     expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 2, 'ducked', GARDEN_SCREENS)).toBe(0);
 
-    // Eye reflections respect Dazzled vs Standing-in-Light vs Dark-Adapted states:
-    const farMoonRefl = getPointReflectionState({ x: 35, y: 74 }, [], null, false, segments, GARDEN_SCREENS);
+    // Eye reflections ONLY appear for creatures lurking in unlit darkness (clearly lit targets have 0 artificial glare)
+    const farMoonRefl = getPointReflectionState({ x: 35, y: 69.6 }, [], null, false, segments, GARDEN_SCREENS);
     expect(farMoonRefl.lit).toBe(true);
+    // Directly inside light cone or sweep -> NO eye glare overlay
+    expect(getNinjaEyeGlintStrength(shadowSpot, litWestPolys, 0, 2, 'exposed_light', GARDEN_SCREENS, false, farMoonRefl, true)).toBe(0);
+    expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 2, 2, 'peeking', GARDEN_SCREENS, true, farMoonRefl, false)).toBe(0);
     // Dazzled after leaving light (heroInLight=false, adapt=0 < 2): nearly blind -> no dim glints in dark
     expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBe(0);
-    // Standing near light source (heroInLight=true) catches distant specular reflection rays
+    // Standing near light source (heroInLight=true) catches distant specular reflection rays in darkness
     expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, true)).toBeGreaterThanOrEqual(0.75);
     // Dark-adapted in darkness (heroInLight=false, adapt=2 >= 2) resolves shadows & eye glints again
     expect(getNinjaEyeGlintStrength(coverSpot, [], 2, 2, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBeGreaterThanOrEqual(0.68);
