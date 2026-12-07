@@ -2,7 +2,7 @@ import { GENERATOR_MAX_ATTEMPTS, SOLVER_TIME_LIMIT_MS } from '../../constants.ts
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
-import { solvePuzzle } from '../../logic/solver.ts';
+import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import type {
   EntityTemplate,
   LevelDefinition,
@@ -11,7 +11,7 @@ import type {
   PuzzleEntity,
   PuzzleEntityArray
 } from '../../types/index.ts';
-import { MAGICAL_WITCH_RELIC_IDS } from './data.ts';
+import { SHIPWRECK_V2_TREASURE_POOL } from './data.ts';
 import { generateShipwreckV2Layout } from './rooms.ts';
 
 const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string }> = {
@@ -21,16 +21,14 @@ const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string 
   spyglass: { id: 'spyglass', emoji: '🔭', name: 'Brass Spyglass' }
 };
 
-const BARTER_RELIC_POOL = ['pearl', 'chalice', 'gem', 'shell'] as const;
-const DECOY_INPUT_POOL = ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'shell'] as const;
-
 /**
  * Procedural Generator for Ship Wreck v2:
- * - Generates a fresh tilted multi-deck ship interior per seed (bulkheads, hatches, doors, props).
- * - Places all salvage, clams, crabs, octopuses, and the Sea Witch INSIDE the flooded ship decks.
- * - Sea Witch asks for 2–3 visibly sparkling Magical Sea Relics hidden inside the flooded holds,
- *   then turns the Hero Human (20/20 air) to swim up into the dry Bow Air Bubble and unlock
- *   the Captain's Treasure Chest.
+ * - Scales useful floating presets down by difficulty (3 on Easy -> 1 on Hard -> 0 on Expert).
+ * - Sea Witch demands 2 non-unique items from the shared nautical treasure pool, whose items
+ *   also serve as barter inputs/outputs inside the ship.
+ * - Multi-item Giant Clams (`rewardCount: 2..3`) and competing-catalyst greedy trade traps
+ *   prevent mindless 1:1 auto-clicking on Hard & Expert.
+ * - Goal in the ship-square Bow Strongroom is the Marooned Spirit (`👻`), reachable only as Human.
  */
 export function generateShipwreckV2Puzzle(
   level: LevelDefinition,
@@ -46,30 +44,35 @@ export function generateShipwreckV2Puzzle(
   const clamTpl = level.entities.find((e) => e.id === 'clam') || { id: 'clam', name: 'Giant Clam', emoji: '🐚' };
   const crabTpl = level.entities.find((e) => e.id === 'crab') || { id: 'crab', name: 'Hermit Crab', emoji: '🦀' };
   const octopusTpl = level.entities.find((e) => e.id === 'octopus') || { id: 'octopus', name: 'Octopus', emoji: '🐙' };
-  const chestTpl = level.entities.find((e) => e.id === 'captains_chest') || {
-    id: 'captains_chest',
-    name: "Captain's Treasure",
-    emoji: '🧰'
+  const spiritTpl = level.entities.find((e) => e.id === 'marooned_spirit') || {
+    id: 'marooned_spirit',
+    name: 'Marooned Spirit',
+    emoji: '👻'
   };
 
   const difficultySteps = Math.max(3, Number(targetSteps) || 5);
   const rawDiggers = numDiggers === undefined || numDiggers === null ? 1 : Number(numDiggers);
   const clampedClams = Math.max(0, Math.min(3, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 1));
-  const useTwoLockChest = difficultySteps >= 7;
+  const isEasy = difficultySteps <= 4;
+  const isHard = difficultySteps === 7;
+  const isExpert = difficultySteps >= 8;
 
   for (let attempt = 0; attempt < GENERATOR_MAX_ATTEMPTS; attempt++) {
     if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS) break;
 
     const layout = generateShipwreckV2Layout(rng, difficultySteps);
-    // Distribute presets & traders across BOTH decks (upper row 0 vs lower row 1) and BOTH exterior sides (left mast vs right keel)
     const interiorPrimary = shuffle(layout.slots.filter((s) => !s.isExterior && s.isPrimary), rng);
     const interiorSecondary = shuffle(layout.slots.filter((s) => !s.isExterior && !s.isPrimary), rng);
     const exteriorSlots = shuffle(layout.slots.filter((s) => Boolean(s.isExterior)), rng);
     const allSlots = [...interiorPrimary, ...interiorSecondary];
     if (allSlots.length < 9) continue;
 
-    // Place 1 salvage pickup on one exterior side (left mast or right keel), and 3 across upper deck & lower hold rooms
-    const presetPool = shuffle(['kelp', 'starfish', 'doubloon', 'spyglass'] as const, rng);
+    // Scale useful free-floating presets down by difficulty:
+    // Easy: 3 useful | Normal: 2 useful | Hard: 1 useful + 1 decoy | Expert: 0 useful + 1 decoy
+    const usefulPresetCount = isEasy ? 3 : difficultySteps <= 6 ? 2 : isHard ? 1 : 0;
+    const decoyPresetCount = difficultySteps >= 6 ? 1 : 0;
+    const totalPresetCount = usefulPresetCount + decoyPresetCount;
+
     const upperSec = shuffle(interiorSecondary.filter((s) => s.row === 0), rng);
     const lowerSec = shuffle(interiorSecondary.filter((s) => s.row === 1), rng);
     const presetCandidates = [
@@ -79,20 +82,18 @@ export function generateShipwreckV2Puzzle(
       upperSec[1] || lowerSec[1],
       ...interiorSecondary
     ].filter(Boolean);
+
     const presetSlots: typeof presetCandidates = [];
     const usedSlotKeys = new Set<string>();
     for (const cand of presetCandidates) {
+      if (presetSlots.length >= totalPresetCount) break;
       const k = `${cand.uPct},${cand.vPct}`;
       if (usedSlotKeys.has(k)) continue;
       usedSlotKeys.add(k);
       presetSlots.push(cand);
-      if (presetSlots.length >= 4) break;
     }
 
-    // Build non-linear alternating slot order:
-    // - Guarantee the opposite exterior side (`exteriorSlots[1]`) holds a required trader
-    // - Interleave Upper Deck (row 0, col >= 1) and Lower Hold (row 1, col >= 1) so chains weave back & forth
-    // - Keep all Magical Sea Relic providers in col >= 1 or exterior (dist > 75 from campPos)
+    // Build non-linear alternating slot order across Upper Deck, Lower Hold, and opposite Exterior side
     const availableTraderSlots = [...allSlots, ...exteriorSlots.slice(1)].filter(
       (s) => !usedSlotKeys.has(`${s.uPct},${s.vPct}`)
     );
@@ -127,32 +128,32 @@ export function generateShipwreckV2Puzzle(
       }
     }
 
-    // Place `otherExt` early (index 2 in 4-step so it gets anchor_key, index 0 in 5+ step so it starts/bridges a chain)
     const deepAndExt = [...interleavedDeep];
     if (otherExt[0]) {
-      const insertAt = difficultySteps <= 4 ? Math.min(2, deepAndExt.length) : 0;
+      const insertAt = isEasy ? Math.min(2, deepAndExt.length) : 0;
       deepAndExt.splice(insertAt, 0, otherExt[0]);
     }
-    // Insert Captain's Chartroom `(0, 0)` into a non-Witch-relic slot (`anchor_key` on 5+ step)
-    const orderedSlotsForAssignment = [...deepAndExt];
-    const anchorKeyIdx =
-      difficultySteps <= 4 ? -1 :
-      difficultySteps === 5 ? 3 :
-      difficultySteps === 6 ? 4 :
-      difficultySteps === 7 ? 4 : 5;
-    if (anchorKeyIdx >= 0 && sternUpper[0] && anchorKeyIdx <= orderedSlotsForAssignment.length) {
-      orderedSlotsForAssignment.splice(anchorKeyIdx, 0, sternUpper[0]);
-      orderedSlotsForAssignment.push(...sternUpper.slice(1), ...sternLower);
-    } else {
-      orderedSlotsForAssignment.push(...sternUpper, ...sternLower);
-    }
+    const nearSlots = [...sternUpper, ...sternLower];
+    const orderedSlotsForAssignment = [...deepAndExt, ...nearSlots];
+
+    // Choose floating salvage presets first (preferring sea_kelp & starfish so treasure pool stays collision-free)
+    const nonTreasureKeys = shuffle(['kelp', 'starfish'] as const, rng);
+    const otherSalvageKeys = shuffle(['doubloon', 'spyglass'] as const, rng);
+    const orderedSalvageKeys = [...nonTreasureKeys, ...otherSalvageKeys];
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];
+    const usefulPresetItemIds: string[] = [];
+    const decoyPresetItemIds: string[] = [];
 
     presetSlots.forEach((slot, idx) => {
-      const presetKey = presetPool[idx % presetPool.length];
+      const presetKey = orderedSalvageKeys[idx % orderedSalvageKeys.length];
       const itemMeta = PRESET_ITEM_MAP[presetKey] || PRESET_ITEM_MAP.kelp;
+      if (idx < usefulPresetCount) {
+        usefulPresetItemIds.push(itemMeta.id);
+      } else {
+        decoyPresetItemIds.push(itemMeta.id);
+      }
       puzzleEntities.push({
         id: `preset_${presetKey}_${idx}`,
         name: itemMeta.name,
@@ -168,203 +169,172 @@ export function generateShipwreckV2Puzzle(
       });
     });
 
-    const creatureRoster: EntityTemplate[] = shuffle([crabTpl, octopusTpl, crabTpl, octopusTpl], rng);
-    // Assign deep-interior slots first, then mid, then near entrance so core relic/key traders live deep inside!
-    const neededCore =
-      difficultySteps <= 4 ? 3 :
-      difficultySteps === 5 ? 4 :
-      difficultySteps === 6 ? 5 :
-      difficultySteps === 7 ? 6 : 7;
+    const usedPresetSet = new Set([...usefulPresetItemIds, ...decoyPresetItemIds]);
 
-    if (orderedSlotsForAssignment.length < neededCore) continue;
-
-    // Pick which slots become Clams vs Crabs/Octopuses while preserving depth ordering (deepest slots first!)
-    const clamSlotIndices = new Set(
-      shuffle(
-        orderedSlotsForAssignment.map((_, idx) => idx),
-        rng
-      ).slice(0, clampedClams)
+    // Pick non-unique treasures for Sea Witch (always 2) and Marooned Spirit (1..3), avoiding preset collisions
+    const availableTreasures = shuffle(
+      SHIPWRECK_V2_TREASURE_POOL.filter((id) => !usedPresetSet.has(id)),
+      rng
     );
+    const fallbackTreasures = shuffle(
+      SHIPWRECK_V2_TREASURE_POOL.filter((id) => usedPresetSet.has(id)),
+      rng
+    );
+    const treasurePool = [...availableTreasures, ...fallbackTreasures];
+    const w1 = treasurePool[0]; // Witch req 1
+    const w2 = treasurePool[1]; // Witch req 2
+    const b = treasurePool[2];  // Multi-copy bundle currency
+    const s1 = treasurePool[3]; // Spirit secondary item
+    const midCandidateA = treasurePool[4] || 'tide_orb';
+    const midCandidateB = treasurePool[5] || 'sea_crown';
+    const decoyUnusedReward = 'tide_orb';
 
-    const coreTraders: PuzzleEntity[] = orderedSlotsForAssignment.map((slot, idx) => {
-      if (clamSlotIndices.has(idx)) {
-        return {
-          ...clamTpl,
-          id: `clam_${idx}`,
-          emoji: '🐚',
-          requires: ['sea_kelp'],
-          reqType: 'OR',
-          reward: 'pearl',
-          x: slot.x,
-          y: slot.y,
-          zone: slot.zone,
-          isGatekeeper: false
-        };
-      }
-      const tpl = creatureRoster[idx % creatureRoster.length];
+    const p0 = usefulPresetItemIds[0] || 'sea_kelp';
+    const p1 = usefulPresetItemIds[1] || 'starfish';
+    const p2 = usefulPresetItemIds[2] || 'spyglass';
+    const decoyPresetItem = decoyPresetItemIds[0] || 'starfish';
+
+    const witchReqs: string[] = [w1, w2];
+    let spiritReqs: string[];
+
+    interface TraderSpec {
+      requires: string[];
+      reward: string;
+      rewardCount?: number;
+      preferBundleClam?: boolean;
+      preferNear?: boolean;
+    }
+
+    const coreSpecs: TraderSpec[] = [];
+    const trapSpecs: TraderSpec[] = [];
+
+    if (isEasy) {
+      coreSpecs.push(
+        { requires: [p0], reward: w1 },
+        { requires: [p1], reward: w2 },
+        { requires: [p2], reward: s1 }
+      );
+      spiritReqs = [s1];
+    } else if (difficultySteps === 5) {
+      startItems.push('shell');
+      coreSpecs.push(
+        { requires: [p0], reward: midCandidateA },
+        { requires: [midCandidateA], reward: w1 },
+        { requires: [p1], reward: w2 },
+        { requires: ['shell'], reward: b, rewardCount: 2, preferBundleClam: true }
+      );
+      spiritReqs = [b, b];
+    } else if (difficultySteps === 6) {
+      startItems.push('shell');
+      coreSpecs.push(
+        { requires: [p0], reward: midCandidateA, rewardCount: 2, preferBundleClam: true },
+        { requires: [midCandidateA], reward: w1 },
+        { requires: [midCandidateA], reward: s1 },
+        { requires: [p1], reward: w2 },
+        { requires: ['shell'], reward: b, rewardCount: 2, preferBundleClam: true }
+      );
+      spiritReqs = [b, b, s1];
+    } else if (isHard) {
+      // 1 useful floating preset (p0) + 1 starting item ('shell') + bundle clams + greedy traps
+      startItems.push('shell');
+      coreSpecs.push(
+        { requires: [p0], reward: midCandidateA, rewardCount: 2, preferBundleClam: true },
+        { requires: [midCandidateA], reward: w1 },
+        { requires: [midCandidateA], reward: s1 },
+        { requires: ['shell'], reward: b, rewardCount: 3, preferBundleClam: true },
+        { requires: [b], reward: w2 }
+      );
+      spiritReqs = [b, b, s1];
+
+      // Greedy shortcuts that burn 'shell' or p0 and soft-lock the 3x/2x bundles
+      trapSpecs.push(
+        { requires: ['shell'], reward: w2, preferNear: true },
+        { requires: [p0], reward: s1, preferNear: true },
+        { requires: [decoyPresetItem], reward: decoyUnusedReward }
+      );
+    } else {
+      // Expert (8+): 0 useful floating presets! Dual-use Witch item (w1 -> 3x b) + multi-item clams + greedy traps
+      startItems.push('sea_kelp', 'shell');
+      coreSpecs.push(
+        { requires: ['sea_kelp'], reward: midCandidateA, rewardCount: 2, preferBundleClam: true },
+        { requires: [midCandidateA], reward: w1 },
+        { requires: [w1], reward: b, rewardCount: 3, preferBundleClam: true },
+        { requires: [b], reward: w2 },
+        { requires: [midCandidateA], reward: s1 },
+        { requires: ['shell'], reward: midCandidateB },
+        { requires: [midCandidateB], reward: w1 }
+      );
+      spiritReqs = [b, b, s1];
+
+      // Competing greedy traps positioned near entrance/shallows to punish blind clicking
+      trapSpecs.push(
+        { requires: ['sea_kelp'], reward: w2, preferNear: true },
+        { requires: ['shell'], reward: s1, preferNear: true },
+        { requires: [decoyPresetItem], reward: decoyUnusedReward }
+      );
+    }
+
+    const extraDecoyTarget = isEasy ? (clampedClams > 0 ? 2 : 1) : Math.max(trapSpecs.length, clampedClams >= 3 ? 3 : 2);
+    const totalNeededTraders = coreSpecs.length + extraDecoyTarget;
+    if (orderedSlotsForAssignment.length < totalNeededTraders) continue;
+
+    // Assign slots: deep/side slots go to coreSpecs, near slots go preferentially to greedy traps
+    const coreSlots = deepAndExt.length >= coreSpecs.length
+      ? deepAndExt.slice(0, coreSpecs.length)
+      : orderedSlotsForAssignment.slice(0, coreSpecs.length);
+    const usedCoreKeys = new Set(coreSlots.map((s) => `${s.uPct},${s.vPct}`));
+    const remainingSlots = orderedSlotsForAssignment.filter((s) => !usedCoreKeys.has(`${s.uPct},${s.vPct}`));
+    const nearRemaining = remainingSlots.filter((s) => s.col === 0 || s.col === 1);
+    const farRemaining = remainingSlots.filter((s) => s.col >= 2 || s.isExterior);
+
+    // Fill out decoy specs if needed so we have at least `extraDecoyTarget`
+    const fillerInputs = shuffle(['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'shell'], rng);
+    while (trapSpecs.length < extraDecoyTarget) {
+      const req = fillerInputs[trapSpecs.length % fillerInputs.length];
+      trapSpecs.push({ requires: [req], reward: decoyUnusedReward === req ? 'sea_crown' : decoyUnusedReward });
+    }
+
+    const trapSlots: typeof remainingSlots = [];
+    const usedTrapKeys = new Set<string>();
+    const pickTrapSlot = (preferNear?: boolean) => {
+      const pool = preferNear ? [...nearRemaining, ...farRemaining] : [...farRemaining, ...nearRemaining];
+      const found = pool.find((s) => !usedTrapKeys.has(`${s.uPct},${s.vPct}`));
+      if (found) usedTrapKeys.add(`${found.uPct},${found.vPct}`);
+      return found;
+    };
+    for (const spec of trapSpecs) {
+      const sl = pickTrapSlot(spec.preferNear);
+      if (sl) trapSlots.push(sl);
+    }
+    if (trapSlots.length < trapSpecs.length) continue;
+
+    // Decide which active trader slots become Giant Clams (prefer bundle nodes first!)
+    const allAssignedSpecs = [...coreSpecs, ...trapSpecs];
+    const allAssignedSlots = [...coreSlots, ...trapSlots];
+    const bundleOrder = allAssignedSpecs
+      .map((sp, idx) => ({ idx, priority: sp.preferBundleClam ? 0 : idx < coreSpecs.length ? 1 : 2 }))
+      .sort((a, b) => (a.priority !== b.priority ? a.priority - b.priority : rng() - 0.5));
+    const clamIndices = new Set(bundleOrder.slice(0, clampedClams).map((o) => o.idx));
+
+    const creatureRoster: EntityTemplate[] = shuffle([crabTpl, octopusTpl, crabTpl, octopusTpl], rng);
+    const activeTraders: PuzzleEntity[] = allAssignedSpecs.map((spec, idx) => {
+      const slot = allAssignedSlots[idx];
+      const isClam = clamIndices.has(idx);
+      const tpl = isClam ? clamTpl : creatureRoster[idx % creatureRoster.length];
       return {
         ...tpl,
-        id: `${tpl.id}_deck_${idx}`,
-        emoji: tpl.emoji,
-        requires: ['starfish'],
+        id: isClam ? `clam_${idx}` : `${tpl.id}_deck_${idx}`,
+        emoji: isClam ? '🐚' : tpl.emoji,
+        requires: spec.requires,
         reqType: 'OR',
-        reward: 'gem',
+        reward: spec.reward,
+        ...(spec.rewardCount && spec.rewardCount > 1 ? { rewardCount: spec.rewardCount } : {}),
         x: slot.x,
         y: slot.y,
         zone: slot.zone,
         isGatekeeper: false
       };
     });
-
-    const chestReqs = useTwoLockChest ? ['anchor_key', 'compass'] : ['anchor_key'];
-    const witchRelics = shuffle([...MAGICAL_WITCH_RELIC_IDS], rng);
-    const r1 = witchRelics[0];
-    const r2 = witchRelics[1];
-    const r3 = witchRelics[2];
-
-    const intermediates = shuffle([...BARTER_RELIC_POOL], rng);
-    const mid1 = intermediates[0];
-    const mid2 = intermediates[1];
-    const decoyReward = intermediates[2] || 'shell';
-
-    let witchReqs: string[];
-
-    if (difficultySteps <= 4) {
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = r1;
-
-      coreTraders[1].requires = ['starfish'];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = r2;
-
-      coreTraders[2].requires = ['doubloon'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = 'anchor_key';
-
-      witchReqs = [r1, r2];
-    } else if (difficultySteps === 5) {
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = r1;
-
-      coreTraders[2].requires = ['starfish'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = r2;
-
-      coreTraders[3].requires = ['doubloon'];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = 'anchor_key';
-
-      witchReqs = [r1, r2];
-    } else if (difficultySteps === 6) {
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = r1;
-
-      coreTraders[2].requires = ['starfish'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = r2;
-
-      coreTraders[3].requires = ['doubloon'];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = r3;
-
-      coreTraders[4].requires = ['spyglass'];
-      coreTraders[4].reqType = 'OR';
-      coreTraders[4].reward = 'anchor_key';
-
-      witchReqs = [r1, r2, r3];
-    } else if (difficultySteps === 7) {
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = r1;
-
-      coreTraders[2].requires = ['starfish'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = mid2;
-
-      coreTraders[3].requires = [mid2];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = r2;
-
-      coreTraders[4].requires = ['doubloon'];
-      coreTraders[4].reqType = 'OR';
-      coreTraders[4].reward = 'anchor_key';
-
-      coreTraders[5].requires = ['spyglass'];
-      coreTraders[5].reqType = 'OR';
-      coreTraders[5].reward = 'compass';
-
-      witchReqs = [r1, r2];
-    } else {
-      startItems.push('shell');
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = mid2;
-
-      coreTraders[2].requires = [mid2];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = r1;
-
-      coreTraders[3].requires = ['starfish'];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = r2;
-
-      coreTraders[4].requires = ['shell'];
-      coreTraders[4].reqType = 'OR';
-      coreTraders[4].reward = r3;
-
-      coreTraders[5].requires = ['doubloon'];
-      coreTraders[5].reqType = 'OR';
-      coreTraders[5].reward = 'anchor_key';
-
-      coreTraders[6].requires = ['spyglass'];
-      coreTraders[6].reqType = 'OR';
-      coreTraders[6].reward = 'compass';
-
-      witchReqs = [r1, r2, r3];
-    }
-
-    const activeTraders: PuzzleEntity[] = coreTraders.slice(0, neededCore);
-    const remainingDecoys = coreTraders.slice(neededCore);
-
-    // Ensure all remaining Giant Clams (plus optional misdirection) appear cleanly
-    const orderedDecoys = [
-      ...remainingDecoys.filter((t) => t.id.startsWith('clam')),
-      ...remainingDecoys.filter((t) => !t.id.startsWith('clam'))
-    ];
-    const unusedClams = orderedDecoys.filter((t) => t.id.startsWith('clam')).length;
-    const decoyCount = Math.max(
-      unusedClams,
-      Math.min(orderedDecoys.length, clampedClams + (difficultySteps >= 7 ? 2 : 1))
-    );
-    const decoyInputs = shuffle([...DECOY_INPUT_POOL], rng);
-
-    for (let i = 0; i < decoyCount; i++) {
-      const decoy = orderedDecoys[i];
-      const req = decoyInputs[i % decoyInputs.length];
-      decoy.requires = [req];
-      decoy.reqType = 'OR';
-      decoy.reward = decoyReward === req ? 'pearl' : decoyReward;
-      activeTraders.push(decoy);
-    }
 
     const seaWitch: PuzzleEntity = {
       ...(witchTpl || { id: 'sea_witch', name: 'Sea Witch', emoji: '😈' }),
@@ -379,12 +349,12 @@ export function generateShipwreckV2Puzzle(
       isGatekeeper: false
     };
 
-    const captainsChest: PuzzleEntity = {
-      ...chestTpl,
-      id: 'captains_chest',
-      name: chestTpl.name || "Captain's Treasure",
-      emoji: '🧰',
-      requires: chestReqs,
+    const maroonedSpirit: PuzzleEntity = {
+      ...spiritTpl,
+      id: 'marooned_spirit',
+      name: spiritTpl.name || 'Marooned Spirit',
+      emoji: '👻',
+      requires: spiritReqs,
       reqType: 'AND',
       reward: null,
       x: layout.goalPos.x,
@@ -395,22 +365,45 @@ export function generateShipwreckV2Puzzle(
       requiresHuman: true
     };
 
-    puzzleEntities.push(seaWitch, ...activeTraders, captainsChest);
+    puzzleEntities.push(seaWitch, ...activeTraders, maroonedSpirit);
 
     const sanitizedEntities = sanitizePuzzleEntities(puzzleEntities, level.items);
-    const solved = solvePuzzle(startItems, sanitizedEntities, 'captains_chest', level);
-    if (solved) {
+    const solved = solvePuzzle(startItems, sanitizedEntities, 'marooned_spirit', level);
+    if (!solved) continue;
+
+    // On Hard & Expert, ensure real trade traps exist (greedy play fails!)
+    if (isHard || isExpert) {
+      const diff = assessPuzzleDifficulty(startItems, sanitizedEntities, 'marooned_spirit', level, {
+        solution: solved,
+        campPos: layout.geometry.campPos,
+        skipTrapProbes: true
+      });
+      if (diff.greedySolvable || diff.greedyTrapCount < 1) {
+        continue;
+      }
       return {
         startItems,
         puzzleEntities: sanitizedEntities,
-        goalEntityId: 'captains_chest',
+        goalEntityId: 'marooned_spirit',
         solution: solved.path,
         steps: solved.steps,
         geometry: layout.geometry,
         seed: String(effectiveSeed),
-        settings: { targetSteps: difficultySteps, numDiggers: clampedClams }
+        settings: { targetSteps: difficultySteps, numDiggers: clampedClams },
+        difficulty: diff
       };
     }
+
+    return {
+      startItems,
+      puzzleEntities: sanitizedEntities,
+      goalEntityId: 'marooned_spirit',
+      solution: solved.path,
+      steps: solved.steps,
+      geometry: layout.geometry,
+      seed: String(effectiveSeed),
+      settings: { targetSteps: difficultySteps, numDiggers: clampedClams }
+    };
   }
 
   return null;

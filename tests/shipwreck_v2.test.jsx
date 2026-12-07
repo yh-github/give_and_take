@@ -27,7 +27,7 @@ import {
   isAtAirRefillZone,
   isPointIlluminatedByWildLight
 } from '../src/logic/underwater.ts';
-import { MAGICAL_WITCH_RELIC_IDS } from '../src/levels/shipwreck_v2/data.ts';
+import { SHIPWRECK_V2_TREASURE_POOL } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
 import { isValidEntityTrade, validateEntitySpacing } from '../src/logic/rules.ts';
 import { DEEP_CAVE_HERO_RADIUS } from '../src/constants.ts';
@@ -108,40 +108,50 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     }
   });
 
-  it('requires visibly magical Sea Relics from flooded holds for Sea Witch and keeps Final Chest in Air Pocket', () => {
+  it('scales floating presets, requires 2 non-unique items for Sea Witch, enforces multi-item Clam traps on Hard/Expert, and keeps Marooned Spirit in Bow Strongroom', () => {
     const sw2 = LEVEL_REGISTRY.shipwreck_v2;
     const easy = generateShipwreckV2Puzzle(sw2, 4, 0, 'sw2-scale');
-    const hard = generateShipwreckV2Puzzle(sw2, 8, 3, 'sw2-scale');
+    const hard = generateShipwreckV2Puzzle(sw2, 7, 2, 'sw2-scale');
+    const expert = generateShipwreckV2Puzzle(sw2, 8, 3, 'sw2-scale');
 
-    expect(easy.goalEntityId).toBe('captains_chest');
-    expect(hard.goalEntityId).toBe('captains_chest');
+    expect(easy.goalEntityId).toBe('marooned_spirit');
+    expect(hard.goalEntityId).toBe('marooned_spirit');
+    expect(expert.goalEntityId).toBe('marooned_spirit');
 
+    // Sea Witch asks for 2 non-unique items from the shared treasure pool
     const easyWitch = easy.puzzleEntities.find((e) => e.id === 'sea_witch');
-    const hardWitch = hard.puzzleEntities.find((e) => e.id === 'sea_witch');
+    const expertWitch = expert.puzzleEntities.find((e) => e.id === 'sea_witch');
     expect(easyWitch.requires.length).toBe(2);
-    expect(hardWitch.requires.length).toBe(3);
+    expect(expertWitch.requires.length).toBe(2);
 
-    for (const req of [...easyWitch.requires, ...hardWitch.requires]) {
-      expect(MAGICAL_WITCH_RELIC_IDS).toContain(req);
+    for (const req of [...easyWitch.requires, ...expertWitch.requires]) {
+      expect(SHIPWRECK_V2_TREASURE_POOL).toContain(req);
     }
 
-    const witchIdx = hard.solution.findIndex((s) => s.entityId === 'sea_witch');
-    const chestIdx = hard.solution.findIndex((s) => s.entityId === 'captains_chest');
-    expect(witchIdx).toBeGreaterThan(-1);
-    expect(chestIdx).toBeGreaterThan(witchIdx);
+    // Floating presets in solution scale down: 3 on Easy -> 1 on Hard -> 0 on Expert
+    const countUsedPresets = (p) => p.solution.filter((s) => s.entityId?.startsWith('preset_')).length;
+    expect(countUsedPresets(easy)).toBe(3);
+    expect(countUsedPresets(hard)).toBe(1);
+    expect(countUsedPresets(expert)).toBe(0);
 
-    for (const ent of hard.puzzleEntities) {
+    // Hard & Expert feature multi-item Clams and verified greedy trade traps
+    const expertClams = expert.puzzleEntities.filter((e) => e.id.startsWith('clam'));
+    expect(expertClams.length).toBe(3);
+    expect(expertClams.some((c) => (c.rewardCount || 1) >= 2)).toBe(true);
+    expect(hard.difficulty.greedySolvable).toBe(false);
+    expect(hard.difficulty.greedyTrapCount).toBeGreaterThanOrEqual(1);
+    expect(expert.difficulty.greedySolvable).toBe(false);
+    expect(expert.difficulty.greedyTrapCount).toBeGreaterThanOrEqual(1);
+
+    const witchIdx = expert.solution.findIndex((s) => s.entityId === 'sea_witch');
+    const spiritIdx = expert.solution.findIndex((s) => s.entityId === 'marooned_spirit');
+    expect(witchIdx).toBeGreaterThan(-1);
+    expect(spiritIdx).toBeGreaterThan(witchIdx);
+
+    for (const ent of expert.puzzleEntities) {
       expect(isValidEntityTrade(ent)).toBe(true);
     }
 
-    // Sea Witch relics must spawn deep inside the ship, not right by the stern entrance
-    const witchRelicProviders = hard.puzzleEntities.filter(
-      (e) => !e.isInfinite && MAGICAL_WITCH_RELIC_IDS.includes(e.reward)
-    );
-    expect(witchRelicProviders.length).toBeGreaterThanOrEqual(2);
-    for (const provider of witchRelicProviders) {
-      expect(Math.hypot(provider.x - hard.geometry.campPos.x, provider.y - hard.geometry.campPos.y)).toBeGreaterThan(75);
-    }
     expect(isInsideShipwreckV2Hull(SHIPWRECK_V2_AIR_BOUNCE_POS.x, SHIPWRECK_V2_AIR_BOUNCE_POS.y)).toBe(true);
     expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_AIR_BOUNCE_POS.x, SHIPWRECK_V2_AIR_BOUNCE_POS.y)).toBe(false);
   });

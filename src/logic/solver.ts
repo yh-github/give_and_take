@@ -708,7 +708,8 @@ function isEntityAccessibleInSim(
   unlockedZones: Set<number>,
   hasTransformation: boolean,
   witchZone: number,
-  transformed: boolean
+  transformed: boolean,
+  startsTransformed = false
 ): boolean {
   const isReverseAccess = Boolean(
     ent.isGatekeeper &&
@@ -716,7 +717,13 @@ function isEntityAccessibleInSim(
     ent.unlocksZones.some(z => unlockedZones.has(z))
   );
   if (!unlockedZones.has(ent.zone) && !isReverseAccess) return false;
-  if (hasTransformation && ent.zone > witchZone && !transformed) return false;
+  if (hasTransformation) {
+    if (startsTransformed) {
+      if (ent.requiresHuman && transformed) return false;
+    } else if (ent.zone > witchZone && !transformed) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -745,12 +752,13 @@ function simulateGreedyPlay(
   startPos: { x: number; y: number }
 ): boolean {
   const hasTransformation = Boolean(level?.mechanics?.hasTransformation);
+  const startsTransformed = Boolean(level?.mechanics?.startsTransformed);
   const witchEntity = hasTransformation ? puzzleEntities.find(e => e.id === 'sea_witch') : null;
   const witchZone = witchEntity ? (witchEntity.zone || 1) : 1;
 
   let inv = [...startItems];
   const def: string[] = [];
-  let transformed = false;
+  let transformed = startsTransformed;
   let hasTreasure = false;
   let curX = startPos.x;
   let curY = startPos.y;
@@ -759,7 +767,7 @@ function simulateGreedyPlay(
   for (let iter = 0; iter < maxSteps; iter++) {
     const unlockedZones = computeSimulatedUnlockedZones(puzzleEntities, def, hasTransformation);
     const evalState = {
-      levelId: hasTransformation ? 'underwater' : undefined,
+      levelId: level?.id || (hasTransformation ? 'underwater' : undefined),
       isTransformed: transformed,
       hasDeepTreasure: hasTreasure
     };
@@ -767,22 +775,26 @@ function simulateGreedyPlay(
     // Check immediate win condition
     const goalEnt = puzzleEntities.find(e => e.id === goalEntityId);
     if (hasTransformation) {
-      if (
-        hasTreasure &&
-        transformed &&
-        witchEntity &&
-        isEntityAccessibleInSim(witchEntity, unlockedZones, true, witchZone, true) &&
-        evaluateEntityTrade(inv, witchEntity, null, evalState).canDefeat
-      ) {
-        return true;
+      if (startsTransformed) {
+        if (hasTreasure && !transformed) return true;
+      } else {
+        if (
+          hasTreasure &&
+          transformed &&
+          witchEntity &&
+          isEntityAccessibleInSim(witchEntity, unlockedZones, true, witchZone, true, false) &&
+          evaluateEntityTrade(inv, witchEntity, null, evalState).canDefeat
+        ) {
+          return true;
+        }
+        if (hasTreasure && !transformed) return true;
       }
-      if (hasTreasure && !transformed) return true;
     } else if (
       goalEnt &&
       !isSegmentedRock(goalEnt) &&
       !def.includes(goalEnt.id) &&
       getNextPhaseDefeatToken(goalEnt, def) === goalEnt.id &&
-      isEntityAccessibleInSim(goalEnt, unlockedZones, false, witchZone, false) &&
+      isEntityAccessibleInSim(goalEnt, unlockedZones, false, witchZone, false, false) &&
       evaluateEntityTrade(inv, goalEnt, null, evalState).canDefeat
     ) {
       return true;
@@ -799,7 +811,7 @@ function simulateGreedyPlay(
       if (isNonEssentialExtraRock(ent, goalEntityId)) continue;
       if (isSegmentedRock(ent)) {
         if (def.includes(ent.id)) continue;
-        if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed)) continue;
+        if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed, startsTransformed)) continue;
         const segIdx = pickDefaultRockSegmentIndex(ent, def);
         if (segIdx === null) continue;
         const seg = ent.rockSegments![segIdx];
@@ -823,9 +835,9 @@ function simulateGreedyPlay(
       const isFinalPhase = nextToken === ent.id;
       if (ent.id === goalEntityId && !hasTransformation && isFinalPhase) continue;
       if (!ent.reward && !ent.isGatekeeper && !ent.isGoal && ent.id !== 'sea_witch') continue;
-      const isWitchReturn = hasTransformation && ent.id === 'sea_witch' && transformed && hasTreasure;
+      const isWitchReturn = hasTransformation && !startsTransformed && ent.id === 'sea_witch' && transformed && hasTreasure;
       if (def.includes(ent.id) && !isWitchReturn) continue;
-      if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed)) continue;
+      if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed, startsTransformed)) continue;
 
       const trade = evaluateEntityTrade(
         inv,
@@ -874,11 +886,15 @@ function simulateGreedyPlay(
       const chosenToken = getNextPhaseDefeatToken(ent, def);
       const chosenIsFinal = chosenToken === ent.id;
       if (chosenIsFinal && ent.id === 'sea_witch' && hasTransformation) {
-        if (transformed && hasTreasure) {
+        if (startsTransformed) {
           transformed = false;
-          return true;
+        } else {
+          if (transformed && hasTreasure) {
+            transformed = false;
+            return true;
+          }
+          transformed = true;
         }
-        transformed = true;
       }
       if (chosenIsFinal && (ent.isGoal || ent.id === goalEntityId) && hasTransformation) {
         hasTreasure = true;
@@ -925,6 +941,7 @@ export function assessPuzzleDifficulty(
   }
 
   const hasTransformation = Boolean(level?.mechanics?.hasTransformation);
+  const startsTransformed = Boolean(level?.mechanics?.startsTransformed);
   const witchEntity = hasTransformation ? puzzleEntities.find(e => e.id === 'sea_witch') : null;
   const witchZone = witchEntity ? (witchEntity.zone || 1) : 1;
   const rowHeight = options.rowHeight || DEEP_CAVE_SLOT_HEIGHT;
@@ -934,7 +951,7 @@ export function assessPuzzleDifficulty(
 
   let inv = [...startItems];
   const def: string[] = [];
-  let transformed = false;
+  let transformed = startsTransformed;
   let hasTreasure = false;
 
   let peakInventory = uniqueCount(inv);
@@ -1003,7 +1020,7 @@ export function assessPuzzleDifficulty(
 
     const unlockedZones = computeSimulatedUnlockedZones(puzzleEntities, def, hasTransformation);
     const evalState = {
-      levelId: hasTransformation ? 'underwater' : undefined,
+      levelId: level?.id || (hasTransformation ? 'underwater' : undefined),
       isTransformed: transformed,
       hasDeepTreasure: hasTreasure
     };
@@ -1016,9 +1033,9 @@ export function assessPuzzleDifficulty(
         if (cand.id === goalEntityId && !hasTransformation) continue;
         if (cand.isPreset && (!cand.requires || cand.requires.length === 0)) continue;
         if (!cand.reward && !cand.isGatekeeper && !cand.isGoal && cand.id !== 'sea_witch') continue;
-        const isCandWitchReturn = hasTransformation && cand.id === 'sea_witch' && transformed && hasTreasure;
+        const isCandWitchReturn = hasTransformation && !startsTransformed && cand.id === 'sea_witch' && transformed && hasTreasure;
         if (def.includes(cand.id) && !isCandWitchReturn) continue;
-        if (!isEntityAccessibleInSim(cand, unlockedZones, hasTransformation, witchZone, transformed)) continue;
+        if (!isEntityAccessibleInSim(cand, unlockedZones, hasTransformation, witchZone, transformed, startsTransformed)) continue;
         if (evaluateEntityTrade(inv, cand, null, evalState).canDefeat) {
           affordableAlts.push(cand);
         }
@@ -1056,7 +1073,7 @@ export function assessPuzzleDifficulty(
             }
           }
           const altTransformed = altIsFinal && alt.id === 'sea_witch' && hasTransformation
-            ? !(transformed && hasTreasure)
+            ? (startsTransformed ? false : !(transformed && hasTreasure))
             : transformed;
           const altHasTreasure = (altIsFinal && (alt.isGoal || alt.id === goalEntityId) && hasTransformation)
             ? true
@@ -1141,7 +1158,7 @@ export function assessPuzzleDifficulty(
     peakInventory = Math.max(peakInventory, uniqueCount(inv));
 
     if (stepIsFinal && ent.id === 'sea_witch' && hasTransformation) {
-      transformed = !(transformed && hasTreasure);
+      transformed = startsTransformed ? false : !(transformed && hasTreasure);
     }
     if (stepIsFinal && (ent.isGoal || ent.id === goalEntityId) && hasTransformation) {
       hasTreasure = true;

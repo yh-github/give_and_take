@@ -33,11 +33,16 @@ export const items: ItemDefinition[] = [
   { id: 'crown', name: 'Sunken Crown', emoji: '👑' }
 ];
 
-export const MAGICAL_WITCH_RELIC_IDS = [
-  'sea_crown',
-  'enchanted_trident',
-  'tide_orb'
+export const SHIPWRECK_V2_TREASURE_POOL = [
+  'pearl',
+  'chalice',
+  'gem',
+  'compass',
+  'spyglass',
+  'doubloon'
 ] as const;
+
+export const MAGICAL_WITCH_RELIC_IDS = SHIPWRECK_V2_TREASURE_POOL;
 
 // === Ship Wreck v2: Entity Templates ===
 export const entities: EntityTemplate[] = [
@@ -45,31 +50,31 @@ export const entities: EntityTemplate[] = [
     id: 'sea_witch',
     name: 'Sea Witch',
     emoji: '😈',
-    allowedReqs: ['sea_crown', 'enchanted_trident', 'tide_orb']
+    allowedReqs: [...SHIPWRECK_V2_TREASURE_POOL]
   },
   {
     id: 'clam',
     name: 'Giant Clam',
     emoji: '🐚',
-    allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'blowfish', 'shell', 'pearl']
+    allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'blowfish', 'shell', 'pearl', 'chalice', 'gem', 'compass']
   },
   {
     id: 'crab',
     name: 'Hermit Crab',
     emoji: '🦀',
-    allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'blowfish', 'shell', 'pearl']
+    allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'blowfish', 'shell', 'pearl', 'chalice', 'gem', 'compass']
   },
   {
     id: 'octopus',
     name: 'Octopus',
     emoji: '🐙',
-    allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'blowfish', 'shell', 'pearl', 'gem']
+    allowedReqs: ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'blowfish', 'shell', 'pearl', 'chalice', 'gem', 'compass']
   },
   {
-    id: 'captains_chest',
-    name: "Captain's Treasure",
-    emoji: '🧰',
-    allowedReqs: ['anchor_key', 'compass']
+    id: 'marooned_spirit',
+    name: 'Marooned Spirit',
+    emoji: '👻',
+    allowedReqs: [...SHIPWRECK_V2_TREASURE_POOL]
   }
 ];
 

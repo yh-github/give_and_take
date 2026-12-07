@@ -730,6 +730,19 @@ export function GameEntity({
                         reqEmojis={vaultReqEmojis}
                         tiltDeg={level.id === 'shipwreck_v2' ? 18 : 0}
                       />
+                    ) : ent.id === 'marooned_spirit' ? (
+                      <div
+                        data-testid="marooned-spirit"
+                        className={`relative flex items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
+                      >
+                        <span
+                          className={`inline-block drop-shadow-[0_0_12px_rgba(125,211,252,0.7)] ${
+                            isDefeated ? 'opacity-50' : 'animate-bob'
+                          }`}
+                        >
+                          {ent.emoji || '👻'}
+                        </span>
+                      </div>
                     ) : ent.isPreset === 'sand_mound' ? (
                       <SeabedSandMoundSVG
                         rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id) : null}

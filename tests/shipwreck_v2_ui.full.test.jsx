@@ -27,14 +27,14 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     const sw2 = LEVEL_REGISTRY.shipwreck_v2;
     const puzzle = generateShipwreckV2Puzzle(sw2, 4, 0, 'sw2-ui-win');
     const witchEnt = puzzle.puzzleEntities.find((e) => e.id === 'sea_witch');
-    const chestEnt = puzzle.puzzleEntities.find((e) => e.id === 'captains_chest');
+    const spiritEnt = puzzle.puzzleEntities.find((e) => e.id === 'marooned_spirit');
 
     const savedState = createSavePayload({
       levelId: 'shipwreck_v2',
       targetSteps: 4,
       numDiggers: 0,
       puzzle,
-      inventory: [...witchEnt.requires, ...chestEnt.requires],
+      inventory: [...witchEnt.requires, ...spiritEnt.requires],
       isTransformed: true,
       air: 20,
       pathHistory: [{ ...puzzle.geometry.campPos, zone: 1 }]
@@ -64,7 +64,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     const f0WorldY = (parseFloat(lanternFishEls[0].style.top) / 100) * SW2_WORLD_HEIGHT;
     expect(f0WorldX).toBeLessThanOrEqual(-20);
     expect(isInsideShipwreckV2Hull(f0WorldX, f0WorldY)).toBe(false);
-    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('false');
+    expect(screen.getByTestId('marooned-spirit').textContent).toContain('👻');
     expect(AIR_POCKET_Y_V2).toBe(171);
 
     // CaveVisibility viewBox must match isotropic world dimensions (224 x 450)
@@ -77,7 +77,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
 
     // Merman cannot enter Air Pocket -> compact icon-only banner with NO verbose text
     await act(async () => {
-      fireEvent.click(screen.getByTestId('captains-treasure'));
+      fireEvent.click(screen.getByTestId('marooned-spirit'));
     });
     const blockedBanner = screen.getByTestId('air-pocket-blocked-banner');
     expect(blockedBanner).toBeDefined();
@@ -121,14 +121,14 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
     expect(screen.getByText('🤿')).toBeDefined();
 
-    // Unlock Captain's Treasure inside dry Bow Air Pocket
-    for (const itemId of Array.from(new Set(chestEnt.requires))) {
+    // Deliver items to Marooned Spirit inside dry Bow Strongroom
+    for (const itemId of Array.from(new Set(spiritEnt.requires))) {
       await act(async () => {
         fireEvent.click(findInvBtn(itemId));
       });
     }
     await act(async () => {
-      fireEvent.click(screen.getByTestId('captains-treasure'));
+      fireEvent.click(screen.getByTestId('marooned-spirit'));
     });
     for (let step = 0; step < 40; step++) {
       await act(async () => {
@@ -139,7 +139,6 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       vi.advanceTimersByTime(ACTION_ANIM_MS + 300);
     });
     expect(screen.getByText('🤠')).toBeDefined();
-    expect(screen.getByTestId('captains-treasure').getAttribute('data-chest-open')).toBe('true');
     expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
 
     // Verify holding a captured Lanternfish DOES activate the Hero lantern glow & torch cone
@@ -177,7 +176,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       targetSteps: 4,
       numDiggers: 0,
       puzzle,
-      inventory: [...chestEnt.requires],
+      inventory: [...spiritEnt.requires],
       isTransformed: false,
       air: 5,
       pathHistory: [{ ...puzzle.geometry.campPos, zone: 1 }]
