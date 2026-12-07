@@ -64,7 +64,7 @@ export const AIR_POCKET_RIGHT_WORLD: Readonly<Point2D> = {
 };
 
 export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: number }> = {
-  ...shipPctToWorld(68.2, 50.5),
+  ...shipPctToWorld(65.8, 46.5),
   zone: 5
 };
 
@@ -184,30 +184,19 @@ export type ShipwreckV2DecorKind =
   | 'barrel'
   | 'crate'
   | 'cannon'
-  | 'cannonballs'
   | 'chain'
   | 'porthole'
   | 'kelp'
-  | 'coral_pink'
-  | 'coral_orange'
-  | 'coral_purple'
-  | 'anemone'
   | 'barnacles'
   | 'ladder'
   | 'doorframe'
   | 'breach_upper'
   | 'breach_lower'
-  | 'chart_table'
-  | 'rug'
-  | 'bottle'
-  | 'boot'
-  | 'net'
-  | 'rope_coil'
-  | 'galley_pot'
-  | 'cutlass_shield'
   | 'brig_bars'
-  | 'anchor_junk'
-  | 'plank_debris';
+  | 'wood_ribs'
+  | 'net_shadow'
+  | 'stove_alcove'
+  | 'stern_panel';
 
 export interface ShipwreckV2Geometry extends ProceduralGeometry {
   worldWidth: number;

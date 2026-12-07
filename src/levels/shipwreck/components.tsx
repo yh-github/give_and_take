@@ -333,12 +333,14 @@ export interface CaptainsTreasureSVGProps {
   isTransformed?: boolean;
   isAlerting?: boolean;
   reqEmojis?: string[];
+  tiltDeg?: number;
 }
 
 export const CaptainsTreasureSVG = ({
   isDefeated = false,
   isTransformed = true,
-  isAlerting = false
+  isAlerting = false,
+  tiltDeg = 0
 }: CaptainsTreasureSVGProps) => (
   <div
     data-testid="captains-treasure"
@@ -347,6 +349,7 @@ export const CaptainsTreasureSVG = ({
   >
     <svg
       viewBox="0 0 140 124"
+      style={tiltDeg ? { transform: `rotate(${tiltDeg}deg)` } : undefined}
       className="w-20 h-18 sm:w-24 sm:h-22 overflow-visible drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)]"
     >
       <defs>

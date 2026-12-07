@@ -183,8 +183,9 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(bg.querySelector('image[href="./sprites/shipwreck_v2_hull.png"]')).not.toBeNull();
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
-    expect(screen.getByTestId('air-pocket-chest-shelf')).toBeDefined();
-    expect(screen.getByTestId('air-pocket-dry-lantern')).toBeDefined();
+    expect(screen.getByTestId('strongroom-corner-water')).toBeDefined();
+    expect(screen.queryByTestId('air-pocket-chest-shelf')).toBeNull();
+    expect(screen.queryByTestId('air-pocket-dry-lantern')).toBeNull();
     expect(screen.getByTestId('sw2-exterior-reefs')).toBeDefined();
     expect(screen.getByTestId('hull-breach_upper')).toBeDefined();
     expect(screen.getByTestId('hull-breach_lower')).toBeDefined();

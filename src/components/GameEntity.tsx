@@ -726,6 +726,7 @@ export function GameEntity({
                         isTransformed={isTransformed}
                         isAlerting={isAlerting}
                         reqEmojis={vaultReqEmojis}
+                        tiltDeg={level.id === 'shipwreck_v2' ? 18 : 0}
                       />
                     ) : ent.isPreset === 'sand_mound' ? (
                       <SeabedSandMoundSVG

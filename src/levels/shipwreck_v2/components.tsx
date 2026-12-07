@@ -13,6 +13,7 @@ import {
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   SHIPWRECK_V2_HULL_POLYGON,
+  shipPctToWorld,
   type ShipwreckV2Geometry
 } from './geometry.ts';
 
@@ -23,6 +24,18 @@ const vToLocal = (vPct: number) => (vPct / 100 - 0.5) * SW2_PNG_HEIGHT;
 
 const HULL_POINTS_WORLD = SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
 const AIR_POCKET_POINTS_WORLD = AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' ');
+
+// Bottom corner puddle triangle inside the ship-square Bow Strongroom (below y = 171 waterline)
+const strongroomCorner = shipPctToWorld(67.2, 60.0);
+const strongroomWallAtWater = shipPctToWorld(67.2, 52.8);
+const strongroomFloorAtWater = shipPctToWorld(69.3, 60.0);
+const STRONGROOM_CORNER_WATER_POINTS = [
+  strongroomWallAtWater,
+  strongroomCorner,
+  strongroomFloorAtWater
+]
+  .map((p) => `${p.x},${p.y}`)
+  .join(' ');
 
 export interface ShipwreckV2BackgroundProps {
   geometry?: ShipwreckV2Geometry | null;
@@ -139,40 +152,25 @@ export const ShipwreckV2Background = memo(({
           fill="url(#sw2SandGrad)"
         />
 
-        {/* 3b. Exterior Left Mast Reef & Right Keel Cargo Spill: Corals, Kelp, Junk & Barnacles */}
-        <g data-testid="sw2-exterior-reefs" opacity="0.92">
-          {/* Left Mast-Side Reef & Wreckage (around x=34..68, y=215..290) */}
-          <ellipse cx="47" cy="257" rx="14" ry="5.5" fill="#1e293b" stroke="#475569" strokeWidth="0.9" />
-          <path d="M 38 256 Q 34 242 38 230 Q 42 242 41 256 Z" fill="#0d9488" />
-          <path d="M 44 256 Q 42 238 46 225 Q 49 239 48 256 Z" fill="#14b8a6" />
-          <path d="M 55 256 C 51 247 54 241 58 245 C 61 239 65 245 61 256 Z" fill="#f43f5e" stroke="#fda4af" strokeWidth="0.6" />
-          <path d="M 31 289 C 28 282 32 276 36 280 C 39 275 43 281 40 289 Z" fill="#fb923c" stroke="#fed7aa" strokeWidth="0.6" />
-          {/* Broken mast spar & spilled bottle on left reef */}
-          <line x1="28" y1="264" x2="60" y2="251" stroke="#5c2808" strokeWidth="3.2" strokeLinecap="round" />
-          <rect x="33" y="253" width="6" height="3" rx="1.2" transform="rotate(-18 36 254)" fill="#22d3ee" opacity="0.7" stroke="#bae6fd" strokeWidth="0.6" />
+        {/* 3b. Subtle Muted Exterior Reef & Wreckage Silhouettes (strictly non-interactive background) */}
+        <g data-testid="sw2-exterior-reefs" opacity="0.58">
+          {/* Left Mast-Side Dark Reef & Kelp Silhouettes */}
+          <ellipse cx="47" cy="257" rx="14" ry="5" fill="#0f172a" />
+          <path d="M 39 257 Q 36 244 40 232 Q 43 244 42 257 Z" fill="#0d4a4c" />
+          <path d="M 45 257 Q 43 240 47 228 Q 50 241 49 257 Z" fill="#115e59" />
+          <line x1="30" y1="264" x2="58" y2="252" stroke="#2c180b" strokeWidth="2.8" strokeLinecap="round" opacity="0.7" />
 
-          {/* Left Stern Trench Kelp & Barnacles */}
-          <ellipse cx="42" cy="368" rx="9" ry="5" fill="#475569" stroke="#94a3b8" strokeWidth="0.9" />
-          <path d="M 38 367 L 40 361 L 43 367 Z M 43 367 L 46 360 L 49 367 Z" fill="#cbd5e1" />
-          <path d="M 24 388 Q 20 374 23 362 Q 26 374 27 388 Z" fill="#0d9488" />
-          <path d="M 62 394 Q 58 384 61 376 Q 64 384 65 394 Z" fill="#14b8a6" />
+          {/* Left Stern Trench Dark Kelp & Barnacles */}
+          <ellipse cx="42" cy="368" rx="9" ry="4.5" fill="#1e293b" />
+          <path d="M 38 367 L 40 362 L 43 367 Z M 43 367 L 46 361 L 49 367 Z" fill="#475569" />
+          <path d="M 24 388 Q 20 374 23 362 Q 26 374 27 388 Z" fill="#0d4a4c" />
+          <path d="M 62 394 Q 58 384 61 376 Q 64 384 65 394 Z" fill="#115e59" />
 
-          {/* Right Keel Cargo Spill & Coral Ledge (around x=174..202, y=285..345) */}
-          <ellipse cx="186" cy="324" rx="14" ry="6" fill="#334155" stroke="#64748b" strokeWidth="0.9" />
-          <path d="M 176 323 L 179 316 L 182 323 Z M 183 323 L 186 315 L 189 323 Z" fill="#e2e8f0" />
-          {/* Spilled oak barrel & broken crate outside Lower Keel Breach */}
-          <rect x="190" y="313" width="8" height="10" rx="2" transform="rotate(24 194 318)" fill="#5c2808" stroke="#92400e" strokeWidth="0.9" />
-          <rect x="171" y="321" width="7" height="7" rx="1" transform="rotate(-14 174 324)" fill="#451a03" stroke="#92400e" strokeWidth="0.9" />
-          {/* Coral fan & sea anemone on right shelf */}
-          <path d="M 193 301 C 189 294 193 288 197 293 C 200 288 203 294 199 301 Z" fill="#a855f7" stroke="#e9d5ff" strokeWidth="0.6" />
-          <path d="M 178 338 C 174 332 178 327 182 332 C 185 327 188 333 184 338 Z" fill="#fb7185" stroke="#fecdd3" strokeWidth="0.6" />
-          <path d="M 148 395 Q 144 385 147 377 Q 150 385 151 395 Z" fill="#0d9488" />
-          {/* Sunken rusted anchor in right trench */}
-          <g transform="translate(166 364) rotate(22)" opacity="0.82">
-            <line x1="0" y1="-7" x2="0" y2="7" stroke="#64748b" strokeWidth="1.8" strokeLinecap="round" />
-            <line x1="-4" y1="-4" x2="4" y2="-4" stroke="#64748b" strokeWidth="1.4" strokeLinecap="round" />
-            <path d="M -6 3 Q 0 9 6 3" fill="none" stroke="#64748b" strokeWidth="1.8" strokeLinecap="round" />
-          </g>
+          {/* Right Keel Shelf Dark Rocks & Kelp */}
+          <ellipse cx="186" cy="324" rx="13" ry="5.5" fill="#1e293b" />
+          <path d="M 178 323 L 181 317 L 184 323 Z M 184 323 L 187 316 L 190 323 Z" fill="#475569" />
+          <path d="M 193 336 Q 190 325 193 315 Q 196 325 196 336 Z" fill="#0d4a4c" />
+          <path d="M 148 395 Q 144 385 147 377 Q 150 385 151 395 Z" fill="#0d4a4c" />
         </g>
 
         {/* 4. Rotated Galleon Outer Hull PNG */}
@@ -191,45 +189,25 @@ export const ShipwreckV2Background = memo(({
           />
         </g>
 
-        {/* 5. Dry Bow Air Pocket: Warm Glow, Jammed Horizontal Oak Shelf & Lashed Rigging (World-Space Gravity!) */}
+        {/* 5. Dry Bow Air Pocket & Corner Puddle in the Ship-Square Bow Strongroom */}
         <g clipPath="url(#sw2HullClip)">
           <polygon points={AIR_POCKET_POINTS_WORLD} fill="url(#sw2DryAirGlow)" />
-
-          {/* Diagonal timber struts wedged below shelf into bow walls */}
-          <line x1="126" y1="166" x2="115" y2="173" stroke="#5c2808" strokeWidth="3.2" strokeLinecap="round" />
-          <line x1="184" y1="166" x2="196" y2="173" stroke="#5c2808" strokeWidth="3.2" strokeLinecap="round" />
-
-          {/* Jammed horizontal oak beam shelf holding the Captain's Chest upright & dry */}
-          <g data-testid="air-pocket-chest-shelf">
-            <rect
-              x="114"
-              y="164.5"
-              width="82"
-              height="4.4"
-              rx="1.2"
-              fill="#78350f"
-              stroke="#2a1205"
+          {/* Shallow corner puddle trapped in the bottom V-corner (67.2, 60.0) below y = 171 */}
+          <g data-testid="strongroom-corner-water">
+            <polygon points={STRONGROOM_CORNER_WATER_POINTS} fill="#0e7490" opacity="0.58" />
+            <line
+              x1={strongroomWallAtWater.x}
+              y1={AIR_POCKET_Y_V2}
+              x2={strongroomFloorAtWater.x}
+              y2={AIR_POCKET_Y_V2}
+              stroke="#7dd3fc"
               strokeWidth="1.2"
+              opacity="0.7"
             />
-            <line x1="116" y1="166" x2="194" y2="166" stroke="#d97706" strokeWidth="0.9" opacity="0.7" />
-            {/* Lashed rigging ropes & iron chains from forecastle peak anchoring the shelf/chest */}
-            <line x1="144" y1="139" x2="137" y2="165" stroke="#92400e" strokeWidth="1.2" strokeDasharray="2 1" />
-            <line x1="154" y1="141" x2="163" y2="165" stroke="#92400e" strokeWidth="1.2" strokeDasharray="2 1" />
-            <line x1="138" y1="142" x2="128" y2="165" stroke="#64748b" strokeWidth="1.1" strokeDasharray="2 1.4" />
-            {/* Coiled dry rope & rolled captain's chart resting on the shelf edge */}
-            <ellipse cx="174" cy="163" rx="5.5" ry="2.2" fill="#b45309" stroke="#451a03" strokeWidth="0.8" />
-            <rect x="123" y="161.8" width="8" height="2.6" rx="1" fill="#fde68a" stroke="#92400e" strokeWidth="0.6" />
-          </g>
-
-          {/* Hanging Dry Brass Ship's Lantern illuminating the Air Pocket */}
-          <g data-testid="air-pocket-dry-lantern">
-            <line x1="147" y1="138.5" x2="147" y2="144" stroke="#475569" strokeWidth="0.9" />
-            <rect x="144.8" y="144" width="4.4" height="5.5" rx="1" fill="#fef08a" stroke="#92400e" strokeWidth="0.9" />
-            <circle cx="147" cy="146.8" r="2.2" fill="#ffffff" opacity="0.8" />
           </g>
         </g>
 
-        {/* 6. Procedural Interior Room Themes, Corals, Wreckage Junk, Bulkheads & Hull Breaches (Upright -> Rotated 1:1) */}
+        {/* 6. Procedural Interior Room Themes, Muted Architectural Silhouettes, Bulkheads & Hull Breaches */}
         <g transform={`translate(${SW2_CENTER.x} ${SW2_CENTER.y}) rotate(${SW2_TILT_DEG})`}>
           {/* Room Theme Backdrop Washes */}
           {roomThemes.map((rt) => {
@@ -253,26 +231,25 @@ export const ShipwreckV2Background = memo(({
             );
           })}
 
-          {/* Room Decor Layer (behind walls) */}
+          {/* Muted Low-Contrast Background Decor (blends into ship timber & murk) */}
           {decorItems.map((d) => {
             const lx = uToLocal(d.uPct);
             const ly = vToLocal(d.vPct);
             if (d.kind === 'breach_upper' || d.kind === 'breach_lower') {
               return (
                 <g key={d.id} data-testid={`hull-${d.kind}`}>
-                  {/* Soft cyan ocean passage glow + jagged splintered hull planks */}
-                  <rect x={lx - 13} y={ly - 4.5} width="26" height="9" rx="2.5" fill="#38bdf8" opacity="0.24" />
-                  <line x1={lx - 11} y1={ly} x2={lx + 11} y2={ly} stroke="#bae6fd" strokeWidth="1.5" strokeDasharray="3 2.5" opacity="0.8" />
-                  <polygon points={`${lx - 14},${ly - 2.5} ${lx - 9},${ly} ${lx - 14},${ly + 2.5}`} fill="#78350f" stroke="#d97706" strokeWidth="0.7" />
-                  <polygon points={`${lx + 14},${ly - 2.5} ${lx + 9},${ly} ${lx + 14},${ly + 2.5}`} fill="#78350f" stroke="#d97706" strokeWidth="0.7" />
+                  <rect x={lx - 13} y={ly - 4.5} width="26" height="9" rx="2.5" fill="#38bdf8" opacity="0.20" />
+                  <line x1={lx - 11} y1={ly} x2={lx + 11} y2={ly} stroke="#bae6fd" strokeWidth="1.4" strokeDasharray="3 2.5" opacity="0.7" />
+                  <polygon points={`${lx - 14},${ly - 2.5} ${lx - 9},${ly} ${lx - 14},${ly + 2.5}`} fill="#451a03" stroke="#92400e" strokeWidth="0.7" />
+                  <polygon points={`${lx + 14},${ly - 2.5} ${lx + 9},${ly} ${lx + 14},${ly + 2.5}`} fill="#451a03" stroke="#92400e" strokeWidth="0.7" />
                 </g>
               );
             }
             if (d.kind === 'porthole') {
               return (
-                <g key={d.id} opacity="0.78">
-                  <circle cx={lx} cy={ly} r="4.2" fill="#075985" stroke="#92400e" strokeWidth="1.2" />
-                  <circle cx={lx - 1.1} cy={ly - 1.1} r="1.2" fill="#bae6fd" opacity="0.65" />
+                <g key={d.id} opacity="0.5">
+                  <circle cx={lx} cy={ly} r="4.0" fill="#082f49" stroke="#5c2808" strokeWidth="1.1" />
+                  <circle cx={lx - 1.0} cy={ly - 1.0} r="1.1" fill="#38bdf8" opacity="0.32" />
                 </g>
               );
             }
@@ -309,166 +286,78 @@ export const ShipwreckV2Background = memo(({
                 </g>
               );
             }
-            if (d.kind === 'rug') {
+            if (d.kind === 'stern_panel') {
               return (
-                <rect
-                  key={d.id}
-                  x={lx - 12}
-                  y={ly - 3}
-                  width="24"
-                  height="6"
-                  rx="1.5"
-                  fill="#991b1b"
-                  stroke="#fbbf24"
-                  strokeWidth="0.7"
-                  opacity="0.6"
-                />
+                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.34">
+                  <rect x="-13" y="-6" width="26" height="12" rx="1.2" fill="none" stroke="#7f1d1d" strokeWidth="1.1" />
+                  <line x1="-6" y1="-6" x2="-6" y2="6" stroke="#7f1d1d" strokeWidth="0.9" />
+                  <line x1="6" y1="-6" x2="6" y2="6" stroke="#7f1d1d" strokeWidth="0.9" />
+                </g>
               );
             }
-            if (d.kind === 'chart_table') {
+            if (d.kind === 'wood_ribs') {
               return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.88">
-                  <rect x="-8" y="-3.5" width="16" height="7" rx="1" fill="#5c2808" stroke="#92400e" strokeWidth="0.9" />
-                  <rect x="-5" y="-2.2" width="10" height="4.4" rx="0.6" fill="#fde68a" stroke="#b45309" strokeWidth="0.6" />
-                  <path d="M -3 0 L 2 -1 L 3 1" fill="none" stroke="#991b1b" strokeWidth="0.6" />
+                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.34">
+                  {[-9, -3, 3, 9].map((rx) => (
+                    <line key={rx} x1={rx} y1="-5" x2={rx} y2="5" stroke="#451a03" strokeWidth="1.4" strokeLinecap="round" />
+                  ))}
+                </g>
+              );
+            }
+            if (d.kind === 'stove_alcove') {
+              return (
+                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.4">
+                  <rect x="-6" y="-5" width="12" height="10" rx="1.5" fill="#1c1917" stroke="#44403c" strokeWidth="0.9" />
+                  <line x1="-6" y1="-1" x2="6" y2="-1" stroke="#292524" strokeWidth="0.9" />
+                </g>
+              );
+            }
+            if (d.kind === 'net_shadow') {
+              return (
+                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.32">
+                  <path d="M -8 -3 Q 0 2 8 -2 Q 4 5 -6 4 Z" fill="none" stroke="#78350f" strokeWidth="0.8" strokeDasharray="2 1.4" />
                 </g>
               );
             }
             if (d.kind === 'barrel') {
               return (
-                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.85">
-                  <rect x="-4" y="-5" width="8" height="10" rx="2" fill="#5c2808" stroke="#92400e" strokeWidth="1" />
-                  <line x1="-4" y1="-2" x2="4" y2="-2" stroke="#334155" strokeWidth="0.9" />
-                  <line x1="-4" y1="2" x2="4" y2="2" stroke="#334155" strokeWidth="0.9" />
+                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.42">
+                  <rect x="-4" y="-5" width="8" height="10" rx="2" fill="#2c1608" stroke="#5c2808" strokeWidth="0.9" />
+                  <line x1="-4" y1="-2" x2="4" y2="-2" stroke="#1e293b" strokeWidth="0.8" />
+                  <line x1="-4" y1="2" x2="4" y2="2" stroke="#1e293b" strokeWidth="0.8" />
                 </g>
               );
             }
             if (d.kind === 'crate') {
               return (
-                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.84">
-                  <rect x="-4.5" y="-4.5" width="9" height="9" rx="1" fill="#451a03" stroke="#92400e" strokeWidth="1" />
-                  <line x1="-4" y1="-4" x2="4" y2="4" stroke="#78350f" strokeWidth="0.9" />
+                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.4">
+                  <rect x="-4.5" y="-4.5" width="9" height="9" rx="1" fill="#261205" stroke="#5c2808" strokeWidth="0.9" />
+                  <line x1="-4" y1="-4" x2="4" y2="4" stroke="#451a03" strokeWidth="0.8" />
                 </g>
               );
             }
             if (d.kind === 'cannon') {
               return (
-                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.88">
-                  <rect x="-6.5" y="-3" width="13" height="4.8" rx="1.6" fill="#334155" stroke="#64748b" strokeWidth="0.9" />
-                  <circle cx="-2" cy="2.6" r="2.2" fill="#451a03" stroke="#92400e" strokeWidth="0.9" />
-                </g>
-              );
-            }
-            if (d.kind === 'cannonballs') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.88">
-                  <circle cx="-2.4" cy="1.8" r="1.9" fill="#1e293b" stroke="#64748b" strokeWidth="0.6" />
-                  <circle cx="1.8" cy="1.8" r="1.9" fill="#1e293b" stroke="#64748b" strokeWidth="0.6" />
-                  <circle cx="-0.3" cy="-1.2" r="1.9" fill="#334155" stroke="#94a3b8" strokeWidth="0.6" />
-                </g>
-              );
-            }
-            if (d.kind === 'galley_pot') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.88">
-                  <ellipse cx="0" cy="1" rx="5.2" ry="4" fill="#1e293b" stroke="#b45309" strokeWidth="1" />
-                  <ellipse cx="0" cy="-2.4" rx="4.6" ry="1.3" fill="#b45309" />
-                  <path d="M -5 0 Q -6 -4 0 -4 Q 6 -4 5 0" fill="none" stroke="#64748b" strokeWidth="0.9" />
-                </g>
-              );
-            }
-            if (d.kind === 'cutlass_shield') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.86">
-                  <line x1="-6" y1="-5" x2="6" y2="5" stroke="#cbd5e1" strokeWidth="1.4" strokeLinecap="round" />
-                  <line x1="6" y1="-5" x2="-6" y2="5" stroke="#cbd5e1" strokeWidth="1.4" strokeLinecap="round" />
-                  <circle cx="0" cy="0" r="3.8" fill="#92400e" stroke="#fbbf24" strokeWidth="1" />
+                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.45">
+                  <rect x="-6.5" y="-3" width="13" height="4.8" rx="1.6" fill="#1e293b" stroke="#334155" strokeWidth="0.8" />
+                  <circle cx="-2" cy="2.6" r="2.1" fill="#291509" stroke="#5c2808" strokeWidth="0.8" />
                 </g>
               );
             }
             if (d.kind === 'brig_bars') {
               return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.72">
-                  <rect x="-10" y="-6" width="20" height="12" fill="none" stroke="#475569" strokeWidth="1.2" />
+                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.38">
+                  <rect x="-10" y="-6" width="20" height="12" fill="none" stroke="#334155" strokeWidth="1" />
                   {[-6, -2, 2, 6].map((bx) => (
-                    <line key={bx} x1={bx} y1="-6" x2={bx} y2="6" stroke="#64748b" strokeWidth="1.1" />
+                    <line key={bx} x1={bx} y1="-6" x2={bx} y2="6" stroke="#475569" strokeWidth="1" />
                   ))}
-                </g>
-              );
-            }
-            if (d.kind === 'bottle') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.84">
-                  <rect x="-3" y="-1.6" width="5.5" height="3.2" rx="1" fill="#10b981" stroke="#a7f3d0" strokeWidth="0.6" />
-                  <rect x="2.5" y="-0.9" width="2.2" height="1.8" fill="#059669" />
-                </g>
-              );
-            }
-            if (d.kind === 'boot') {
-              return (
-                <path
-                  key={d.id}
-                  transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`}
-                  d="M -2.5 -4 L 0.5 -4 L 0.5 1 L 4 1 L 4 3.5 L -2.5 3.5 Z"
-                  fill="#451a03"
-                  stroke="#92400e"
-                  strokeWidth="0.8"
-                  opacity="0.84"
-                />
-              );
-            }
-            if (d.kind === 'net') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.68">
-                  <path d="M -7 -3 Q 0 2 7 -2 Q 3 5 -5 4 Z" fill="none" stroke="#d97706" strokeWidth="0.8" strokeDasharray="1.8 1.2" />
-                  <line x1="-5" y1="-2" x2="4" y2="3" stroke="#b45309" strokeWidth="0.7" />
-                  <line x1="5" y1="-2" x2="-4" y2="3" stroke="#b45309" strokeWidth="0.7" />
-                </g>
-              );
-            }
-            if (d.kind === 'rope_coil') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.85">
-                  <ellipse cx="0" cy="0" rx="4.5" ry="2.6" fill="#b45309" stroke="#78350f" strokeWidth="0.9" />
-                  <ellipse cx="0" cy="-0.4" rx="2.4" ry="1.2" fill="none" stroke="#fde68a" strokeWidth="0.6" opacity="0.6" />
-                </g>
-              );
-            }
-            if (d.kind === 'plank_debris') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly}) rotate(${d.rot || 0})`} opacity="0.82">
-                  <rect x="-6" y="-1.4" width="12" height="2.4" rx="0.6" fill="#78350f" stroke="#2a1205" strokeWidth="0.7" />
-                  <rect x="-4" y="1.6" width="9" height="2" rx="0.5" transform="rotate(16)" fill="#5c2808" stroke="#2a1205" strokeWidth="0.7" />
-                </g>
-              );
-            }
-            if (d.kind === 'coral_pink' || d.kind === 'coral_orange' || d.kind === 'coral_purple') {
-              const fill = d.kind === 'coral_pink' ? '#f43f5e' : d.kind === 'coral_orange' ? '#fb923c' : '#a855f7';
-              const stroke = d.kind === 'coral_pink' ? '#fda4af' : d.kind === 'coral_orange' ? '#fed7aa' : '#e9d5ff';
-              return (
-                <path
-                  key={d.id}
-                  transform={`translate(${lx} ${ly})`}
-                  d="M -4.5 3 C -6 -2 -3 -6 -1 -2 C 0 -7 3 -7 2 -1 C 5 -5 7 -1 4.5 3 Z"
-                  fill={fill}
-                  stroke={stroke}
-                  strokeWidth="0.6"
-                  opacity="0.88"
-                />
-              );
-            }
-            if (d.kind === 'anemone') {
-              return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.88">
-                  <ellipse cx="0" cy="2" rx="4.2" ry="2" fill="#0f766e" />
-                  <path d="M -3 1 Q -4 -4 -2 -5 M 0 1 Q 0 -5 1 -6 M 3 1 Q 4 -4 3 -5" fill="none" stroke="#2dd4bf" strokeWidth="1.1" strokeLinecap="round" />
                 </g>
               );
             }
             if (d.kind === 'barnacles') {
               return (
-                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.82">
-                  <path d="M -3 2 L -1.5 -2 L 0 2 Z M 0 2 L 2 -2.5 L 4 2 Z" fill="#cbd5e1" stroke="#475569" strokeWidth="0.6" />
+                <g key={d.id} transform={`translate(${lx} ${ly})`} opacity="0.45">
+                  <path d="M -3 2 L -1.5 -2 L 0 2 Z M 0 2 L 2 -2.5 L 4 2 Z" fill="#475569" stroke="#1e293b" strokeWidth="0.6" />
                 </g>
               );
             }
@@ -480,20 +369,20 @@ export const ShipwreckV2Background = memo(({
                   y1={ly}
                   x2={lx + 2}
                   y2={ly + 11}
-                  stroke="#64748b"
+                  stroke="#334155"
                   strokeWidth="1.1"
                   strokeDasharray="2 1.4"
-                  opacity="0.72"
+                  opacity="0.45"
                 />
               );
             }
-            // kelp tuft
+            // muted kelp silhouette
             return (
               <path
                 key={d.id}
                 d={`M ${lx} ${ly + 3} Q ${lx - 2} ${ly - 3} ${lx} ${ly - 9} Q ${lx + 2} ${ly - 3} ${lx + 1} ${ly + 3} Z`}
-                fill="#0d9488"
-                opacity="0.82"
+                fill="#0d4a4c"
+                opacity="0.48"
               />
             );
           })}
