@@ -577,6 +577,22 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
 }
 
 /**
+ * Returns whether the school fish is currently swimming rightward at `nowMs`,
+ * accounting for turnaround trajectories (`turnaroundX`) and spooked escapes.
+ */
+export function isSchoolFishFacingRight(fish: SchoolFishState, nowMs: number): boolean {
+  if (!fish.isSpooked && fish.turnaroundX !== undefined && fish.spawnTime !== undefined) {
+    const durationMs = Math.max(250, (fish.speed || 10) * 1000);
+    const p = clamp((nowMs - fish.spawnTime) / durationMs, 0, 1);
+    return fish.turnaroundX >= (fish.startX ?? 0) ? p < 0.5 : p >= 0.5;
+  }
+  if (fish.startX !== undefined && fish.endX !== undefined && fish.startX !== fish.endX) {
+    return fish.endX > fish.startX;
+  }
+  return Boolean(fish.isRight);
+}
+
+/**
  * Transitions a fish into a startled escape sprint from its current coordinates,
  * boosting horizontal speed and dodging vertically for higher-tier fish.
  */
@@ -587,7 +603,7 @@ export function createSpookedFishState(fish: SchoolFishState, nowMs: number): Sc
   const prevStartX = fish.startX ?? (fish.isRight ? -12 : 112);
   const prevEndX = fish.endX ?? (fish.isRight ? 115 : -15);
   const endX = hasLaneY
-    ? -28
+    ? -30
     : fish.type === 'blowfish'
       ? (fish.isRight ? 128 : -28)
       : (fish.isRight ? 118 : -18);
@@ -609,6 +625,10 @@ export function createSpookedFishState(fish: SchoolFishState, nowMs: number): Sc
     dodgeFromY: Number(curPos.y.toFixed(2)),
     startX: Number(curPos.x.toFixed(2)),
     endX,
+    turnaroundX: undefined,
+    startY: undefined,
+    endY: hasLaneY ? nextY : undefined,
+    isRight: endX > curPos.x,
     spawnTime: nowMs,
     speed: nextSpeed,
     isSpooked: true,

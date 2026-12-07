@@ -5,7 +5,8 @@ import {
   getLanternfishGlowOpacity,
   getSchoolFishPosition,
   isCampItemFloating,
-  isSchoolFishExpired
+  isSchoolFishExpired,
+  isSchoolFishFacingRight
 } from '../logic/underwater.ts';
 import {
   CHEST_THEME_STYLES,
@@ -219,6 +220,7 @@ function SchoolFishSprite({
   onClick
 }: SchoolFishSpriteProps) {
   const spriteRef = useRef<HTMLDivElement | null>(null);
+  const wakeRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLSpanElement | null>(null);
   const glowRef = useRef<HTMLDivElement | null>(null);
   const grabRingRef = useRef<HTMLDivElement | null>(null);
@@ -229,6 +231,7 @@ function SchoolFishSprite({
 
   const initNow = Date.now();
   const initPos = getSchoolFishPosition(fish, initNow);
+  const initFacingRight = isSchoolFishFacingRight(fish, initNow);
   const initGlowOpacity = getLanternfishGlowOpacity(level, initPos);
   const initHidden = isSchoolFishExpired(fish, initNow, 0);
   const initGrabbable =
@@ -258,11 +261,15 @@ function SchoolFishSprite({
         if (glowRef.current) {
           glowRef.current.style.opacity = String(getLanternfishGlowOpacity(level, pos));
         }
-        if (bodyRef.current && fish.turnaroundX !== undefined && fish.spawnTime !== undefined) {
-          const durationMs = Math.max(250, (fish.speed || 10) * 1000);
-          const p = Math.max(0, Math.min(1, (now - fish.spawnTime) / durationMs));
-          const facingRight = fish.turnaroundX >= (fish.startX ?? 0) ? p < 0.5 : p >= 0.5;
+        const facingRight = isSchoolFishFacingRight(fish, now);
+        if (bodyRef.current) {
           bodyRef.current.style.transform = facingRight ? 'scaleX(-1)' : 'scaleX(1)';
+          bodyRef.current.setAttribute('data-facing-right', facingRight ? 'true' : 'false');
+        }
+        if (wakeRef.current) {
+          wakeRef.current.style.order = facingRight ? '-1' : '1';
+          wakeRef.current.style.marginRight = facingRight ? '0.25rem' : '0';
+          wakeRef.current.style.marginLeft = facingRight ? '0' : '0.25rem';
         }
         if (grabRingRef.current) {
           const canGrabNow =
@@ -281,7 +288,7 @@ function SchoolFishSprite({
         cancelAnimationFrame(rafId);
       }
     };
-  }, [fish, level, showFishGrabHint]);
+  }, [fish, level, showFishGrabHint, toCssX, toCssY, useIsotropic]);
 
   return (
     <div
@@ -300,10 +307,14 @@ function SchoolFishSprite({
     >
       <div className="-translate-x-1/2 relative flex items-center hover:scale-125 transition-transform">
         <div
+          ref={wakeRef}
           aria-hidden="true"
-          className={`flex items-center gap-1 opacity-60 pointer-events-none ${
-            fish.isRight ? 'order-first mr-1' : 'order-last ml-1'
-          }`}
+          className="flex items-center gap-1 opacity-60 pointer-events-none"
+          style={{
+            order: initFacingRight ? -1 : 1,
+            marginRight: initFacingRight ? '0.25rem' : '0',
+            marginLeft: initFacingRight ? '0' : '0.25rem'
+          }}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-cyan-200/80 animate-ping" />
           <span className="w-1 h-1 rounded-full bg-white/70" />
@@ -358,7 +369,10 @@ function SchoolFishSprite({
           )}
           <span
             ref={bodyRef}
-            className={`text-4xl inline-flex items-center justify-center ${fish.isRight ? 'scale-x-[-1]' : ''} ${fish.type === 'blowfish' ? 'drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]' : ''}`}
+            data-testid={`school-fish-body-${fish.type}`}
+            data-facing-right={initFacingRight ? 'true' : 'false'}
+            className={`text-4xl inline-flex items-center justify-center ${fish.type === 'blowfish' ? 'drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]' : ''}`}
+            style={{ transform: initFacingRight ? 'scaleX(-1)' : 'scaleX(1)' }}
           >
             <SpriteIcon id={fish.type} emoji={emoji} />
           </span>

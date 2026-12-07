@@ -1532,10 +1532,8 @@ export function GameInstance({
     if (!isDivingLevel(level)) return;
     const effectiveInv = options?.nextInventory ?? inventoryRef.current;
 
-    const checkPos = options?.dropPos
-      ? { x: options.dropPos.x, y: options.dropPos.y }
-      : { x: effectiveCampPos.x, y: finalY };
-    const isAtRefill = isAtAirRefillZone(level, checkPos, effectiveCampPos);
+    const checkX = options?.dropPos?.x ?? effectiveCampPos.x;
+    const isAtRefill = isAtAirRefillZone(level, { x: checkX, y: finalY }, effectiveCampPos);
 
     if (isAtRefill || isVentAction) {
       if (isAtRefill && !isVentAction) {

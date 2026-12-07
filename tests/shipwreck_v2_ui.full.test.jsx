@@ -60,6 +60,10 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
     const lanternFishEls = screen.getAllByTestId('school-fish-blowfish');
     expect(lanternFishEls.length).toBe(1);
+    const lanternFishBody = screen.getByTestId('school-fish-body-blowfish');
+    expect(lanternFishBody.className).not.toContain('scale-x-[-1]');
+    expect(lanternFishBody.getAttribute('data-facing-right')).toBe('true');
+    expect(lanternFishBody.style.transform).toBe('scaleX(-1)');
     const f0WorldX = (parseFloat(lanternFishEls[0].style.left) / 100) * SW2_WORLD_WIDTH;
     const f0WorldY = (parseFloat(lanternFishEls[0].style.top) / 100) * SW2_WORLD_HEIGHT;
     expect(f0WorldX).toBeLessThanOrEqual(-20);

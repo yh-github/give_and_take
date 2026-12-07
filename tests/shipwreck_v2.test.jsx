@@ -24,9 +24,11 @@ import {
   shipPctToWorld
 } from '../src/levels/shipwreck_v2/geometry.ts';
 import {
+  createSpookedFishState,
   getSchoolFishPosition,
   isAtAirRefillZone,
-  isPointIlluminatedByWildLight
+  isPointIlluminatedByWildLight,
+  isSchoolFishFacingRight
 } from '../src/logic/underwater.ts';
 import { SHIPWRECK_V2_TREASURE_POOL } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
@@ -273,11 +275,21 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       spawnTime: 1000
     };
     const atStart = getSchoolFishPosition(sideFish, 1000);
+    const atQuarter = getSchoolFishPosition(sideFish, 6000);
     const atMid = getSchoolFishPosition(sideFish, 11000);
+    const atThreeQuarter = getSchoolFishPosition(sideFish, 16000);
     const atEnd = getSchoolFishPosition(sideFish, 21000);
     expect(atStart.x).toBe(-28);
+    expect(atQuarter.x).toBeGreaterThan(atStart.x);
+    expect(isSchoolFishFacingRight(sideFish, 6000)).toBe(true);
     expect(atMid.x).toBeCloseTo(42, 1);
+    expect(atThreeQuarter.x).toBeLessThan(atMid.x);
+    expect(isSchoolFishFacingRight(sideFish, 16000)).toBe(false);
     expect(isInsideShipwreckV2Hull(atMid.x, atMid.y)).toBe(false);
     expect(atEnd.x).toBeCloseTo(-28, 1);
+
+    const spooked = createSpookedFishState(sideFish, 9000);
+    expect(spooked.turnaroundX).toBeUndefined();
+    expect(isSchoolFishFacingRight(spooked, 9050)).toBe(false);
   });
 });
