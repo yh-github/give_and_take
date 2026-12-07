@@ -1,0 +1,60 @@
+import type { LevelId } from './level.ts';
+
+export type AppScreen = 'title' | 'campaign_map' | 'single_setup' | 'playing';
+
+export type GameMode = 'campaign' | 'single';
+
+export type CampaignPresetId = 'easy' | 'normal' | 'hard' | 'expert';
+
+export type CampaignRegionId = 'home_island' | 'river_island' | 'open_sea' | 'mist_island';
+
+export type CampaignNodeLayer = 'surface' | 'subterranean' | 'underwater';
+
+export type CampaignNodeId =
+  | 'home_island'
+  | 'river_crossing'
+  | 'underground'
+  | 'deep_cave'
+  | 'underwater'
+  | 'shipwreck_v2'
+  | 'ninja_garden';
+
+export interface CampaignNodeDef {
+  id: CampaignNodeId;
+  levelId: LevelId;
+  regionId: CampaignRegionId;
+  layer: CampaignNodeLayer;
+  depthTier: number;
+  parentNodeId: CampaignNodeId | null;
+  requires: CampaignNodeId[];
+  nextStoryNodeId?: CampaignNodeId | null;
+  maxPreset: CampaignPresetId;
+  mapPos: { x: number; y: number };
+  icon: string;
+}
+
+export interface CampaignNodeProgress {
+  completedDifficulties: CampaignPresetId[];
+  highestCompleted: CampaignPresetId | null;
+  recommendedDifficulty: CampaignPresetId;
+  completions: number;
+}
+
+export interface CampaignProgressState {
+  version: number;
+  raftBuilt: boolean;
+  selectedNodeId: CampaignNodeId;
+  nodes: Record<CampaignNodeId, CampaignNodeProgress>;
+  updatedAt: string;
+}
+
+export interface VictoryActionConfig {
+  headline?: string | null;
+  unlockBanner?: string | null;
+  primaryLabel: string;
+  onPrimary: () => void;
+  secondaryLabel?: string | null;
+  onSecondary?: () => void;
+  replayLabel?: string | null;
+  onReplay?: () => void;
+}

@@ -1,0 +1,165 @@
+import React, { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  LevelDifficultyEditor,
+  resolveFinalSettingsForSubmit
+} from './DifficultyControls.tsx';
+import {
+  getSavedSettingsForLevel,
+  normalizeSettingsForLevel,
+  saveSettingsForLevel
+} from '../logic/levelSettings.ts';
+import type {
+  ActiveGameSettings,
+  LanguageCode,
+  LevelRegistry,
+  TranslationDictionary
+} from '../types/index.ts';
+
+const LEVEL_ICONS: Record<string, string> = {
+  home_island: '🏝️',
+  river_crossing: '🌉',
+  underground: '🕳️',
+  deep_cave: '🔦',
+  underwater: '🤿',
+  shipwreck: '🚢',
+  shipwreck_v2: '⚓',
+  ninja_garden: '🥷'
+};
+
+export interface SingleLevelMenuProps {
+  dict: TranslationDictionary;
+  lang: LanguageCode;
+  setLang: Dispatch<SetStateAction<LanguageCode>>;
+  levelDictionary: LevelRegistry;
+  initialSettings: ActiveGameSettings;
+  onStartLevel: (settings: ActiveGameSettings) => void;
+  onBackToMainMenu: () => void;
+}
+
+export function SingleLevelMenu({
+  dict,
+  lang,
+  setLang,
+  levelDictionary,
+  initialSettings,
+  onStartLevel,
+  onBackToMainMenu
+}: SingleLevelMenuProps) {
+  const [settings, setSettings] = useState<ActiveGameSettings>(() =>
+    normalizeSettingsForLevel(initialSettings.levelId, initialSettings)
+  );
+  const draftsRef = useRef<Record<string, ActiveGameSettings>>({});
+
+  const handleSelectLevel = (newLevelId: string) => {
+    draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
+    const nextSettings = draftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId);
+    setSettings(nextSettings);
+  };
+
+  const handleStart = () => {
+    const finalSettings = resolveFinalSettingsForSubmit(settings);
+    saveSettingsForLevel(finalSettings);
+    onStartLevel(finalSettings);
+  };
+
+  const levels = Object.values(levelDictionary);
+
+  return (
+    <div
+      data-testid="single-level-menu"
+      dir={lang === 'he' ? 'rtl' : 'ltr'}
+      className="min-h-[100dvh] w-full bg-gradient-to-b from-stone-950 via-stone-900 to-slate-950 text-stone-100 font-serif flex flex-col items-center p-4 sm:p-6 overflow-y-auto"
+    >
+      <div className="w-full max-w-2xl flex flex-col gap-4 my-auto">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            data-testid="single-back-to-menu"
+            onClick={onBackToMainMenu}
+            className="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-xs sm:text-sm font-sans font-bold transition-colors cursor-pointer"
+          >
+            {lang === 'he' ? '→ ' : '← '}
+            {dict.mainMenu}
+          </button>
+
+          <h1 className="text-2xl sm:text-3xl font-black text-amber-400 text-center">
+            {dict.singleMode}
+          </h1>
+
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => setLang('he')}
+              className={`w-8 h-8 rounded-full border-2 ${lang === 'he' ? 'border-amber-400 scale-105' : 'border-stone-600 opacity-60 hover:opacity-90'} flex items-center justify-center bg-stone-900 transition-all cursor-pointer`}
+              title="עברית"
+              aria-label="עברית"
+            >
+              🇮🇱
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={`w-8 h-8 rounded-full border-2 ${lang === 'en' ? 'border-amber-400 scale-105' : 'border-stone-600 opacity-60 hover:opacity-90'} flex items-center justify-center bg-stone-900 transition-all cursor-pointer`}
+              title="English"
+              aria-label="English"
+            >
+              🇺🇸
+            </button>
+          </div>
+        </div>
+
+        {/* Main Card */}
+        <div className="bg-stone-800/95 border-4 border-stone-600 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col gap-5">
+          <div>
+            <div className="text-xs font-sans font-bold uppercase tracking-wider text-stone-400 mb-2.5">
+              {dict.level}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {levels.map((lvl) => {
+                const isSelected = settings.levelId === lvl.id;
+                const icon = LEVEL_ICONS[lvl.id] || '🗺️';
+                const label = dict.levels[lvl.id] || lvl.name;
+                return (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    data-testid={`single-level-card-${lvl.id}`}
+                    onClick={() => handleSelectLevel(lvl.id)}
+                    className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)] scale-[1.02]'
+                        : 'bg-stone-900/75 border-stone-700 text-stone-300 hover:border-stone-500 hover:bg-stone-900'
+                    }`}
+                  >
+                    <span className="text-2xl leading-none">{icon}</span>
+                    <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
+                      {label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <LevelDifficultyEditor
+            settings={settings}
+            onChange={setSettings}
+            dict={dict}
+          />
+
+          <button
+            type="button"
+            data-testid="single-level-play-btn"
+            onClick={handleStart}
+            className="w-full bg-amber-600 hover:bg-amber-500 py-3.5 rounded-xl font-bold text-xl text-white shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-0.5 transition-all cursor-pointer"
+          >
+            {dict.playLevel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default SingleLevelMenu;

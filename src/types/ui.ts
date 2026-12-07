@@ -3,6 +3,12 @@ import type { Point2D } from './geometry.ts';
 import type { LanguageCode } from './i18n.ts';
 import type { DeepCaveSettings, LevelDefinition } from './level.ts';
 import type { CampItemState, PathHistoryPoint, SavePayload } from './save.ts';
+import type {
+  CampaignNodeId,
+  CampaignPresetId,
+  GameMode,
+  VictoryActionConfig
+} from './campaign.ts';
 
 export type CSSCustomProperties = CSSProperties & {
   [key: `--${string}`]: string | number | undefined;
@@ -28,6 +34,16 @@ export interface GameInstanceProps {
   fishingMode?: 'chase' | 'timing_ring';
   lang: LanguageCode;
   setLang: Dispatch<SetStateAction<LanguageCode>>;
+  gameMode?: GameMode;
+  campaignNodeId?: CampaignNodeId | null;
+  campaignDifficulty?: CampaignPresetId | null;
+  onVictory?: (() => void) | null;
+  onCampaignRestart?: (() => void) | null;
+  onReturnToMap?: (() => void) | null;
+  onReturnToMainMenu?: (() => void) | null;
+  campaignBanner?: string | null;
+  onDismissCampaignBanner?: (() => void) | null;
+  victoryActions?: VictoryActionConfig | null;
 }
 
 export type MenuView = 'main' | 'settings' | 'lighting' | 'export' | 'import' | 'genFailed';

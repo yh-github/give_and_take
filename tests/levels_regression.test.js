@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.js';
+import homeIsland from '../src/levels/home_island/index.ts';
 import riverCrossing from '../src/levels/river_crossing/index.js';
 import underground from '../src/levels/underground/index.js';
 import underwater from '../src/levels/underwater/index.js';
@@ -14,10 +15,10 @@ import {
 } from '../src/logic/levelSettings.ts';
 
 describe('Levels Registry & Schema Regression Suite', () => {
-  const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
+  const registeredLevels = [homeIsland, riverCrossing, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
 
-  it('contains all 7 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
+  it('contains all 8 registered levels in LEVEL_REGISTRY', () => {
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['home_island', 'river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
   });
 
   registeredLevels.forEach(level => {

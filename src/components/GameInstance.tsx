@@ -275,7 +275,17 @@ export function GameInstance({
   onDismissSaveVersionWarning = null,
   fishingMode = UNDERWATER_FISHING_MODE,
   lang,
-  setLang
+  setLang,
+  gameMode = 'single',
+  campaignNodeId = null,
+  campaignDifficulty = null,
+  onVictory = null,
+  onCampaignRestart = null,
+  onReturnToMap = null,
+  onReturnToMainMenu = null,
+  campaignBanner = null,
+  onDismissCampaignBanner = null,
+  victoryActions = null
 }: GameInstanceProps) {
   const maxAir = getMaxAir(level);
   const defaultTransformed = Boolean(level.mechanics.startsTransformed);
@@ -1275,10 +1285,15 @@ export function GameInstance({
   }, [isLevelEditor]);
 
   const triggerVictory = useCallback(() => {
+    const alreadyWon = isVicRef.current;
+    isVicRef.current = true;
     setIsVictorious(true);
     setShowTrophy(true);
     setShowVictoryMsg(true);
-  }, []);
+    if (!alreadyWon && onVictory) {
+      onVictory();
+    }
+  }, [onVictory]);
 
   const triggerUnderwaterGoalVictory = useCallback(() => {
     if (level.id === 'underwater') {
@@ -2111,14 +2126,17 @@ export function GameInstance({
       dolphinYPos,
       lightingSettings,
       debugMode,
-      inkFogEntities
+      inkFogEntities,
+      gameMode,
+      campaignNodeId,
+      campaignDifficulty
     });
   }, [
     level.id, targetSteps, numDiggers, puzzle, inventory, unlockedZones, defeated,
     pathHistory, historyStack, campItems, buriedEntities, litBraziers,
     exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
     hasUnlockedMerman, hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
-    lightingSettings, debugMode, inkFogEntities
+    lightingSettings, debugMode, inkFogEntities, gameMode, campaignNodeId, campaignDifficulty
   ]);
 
   // Auto-save whenever game state updates
@@ -2183,7 +2201,17 @@ export function GameInstance({
     return { success: true };
   }, [onLoadState, dict.saveVersionMismatch]);
 
-  const handleReplay = () => { demoRef.current = false; resetGameState(); setIsMenuOpen(false); };
+  const handleReplay = () => {
+    if (gameMode === 'campaign' && onCampaignRestart && campaignDifficulty && campaignDifficulty !== 'easy') {
+      demoRef.current = false;
+      setIsMenuOpen(false);
+      onCampaignRestart();
+      return;
+    }
+    demoRef.current = false;
+    resetGameState();
+    setIsMenuOpen(false);
+  };
 
   const handleShowSolution = async () => {
     if (!puzzle || !puzzle.solution || demoRef.current || isAnimatingLoot) return;
@@ -4860,6 +4888,10 @@ export function GameInstance({
           currentLevelId={level.id}
           activeGameSettings={activeGameSettings}
           caveDarknessMode={caveDarknessMode}
+          gameMode={gameMode}
+          campaignDifficulty={campaignDifficulty}
+          onReturnToMap={onReturnToMap ? () => { setIsMenuOpen(false); onReturnToMap(); } : null}
+          onReturnToMainMenu={onReturnToMainMenu ? () => { setIsMenuOpen(false); onReturnToMainMenu(); } : null}
         />
       </div>
     );
@@ -5342,9 +5374,10 @@ export function GameInstance({
           <VictoryCelebration
             showVictoryMsg={showVictoryMsg}
             dict={dict}
-            nextLevelLabel={level.mechanics.nextLevelId ? dict.descendDeeper : null}
+            victoryActions={victoryActions}
+            nextLevelLabel={!victoryActions && level.mechanics.nextLevelId ? dict.descendDeeper : null}
             onNextLevel={
-              level.mechanics.nextLevelId && onGenerateNew
+              !victoryActions && level.mechanics.nextLevelId && onGenerateNew
                 ? () => {
                     const nextId = level.mechanics.nextLevelId!;
                     if (nextId === 'deep_cave') {
@@ -5430,6 +5463,25 @@ export function GameInstance({
             />
           )}
 
+          {campaignBanner && (
+            <div
+              data-testid="campaign-difficulty-banner"
+              className="absolute top-16 inset-x-4 z-[220] mx-auto max-w-md bg-cyan-950/95 border-2 border-cyan-400 text-cyan-100 px-4 py-2.5 rounded-xl shadow-2xl flex items-center justify-between gap-3 text-xs sm:text-sm font-sans"
+              dir={lang === 'he' ? 'rtl' : 'ltr'}
+            >
+              <span>🧭 {campaignBanner}</span>
+              {onDismissCampaignBanner && (
+                <button
+                  type="button"
+                  onClick={onDismissCampaignBanner}
+                  className="shrink-0 bg-cyan-800 hover:bg-cyan-700 px-2.5 py-1 rounded-lg font-bold text-white cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          )}
+
           {saveVersionWarning && dict.saveVersionMismatch && (
             <div
               data-testid="save-version-warning"
@@ -5500,6 +5552,10 @@ export function GameInstance({
         currentLevelId={level.id}
         activeGameSettings={activeGameSettings}
         caveDarknessMode={caveDarknessMode}
+        gameMode={gameMode}
+        campaignDifficulty={campaignDifficulty}
+        onReturnToMap={onReturnToMap ? () => { setIsMenuOpen(false); onReturnToMap(); } : null}
+        onReturnToMainMenu={onReturnToMainMenu ? () => { setIsMenuOpen(false); onReturnToMainMenu(); } : null}
       />
     </div>
   );

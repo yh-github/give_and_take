@@ -38,10 +38,28 @@ async function runSmokeTests() {
 
     await page.setViewport({ width: 1024, height: 900 });
 
-    // 1. Initial Load Test (Underground Cave)
-    console.log('🧪 Test 1: Loading default level (Underground)...');
+    // 1. Initial Load Test: Main Menu -> Campaign Map -> Single Level -> Underground
+    console.log('🧪 Test 1: Verifying Main Menu, Campaign Map, and Single Level -> Underground...');
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-    
+
+    await page.waitForSelector('[data-testid="main-menu-campaign-btn"]', { timeout: 8000 });
+    await page.waitForSelector('[data-testid="main-menu-single-btn"]', { timeout: 4000 });
+    console.log('  ✅ Main Menu rendered with Campaign & Single Level modes');
+
+    // Open Campaign Map and verify archipelago nodes render
+    await page.click('[data-testid="main-menu-campaign-btn"]');
+    await page.waitForSelector('[data-testid="campaign-archipelago-map"]', { timeout: 4000 });
+    await page.waitForSelector('[data-testid="campaign-node-home_island"]', { timeout: 4000 });
+    await page.click('[data-testid="campaign-back-to-menu"]');
+    await page.waitForSelector('[data-testid="main-menu-single-btn"]', { timeout: 4000 });
+    console.log('  ✅ Campaign Archipelago Map verified');
+
+    // Open Single Level launcher and start Underground
+    await page.click('[data-testid="main-menu-single-btn"]');
+    await page.waitForSelector('[data-testid="single-level-card-underground"]', { timeout: 4000 });
+    await page.click('[data-testid="single-level-card-underground"]');
+    await page.click('[data-testid="single-level-play-btn"]');
+
     // Wait for the app to finish generating and show the settings button ⚙️
     await page.waitForFunction(() => {
       const btns = Array.from(document.querySelectorAll('button'));
@@ -149,8 +167,15 @@ async function runSmokeTests() {
     }
     console.log('  ✅ Left gatekeeper rocks are clearly visible in front of hero');
 
-    // 3. Language Toggle Test
+    // 3. Language Toggle Test (inside Settings Menu)
     console.log('🧪 Test 3: Testing Language Toggle (🇮🇱 / 🇺🇸)...');
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const gear = btns.find(b => b.textContent.includes('⚙️'));
+      if (gear) gear.click();
+    });
+    await new Promise(r => setTimeout(r, 300));
+
     await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button'));
       const usBtn = btns.find(b => b.textContent.includes('🇺🇸'));
@@ -158,29 +183,23 @@ async function runSmokeTests() {
     });
     await new Promise(r => setTimeout(r, 200));
 
-    // Open menu to verify English text
-    await page.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button'));
-      const gear = btns.find(b => b.textContent.includes('⚙️'));
-      if (gear) gear.click();
-    });
-    await new Promise(r => setTimeout(r, 300));
     const hasEnglishMenu = await page.evaluate(() => document.body.textContent.includes('Menu') || document.body.textContent.includes('Restart'));
     if (!hasEnglishMenu) throw new Error('English language toggle failed');
     console.log('  ✅ English translation verified in UI');
 
-    // Close menu & switch back to Hebrew
+    // Switch back to Hebrew & close menu
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll('button'));
+      const ilBtn = btns.find(b => b.textContent.includes('🇮🇱'));
+      if (ilBtn) ilBtn.click();
+    });
+    await new Promise(r => setTimeout(r, 200));
     await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button'));
       const resume = btns.find(b => b.textContent.includes('Back') || b.textContent.includes('Resume') || b.textContent.includes('חזור'));
       if (resume) resume.click();
     });
     await new Promise(r => setTimeout(r, 200));
-    await page.evaluate(() => {
-      const btns = Array.from(document.querySelectorAll('button'));
-      const ilBtn = btns.find(b => b.textContent.includes('🇮🇱'));
-      if (ilBtn) ilBtn.click();
-    });
 
     // 4. Switch to Underwater Level
     console.log('🧪 Test 4: Switching to Underwater Level...');
@@ -200,13 +219,7 @@ async function runSmokeTests() {
     await new Promise(r => setTimeout(r, 400));
 
     // Switch to underwater level
-    await page.evaluate(() => {
-      const select = document.querySelector('select');
-      if (select) {
-        select.value = 'underwater';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    });
+    await page.select('select', 'underwater');
     await new Promise(r => setTimeout(r, 300));
 
     // Click Generate Map to confirm
@@ -218,7 +231,7 @@ async function runSmokeTests() {
 
     // Wait for underwater level to generate
     await page.waitForFunction(() => {
-      return document.body.textContent.includes('🫧');
+      return Boolean(document.querySelector('[data-testid="air-indicator"]')) || document.body.textContent.includes('🫧');
     }, { timeout: 8000 });
 
     console.log('  ✅ Switched to Underwater level successfully');
@@ -239,13 +252,7 @@ async function runSmokeTests() {
     });
     await new Promise(r => setTimeout(r, 400));
 
-    await page.evaluate(() => {
-      const select = document.querySelector('select');
-      if (select) {
-        select.value = 'river_crossing';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      }
-    });
+    await page.select('select', 'river_crossing');
     await new Promise(r => setTimeout(r, 300));
 
     await page.evaluate(() => {

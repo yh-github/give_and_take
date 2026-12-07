@@ -59,7 +59,10 @@ export function createSavePayload({
   dolphinYPos = 16,
   lightingSettings = null,
   debugMode = false,
-  inkFogEntities = []
+  inkFogEntities = [],
+  gameMode,
+  campaignNodeId = null,
+  campaignDifficulty = null
 }: CreateSavePayloadInput): SavePayload {
   const sanitizedHistoryStack: SerializedHistoryEntry[] = (historyStack || [])
     .slice(-30)
@@ -134,7 +137,10 @@ export function createSavePayload({
     dolphinYPos: typeof dolphinYPos === 'number' ? dolphinYPos : 16,
     lightingSettings: lightingSettings ? { ...lightingSettings } : null,
     debugMode: Boolean(debugMode),
-    inkFogEntities: sanitizedInkFog
+    inkFogEntities: sanitizedInkFog,
+    ...(gameMode ? { gameMode } : {}),
+    ...(campaignNodeId ? { campaignNodeId } : {}),
+    ...(campaignDifficulty ? { campaignDifficulty } : {})
   };
 }
 

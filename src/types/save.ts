@@ -1,6 +1,7 @@
 import type { Point2D, ProceduralGeometry } from './geometry.ts';
 import type { PuzzleEntity } from './entities.ts';
 import type { DeepCaveSettings, PuzzleData, SolutionStep } from './level.ts';
+import type { CampaignNodeId, CampaignPresetId, GameMode } from './campaign.ts';
 
 /**
  * Persistence, autosave, and export/import domain types.
@@ -126,6 +127,9 @@ export interface CreateSavePayloadInput {
   lightingSettings?: LightingSettings | null;
   debugMode?: boolean;
   inkFogEntities?: string[] | Set<string>;
+  gameMode?: GameMode;
+  campaignNodeId?: CampaignNodeId | null;
+  campaignDifficulty?: CampaignPresetId | null;
 }
 
 export interface SavePayload {
@@ -161,6 +165,9 @@ export interface SavePayload {
   lightingSettings: LightingSettings | null;
   debugMode: boolean;
   inkFogEntities: string[];
+  gameMode?: GameMode;
+  campaignNodeId?: CampaignNodeId | null;
+  campaignDifficulty?: CampaignPresetId | null;
 }
 
 export interface SaveValidationResult {

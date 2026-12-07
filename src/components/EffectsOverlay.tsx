@@ -5,6 +5,7 @@ import type {
   HeroBubbleBurst,
   LevelDefinition,
   TranslationDictionary,
+  VictoryActionConfig,
   WaterSplashState
 } from '../types/index.ts';
 
@@ -251,18 +252,22 @@ export interface VictoryCelebrationProps {
   dict: TranslationDictionary;
   nextLevelLabel?: string | null;
   onNextLevel?: (() => void) | null;
+  victoryActions?: VictoryActionConfig | null;
 }
 
 export function VictoryCelebration({
   showVictoryMsg,
   dict,
   nextLevelLabel = null,
-  onNextLevel = null
+  onNextLevel = null,
+  victoryActions = null
 }: VictoryCelebrationProps) {
   if (!showVictoryMsg) return null;
 
+  const isInteractive = Boolean(onNextLevel || victoryActions);
+
   return (
-    <div className={`absolute inset-0 z-[220] overflow-hidden ${onNextLevel ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+    <div className={`absolute inset-0 z-[220] overflow-hidden ${isInteractive ? 'pointer-events-auto bg-black/40 backdrop-blur-[1px]' : 'pointer-events-none'}`}>
       {[...Array(30)].map((_, i) => (
         <div 
           key={i} 
@@ -279,24 +284,69 @@ export function VictoryCelebration({
         </div>
       ))}
       <div
-        className={`absolute top-1/2 left-1/2 z-50 flex flex-col items-center gap-4 ${
-          onNextLevel ? '-translate-x-1/2 -translate-y-1/2 pointer-events-auto' : 'pointer-events-none animate-fade-out-up'
+        className={`absolute top-1/2 left-1/2 z-50 flex flex-col items-center gap-3 w-[min(92vw,24rem)] ${
+          isInteractive ? '-translate-x-1/2 -translate-y-1/2 pointer-events-auto' : 'pointer-events-none animate-fade-out-up'
         }`}
       >
-        <div className="bg-amber-100 p-6 rounded-3xl border-8 border-amber-600 text-center shadow-[0_0_80px_rgba(251,191,36,0.6)] whitespace-nowrap">
-          <h2 className="text-3xl sm:text-4xl text-amber-900 font-black uppercase tracking-wider">
+        <div className="bg-amber-100 p-5 sm:p-6 rounded-3xl border-8 border-amber-600 text-center shadow-[0_0_80px_rgba(251,191,36,0.6)] w-full">
+          <h2 className="text-2xl sm:text-4xl text-amber-900 font-black uppercase tracking-wider">
             {dict.questComplete}
           </h2>
+          {victoryActions?.headline && (
+            <div className="mt-2 text-sm sm:text-base font-sans font-extrabold text-emerald-800">
+              {victoryActions.headline}
+            </div>
+          )}
+          {victoryActions?.unlockBanner && (
+            <div className="mt-1.5 text-xs sm:text-sm font-sans font-bold text-amber-800 bg-amber-200/80 rounded-xl px-3 py-1.5 border border-amber-500/50">
+              {victoryActions.unlockBanner}
+            </div>
+          )}
         </div>
-        {onNextLevel && nextLevelLabel && (
-          <button
-            type="button"
-            data-testid="next-level-btn"
-            onClick={onNextLevel}
-            className="bg-cyan-700 hover:bg-cyan-600 text-white font-black text-lg px-6 py-3 rounded-2xl border-4 border-cyan-300 shadow-[0_0_30px_rgba(34,211,238,0.5)] active:translate-y-0.5 transition-all cursor-pointer"
-          >
-            {nextLevelLabel}
-          </button>
+
+        {victoryActions ? (
+          <div className="w-full flex flex-col gap-2">
+            {victoryActions.secondaryLabel && victoryActions.onSecondary && (
+              <button
+                type="button"
+                data-testid="victory-secondary-btn"
+                onClick={victoryActions.onSecondary}
+                className="w-full bg-cyan-700 hover:bg-cyan-600 text-white font-black text-base sm:text-lg px-5 py-3 rounded-2xl border-4 border-cyan-300 shadow-[0_0_30px_rgba(34,211,238,0.45)] active:translate-y-0.5 transition-all cursor-pointer"
+              >
+                {victoryActions.secondaryLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="victory-primary-btn"
+              onClick={victoryActions.onPrimary}
+              className="w-full bg-amber-600 hover:bg-amber-500 text-white font-black text-base sm:text-lg px-5 py-3 rounded-2xl border-4 border-amber-300 shadow-[0_0_24px_rgba(245,158,11,0.45)] active:translate-y-0.5 transition-all cursor-pointer"
+            >
+              {victoryActions.primaryLabel}
+            </button>
+            {victoryActions.replayLabel && victoryActions.onReplay && (
+              <button
+                type="button"
+                data-testid="victory-replay-btn"
+                onClick={victoryActions.onReplay}
+                className="w-full bg-stone-800/95 hover:bg-stone-700 text-amber-200 font-bold text-sm sm:text-base px-5 py-2.5 rounded-xl border-2 border-stone-500 shadow-lg active:translate-y-0.5 transition-all cursor-pointer"
+              >
+                {victoryActions.replayLabel}
+              </button>
+            )}
+          </div>
+        ) : (
+          onNextLevel &&
+          nextLevelLabel && (
+            <button
+              type="button"
+              data-testid="next-level-btn"
+              onClick={onNextLevel}
+              className="bg-cyan-700 hover:bg-cyan-600 text-white font-black text-lg px-6 py-3 rounded-2xl border-4 border-cyan-300 shadow-[0_0_30px_rgba(34,211,238,0.5)] active:translate-y-0.5 transition-all cursor-pointer"
+            >
+              {nextLevelLabel}
+            </button>
+          )
         )}
       </div>
     </div>

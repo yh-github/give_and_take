@@ -1,41 +1,38 @@
 import React, { useState, useEffect, useRef, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
 import {
-  DEEP_CAVE_PRESETS,
-  DEEP_CAVE_KNOB_DEFS,
-  DEFAULT_DEEP_CAVE_SETTINGS,
-  detectDeepCavePresetId,
+  LevelDifficultyEditor,
+  resolveFinalSettingsForSubmit
+} from './DifficultyControls.tsx';
+import {
   normalizeDeepCaveSettings
 } from '../levels/deep_cave/presets.ts';
 import {
-  UNDERGROUND_PRESETS,
-  UNDERGROUND_KNOB_DEFS,
-  DEFAULT_UNDERGROUND_SETTINGS,
-  detectUndergroundPresetId,
   normalizeUndergroundSettings,
   resolveCaveDarknessMode,
-  type CaveDarknessMode,
-  type UndergroundKnobKey,
-  type UndergroundSettings
+  type CaveDarknessMode
 } from '../levels/cave_shared/presets.ts';
 import {
-  SEA_PRESETS,
-  SEA_KNOB_DEFS,
   detectSeaPresetId,
-  normalizeSeaSettings,
-  type SeaKnobKey
+  normalizeSeaSettings
 } from '../levels/sea_shared/presets.ts';
 import {
-  RIVER_PRESETS,
-  RIVER_KNOB_DEFS,
   detectRiverPresetId,
-  normalizeRiverSettings,
-  type RiverKnobKey
+  normalizeRiverSettings
 } from '../levels/river_crossing/presets.ts';
 import {
-  NINJA_GARDEN_PRESETS,
-  resolveNinjaGardenSettings,
-  type NinjaGardenPresetId
+  detectHomeIslandPresetId,
+  normalizeHomeIslandSettings
+} from '../levels/home_island/presets.ts';
+import {
+  detectDeepCavePresetId
+} from '../levels/deep_cave/presets.ts';
+import {
+  detectUndergroundPresetId
+} from '../levels/cave_shared/presets.ts';
+import {
+  resolveNinjaGardenSettings
 } from '../levels/ninja_garden/presets.ts';
+import { stepDownDifficulty } from '../logic/campaign.ts';
 import {
   getSavedSettingsForLevel,
   normalizeSettingsForLevel,
@@ -49,9 +46,9 @@ import {
 } from '../logic/pwaUpdates.ts';
 import type {
   ActiveGameSettings,
-  DeepCaveKnobKey,
+  CampaignPresetId,
   DeepCavePresetId,
-  DeepCaveSettings,
+  GameMode,
   ImportStateResult,
   LanguageCode,
   LevelRegistry,
@@ -73,158 +70,6 @@ export const DEFAULT_LIGHTING: LightingSettings = {
   ambientOpacity: 0.06,
   flickerIntensity: 1.0
 };
-
-interface PresetOption {
-  id: string;
-  label: string;
-  subtitle?: string;
-}
-
-interface KnobItem {
-  key: string;
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  testId: string;
-  onChange: (rawValue: string) => void;
-}
-
-interface StarDifficultyPickerProps {
-  label: string;
-  presets: PresetOption[];
-  activePresetId: string;
-  customLabel: string;
-  testIdPrefix: string;
-  customBadgeTestId?: string;
-  onSelectPreset: (presetId: string) => void;
-}
-
-function StarDifficultyPicker({
-  label,
-  presets,
-  activePresetId,
-  customLabel,
-  testIdPrefix,
-  customBadgeTestId,
-  onSelectPreset
-}: StarDifficultyPickerProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const activeIndex = presets.findIndex((p) => p.id === activePresetId);
-  const displayIndex = hoveredIndex !== null ? hoveredIndex : activeIndex;
-  const displayPreset = displayIndex >= 0 ? presets[displayIndex] : null;
-  const isCustom = activePresetId === 'custom';
-
-  return (
-    <div className="flex items-center justify-between gap-3 bg-stone-900/65 border border-stone-700/80 rounded-xl px-3.5 py-2.5">
-      <div className="flex items-center gap-2 min-w-0">
-        <span className="font-bold text-sm sm:text-base text-stone-200 shrink-0">{label}</span>
-        {isCustom && hoveredIndex === null ? (
-          <span
-            data-testid={customBadgeTestId}
-            className="text-xs font-sans font-bold px-2 py-0.5 rounded-full bg-amber-950 border border-amber-500 text-amber-300 truncate"
-          >
-            {customLabel}
-          </span>
-        ) : displayPreset ? (
-          <span className="text-xs font-sans font-semibold px-2 py-0.5 rounded-full bg-stone-800 border border-stone-600/80 text-amber-300 truncate">
-            {displayPreset.label}
-            {displayPreset.subtitle ? ` · ${displayPreset.subtitle}` : ''}
-          </span>
-        ) : null}
-      </div>
-      <div
-        className="flex items-center gap-0.5 shrink-0"
-        role="radiogroup"
-        aria-label={label}
-        onMouseLeave={() => setHoveredIndex(null)}
-      >
-        {presets.map((preset, idx) => {
-          const isFilled = idx <= displayIndex;
-          const isSelected = activePresetId === preset.id;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              aria-label={preset.label}
-              title={preset.subtitle ? `${preset.label} (${preset.subtitle})` : preset.label}
-              data-testid={`${testIdPrefix}-${preset.id}`}
-              data-star={idx + 1}
-              data-filled={isFilled ? 'true' : 'false'}
-              onClick={() => onSelectPreset(preset.id)}
-              onMouseEnter={() => setHoveredIndex(idx)}
-              className={`p-1 rounded-lg transition-transform duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                isFilled
-                  ? 'text-amber-400 hover:scale-110 drop-shadow-[0_0_6px_rgba(251,191,36,0.35)]'
-                  : 'text-stone-600 hover:text-amber-300/70 hover:scale-110'
-              }`}
-            >
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor" aria-hidden="true">
-                <path d="M12 2.25l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.15l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.25z" />
-              </svg>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-interface AdvancedSettingsAccordionProps {
-  title: string;
-  isOpen: boolean;
-  onToggle: () => void;
-  toggleTestId: string;
-  knobs: KnobItem[];
-}
-
-function AdvancedSettingsAccordion({
-  title,
-  isOpen,
-  onToggle,
-  toggleTestId,
-  knobs
-}: AdvancedSettingsAccordionProps) {
-  return (
-    <div className="border-t border-stone-700/80 pt-2">
-      <button
-        type="button"
-        data-testid={toggleTestId}
-        onClick={onToggle}
-        className="w-full flex items-center justify-between text-sm font-bold text-amber-300 hover:text-amber-200 py-1 cursor-pointer"
-      >
-        <span>{title}</span>
-        <span className="font-mono">{isOpen ? '▾' : '▸'}</span>
-      </button>
-
-      {isOpen && (
-        <div className="mt-2 bg-stone-900/70 border border-stone-700 rounded-xl p-3 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
-          {knobs.map((knob) => (
-            <label key={knob.key} className="flex flex-col gap-1 text-xs font-bold min-w-0">
-              <span className="flex items-center justify-between gap-2 text-stone-300 min-w-0">
-                <span className="truncate" title={knob.label}>{knob.label}</span>
-                <span className="text-amber-400 font-mono shrink-0">{knob.value}</span>
-              </span>
-              <input
-                type="range"
-                min={knob.min}
-                max={knob.max}
-                step={knob.step}
-                data-testid={knob.testId}
-                value={knob.value}
-                onChange={(e) => knob.onChange(e.target.value)}
-                className="menu-range w-full min-w-0 cursor-pointer"
-              />
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export interface GenerationFailedScreenProps {
   dict: TranslationDictionary;
@@ -300,6 +145,10 @@ export interface GameMenuProps {
   currentLevelId?: string | null;
   activeGameSettings?: ActiveGameSettings | null;
   caveDarknessMode?: CaveDarknessMode | null;
+  gameMode?: GameMode;
+  campaignDifficulty?: CampaignPresetId | null;
+  onReturnToMap?: (() => void) | null;
+  onReturnToMainMenu?: (() => void) | null;
 }
 
 export function GameMenu({
@@ -328,42 +177,21 @@ export function GameMenu({
   setLightingSettings,
   currentLevelId = null,
   activeGameSettings = null,
-  caveDarknessMode = null
+  caveDarknessMode = null,
+  gameMode = 'single',
+  campaignDifficulty = null,
+  onReturnToMap = null,
+  onReturnToMainMenu = null
 }: GameMenuProps) {
   const [copied, setCopied] = useState(false);
   const [exportString, setExportString] = useState('');
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
-  const [showAdvancedDeepCave, setShowAdvancedDeepCave] = useState(false);
-  const [showAdvancedUnderground, setShowAdvancedUnderground] = useState(false);
-  const [showAdvancedSea, setShowAdvancedSea] = useState(false);
-  const [showAdvancedRiver, setShowAdvancedRiver] = useState(false);
   const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>(() => getPwaUpdateState());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const levelDraftsRef = useRef<Record<string, ActiveGameSettings>>({});
 
   useEffect(() => subscribePwaUpdateState(setPwaUpdateState), []);
-
-  const resolvedDeepCaveSettings: DeepCaveSettings = normalizeDeepCaveSettings(
-    menuSettings.deepCaveSettings || DEFAULT_DEEP_CAVE_SETTINGS
-  );
-  const activePresetId = detectDeepCavePresetId(resolvedDeepCaveSettings);
-  const resolvedUndergroundSettings: UndergroundSettings = normalizeUndergroundSettings(
-    menuSettings.levelId === 'underground'
-      ? (menuSettings.deepCaveSettings || { targetSteps: menuSettings.steps, numDiggers: menuSettings.diggers })
-      : DEFAULT_UNDERGROUND_SETTINGS
-  );
-  const activeUndergroundPresetId = detectUndergroundPresetId(resolvedUndergroundSettings);
-  const resolvedSeaSettings = normalizeSeaSettings({
-    targetSteps: menuSettings.steps,
-    numDiggers: menuSettings.diggers
-  });
-  const activeSeaPresetId = detectSeaPresetId(resolvedSeaSettings);
-  const resolvedRiverSettings = normalizeRiverSettings({
-    targetSteps: menuSettings.steps,
-    numDiggers: menuSettings.diggers
-  });
-  const activeRiverPresetId = detectRiverPresetId(resolvedRiverSettings);
 
   const handleSelectLevel = (newLevelId: string) => {
     levelDraftsRef.current[menuSettings.levelId] = normalizeSettingsForLevel(
@@ -373,84 +201,6 @@ export function GameMenu({
     const nextSettings =
       levelDraftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId);
     setMenuSettings(nextSettings);
-  };
-
-  const handleSelectUndergroundPreset = (presetId: string) => {
-    const preset = UNDERGROUND_PRESETS[presetId as Exclude<DeepCavePresetId, 'custom'>];
-    if (!preset) return;
-    const normalized = normalizeUndergroundSettings(preset);
-    setMenuSettings({
-      ...menuSettings,
-      steps: normalized.targetSteps,
-      diggers: normalized.numDiggers,
-      deepCaveSettings: normalized
-    });
-  };
-
-  const handleUpdateUndergroundKnob = (key: UndergroundKnobKey, rawValue: number | string) => {
-    const nextUg = normalizeUndergroundSettings({
-      ...resolvedUndergroundSettings,
-      preset: undefined,
-      id: undefined,
-      [key]: Number(rawValue)
-    });
-    setMenuSettings({
-      ...menuSettings,
-      steps: nextUg.targetSteps,
-      diggers: nextUg.numDiggers,
-      deepCaveSettings: nextUg
-    });
-  };
-
-  const handleSelectDeepCavePreset = (presetId: string) => {
-    const preset = DEEP_CAVE_PRESETS[presetId as Exclude<DeepCavePresetId, 'custom'>];
-    if (!preset) return;
-    const normalized = normalizeDeepCaveSettings(preset);
-    setMenuSettings({
-      ...menuSettings,
-      steps: normalized.targetSteps,
-      diggers: normalized.numDiggers,
-      deepCaveSettings: normalized
-    });
-  };
-
-  const handleUpdateDeepCaveKnob = (key: DeepCaveKnobKey, rawValue: string) => {
-    const nextDeep = normalizeDeepCaveSettings({
-      ...resolvedDeepCaveSettings,
-      preset: undefined,
-      id: undefined,
-      [key]: Number(rawValue)
-    });
-    setMenuSettings({
-      ...menuSettings,
-      steps: nextDeep.targetSteps,
-      diggers: nextDeep.numDiggers,
-      deepCaveSettings: nextDeep
-    });
-  };
-
-  const handleUpdateSeaKnob = (key: SeaKnobKey, rawValue: string) => {
-    const nextSea = normalizeSeaSettings({
-      ...resolvedSeaSettings,
-      [key]: Number(rawValue)
-    });
-    setMenuSettings({
-      ...menuSettings,
-      steps: nextSea.targetSteps,
-      diggers: nextSea.numDiggers
-    });
-  };
-
-  const handleUpdateRiverKnob = (key: RiverKnobKey, rawValue: string) => {
-    const nextRiver = normalizeRiverSettings({
-      ...resolvedRiverSettings,
-      [key]: Number(rawValue)
-    });
-    setMenuSettings({
-      ...menuSettings,
-      steps: nextRiver.targetSteps,
-      diggers: nextRiver.numDiggers
-    });
   };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -594,6 +344,16 @@ export function GameMenu({
     const ng = resolveNinjaGardenSettings(currentSource.steps);
     activeDiffId = ng.presetId;
     currentSummaryChips = [`🥷 ${ng.ninjaCount}`, `🦉 ${ng.critterCount}`];
+  } else if (activeLevelId === 'home_island') {
+    const home = normalizeHomeIslandSettings({
+      targetSteps: currentSource.steps,
+      numDiggers: currentSource.diggers
+    });
+    activeDiffId = detectHomeIslandPresetId(home);
+    currentSummaryChips = [
+      `${dict.stepsLabel || 'Steps'}: ${home.targetSteps}`,
+      ...(home.numDiggers > 0 ? [`🦀 ${home.numDiggers}`] : [])
+    ];
   } else if (activeLevelId === 'river_crossing') {
     const river = normalizeRiverSettings({
       targetSteps: currentSource.steps,
@@ -605,15 +365,6 @@ export function GameMenu({
       ...(river.numDiggers > 0 ? [`🐶 ${river.numDiggers}`] : [])
     ];
   }
-
-  const fourTierPresetOptions = (ids: string[]): PresetOption[] =>
-    ids.map((id) => ({ id, label: dict.presets?.[id] || id }));
-
-  const getKnobLabel = (knobKey: string): string => {
-    if (knobKey === 'numDiggers') return dict.diggersMemory || dict.knobs?.[knobKey] || knobKey;
-    if (knobKey === 'targetSteps') return dict.knobs?.[knobKey] || dict.minQuestChain || knobKey;
-    return dict.knobs?.[knobKey] || knobKey;
-  };
 
   const renderLanguageToggle = () => {
     if (!setLang || (menuView !== 'main' && menuView !== 'settings')) return null;
@@ -655,45 +406,15 @@ export function GameMenu({
   const isWideView = menuView === 'settings' || menuView === 'lighting';
 
   const handleGenerateFromSettings = () => {
-    let nextSettings: ActiveGameSettings;
-    if (menuSettings.levelId === 'deep_cave') {
-      nextSettings = {
-        ...menuSettings,
-        steps: resolvedDeepCaveSettings.targetSteps,
-        diggers: resolvedDeepCaveSettings.numDiggers,
-        deepCaveSettings: resolvedDeepCaveSettings
-      };
-    } else if (menuSettings.levelId === 'underground') {
-      nextSettings = {
-        ...menuSettings,
-        steps: resolvedUndergroundSettings.targetSteps,
-        diggers: resolvedUndergroundSettings.numDiggers,
-        deepCaveSettings: resolvedUndergroundSettings
-      };
-    } else if (
-      menuSettings.levelId === 'underwater' ||
-      menuSettings.levelId === 'shipwreck' ||
-      menuSettings.levelId === 'shipwreck_v2'
-    ) {
-      nextSettings = {
-        ...menuSettings,
-        steps: resolvedSeaSettings.targetSteps,
-        diggers: resolvedSeaSettings.numDiggers,
-        deepCaveSettings: null
-      };
-    } else if (menuSettings.levelId === 'river_crossing') {
-      nextSettings = {
-        ...menuSettings,
-        steps: resolvedRiverSettings.targetSteps,
-        diggers: resolvedRiverSettings.numDiggers,
-        deepCaveSettings: null
-      };
-    } else {
-      nextSettings = normalizeSettingsForLevel(menuSettings.levelId, menuSettings);
-    }
+    const nextSettings = resolveFinalSettingsForSubmit(menuSettings);
     saveSettingsForLevel(nextSettings);
     onGenerateNew(nextSettings);
   };
+
+  const restartLowerDiff =
+    gameMode === 'campaign' && campaignDifficulty && campaignDifficulty !== 'easy'
+      ? stepDownDifficulty(campaignDifficulty)
+      : null;
 
   return (
     <div
@@ -749,9 +470,17 @@ export function GameMenu({
 
             <button
               onClick={onReplay}
-              className="w-full bg-stone-600 py-3 rounded-xl font-bold text-lg hover:bg-stone-500 shadow-lg border-b-4 border-stone-800 active:border-b-0 active:translate-y-1 cursor-pointer"
+              className="w-full bg-stone-600 py-3 rounded-xl font-bold text-lg hover:bg-stone-500 shadow-lg border-b-4 border-stone-800 active:border-b-0 active:translate-y-1 cursor-pointer flex items-center justify-center gap-2"
             >
-              {dict.restart}
+              <span>{dict.restart}</span>
+              {restartLowerDiff && (
+                <span
+                  data-testid="restart-lower-difficulty-badge"
+                  className="text-xs font-sans font-bold px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-500/70 text-amber-200"
+                >
+                  {dict.campaignRestartLowerHint.replace('{diff}', dict.presets?.[restartLowerDiff] || restartLowerDiff)}
+                </span>
+              )}
             </button>
             <button
               onClick={onShowSolution}
@@ -760,20 +489,31 @@ export function GameMenu({
             >
               {dict.showSolution}
             </button>
-            <button
-              onClick={() => {
-                if (activeGameSettings) {
-                  levelDraftsRef.current = { [activeGameSettings.levelId]: activeGameSettings };
-                  setMenuSettings(activeGameSettings);
-                } else {
-                  levelDraftsRef.current = {};
-                }
-                setMenuView('settings');
-              }}
-              className="w-full bg-amber-600 py-3 rounded-xl font-bold text-lg hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 cursor-pointer"
-            >
-              {dict.generateMap}
-            </button>
+            {gameMode === 'campaign' && onReturnToMap ? (
+              <button
+                type="button"
+                data-testid="menu-return-to-map-btn"
+                onClick={onReturnToMap}
+                className="w-full bg-amber-600 py-3 rounded-xl font-bold text-lg hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 cursor-pointer"
+              >
+                🗺️ {dict.worldMap}
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  if (activeGameSettings) {
+                    levelDraftsRef.current = { [activeGameSettings.levelId]: activeGameSettings };
+                    setMenuSettings(activeGameSettings);
+                  } else {
+                    levelDraftsRef.current = {};
+                  }
+                  setMenuView('settings');
+                }}
+                className="w-full bg-amber-600 py-3 rounded-xl font-bold text-lg hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 cursor-pointer"
+              >
+                {dict.generateMap}
+              </button>
+            )}
 
             <div className="grid grid-cols-2 gap-3 pt-0.5">
               <button
@@ -789,6 +529,17 @@ export function GameMenu({
                 {dict.importState}
               </button>
             </div>
+
+            {onReturnToMainMenu && (
+              <button
+                type="button"
+                data-testid="menu-return-to-title-btn"
+                onClick={onReturnToMainMenu}
+                className="w-full bg-stone-700/90 py-2.5 rounded-xl font-bold text-base text-stone-200 hover:bg-stone-600 shadow border-b-4 border-stone-900 active:border-b-0 active:translate-y-1 transition-all cursor-pointer"
+              >
+                🏠 {dict.mainMenu}
+              </button>
+            )}
 
             <button
               onClick={onClose}
@@ -829,167 +580,11 @@ export function GameMenu({
                 </select>
               </label>
 
-              {menuSettings.levelId === 'deep_cave' ? (
-                <div className="space-y-3">
-                  <StarDifficultyPicker
-                    label={dict.difficultyPreset || 'Difficulty:'}
-                    presets={fourTierPresetOptions(Object.keys(DEEP_CAVE_PRESETS))}
-                    activePresetId={activePresetId}
-                    customLabel={dict.presets?.custom || 'Custom'}
-                    testIdPrefix="preset-btn"
-                    customBadgeTestId="deep-cave-custom-badge"
-                    onSelectPreset={handleSelectDeepCavePreset}
-                  />
-                  <AdvancedSettingsAccordion
-                    title={dict.advancedSettings || 'Advanced Settings'}
-                    isOpen={showAdvancedDeepCave}
-                    onToggle={() => setShowAdvancedDeepCave((prev) => !prev)}
-                    toggleTestId="toggle-advanced-settings"
-                    knobs={Object.entries(DEEP_CAVE_KNOB_DEFS).map(([key, def]) => {
-                      const knobKey = key as DeepCaveKnobKey;
-                      return {
-                        key,
-                        label: dict.knobs?.[knobKey] || key,
-                        value: resolvedDeepCaveSettings[knobKey],
-                        min: def.min,
-                        max: def.max,
-                        step: def.step,
-                        testId: `knob-${key}`,
-                        onChange: (val) => handleUpdateDeepCaveKnob(knobKey, val)
-                      };
-                    })}
-                  />
-                </div>
-              ) : menuSettings.levelId === 'underground' ? (
-                <div className="space-y-3">
-                  <StarDifficultyPicker
-                    label={dict.difficultyPreset || 'Difficulty:'}
-                    presets={fourTierPresetOptions(Object.keys(UNDERGROUND_PRESETS))}
-                    activePresetId={activeUndergroundPresetId}
-                    customLabel={dict.presets?.custom || 'Custom'}
-                    testIdPrefix="underground-preset"
-                    customBadgeTestId="underground-custom-badge"
-                    onSelectPreset={handleSelectUndergroundPreset}
-                  />
-                  <AdvancedSettingsAccordion
-                    title={dict.advancedSettings || 'Advanced Settings'}
-                    isOpen={showAdvancedUnderground}
-                    onToggle={() => setShowAdvancedUnderground((prev) => !prev)}
-                    toggleTestId="toggle-underground-advanced-settings"
-                    knobs={(Object.entries(UNDERGROUND_KNOB_DEFS) as Array<[UndergroundKnobKey, { min: number; max: number; step: number }]>).map(
-                      ([knobKey, def]) => ({
-                        key: knobKey,
-                        label: getKnobLabel(knobKey),
-                        value: Number(resolvedUndergroundSettings[knobKey]),
-                        min: def.min,
-                        max: def.max,
-                        step: def.step,
-                        testId: `underground-knob-${knobKey}`,
-                        onChange: (val) => handleUpdateUndergroundKnob(knobKey, val)
-                      })
-                    )}
-                  />
-                </div>
-              ) : menuSettings.levelId === 'underwater' || menuSettings.levelId === 'shipwreck' || menuSettings.levelId === 'shipwreck_v2' ? (
-                <div className="space-y-3">
-                  <StarDifficultyPicker
-                    label={dict.difficultyPreset || 'Difficulty:'}
-                    presets={fourTierPresetOptions(Object.keys(SEA_PRESETS))}
-                    activePresetId={activeSeaPresetId}
-                    customLabel={dict.presets?.custom || 'Custom'}
-                    testIdPrefix="sea-preset"
-                    customBadgeTestId="sea-custom-badge"
-                    onSelectPreset={(presetId) => {
-                      const preset = SEA_PRESETS[presetId as Exclude<DeepCavePresetId, 'custom'>];
-                      if (!preset) return;
-                      setMenuSettings({
-                        ...menuSettings,
-                        steps: preset.targetSteps,
-                        diggers: preset.numDiggers
-                      });
-                    }}
-                  />
-                  <AdvancedSettingsAccordion
-                    title={dict.advancedSettings || 'Advanced Settings'}
-                    isOpen={showAdvancedSea}
-                    onToggle={() => setShowAdvancedSea((prev) => !prev)}
-                    toggleTestId="toggle-sea-advanced-settings"
-                    knobs={(Object.entries(SEA_KNOB_DEFS) as Array<[SeaKnobKey, { min: number; max: number; step: number }]>).map(
-                      ([knobKey, def]) => ({
-                        key: knobKey,
-                        label: getKnobLabel(knobKey),
-                        value: resolvedSeaSettings[knobKey],
-                        min: def.min,
-                        max: def.max,
-                        step: def.step,
-                        testId: `sea-knob-${knobKey}`,
-                        onChange: (val) => handleUpdateSeaKnob(knobKey, val)
-                      })
-                    )}
-                  />
-                </div>
-              ) : menuSettings.levelId === 'ninja_garden' ? (
-                <div className="space-y-3">
-                  <StarDifficultyPicker
-                    label={dict.difficultyPreset || 'Difficulty:'}
-                    presets={(Object.keys(NINJA_GARDEN_PRESETS) as NinjaGardenPresetId[]).map((presetId) => ({
-                      id: presetId,
-                      label: dict.presets?.[presetId] || presetId,
-                      subtitle: `🥷 ${NINJA_GARDEN_PRESETS[presetId].ninjaCount}`
-                    }))}
-                    activePresetId={resolveNinjaGardenSettings(menuSettings.steps).presetId}
-                    customLabel={dict.presets?.custom || 'Custom'}
-                    testIdPrefix="ninja-preset"
-                    onSelectPreset={(presetId) => {
-                      const preset = NINJA_GARDEN_PRESETS[presetId as NinjaGardenPresetId];
-                      if (!preset) return;
-                      setMenuSettings({
-                        ...menuSettings,
-                        steps: preset.targetSteps,
-                        diggers: preset.critterCount
-                      });
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <StarDifficultyPicker
-                    label={dict.difficultyPreset || 'Difficulty:'}
-                    presets={fourTierPresetOptions(Object.keys(RIVER_PRESETS))}
-                    activePresetId={activeRiverPresetId}
-                    customLabel={dict.presets?.custom || 'Custom'}
-                    testIdPrefix="river-preset"
-                    customBadgeTestId="river-custom-badge"
-                    onSelectPreset={(presetId) => {
-                      const preset = RIVER_PRESETS[presetId as Exclude<DeepCavePresetId, 'custom'>];
-                      if (!preset) return;
-                      setMenuSettings({
-                        ...menuSettings,
-                        steps: preset.targetSteps,
-                        diggers: preset.numDiggers
-                      });
-                    }}
-                  />
-                  <AdvancedSettingsAccordion
-                    title={dict.advancedSettings || 'Advanced Settings'}
-                    isOpen={showAdvancedRiver}
-                    onToggle={() => setShowAdvancedRiver((prev) => !prev)}
-                    toggleTestId="toggle-river-advanced-settings"
-                    knobs={(Object.entries(RIVER_KNOB_DEFS) as Array<[RiverKnobKey, { min: number; max: number; step: number }]>).map(
-                      ([knobKey, def]) => ({
-                        key: knobKey,
-                        label: getKnobLabel(knobKey),
-                        value: resolvedRiverSettings[knobKey],
-                        min: def.min,
-                        max: def.max,
-                        step: def.step,
-                        testId: `river-knob-${knobKey}`,
-                        onChange: (val) => handleUpdateRiverKnob(knobKey, val)
-                      })
-                    )}
-                  />
-                </div>
-              )}
+              <LevelDifficultyEditor
+                settings={menuSettings}
+                onChange={setMenuSettings}
+                dict={dict}
+              />
             </div>
 
             <div className="px-5 sm:px-6 pb-4 pt-3 border-t border-stone-700/70 shrink-0 flex flex-col gap-2">

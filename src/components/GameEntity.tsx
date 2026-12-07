@@ -866,7 +866,7 @@ export function GameEntity({
             {dict.blocked}
           </div>
         )}
-        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && !isAquaticLevel && level.id !== 'ninja_garden' && (
+        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'home_island' && level.id !== 'river_crossing' && !isAquaticLevel && level.id !== 'ninja_garden' && (
           <div className="absolute -bottom-6 left-1/2 transform -translate-x-1/2 text-purple-950 font-black tracking-widest text-lg drop-shadow-md z-30 bg-amber-100/80 px-2 rounded">
             {dict.exit}
           </div>
