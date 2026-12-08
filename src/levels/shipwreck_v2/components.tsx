@@ -26,6 +26,12 @@ const vToLocal = (vPct: number) => (vPct / 100 - 0.5) * SW2_PNG_HEIGHT;
 
 const HULL_POINTS_WORLD = SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
 const AIR_POCKET_POINTS_WORLD = AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' ');
+const AIR_POCKET_SUBPATH_V2 = `${AIR_POCKET_POLYGON_V2.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')} Z`;
+const WATER_OUTSIDE_AIR_POCKET_PATH_V2 = `M 0 0 H ${SW2_WORLD_WIDTH} V ${SW2_WORLD_HEIGHT} H 0 Z ${AIR_POCKET_SUBPATH_V2}`;
+const MENISCUS_BOX_X = Math.floor(AIR_POCKET_LEFT_WORLD.x - 4);
+const MENISCUS_BOX_Y = AIR_POCKET_Y_V2 - 6;
+const MENISCUS_BOX_W = Math.ceil(AIR_POCKET_RIGHT_WORLD.x - AIR_POCKET_LEFT_WORLD.x + 8);
+const MENISCUS_BOX_H = 12;
 
 const LEFT_CLIFF_FILL_POINTS = [
   { x: 0, y: 0 },
@@ -245,10 +251,7 @@ export const ShipwreckV2Background = memo(({
             width={SW2_PNG_WIDTH}
             height={SW2_PNG_HEIGHT}
             preserveAspectRatio="none"
-            style={{
-              imageRendering: 'auto',
-              filter: 'drop-shadow(0 0 1.4px rgba(2, 8, 23, 0.72))'
-            }}
+            style={{ imageRendering: 'auto' }}
           />
         </g>
 
@@ -513,7 +516,7 @@ export const ShipwreckV2Background = memo(({
  * Foreground translucent water sheet, caustic light rays, rising bubbles,
  * and animated bow-pocket waterline meniscus (`z-[112]`) masking out the dry Air Pocket.
  */
-export const ShipwreckV2WaterOverlay = ({ isTransformed = true }: { isTransformed?: boolean }) => {
+export const ShipwreckV2WaterOverlay = memo(({ isTransformed = true }: { isTransformed?: boolean }) => {
   const waterTopPct = (AIR_POCKET_Y_V2 / SW2_WORLD_HEIGHT) * 100;
   return (
     <div
@@ -526,10 +529,6 @@ export const ShipwreckV2WaterOverlay = ({ isTransformed = true }: { isTransforme
         preserveAspectRatio="none"
       >
         <defs>
-          <mask id="sw2WaterOnlyMask">
-            <rect x="0" y="0" width={SW2_WORLD_WIDTH} height={SW2_WORLD_HEIGHT} fill="white" />
-            <polygon points={AIR_POCKET_POINTS_WORLD} fill="black" />
-          </mask>
           <linearGradient id="sw2WaterSheet" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.06" />
             <stop offset="50%" stopColor="#0e7490" stopOpacity="0.10" />
@@ -537,17 +536,25 @@ export const ShipwreckV2WaterOverlay = ({ isTransformed = true }: { isTransforme
           </linearGradient>
         </defs>
 
-        <g mask="url(#sw2WaterOnlyMask)">
-          <rect
-            x="0"
-            y="0"
-            width={SW2_WORLD_WIDTH}
-            height={SW2_WORLD_HEIGHT}
-            fill="url(#sw2WaterSheet)"
-          />
-        </g>
+        <path
+          fillRule="evenodd"
+          d={WATER_OUTSIDE_AIR_POCKET_PATH_V2}
+          fill="url(#sw2WaterSheet)"
+        />
+      </svg>
 
-        {/* Living Air Pocket Waterline Meniscus */}
+      {/* Living Air Pocket Waterline Meniscus (isolated in tight SVG bounds to avoid full-world repaints) */}
+      <svg
+        className="absolute overflow-visible pointer-events-none"
+        style={{
+          left: `${(MENISCUS_BOX_X / SW2_WORLD_WIDTH) * 100}%`,
+          top: `${(MENISCUS_BOX_Y / SW2_WORLD_HEIGHT) * 100}%`,
+          width: `${(MENISCUS_BOX_W / SW2_WORLD_WIDTH) * 100}%`,
+          height: `${(MENISCUS_BOX_H / SW2_WORLD_HEIGHT) * 100}%`
+        }}
+        viewBox={`${MENISCUS_BOX_X} ${MENISCUS_BOX_Y} ${MENISCUS_BOX_W} ${MENISCUS_BOX_H}`}
+        preserveAspectRatio="none"
+      >
         <g data-testid="air-pocket-meniscus">
           <path
             d={`M ${AIR_POCKET_LEFT_WORLD.x} ${AIR_POCKET_Y_V2} Q ${(AIR_POCKET_LEFT_WORLD.x + AIR_POCKET_RIGHT_WORLD.x) / 2} ${AIR_POCKET_Y_V2 - 2.2} ${AIR_POCKET_RIGHT_WORLD.x} ${AIR_POCKET_Y_V2}`}
@@ -590,7 +597,7 @@ export const ShipwreckV2WaterOverlay = ({ isTransformed = true }: { isTransforme
       </div>
     </div>
   );
-};
+});
 
 export const ShipwreckV2WitchSVG = ({
   isTransformed,

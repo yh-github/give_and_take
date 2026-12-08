@@ -350,9 +350,6 @@ export function findGlobalPath(
     return blocked;
   };
 
-  const openSet = [startIdx];
-  const inOpen = new Uint8Array(totalCells);
-  inOpen[startIdx] = 1;
   const cameFrom = new Int32Array(totalCells).fill(-1);
   const gScore = new Float64Array(totalCells).fill(Infinity);
   const fScore = new Float64Array(totalCells).fill(Infinity);
@@ -360,22 +357,77 @@ export function findGlobalPath(
   gScore[startIdx] = 0;
   fScore[startIdx] = Math.abs(startGx - endGx) + Math.abs(startGy - endGy);
 
-  let count = 0;
-  while (openSet.length > 0 && count < maxIters) {
-    count++;
-    let bestIdx = 0;
-    let bestF = fScore[openSet[0]];
-    for (let i = 1; i < openSet.length; i++) {
-      const f = fScore[openSet[i]];
-      if (f < bestF) {
-        bestF = f;
-        bestIdx = i;
-      }
+  const heap: number[] = [startIdx];
+  const heapPos = new Int32Array(totalCells).fill(-1);
+  heapPos[startIdx] = 0;
+
+  const siftUp = (pos: number) => {
+    const node = heap[pos];
+    const nodeF = fScore[node];
+    while (pos > 0) {
+      const parentPos = (pos - 1) >> 1;
+      const parentNode = heap[parentPos];
+      if (nodeF >= fScore[parentNode]) break;
+      heap[pos] = parentNode;
+      heapPos[parentNode] = pos;
+      pos = parentPos;
     }
-    const currentIdx = openSet[bestIdx];
-    openSet[bestIdx] = openSet[openSet.length - 1];
-    openSet.pop();
-    inOpen[currentIdx] = 0;
+    heap[pos] = node;
+    heapPos[node] = pos;
+  };
+
+  const siftDown = (pos: number) => {
+    const len = heap.length;
+    const node = heap[pos];
+    const nodeF = fScore[node];
+    while (true) {
+      const left = (pos << 1) + 1;
+      if (left >= len) break;
+      const right = left + 1;
+      let smallest = left;
+      let smallestF = fScore[heap[left]];
+      if (right < len && fScore[heap[right]] < smallestF) {
+        smallest = right;
+        smallestF = fScore[heap[right]];
+      }
+      if (nodeF <= smallestF) break;
+      const childNode = heap[smallest];
+      heap[pos] = childNode;
+      heapPos[childNode] = pos;
+      pos = smallest;
+    }
+    heap[pos] = node;
+    heapPos[node] = pos;
+  };
+
+  const heapPopMin = (): number => {
+    const minNode = heap[0];
+    heapPos[minNode] = -1;
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      heapPos[last] = 0;
+      siftDown(0);
+    }
+    return minNode;
+  };
+
+  const heapPushOrDecrease = (node: number) => {
+    const pos = heapPos[node];
+    if (pos === -1) {
+      const nextPos = heap.length;
+      heap.push(node);
+      heapPos[node] = nextPos;
+      siftUp(nextPos);
+    } else {
+      siftUp(pos);
+    }
+  };
+
+  let count = 0;
+  while (heap.length > 0 && count < maxIters) {
+    count++;
+    const currentIdx = heapPopMin();
 
     if (currentIdx === endIdx) {
       const path: Point2D[] = [];
@@ -457,10 +509,7 @@ export function findGlobalPath(
           const dxH = Math.abs(nx - endGx);
           const dyH = Math.abs(ny - endGy);
           fScore[neighborIdx] = tentativeGScore + Math.max(dxH, dyH) + 0.414 * Math.min(dxH, dyH);
-          if (!inOpen[neighborIdx]) {
-            openSet.push(neighborIdx);
-            inOpen[neighborIdx] = 1;
-          }
+          heapPushOrDecrease(neighborIdx);
         }
       }
     }

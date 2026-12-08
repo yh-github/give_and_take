@@ -19,7 +19,7 @@ export interface CaveVisibilityProps {
   alwaysLitPolygons?: ReadonlyArray<{ points: string; fill: string }>;
 }
 
-const CaveVisibility = ({
+const CaveVisibility = React.memo(({
   heroPos,
   polygon,
   extraLightPolygons = [],
@@ -37,7 +37,7 @@ const CaveVisibility = ({
 }: CaveVisibilityProps) => {
   const {
     radius = 50,
-    blur = 0.45,
+    blur: _blur = 0.45,
     darknessColor = '#080604',
     darknessOpacity = 0.95,
     ambientColor = '#ffaa3c',
@@ -69,21 +69,18 @@ const CaveVisibility = ({
   
   return (
     <svg 
-      className="absolute left-0 top-0 w-full pointer-events-none z-[150] will-change-transform" 
+      className="absolute left-0 top-0 w-full pointer-events-none z-[150]" 
       style={{ height: `${heightPct}%` }}
       viewBox={`0 0 ${effectiveWidth} ${totalHeight}`} 
       preserveAspectRatio="none"
     >
       <defs>
-        <filter id="visibilityBlur">
-          <feGaussianBlur stdDeviation={blur} />
-        </filter>
-        
         {/* Transparent black-opacity gradients let multiple light sources overlap without dark halos */}
         <radialGradient id="torchMaskGrad" cx={heroPos.x} cy={scaledHeroY} gradientUnits="userSpaceOnUse" r={currentRadius}>
           <stop offset="0%" stopColor="black" stopOpacity="1" />
-          <stop offset="62%" stopColor="black" stopOpacity="1" />
-          <stop offset="85%" stopColor="black" stopOpacity="0.65" />
+          <stop offset="56%" stopColor="black" stopOpacity="1" />
+          <stop offset="78%" stopColor="black" stopOpacity="0.62" />
+          <stop offset="91%" stopColor="black" stopOpacity="0.22" />
           <stop offset="100%" stopColor="black" stopOpacity="0" />
         </radialGradient>
 
@@ -97,8 +94,9 @@ const CaveVisibility = ({
             r={Math.max(8, src.radius + flicker * 0.65)}
           >
             <stop offset="0%" stopColor="black" stopOpacity="1" />
-            <stop offset="60%" stopColor="black" stopOpacity="1" />
-            <stop offset="84%" stopColor="black" stopOpacity="0.65" />
+            <stop offset="56%" stopColor="black" stopOpacity="1" />
+            <stop offset="78%" stopColor="black" stopOpacity="0.62" />
+            <stop offset="91%" stopColor="black" stopOpacity="0.22" />
             <stop offset="100%" stopColor="black" stopOpacity="0" />
           </radialGradient>
         ))}
@@ -115,13 +113,12 @@ const CaveVisibility = ({
               {/* Outside sunken hull: light ambient deep-water veil so exterior matches Under the Sea */}
               <rect x="0" y="0" width={effectiveWidth} height={totalHeight} fill="#242424" />
               {/* Flooded ship hull interior: murky darkness */}
-              <polygon points={hullDarknessPolygon} fill="white" filter="url(#visibilityBlur)" />
+              <polygon points={hullDarknessPolygon} fill="white" />
               {alwaysLitPolygons.map((poly, idx) => (
                 <polygon
                   key={`always-lit-${idx}`}
                   points={poly.points}
                   fill={poly.fill}
-                  filter="url(#visibilityBlur)"
                 />
               ))}
             </>
@@ -152,7 +149,6 @@ const CaveVisibility = ({
                 key={`extra-mask-${src.id}-${idx}`}
                 points={src.pointsString}
                 fill={`url(#extraLightGrad_${idx})`}
-                filter="url(#visibilityBlur)"
               />
             ) : null
           ))}
@@ -161,7 +157,6 @@ const CaveVisibility = ({
             <polygon 
               points={pointsString} 
               fill="url(#torchMaskGrad)" 
-              filter="url(#visibilityBlur)"
             />
           )}
         </mask>
@@ -194,11 +189,10 @@ const CaveVisibility = ({
           points={pointsString} 
           fill={ambientColor}
           fillOpacity={ambientOpacity}
-          className={flickerIntensity > 0 ? 'animate-torch-flicker' : ''}
         />
       )}
     </svg>
   );
-};
+});
 
 export default CaveVisibility;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
 import { DROWNING_RETURN_DELAY_MS, LANTERNFISH_WILD_LIGHT_RADIUS } from '../constants.ts';
 import {
   canDirectGrabFish,
@@ -164,6 +164,7 @@ export interface WorldViewportProps {
   isDrowning: boolean;
   isDrowningAscending?: boolean;
   isSwimmingToSurface?: boolean;
+  isMidMultiWaypoint?: boolean;
   heroFace: string;
   isAnimatingLoot: boolean;
   isHeavyUnderwater?: boolean;
@@ -207,7 +208,7 @@ interface SchoolFishSpriteProps {
   onClick: (e: MouseEvent, fish: SchoolFishState) => void;
 }
 
-function SchoolFishSprite({
+const SchoolFishSprite = memo(function SchoolFishSprite({
   fish,
   level,
   heroPos,
@@ -224,23 +225,42 @@ function SchoolFishSprite({
   const bodyRef = useRef<HTMLSpanElement | null>(null);
   const glowRef = useRef<HTMLDivElement | null>(null);
   const grabRingRef = useRef<HTMLDivElement | null>(null);
+  const reticleSvgRef = useRef<SVGSVGElement | null>(null);
   const heroPosRef = useRef(heroPos);
   const isTransformedRef = useRef(isTransformed);
   heroPosRef.current = heroPos;
   isTransformedRef.current = isTransformed;
 
-  const initNow = Date.now();
-  const initPos = getSchoolFishPosition(fish, initNow);
-  const initFacingRight = isSchoolFishFacingRight(fish, initNow);
-  const initGlowOpacity = getLanternfishGlowOpacity(level, initPos);
-  const initHidden = isSchoolFishExpired(fish, initNow, 0);
+  const initSnapshot = useMemo(() => {
+    const initNow = Date.now();
+    const pos = getSchoolFishPosition(fish, initNow);
+    return {
+      now: initNow,
+      pos,
+      facingRight: isSchoolFishFacingRight(fish, initNow),
+      glowOpacity: getLanternfishGlowOpacity(level, pos),
+      hidden: isSchoolFishExpired(fish, initNow, 0)
+    };
+  }, [fish, level]);
+
+  const initPos = initSnapshot.pos;
+  const initFacingRight = initSnapshot.facingRight;
+  const initGlowOpacity = initSnapshot.glowOpacity;
+  const initHidden = initSnapshot.hidden;
+  const initTopPct = toCssY(initPos.y);
   const initGrabbable =
-    showFishGrabHint && !fish.isSpooked && canDirectGrabFish(fish, heroPos, initNow, isTransformed);
+    showFishGrabHint && !fish.isSpooked && canDirectGrabFish(fish, heroPos, initSnapshot.now, isTransformed);
 
   useEffect(() => {
     if (typeof requestAnimationFrame !== 'function') return;
     let rafId = 0;
     let cancelled = false;
+    let lastFacingRight: boolean | null = initFacingRight;
+    let lastGlowOpacity = initGlowOpacity;
+    let lastCanGrab: boolean | null = initGrabbable;
+    let lastTopPct = initTopPct;
+    let lastTransform = '';
+
     const tick = () => {
       if (cancelled) return;
       const el = spriteRef.current;
@@ -251,32 +271,59 @@ function SchoolFishSprite({
           return;
         }
         const pos = getSchoolFishPosition(fish, now);
-        el.style.top = `${toCssY(pos.y)}%`;
         if (useIsotropic) {
-          el.style.left = `${toCssX(pos.x)}%`;
-          el.style.transform = 'translate3d(0, -50%, 0)';
+          const dx = pos.x - initPos.x;
+          const dy = pos.y - initPos.y;
+          const nextTransform = `translate3d(${dx.toFixed(2)}cqw, calc(-50% + ${dy.toFixed(2)}cqw), 0)`;
+          if (nextTransform !== lastTransform) {
+            lastTransform = nextTransform;
+            el.style.transform = nextTransform;
+          }
         } else {
-          el.style.transform = `translate3d(${pos.x}cqw, -50%, 0)`;
+          const nextTopPct = toCssY(pos.y);
+          if (Math.abs(nextTopPct - lastTopPct) >= 0.08) {
+            lastTopPct = nextTopPct;
+            el.style.top = `${nextTopPct.toFixed(2)}%`;
+          }
+          const nextTransform = `translate3d(${pos.x.toFixed(2)}cqw, -50%, 0)`;
+          if (nextTransform !== lastTransform) {
+            lastTransform = nextTransform;
+            el.style.transform = nextTransform;
+          }
         }
         if (glowRef.current) {
-          glowRef.current.style.opacity = String(getLanternfishGlowOpacity(level, pos));
+          const nextGlow = getLanternfishGlowOpacity(level, pos);
+          if (Math.abs(nextGlow - lastGlowOpacity) >= 0.02) {
+            lastGlowOpacity = nextGlow;
+            glowRef.current.style.opacity = String(nextGlow);
+          }
         }
         const facingRight = isSchoolFishFacingRight(fish, now);
-        if (bodyRef.current) {
-          bodyRef.current.style.transform = facingRight ? 'scaleX(-1)' : 'scaleX(1)';
-          bodyRef.current.setAttribute('data-facing-right', facingRight ? 'true' : 'false');
-        }
-        if (wakeRef.current) {
-          wakeRef.current.style.order = facingRight ? '-1' : '1';
-          wakeRef.current.style.marginRight = facingRight ? '0.25rem' : '0';
-          wakeRef.current.style.marginLeft = facingRight ? '0' : '0.25rem';
+        if (facingRight !== lastFacingRight) {
+          lastFacingRight = facingRight;
+          if (bodyRef.current) {
+            bodyRef.current.style.transform = facingRight ? 'scaleX(-1)' : 'scaleX(1)';
+            bodyRef.current.setAttribute('data-facing-right', facingRight ? 'true' : 'false');
+          }
+          if (wakeRef.current) {
+            wakeRef.current.style.order = facingRight ? '-1' : '1';
+            wakeRef.current.style.marginRight = facingRight ? '0.25rem' : '0';
+            wakeRef.current.style.marginLeft = facingRight ? '0' : '0.25rem';
+          }
         }
         if (grabRingRef.current) {
           const canGrabNow =
             showFishGrabHint &&
             !fish.isSpooked &&
             canDirectGrabFish(fish, heroPosRef.current, now, isTransformedRef.current);
-          grabRingRef.current.style.opacity = canGrabNow ? '1' : '0';
+          if (canGrabNow !== lastCanGrab) {
+            lastCanGrab = canGrabNow;
+            grabRingRef.current.style.opacity = canGrabNow ? '1' : '0';
+            grabRingRef.current.style.visibility = canGrabNow ? 'visible' : 'hidden';
+            if (reticleSvgRef.current) {
+              reticleSvgRef.current.style.animationPlayState = canGrabNow ? 'running' : 'paused';
+            }
+          }
         }
       }
       rafId = requestAnimationFrame(tick);
@@ -288,7 +335,7 @@ function SchoolFishSprite({
         cancelAnimationFrame(rafId);
       }
     };
-  }, [fish, level, showFishGrabHint, toCssX, toCssY, useIsotropic]);
+  }, [fish, level, showFishGrabHint, toCssX, toCssY, useIsotropic, initPos, initTopPct, initFacingRight, initGlowOpacity, initGrabbable]);
 
   return (
     <div
@@ -296,9 +343,9 @@ function SchoolFishSprite({
       data-testid={`school-fish-${fish.type}`}
       data-spooked={fish.isSpooked ? 'true' : 'false'}
       onClick={(e) => onClick(e, fish)}
-      className="absolute cursor-pointer drop-shadow-md"
+      className="absolute cursor-pointer"
       style={{
-        top: `${toCssY(initPos.y)}%`,
+        top: `${initTopPct}%`,
         left: useIsotropic ? `${toCssX(initPos.x)}%` : '0%',
         zIndex: fish.type === 'blowfish' ? 102 : 45,
         visibility: initHidden ? 'hidden' : 'visible',
@@ -328,11 +375,16 @@ function SchoolFishSprite({
               data-testid="fish-grabbable-ring"
               aria-hidden="true"
               className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-14 h-14 pointer-events-none transition-opacity duration-200"
-              style={{ opacity: initGrabbable ? 1 : 0 }}
+              style={{
+                opacity: initGrabbable ? 1 : 0,
+                visibility: initGrabbable ? 'visible' : 'hidden'
+              }}
             >
               <svg
+                ref={reticleSvgRef}
                 viewBox="0 0 56 56"
-                className="w-full h-full animate-fish-reticle-spin drop-shadow-[0_0_6px_rgba(251,191,36,0.75)]"
+                className="w-full h-full animate-fish-reticle-spin"
+                style={{ animationPlayState: initGrabbable ? 'running' : 'paused' }}
               >
                 <circle
                   cx="28"
@@ -362,8 +414,7 @@ function SchoolFishSprite({
                 height: `${LANTERNFISH_WILD_LIGHT_RADIUS * 2}cqw`,
                 opacity: initGlowOpacity,
                 background:
-                  'radial-gradient(circle, rgba(254,240,138,0.68) 0%, rgba(103,232,249,0.40) 48%, rgba(34,211,238,0.16) 78%, rgba(34,211,238,0) 100%)',
-                boxShadow: '0 0 24px rgba(103,232,249,0.42)'
+                  'radial-gradient(circle, rgba(254,240,138,0.74) 0%, rgba(103,232,249,0.44) 50%, rgba(34,211,238,0.18) 78%, rgba(34,211,238,0) 100%)'
               }}
             />
           )}
@@ -371,7 +422,7 @@ function SchoolFishSprite({
             ref={bodyRef}
             data-testid={`school-fish-body-${fish.type}`}
             data-facing-right={initFacingRight ? 'true' : 'false'}
-            className={`text-4xl inline-flex items-center justify-center ${fish.type === 'blowfish' ? 'drop-shadow-[0_0_10px_rgba(254,240,138,0.65)]' : ''}`}
+            className="text-4xl inline-flex items-center justify-center"
             style={{ transform: initFacingRight ? 'scaleX(-1)' : 'scaleX(1)' }}
           >
             <SpriteIcon id={fish.type} emoji={emoji} />
@@ -388,7 +439,7 @@ function SchoolFishSprite({
       </div>
     </div>
   );
-}
+});
 
 export function WorldViewport({
   innerMapRef,
@@ -478,6 +529,7 @@ export function WorldViewport({
   isDrowning,
   isDrowningAscending = false,
   isSwimmingToSurface = false,
+  isMidMultiWaypoint = false,
   heroFace,
   isAnimatingLoot,
   isHeavyUnderwater = false,
@@ -498,7 +550,9 @@ export function WorldViewport({
       ? 'transition-transform ease-linear'
       : isSwimmingToSurface
         ? 'transition-transform ease-in-out'
-        : 'transition-transform ease-out';
+        : isMidMultiWaypoint
+          ? 'transition-transform ease-linear'
+          : 'transition-transform ease-out';
 
   const useIsotropic = Boolean(level.mechanics.useIsotropicCoords && puzzle?.geometry);
   const worldWidth = (useIsotropic && puzzle?.geometry?.worldWidth)
@@ -510,8 +564,8 @@ export function WorldViewport({
         ? 100 * level.mechanics.yScaleOverride
         : (level.mechanics.screens || 1) * 100);
   const yScale = useIsotropic ? 1 : (level.mechanics.yScaleOverride ?? (level.mechanics.screens || 1));
-  const toCssX = (x: number): number => (useIsotropic ? (x / worldWidth) * 100 : x);
-  const toCssY = (y: number): number => (useIsotropic ? (y / worldHeight) * 100 : y);
+  const toCssX = useCallback((x: number): number => (useIsotropic ? (x / worldWidth) * 100 : x), [useIsotropic, worldWidth]);
+  const toCssY = useCallback((y: number): number => (useIsotropic ? (y / worldHeight) * 100 : y), [useIsotropic, worldHeight]);
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
   const chestConfig = getCampChestConfig(level);
   const chestTheme = CHEST_THEME_STYLES[chestConfig.theme];
@@ -638,9 +692,11 @@ export function WorldViewport({
                 ? `${DROWNING_RETURN_DELAY_MS}ms`
                 : isSwimmingToSurface
                   ? (playerTransitionDuration || '1600ms')
-                  : isHeavyUnderwater
-                    ? '1100ms'
-                    : '500ms'
+                  : (isAnimatingLoot && playerTransitionDuration && (useIsotropic || level.id === 'shipwreck'))
+                    ? playerTransitionDuration
+                    : isHeavyUnderwater
+                      ? '1100ms'
+                      : '500ms'
             }
           : {})
       }}

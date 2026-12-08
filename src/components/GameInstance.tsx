@@ -315,6 +315,10 @@ export function GameInstance({
   const [exploredEntityIds, setExploredEntityIds] = useState<string[]>(() => savedState?.exploredEntityIds || []);
   const [exploredBrazierIds, setExploredBrazierIds] = useState<string[]>(() => savedState?.exploredBrazierIds || []);
   const lastExploredSampleRef = useRef<{ x: number; y: number; defLen: number; radius: number } | null>(null);
+  const exploredSampleAnchorsRef = useRef<Array<{ x: number; y: number; radius: number; defLen: number }>>([]);
+  const needsExploredSeedFromSaveRef = useRef(
+    Boolean(savedState && (!savedState.exploredPolygons || savedState.exploredPolygons.length === 0) && (savedState.pathHistory?.length || 0) > 1)
+  );
   const [selectedItemTypes, setSelectedItemTypes] = useState<string[]>([]);
   const [pathHistory, setPathHistory] = useState<PathHistoryPoint[]>(() => savedState?.pathHistory || [{ ...level.campPos, zone: 1 }]);
   const [historyStack, setHistoryStack] = useState<GameHistoryEntry[]>(() => hydrateHistoryStack(savedState?.historyStack, maxAir));
@@ -345,6 +349,7 @@ export function GameInstance({
   const [heroBubbleBursts, setHeroBubbleBursts] = useState<HeroBubbleBurst[]>([]);
   const [waterSplashes, setWaterSplashes] = useState<WaterSplashState[]>([]);
   const [moveDurationMs, setMoveDurationMs] = useState(300);
+  const [isMidMultiWaypoint, setIsMidMultiWaypoint] = useState(false);
 
   const resolvedDeepCaveSettings: DeepCaveSettings = useMemo(() => {
     if (level.id !== 'deep_cave') return DEFAULT_DEEP_CAVE_SETTINGS;
@@ -534,6 +539,7 @@ export function GameInstance({
       drowningRafRef.current = 0;
     }
     walkSessionRef.current += 1;
+    setIsMidMultiWaypoint(false);
   }, []);
 
   useEffect(() => {
@@ -618,7 +624,10 @@ export function GameInstance({
     return getVisibilityPolygon(pPos, obstacleSegments, activeTorchRadius, yScale);
   }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, activeTorchRadius, yScale]);
 
-  const extraLightSources = useMemo(() => {
+  const curHeroPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
+  const isHeroInUpperBow = level.id === 'shipwreck_v2' && Boolean(curHeroPos && curHeroPos.y <= 220);
+
+  const staticExtraLightSources = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return [];
     const sources: Array<{ id: string; x: number; y: number; radius: number; ambientColor?: string }> = [];
     if (level.mechanics.isCaveType) {
@@ -643,7 +652,6 @@ export function GameInstance({
       }
     }
     if (level.id === 'shipwreck_v2') {
-      const curPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
       sources.push(
         {
           id: 'stern_breach_sunlight',
@@ -667,7 +675,7 @@ export function GameInstance({
           ambientColor: '#0ea5e9'
         }
       );
-      if (!isTransformed || (curPos && curPos.y <= 220)) {
+      if (!isTransformed || isHeroInUpperBow) {
         sources.push({
           id: 'bow_air_pocket',
           x: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.x,
@@ -676,22 +684,36 @@ export function GameInstance({
           ambientColor: '#fde68a'
         });
       }
-      wildLightSources.forEach((wl, idx) => {
-        sources.push({
-          id: `wild_lantern_${idx}`,
-          x: wl.x,
-          y: wl.y,
-          radius: LANTERNFISH_WILD_LIGHT_RADIUS + 12,
-          ambientColor: '#67e8f9'
-        });
-      });
     }
     return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers, wildLightSources, isTransformed, tempPlayerPos, pathHistory]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.mechanics.isCaveType, level.id, effectiveCampPos, litBraziers, isTransformed, isHeroInUpperBow]);
 
-  const extraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || extraLightSources.length === 0) return [];
-    return extraLightSources.map(src => ({
+  const wildExtraLightSources = useMemo(() => {
+    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || level.id !== 'shipwreck_v2') {
+      return [];
+    }
+    const sources: Array<{ id: string; x: number; y: number; radius: number; ambientColor?: string }> = [];
+    wildLightSources.forEach((wl, idx) => {
+      if (wl.x < -12) return;
+      sources.push({
+        id: `wild_lantern_${idx}`,
+        x: wl.x,
+        y: wl.y,
+        radius: LANTERNFISH_WILD_LIGHT_RADIUS + 12,
+        ambientColor: '#67e8f9'
+      });
+    });
+    return sources;
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, wildLightSources]);
+
+  const extraLightSources = useMemo(
+    () => (wildExtraLightSources.length === 0 ? staticExtraLightSources : [...staticExtraLightSources, ...wildExtraLightSources]),
+    [staticExtraLightSources, wildExtraLightSources]
+  );
+
+  const staticExtraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
+    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || staticExtraLightSources.length === 0) return [];
+    return staticExtraLightSources.map(src => ({
       id: src.id,
       x: src.x,
       y: src.y,
@@ -699,7 +721,24 @@ export function GameInstance({
       ambientColor: src.ambientColor,
       polygon: getVisibilityPolygon({ x: src.x, y: src.y }, obstacleSegments, src.radius, yScale)
     }));
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources, obstacleSegments, yScale]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, staticExtraLightSources, obstacleSegments, yScale]);
+
+  const wildExtraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
+    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || wildExtraLightSources.length === 0) return [];
+    return wildExtraLightSources.map(src => ({
+      id: src.id,
+      x: src.x,
+      y: src.y,
+      radius: src.radius,
+      ambientColor: src.ambientColor,
+      polygon: getVisibilityPolygon({ x: src.x, y: src.y }, obstacleSegments, src.radius, yScale)
+    }));
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, wildExtraLightSources, obstacleSegments, yScale]);
+
+  const extraLightPolygons: ExtraLightPolygon[] = useMemo(
+    () => (wildExtraLightPolygons.length === 0 ? staticExtraLightPolygons : [...staticExtraLightPolygons, ...wildExtraLightPolygons]),
+    [staticExtraLightPolygons, wildExtraLightPolygons]
+  );
 
   const entityDetectRadius = (level.id === 'shipwreck_v2' && activeTorchRadius <= 0) ? 15 : activeTorchRadius;
 
@@ -785,9 +824,11 @@ export function GameInstance({
     const toPointsStr = (pts: ReadonlyArray<{ x: number; y: number }>) =>
       pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
-    // Seed explored polygons along saved pathHistory when hydrating a compact save or starting fresh
-    if (exploredPolygons.length === 0 && pathHistory.length > 1) {
+    // Seed explored polygons along saved pathHistory ONLY when hydrating a compact save
+    if (needsExploredSeedFromSaveRef.current) {
+      needsExploredSeedFromSaveRef.current = false;
       const seededPolys: string[] = [];
+      const seededAnchors: Array<{ x: number; y: number; radius: number; defLen: number }> = [];
       const seededEntities = new Set<string>(visibleEntitiesSet ? Array.from(visibleEntitiesSet) : []);
       const seededBraziers = new Set<string>(visibleBraziersSet ? Array.from(visibleBraziersSet) : []);
       let prevPt: Point2D | null = null;
@@ -795,7 +836,10 @@ export function GameInstance({
         if (prevPt && Math.hypot(wp.x - prevPt.x, (wp.y - prevPt.y) * yScale) < 6) continue;
         prevPt = wp;
         const wpPoly = getVisibilityPolygon(wp, obstacleSegments, activeTorchRadius, yScale);
-        if (wpPoly && wpPoly.length >= 3) seededPolys.push(toPointsStr(wpPoly));
+        if (wpPoly && wpPoly.length >= 3) {
+          seededPolys.push(toPointsStr(wpPoly));
+          seededAnchors.push({ x: wp.x, y: wp.y, radius: activeTorchRadius, defLen: defeated.length });
+        }
         const wpVis = computeVisibleEntitiesSet({
           puzzleEntities: puzzle.puzzleEntities,
           playerPos: wp,
@@ -810,26 +854,52 @@ export function GameInstance({
         wpVis.forEach(id => seededEntities.add(id));
       }
       const curStr = toPointsStr(polyPoints);
-      if (seededPolys[seededPolys.length - 1] !== curStr) seededPolys.push(curStr);
+      if (seededPolys[seededPolys.length - 1] !== curStr) {
+        seededPolys.push(curStr);
+        seededAnchors.push({ x: pPos.x, y: pPos.y, radius: activeTorchRadius, defLen: defeated.length });
+      }
       lastExploredSampleRef.current = { x: pPos.x, y: pPos.y, defLen: defeated.length, radius: activeTorchRadius };
-      setExploredPolygons(seededPolys);
+      exploredSampleAnchorsRef.current = seededAnchors.slice(-56);
+      setExploredPolygons(seededPolys.slice(-56));
       setExploredEntityIds(Array.from(seededEntities));
       setExploredBrazierIds(Array.from(seededBraziers));
       return;
     }
 
     const last = lastExploredSampleRef.current;
+    const minSampleDist = level.id === 'shipwreck_v2' ? 9 : 4.5;
+    const distFromLast = last ? Math.hypot(pPos.x - last.x, (pPos.y - last.y) * yScale) : Infinity;
     const shouldSamplePoly =
       exploredPolygons.length === 0 ||
       !last ||
-      Math.hypot(pPos.x - last.x, (pPos.y - last.y) * yScale) >= 3.5 ||
+      distFromLast >= minSampleDist ||
       defeated.length !== last.defLen ||
       activeTorchRadius !== last.radius;
 
     if (shouldSamplePoly) {
-      const nextStr = toPointsStr(polyPoints);
+      const alreadyCoveredByAnchor =
+        exploredPolygons.length > 0 &&
+        last &&
+        defeated.length === last.defLen &&
+        exploredSampleAnchorsRef.current.some(
+          (a) =>
+            a.defLen === defeated.length &&
+            a.radius >= activeTorchRadius &&
+            Math.hypot(pPos.x - a.x, (pPos.y - a.y) * yScale) < minSampleDist * 0.85
+        );
       lastExploredSampleRef.current = { x: pPos.x, y: pPos.y, defLen: defeated.length, radius: activeTorchRadius };
-      setExploredPolygons(prev => (prev[prev.length - 1] === nextStr ? prev : [...prev, nextStr]));
+      if (!alreadyCoveredByAnchor) {
+        const nextStr = toPointsStr(polyPoints);
+        exploredSampleAnchorsRef.current = [
+          ...exploredSampleAnchorsRef.current.slice(-55),
+          { x: pPos.x, y: pPos.y, radius: activeTorchRadius, defLen: defeated.length }
+        ];
+        setExploredPolygons(prev => {
+          if (prev[prev.length - 1] === nextStr) return prev;
+          const next = [...prev, nextStr];
+          return next.length > 56 ? next.slice(next.length - 56) : next;
+        });
+      }
     }
 
     if (visibleEntitiesSet && visibleEntitiesSet.size > 0) {
@@ -856,6 +926,20 @@ export function GameInstance({
     activeTorchRadius, yScale, obstacleSegments, level.id, level.mechanics.hasPickaxe,
     extraLightSources, visibleEntitiesSet, visibleBraziersSet, exploredPolygons.length
   ]);
+
+  const exploredPolygonPointsList = useMemo(
+    () =>
+      exploredPolygons.map((polyStr) =>
+        polyStr
+          .split(' ')
+          .map((pair) => {
+            const [px, py] = pair.split(',').map(Number);
+            return { x: px, y: py };
+          })
+          .filter((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y))
+      ),
+    [exploredPolygons]
+  );
 
   const effectiveVisibleEntitiesSet = useMemo(() => {
     if (caveDarknessMode === 'darkness' || !visibleEntitiesSet) return visibleEntitiesSet;
@@ -914,9 +998,15 @@ export function GameInstance({
       setDefeated(saved.defeated || []);
       setLitBraziers(saved.litBraziers ?? (level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []));
       lastExploredSampleRef.current = null;
+      exploredSampleAnchorsRef.current = [];
+      needsExploredSeedFromSaveRef.current = Boolean(
+        (!saved.exploredPolygons || saved.exploredPolygons.length === 0) &&
+          (saved.pathHistory?.length || 0) > 1
+      );
       setExploredPolygons(saved.exploredPolygons || []);
       setExploredEntityIds(saved.exploredEntityIds || []);
       setExploredBrazierIds(saved.exploredBrazierIds || []);
+      setIsMidMultiWaypoint(false);
       setHistoryStack(hydrateHistoryStack(saved.historyStack, maxAir));
       setCampItems(saved.campItems || []);
       setBuriedEntities(saved.buriedEntities || []);
@@ -988,9 +1078,12 @@ export function GameInstance({
       setDefeated([]);
       setLitBraziers(level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []);
       lastExploredSampleRef.current = null;
+      exploredSampleAnchorsRef.current = [];
+      needsExploredSeedFromSaveRef.current = false;
       setExploredPolygons([]);
       setExploredEntityIds([]);
       setExploredBrazierIds([]);
+      setIsMidMultiWaypoint(false);
       setHistoryStack([]);
       setCampItems([]);
       setBuriedEntities([]);
@@ -1486,14 +1579,17 @@ export function GameInstance({
     const sessionId = ++walkSessionRef.current;
 
     for (let i = 0; i < waypoints.length; i++) {
-      if (walkSessionRef.current !== sessionId) return false;
+      if (walkSessionRef.current !== sessionId) {
+        setIsMidMultiWaypoint(false);
+        return false;
+      }
       const wp = waypoints[i];
       const dx = wp.x - lastP.x;
       const dy = wp.y - lastP.y;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const stepRate = level.id === 'shipwreck_v2' ? 22 : (useIsotropic ? 14 : 35);
-      const minStepMs = level.id === 'shipwreck_v2' ? 240 : (useIsotropic ? 180 : 250);
-      const maxStepMs = level.id === 'shipwreck_v2' ? 950 : 800;
+      const stepRate = level.id === 'shipwreck_v2' ? 15 : (useIsotropic ? 14 : 35);
+      const minStepMs = level.id === 'shipwreck_v2' ? 180 : (useIsotropic ? 180 : 250);
+      const maxStepMs = level.id === 'shipwreck_v2' ? 720 : 800;
       const baseDuration = level.id === 'ninja_garden'
         ? computeGardenWalkDurationMs(lastP, wp, GARDEN_SCREENS)
         : Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
@@ -1501,6 +1597,9 @@ export function GameInstance({
 
       maybeTriggerWaterSplash(lastP, wp);
 
+      if (waypoints.length > 1) {
+        setIsMidMultiWaypoint(i < waypoints.length - 1);
+      }
       setMoveDurationMs(duration);
       setPathHistory(prev => [...prev, wp]);
       lastP = wp;
@@ -1508,6 +1607,7 @@ export function GameInstance({
       await new Promise<void>(r => scheduleTimeout(r, duration));
     }
 
+    setIsMidMultiWaypoint(false);
     if (walkSessionRef.current !== sessionId) return false;
     return true;
   }, [level, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
@@ -1798,6 +1898,9 @@ export function GameInstance({
       setWildLightSources((prev) => (prev.length === 0 ? prev : []));
       return;
     }
+    const isSw2 = level.id === 'shipwreck_v2';
+    const syncIntervalMs = isSw2 ? 220 : LANTERNFISH_LIGHT_SYNC_MS;
+    const moveThreshold = isSw2 ? 1.8 : 0.6;
     const updateLights = () => {
       const now = Date.now();
       const activeFish = schoolsOfFishRef.current.filter((f) => !isSchoolFishExpired(f, now));
@@ -1805,13 +1908,14 @@ export function GameInstance({
         schoolsOfFishRef.current = activeFish;
         setSchoolsOfFish(activeFish);
       }
-      const next = activeFish
+      const nextRaw = activeFish
         .filter((f) => f.type === 'blowfish')
         .map((f) => getSchoolFishPosition(f, now));
+      const next = isSw2 ? nextRaw.filter((p) => p.x >= -14) : nextRaw;
       setWildLightSources((prev) => {
         if (
           prev.length === next.length &&
-          prev.every((p, idx) => Math.hypot(p.x - next[idx].x, p.y - next[idx].y) < 0.6)
+          prev.every((p, idx) => Math.hypot(p.x - next[idx].x, p.y - next[idx].y) < moveThreshold)
         ) {
           return prev;
         }
@@ -1819,9 +1923,9 @@ export function GameInstance({
       });
     };
     updateLights();
-    const timer = setInterval(updateLights, LANTERNFISH_LIGHT_SYNC_MS);
+    const timer = setInterval(updateLights, syncIntervalMs);
     return () => clearInterval(timer);
-  }, [hasActiveLanternfish]);
+  }, [hasActiveLanternfish, level.id]);
 
   useEffect(() => {
     if (level.id !== 'underwater' || !puzzle) return;
@@ -1966,6 +2070,8 @@ export function GameInstance({
     setUnlockedZones(prevState.unlockedZones); setCampItems(prevState.campItems || []);
     setBuriedEntities(prevState.buriedEntities || []); setLitBraziers(prevState.litBraziers || []);
     lastExploredSampleRef.current = null;
+    exploredSampleAnchorsRef.current = [];
+    needsExploredSeedFromSaveRef.current = false;
     setExploredPolygons(prevState.exploredPolygons || []);
     setExploredEntityIds(prevState.exploredEntityIds || []);
     setExploredBrazierIds(prevState.exploredBrazierIds || []);
@@ -2036,6 +2142,8 @@ export function GameInstance({
     setDefeated([]);
     setLitBraziers(level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []);
     lastExploredSampleRef.current = null;
+    exploredSampleAnchorsRef.current = [];
+    needsExploredSeedFromSaveRef.current = false;
     setExploredPolygons([]);
     setExploredEntityIds([]);
     setExploredBrazierIds([]);
@@ -2176,9 +2284,9 @@ export function GameInstance({
     lightingSettings, debugMode, inkFogEntities, gameMode, campaignNodeId, campaignDifficulty
   ]);
 
-  // Auto-save whenever game state updates
+  // Auto-save whenever game state updates (deferred during active multi-waypoint movement)
   useEffect(() => {
-    if (!puzzle || isVictorious || isDemonstrating || generationFailed) return;
+    if (!puzzle || isVictorious || isDemonstrating || generationFailed || isAnimatingLoot) return;
     const hasProgress = Boolean(
       savedState ||
       historyStack.length > 0 ||
@@ -2205,7 +2313,7 @@ export function GameInstance({
     level.id, puzzle, inventory, unlockedZones, defeated, pathHistory, historyStack,
     campItems, buriedEntities, litBraziers, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
     envItemState, dolphinState, dolphinYPos, lightingSettings, debugMode,
-    isVictorious, isDemonstrating, generationFailed, getGameStatePayload,
+    isVictorious, isDemonstrating, isAnimatingLoot, generationFailed, getGameStatePayload,
     savedState
   ]);
 
@@ -3868,16 +3976,9 @@ export function GameInstance({
         const inCurrentLight =
           Boolean(polyPoints && isPointInVisibilityPolygon(testPt, polyPoints)) ||
           extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
-        const inExploredFog = exploredPolygons.some((polyStr) => {
-          const pts = polyStr
-            .split(' ')
-            .map((pair) => {
-              const [px, py] = pair.split(',').map(Number);
-              return { x: px, y: py };
-            })
-            .filter((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y));
-          return pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts);
-        });
+        const inExploredFog = exploredPolygonPointsList.some((pts) => (
+          pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts)
+        ));
         const nearAndClear = Boolean(
           curPos &&
           Math.hypot(targetX - curPos.x, targetY - curPos.y) <= 26 &&
@@ -4028,7 +4129,7 @@ export function GameInstance({
     else setSelectedItemTypes(prev => [...prev, itemId]);
   };
 
-  const getCustomEntityMovement = (ent: PuzzleEntity): CustomEntityMovement | null => {
+  const getCustomEntityMovement = useCallback((ent: PuzzleEntity): CustomEntityMovement | null => {
     if (level.id === 'shipwreck_v2' && ent.id === 'marooned_spirit' && defeated.includes('marooned_spirit')) {
       return {
         x: SHIPWRECK_V2_GHOST_FREED_POS.x,
@@ -4078,7 +4179,15 @@ export function GameInstance({
       return { x: ent.x || 50, y: ent.y || 22, rotate: 0, flip: false, isActiveMotion: false };
     }
     return null;
-  };
+  }, [level.id, defeated, transformCinematic, witchCameoActive, dolphinYPos]);
+
+  const handleInteractRef = useRef<((entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => void) | null>(null);
+  const handleInteractStable = useCallback(
+    (entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => {
+      handleInteractRef.current?.(entity, e, segmentIndex);
+    },
+    []
+  );
 
   const handleLightBrazier = async (brazier: CaveBrazier, e: MouseEvent) => {
     e.stopPropagation();
@@ -4935,6 +5044,7 @@ export function GameInstance({
       handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
     }
   };
+  handleInteractRef.current = handleInteract;
 
   if (generationFailed) {
     return (
@@ -5040,7 +5150,7 @@ export function GameInstance({
     return `${vpX.toFixed(1)}% ${vpY.toFixed(1)}%`;
   };
 
-  const playerTransition = (attachedEntityId || isDrowningAscending) ? 'transition-none' : 'ease-out';
+  const playerTransition = (attachedEntityId || isDrowningAscending) ? 'transition-none' : isMidMultiWaypoint ? 'ease-linear' : 'ease-out';
   const playerTransitionDuration = (attachedEntityId || isDrowningAscending) ? '0ms' : `${moveDurationMs}ms`;
 
   let playerVisualX = drowningFloatPos ? drowningFloatPos.x : displayPlayerPos.x;
@@ -5379,7 +5489,7 @@ export function GameInstance({
               showFishGrabHint={targetSteps < SEA_PRESETS.expert.targetSteps}
               isMagicAnimating={isMagicAnimating}
               getCustomEntityMovement={getCustomEntityMovement}
-              handleInteract={handleInteract}
+              handleInteract={handleInteractStable}
               playerVisualX={playerVisualX}
               playerVisualY={playerVisualY}
               playerRotation={playerRotation}
@@ -5392,6 +5502,7 @@ export function GameInstance({
               isDrowning={isDrowning}
               isDrowningAscending={isDrowningAscending}
               isSwimmingToSurface={isSwimmingToSurface}
+              isMidMultiWaypoint={isMidMultiWaypoint}
               heroFace={heroFace}
               isAnimatingLoot={isAnimatingLoot}
               isHeavyUnderwater={isHeavyUnderwater}

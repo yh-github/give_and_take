@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { getLanternfishGlowOpacity } from '../logic/underwater.ts';
 import type { CSSCustomProperties, FishReachCueState, LevelDefinition } from '../types/index.ts';
 
@@ -25,7 +25,7 @@ export interface HeroProps {
   fishReachCue?: FishReachCueState | null;
 }
 
-export function Hero({
+export const Hero = memo(function Hero({
   playerVisualX,
   playerVisualY,
   playerVisualXPct = null,
@@ -54,7 +54,7 @@ export function Hero({
   return (
     <div 
       data-testid={isDrowning ? 'drowned-hero' : undefined}
-      className={`absolute transform transition-all ${playerTransition} pointer-events-none flex items-center justify-center ${playerScale} ${playerFilter}`} 
+      className={`absolute transform transition-[left,top,transform,opacity] ${playerTransition} pointer-events-none flex items-center justify-center ${playerScale} ${playerFilter}`} 
       style={{ 
         left: `${playerVisualXPct ?? playerVisualX}%`, 
         top: `${playerVisualYPct ?? playerVisualY}%`,  
@@ -93,14 +93,13 @@ export function Hero({
             data-testid="hero-lantern-glow"
             data-light-stacks={lanternfishLightCount}
             aria-hidden="true"
-            className="absolute rounded-full border border-cyan-200/20 pointer-events-none transition-all duration-500 -z-10"
+            className="absolute rounded-full border border-cyan-200/20 pointer-events-none transition-opacity duration-300 -z-10"
             style={{
               width: `${24 + lanternfishLightCount * 12}cqw`,
               height: `${24 + lanternfishLightCount * 12}cqw`,
               opacity: heroGlowOpacity,
               background:
-                'radial-gradient(circle, rgba(254,240,138,0.56) 0%, rgba(103,232,249,0.34) 48%, rgba(34,211,238,0.12) 78%, rgba(34,211,238,0) 100%)',
-              boxShadow: `0 0 ${16 + lanternfishLightCount * 8}px rgba(103,232,249,0.5)`
+                'radial-gradient(circle, rgba(254,240,138,0.62) 0%, rgba(103,232,249,0.38) 50%, rgba(34,211,238,0.14) 78%, rgba(34,211,238,0) 100%)'
             }}
           />
         )}
@@ -197,6 +196,6 @@ export function Hero({
       </div>
     </div>
   );
-}
+});
 
 export default Hero;

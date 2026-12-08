@@ -1,4 +1,4 @@
-import React, { type ReactNode } from 'react';
+import React, { memo, type ReactNode } from 'react';
 import { SpriteIcon, SvgEmbeddedSprite } from '../../components/sprites/SpriteIcon.tsx';
 import {
   AIR_POCKET_LEFT_X,
@@ -7,7 +7,8 @@ import {
   AIR_POCKET_Y
 } from '../shipwreck/geometry.ts';
 
-const AIR_POCKET_POINTS = AIR_POCKET_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
+const AIR_POCKET_SUBPATH = `${AIR_POCKET_POLYGON.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')} Z`;
+const WATER_OUTSIDE_AIR_POCKET_PATH = `M 0 0 H 100 V 100 H 0 Z ${AIR_POCKET_SUBPATH}`;
 
 export interface SeaWitchSVGProps {
   variant?: 'underwater' | 'shipwreck';
@@ -97,8 +98,7 @@ export const SeaWitchSVG = ({
               left: s.left,
               top: s.top,
               animationDelay: s.delay,
-              animationDuration: s.dur,
-              filter: `drop-shadow(0 0 4px ${isEmeraldReady ? 'rgba(52,211,153,0.9)' : 'rgba(192,132,252,0.9)'})`
+              animationDuration: s.dur
             }}
           >
             <path
@@ -406,7 +406,7 @@ export interface SeaWaterOverlayProps {
  * Shared foreground translucent water sheet, caustic light shafts, rising bubbles,
  * and animated waterline meniscus rendered IN FRONT of submerged entities (`z-[112]`).
  */
-export const SeaWaterOverlay = ({
+export const SeaWaterOverlay = memo(({
   variant,
   isTransformed = true
 }: SeaWaterOverlayProps) => {
@@ -505,10 +505,9 @@ export const SeaWaterOverlay = ({
         preserveAspectRatio="none"
       >
         <defs>
-          <mask id="swWaterOnlyMask">
-            <rect x="0" y="0" width="100" height="100" fill="white" />
-            <polygon points={AIR_POCKET_POINTS} fill="black" />
-          </mask>
+          <clipPath id="swWaterOnlyClip" clipRule="evenodd">
+            <path d={WATER_OUTSIDE_AIR_POCKET_PATH} />
+          </clipPath>
 
           <linearGradient id="swWaterSheet" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.14" />
@@ -522,9 +521,9 @@ export const SeaWaterOverlay = ({
           </linearGradient>
         </defs>
 
-        {/* Water Tint & Ambient Life Masked Strictly Outside Air Pocket */}
-        <g mask="url(#swWaterOnlyMask)">
-          <rect x="0" y="0" width="100" height="100" fill="url(#swWaterSheet)" />
+        {/* Water Tint & Ambient Life Clipped Strictly Outside Air Pocket */}
+        <path fillRule="evenodd" d={WATER_OUTSIDE_AIR_POCKET_PATH} fill="url(#swWaterSheet)" />
+        <g clipPath="url(#swWaterOnlyClip)">
           <polygon points="15,0 32,0 56,95 28,95" fill="url(#swCausticBand)" />
           <polygon points="52,0 64,0 82,90 60,90" fill="url(#swCausticBand)" />
 
@@ -614,7 +613,7 @@ export const SeaWaterOverlay = ({
       </div>
     </div>
   );
-};
+});
 
 export const UnderwaterWaterOverlay = () => <SeaWaterOverlay variant="underwater" />;
 

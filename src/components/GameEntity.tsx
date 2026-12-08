@@ -1,4 +1,4 @@
-import React, { Fragment, type CSSProperties, type MouseEvent } from 'react';
+import React, { Fragment, memo, type CSSProperties, type MouseEvent } from 'react';
 import { isEntityMurkyFar } from '../logic/underwater.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import {
@@ -90,7 +90,7 @@ export interface GameEntityProps {
   ninjaAdaptRatio?: number;
 }
 
-export function GameEntity({
+export const GameEntity = memo(function GameEntity({
   ent,
   puzzle,
   level,
@@ -879,6 +879,6 @@ export function GameEntity({
       </div>
     </div>
   );
-}
+});
 
 export default GameEntity;
