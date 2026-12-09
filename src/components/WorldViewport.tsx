@@ -675,7 +675,22 @@ export function WorldViewport({
       }
     }
     return { illuminatedIds, directLitIds, reflections, adaptRatio, foundIds: visibleFoundIds };
-  }, [level.id, ninjaGardenProps, puzzle]);
+  }, [
+    level.id,
+    puzzle,
+    ninjaGardenProps?.obstacleSegments,
+    ninjaGardenProps?.brazierPolygons,
+    ninjaGardenProps?.sweepPolygon,
+    ninjaGardenProps?.litBraziers,
+    ninjaGardenProps?.sweepActive,
+    ninjaGardenProps?.lightningActive,
+    ninjaGardenProps?.heroPos.x,
+    ninjaGardenProps?.heroPos.y,
+    ninjaGardenProps?.adaptationMoves,
+    ninjaGardenProps?.settings.adaptMoves,
+    ninjaGardenProps?.foundNinjaIds,
+    ninjaGardenProps?.walkOffs
+  ]);
 
   return (
     <div 

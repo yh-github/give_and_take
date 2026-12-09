@@ -70,8 +70,8 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
   },
   zen_cairn: {
     kind: 'image',
-    src: './sprites/zen_cairn.png',
-    alt: 'Zen Balance Cairn'
+    src: './sprites/moon_gate_open.png',
+    alt: 'Moon-Gate Portal'
   },
   moon_shard: {
     kind: 'image',
@@ -106,7 +106,7 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
   stone_token: {
     kind: 'image',
     src: './sprites/stone_token.png',
-    alt: 'Balancing Stone'
+    alt: 'Rune Keystone'
   }
 };
 

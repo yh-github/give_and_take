@@ -125,7 +125,7 @@ export const items: ItemDefinition[] = [
   { id: 'stone_seal', name: 'Carved Stone Seal', emoji: '🧱', isShiny: false },
   { id: 'shinobi_scroll', name: 'Shinobi Scroll', emoji: '📜', isShiny: false },
   { id: 'smoke_pouch', name: 'Smoke Pouch', emoji: '💨', isShiny: false },
-  { id: 'stone_token', name: 'Balancing Stone', emoji: '🪨', isShiny: false }
+  { id: 'stone_token', name: 'Rune Keystone', emoji: '🪨', isShiny: false }
 ];
 
 export const entities: EntityTemplate[] = [
@@ -138,32 +138,32 @@ export const entities: EntityTemplate[] = [
   },
   {
     id: 'shrine_monolith',
-    name: 'Runed Stone Obelisk',
-    emoji: '🗿',
+    name: 'Stone Kitsune',
+    emoji: '🦊',
     allowedReqs: ['stone_seal', 'shinobi_scroll', 'smoke_pouch']
   },
   {
     id: 'shrine_koi_basin',
-    name: 'Carved Koi Basin',
-    emoji: '🌊',
+    name: 'Stone Turtle Spirit',
+    emoji: '🐢',
     allowedReqs: ['stone_seal', 'smoke_pouch', 'moon_shard']
   },
   {
     id: 'shrine_lantern_altar',
-    name: 'Eternal Tōrō Altar',
-    emoji: '🏮',
+    name: 'Stone Golem Sentinel',
+    emoji: '🗿',
     allowedReqs: ['brass_mirror', 'gold_koban', 'shinobi_scroll']
   },
   {
     id: 'shrine_komainu',
-    name: 'Komainu Guardian Gate',
+    name: 'Stone Komainu',
     emoji: '🦁',
     allowedReqs: ['gold_koban', 'moon_shard', 'brass_mirror']
   },
   {
     id: 'zen_cairn',
-    name: 'Zen Balance Cairn',
-    emoji: '🪨',
+    name: 'Moon-Gate Portal',
+    emoji: '⛩️',
     spriteId: 'zen_cairn',
     allowedReqs: ['stone_token']
   }
@@ -175,31 +175,31 @@ export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 7.1 };
 export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
   {
     id: 'shrine_monolith',
-    name: 'Runed Stone Obelisk',
-    emoji: '🗿',
+    name: 'Stone Kitsune',
+    emoji: '🦊',
     zone: 1,
     x: 24,
     y: 81.3
   },
   {
     id: 'shrine_koi_basin',
-    name: 'Carved Koi Basin',
-    emoji: '🌊',
+    name: 'Stone Turtle Spirit',
+    emoji: '🐢',
     zone: 1,
     x: 50,
     y: 61.5
   },
   {
     id: 'shrine_lantern_altar',
-    name: 'Eternal Tōrō Altar',
-    emoji: '🏮',
+    name: 'Stone Golem Sentinel',
+    emoji: '🗿',
     zone: 2,
     x: 84,
     y: 34.6
   },
   {
     id: 'shrine_komainu',
-    name: 'Komainu Guardian Gate',
+    name: 'Stone Komainu',
     emoji: '🦁',
     zone: 2,
     x: 50,
@@ -249,9 +249,7 @@ export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
 ];
 
 export const DEFAULT_LIT_BRAZIERS: readonly string[] = [
-  'toro_pavilion',
-  'toro_gallery_mid',
-  'toro_summit_west'
+  'toro_pavilion'
 ];
 
 export const GARDEN_PROPS: readonly GardenPropSpec[] = [

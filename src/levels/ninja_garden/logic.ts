@@ -32,6 +32,7 @@ export interface NinjaVanishGhost {
   peekSide: PeekSide;
   isShadow: boolean;
   startedAt: number;
+  reason?: 'scatter' | 'light_flee';
 }
 
 export interface BrazierLightPolygon {
@@ -215,9 +216,9 @@ export function isPointIlluminatedForSparkle(
 }
 
 /**
- * Computes the current hide/peek/exposed state of a hidden ninja:
- * - Cover hiders (`behind`) duck completely whenever illuminated by persistent Tōrō light (`ducked`).
- * - Shadow hiders (`shadow`) are immediately exposed when hit by lit Tōrō or Quick Light Sweep (`exposed_light`).
+ * Computes the current hide/peek state of a hidden ninja:
+ * - Unified light-fleeing rule: ANY ninja caught inside direct Tōrō light or Quick Light Sweep
+ *   ducks/flees from the beam (`ducked`).
  * - In darkness, ninjas stay hidden during their quiet post-scatter cooldown (`hideUntilMs`), then
  *   alternate between concealed cover (`hidden`) and brief comic peeks (`peeking`).
  */
@@ -231,14 +232,7 @@ export function getNinjaPeekPhase(
   hiddenDurationMs = 2400,
   inSweepLight = false
 ): NinjaPeekPhase {
-  if (inSweepLight && spot.kind === 'shadow') {
-    return { state: 'exposed_light', progress: 1 };
-  }
-
-  if (inBrazierLight) {
-    if (spot.kind === 'shadow') {
-      return { state: 'exposed_light', progress: 1 };
-    }
+  if (inBrazierLight || inSweepLight) {
     return { state: 'ducked', progress: 0 };
   }
 
@@ -264,8 +258,7 @@ export function getNinjaPeekPhase(
 
 /**
  * Computes whether a hidden ninja at `spot` can currently be caught by clicking:
- * - `shadow` spots hit by lit Tōrō or Quick Light Sweep are immediately catchable (`exposed_light`).
- * - `behind` spots illuminated by Tōrō light duck behind cover and cannot be caught until turned OFF.
+ * - Ninjas illuminated by lit Tōrō light or Quick Light Sweep hide/flee and cannot be caught until dark.
  * - Unlit ninjas can be caught during their peek window once the player is dark-adapted.
  */
 export function isNinjaCatchableAtSpot(
@@ -278,10 +271,7 @@ export function isNinjaCatchableAtSpot(
   inSweepLight = false
 ): boolean {
   const inLight = isPointInBrazierLight(spot, brazierPolygons, screens);
-  if (spot.kind === 'shadow' && (inLight || inSweepLight)) {
-    return true;
-  }
-  if (spot.kind === 'behind' && inLight) {
+  if (inLight || inSweepLight) {
     return false;
   }
   return isPeekingNow && adaptationMoves >= requiredAdaptMoves;
@@ -445,9 +435,72 @@ export function pickNearbyMeditationPos(
 }
 
 /**
+ * Relocates any unfound ninjas caught inside `brazierPolygons` into unused unlit spots
+ * (preferring their current terrace) and emits dramatic `light_flee` smoke-bomb ghosts at their old spots.
+ */
+export function fleeNinjasFromLight(
+  unfoundNinjaIds: readonly string[],
+  currentSlotMap: Record<string, string>,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  seedKey: string | number,
+  screens: number = GARDEN_SCREENS
+): { fledIds: string[]; nextSlotMap: Record<string, string>; vanishGhosts: NinjaVanishGhost[] } {
+  const rng = createRNG(seedKey);
+  const nextSlotMap: Record<string, string> = { ...currentSlotMap };
+  const vanishGhosts: NinjaVanishGhost[] = [];
+  const fledIds: string[] = [];
+
+  const takenSpotIds = new Set<string>();
+  const exposedNinjas: Array<{ ninjaId: string; oldSpot: HidingSpotSpec }> = [];
+
+  for (const ninjaId of unfoundNinjaIds) {
+    const spotId = currentSlotMap[ninjaId];
+    const spot = HIDING_SPOTS.find(s => s.id === spotId);
+    if (!spot) continue;
+    if (isPointInBrazierLight(spot, brazierPolygons, screens)) {
+      exposedNinjas.push({ ninjaId, oldSpot: spot });
+    } else {
+      takenSpotIds.add(spot.id);
+    }
+  }
+
+  if (exposedNinjas.length === 0) {
+    return { fledIds, nextSlotMap, vanishGhosts };
+  }
+
+  const unlitPool = shuffle(
+    HIDING_SPOTS.filter(s => !isPointInBrazierLight(s, brazierPolygons, screens)),
+    rng
+  );
+  const now = Date.now();
+
+  for (const { ninjaId, oldSpot } of exposedNinjas) {
+    const candidate =
+      unlitPool.find(s => s.terrace === oldSpot.terrace && !takenSpotIds.has(s.id) && s.id !== oldSpot.id) ||
+      unlitPool.find(s => !takenSpotIds.has(s.id) && s.id !== oldSpot.id) ||
+      oldSpot;
+    takenSpotIds.add(candidate.id);
+    nextSlotMap[ninjaId] = candidate.id;
+    fledIds.push(ninjaId);
+    vanishGhosts.push({
+      id: ninjaId,
+      x: oldSpot.x,
+      y: oldSpot.y,
+      method: oldSpot.method,
+      peekSide: oldSpot.peekSide,
+      isShadow: oldSpot.kind === 'shadow',
+      startedAt: now,
+      reason: 'light_flee'
+    });
+  }
+
+  return { fledIds, nextSlotMap, vanishGhosts };
+}
+
+/**
  * Sleight-of-hand scatter:
- * - Reassigns unfound ninjas to unused spots **within their current terrace** (`spot.terrace`)
- *   whenever available, avoiding `excludeSpotIds` and lit shadow pools.
+ * - Reassigns unfound ninjas to unused unlit spots **within their current terrace** (`spot.terrace`)
+ *   whenever available, avoiding `excludeSpotIds` and lit Tōrō cones.
  * - Returns `vanishGhosts` at the **OLD** positions ("where they WERE") with NO destination lines.
  */
 export function scatterHiddenNinjas(
@@ -465,7 +518,7 @@ export function scatterHiddenNinjas(
 
   const validSpots = HIDING_SPOTS.filter(spot => {
     if (excluded.has(spot.id)) return false;
-    if (spot.kind === 'shadow' && isPointInBrazierLight(spot, brazierPolygons, screens)) {
+    if (isPointInBrazierLight(spot, brazierPolygons, screens)) {
       return false;
     }
     return true;
@@ -499,7 +552,8 @@ export function scatterHiddenNinjas(
         method: oldSpot.method,
         peekSide: oldSpot.peekSide,
         isShadow: oldSpot.kind === 'shadow',
-        startedAt: now
+        startedAt: now,
+        reason: 'scatter'
       });
     }
   }

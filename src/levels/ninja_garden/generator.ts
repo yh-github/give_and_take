@@ -295,7 +295,7 @@ export function generateNinjaGardenPuzzle(
 
       for (const m of desiredMethodQueue) {
         const match = candidatesInTerrace.find(s =>
-          s.method === m && !(s.kind === 'shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS))
+          s.method === m && !isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS)
         );
         if (match) {
           const idx = desiredMethodQueue.indexOf(m);
@@ -306,7 +306,7 @@ export function generateNinjaGardenPuzzle(
 
       return (
         candidatesInTerrace.find(
-          s => !(s.kind === 'shadow' && isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS))
+          s => !isPointInBrazierLight(s, defaultLitPolys, GARDEN_SCREENS)
         ) || candidatesInTerrace[0]
       );
     };

@@ -178,10 +178,12 @@ export const GameEntity = memo(function GameEntity({
   const entZ = isClearedFloorObstacle
     ? 40
     : isSelected
-      ? (isRock ? 155 : (isGiantOctopus ? 105 : 200))
+      ? (isRock ? 155 : (isGiantOctopus ? 105 : 230))
       : isGardenHighlight
-        ? 194
-        : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
+        ? 192
+        : level.id === 'ninja_garden'
+          ? 20 + Math.round(ent.y * 1.4)
+          : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
   const isInteractable = !inZoneFog && !inDarkness && !inInkFog;
 
   const interactableHover = (inDarkness || inZoneFog)
@@ -872,8 +874,17 @@ export const GameEntity = memo(function GameEntity({
           </div>
         )}
         {level.id === 'ninja_garden' && ent.id === 'zen_cairn' && (
-          <div className="absolute -bottom-5 left-1/2 transform -translate-x-1/2 bg-slate-950/90 border border-cyan-300/60 text-cyan-100 text-[1.2cqw] font-bold px-2 py-0.5 rounded-full shadow-md whitespace-nowrap z-30">
-            🪨 {phaseProgress}/{maxPhases}
+          <div
+            data-testid="moon-gate-exit-badge"
+            className={`absolute -bottom-5 left-1/2 transform -translate-x-1/2 text-[1.2cqw] font-bold px-2.5 py-0.5 rounded-full shadow-md whitespace-nowrap z-30 border ${
+              isDefeated || phaseProgress >= maxPhases
+                ? 'bg-cyan-950/95 border-cyan-300 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.65)]'
+                : 'bg-slate-950/90 border-cyan-300/60 text-cyan-100'
+            }`}
+          >
+            {isDefeated || phaseProgress >= maxPhases
+              ? `✨ ${dict.exit} ✨`
+              : `⛩️ ${dict.exit} · 🪨 ${phaseProgress}/${maxPhases}`}
           </div>
         )}
       </div>

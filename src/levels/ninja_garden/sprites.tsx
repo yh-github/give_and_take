@@ -17,26 +17,17 @@ export function NinjaGardenCampIcon() {
   );
 }
 
-const CAIRN_STONE_LAYERS: ReadonlyArray<{
-  rx: number;
-  ry: number;
-  tilt: number;
-  fill: string;
-  stroke: string;
-  hi: string;
-}> = [
-  { rx: 28, ry: 9.5, tilt: -2, fill: '#64748b', stroke: '#0f172a', hi: '#94a3b8' },
-  { rx: 24, ry: 8.5, tilt: 3, fill: '#57534e', stroke: '#1c1917', hi: '#a8a29e' },
-  { rx: 21, ry: 8.0, tilt: -3, fill: '#4b6b68', stroke: '#0f2926', hi: '#81a6a1' },
-  { rx: 18, ry: 7.2, tilt: 2, fill: '#78716c', stroke: '#1c1917', hi: '#d6d3d1' },
-  { rx: 15, ry: 6.5, tilt: -2, fill: '#475569', stroke: '#0f172a', hi: '#cbd5e1' },
-  { rx: 12.5, ry: 5.8, tilt: 2, fill: '#5c7c77', stroke: '#0f2926', hi: '#99f6e4' },
-  { rx: 10.5, ry: 5.2, tilt: -1, fill: '#94a3b8', stroke: '#0f172a', hi: '#e2e8f0' }
+const CROWN_KEYSTONE_SLOTS: ReadonlyArray<{ left: string; top: string; rot: number; delay: string }> = [
+  { left: '43%', top: '12%', rot: -14, delay: '0s' },
+  { left: '57%', top: '12%', rot: 14, delay: '-1.1s' },
+  { left: '50%', top: '7%', rot: 0, delay: '-0.5s' },
+  { left: '36%', top: '20%', rot: -26, delay: '-1.7s' },
+  { left: '64%', top: '20%', rot: 26, delay: '-2.2s' }
 ];
 
 /**
- * Progressive Zen Balance Cairn (`0/N` empty mossy stone plinth -> stacked river stones ->
- * completed Moonstone spire on `N/N`).
+ * Summit Broken Stone Moon-Gate Portal (`0/N` fractured arch -> levitating Rune Keystones mending the crown ->
+ * `N/N` swirling cyan-indigo starlit EXIT portal).
  */
 export function ZenCairnSVG({
   maxPhases,
@@ -55,16 +46,19 @@ export function ZenCairnSVG({
       <div
         data-testid="zen-cairn-complete"
         data-cairn-stones={maxPhases}
-        className="relative w-[16cqw] h-[16cqw] flex items-center justify-center pointer-events-none"
+        className="relative w-[18.5cqw] h-[18.5cqw] flex items-center justify-center pointer-events-none"
       >
         <div
-          className="absolute inset-[-12%] rounded-full pointer-events-none animate-pulse"
-          style={{ background: 'radial-gradient(circle, rgba(34,211,238,0.42) 0%, rgba(16,185,129,0.12) 55%, transparent 74%)' }}
+          className="absolute inset-[-14%] rounded-full pointer-events-none animate-garden-portal-swirl"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(34,211,238,0.48) 0%, rgba(99,102,241,0.22) 52%, transparent 74%)'
+          }}
         />
         <img
-          src="./sprites/zen_cairn.png"
-          alt="Balanced Zen Cairn"
-          className="w-full h-full object-contain select-none drop-shadow-[0_0_12px_rgba(34,211,238,0.65)]"
+          src="./sprites/moon_gate_open.png"
+          alt="Opened Moon-Gate Portal"
+          className="relative w-full h-full object-contain select-none drop-shadow-[0_0_16px_rgba(34,211,238,0.72)]"
           draggable={false}
         />
       </div>
@@ -72,83 +66,43 @@ export function ZenCairnSVG({
   }
 
   const placedCount = Math.max(0, Math.min(maxPhases, phaseProgress));
-  let curY = 95;
-  const stacked = Array.from({ length: placedCount }).map((_, idx) => {
-    const spec = CAIRN_STONE_LAYERS[idx % CAIRN_STONE_LAYERS.length];
-    const shrink = maxPhases <= 3 ? idx * 2.2 : idx * 1.1;
-    const rx = Math.max(9, spec.rx - shrink);
-    const ry = Math.max(4.6, spec.ry - shrink * 0.25);
-    const y = curY - ry * 0.85;
-    curY = y - ry * 0.72;
-    return { ...spec, idx, x: 60 + (idx % 2 === 0 ? -1 : 1), y, rx, ry };
-  });
-
-  const nextSlotY = curY - 5;
 
   return (
     <div
       data-testid="zen-cairn-progressive"
       data-cairn-stones={placedCount}
-      className="relative w-[15.5cqw] h-[16cqw] flex items-center justify-center pointer-events-none"
+      className="relative w-[18.5cqw] h-[18.5cqw] flex items-center justify-center pointer-events-none"
     >
+      {hasToken && (
+        <div
+          className="absolute inset-x-[22%] top-[4%] h-[36%] rounded-full pointer-events-none animate-pulse"
+          style={{ background: 'radial-gradient(circle, rgba(34,211,238,0.34) 0%, transparent 72%)' }}
+        />
+      )}
       <img
-        src="./sprites/zen_cairn_plinth.png"
-        alt="Carved Zen Cairn Plinth"
-        className="absolute inset-x-[12%] bottom-[2%] w-[76%] h-auto object-contain select-none drop-shadow-lg"
+        src="./sprites/moon_gate_broken.png"
+        alt="Broken Stone Moon-Gate"
+        className="w-full h-full object-contain select-none drop-shadow-lg"
         draggable={false}
       />
-      <svg viewBox="0 0 120 130" className="relative w-full h-full overflow-visible drop-shadow-lg">
-        {placedCount === 0 && (
-          <ellipse
-            cx="60"
-            cy="95"
-            rx="16"
-            ry="4.2"
-            fill="rgba(15,23,42,0.48)"
-            stroke="#38bdf8"
-            strokeWidth="1.2"
-            strokeDasharray="3 2"
-            opacity="0.8"
-          />
-        )}
-
-        {stacked.map(stone => (
-          <g key={stone.idx} transform={`rotate(${stone.tilt} ${stone.x} ${stone.y})`}>
-            <ellipse
-              cx={stone.x}
-              cy={stone.y}
-              rx={stone.rx}
-              ry={stone.ry}
-              fill={stone.fill}
-              stroke={stone.stroke}
-              strokeWidth="2.2"
+      {Array.from({ length: placedCount }).map((_, idx) => {
+        const slot = CROWN_KEYSTONE_SLOTS[idx % CROWN_KEYSTONE_SLOTS.length];
+        return (
+          <div
+            key={idx}
+            className="absolute -translate-x-1/2 -translate-y-1/2 w-[3.8cqw] h-[4.6cqw] pointer-events-none animate-garden-float-stone"
+            style={{ left: slot.left, top: slot.top, animationDelay: slot.delay }}
+          >
+            <img
+              src="./sprites/stone_token.png"
+              alt="Mending Keystone"
+              className="w-full h-full object-contain select-none drop-shadow-[0_0_8px_rgba(34,211,238,0.88)]"
+              style={{ transform: `rotate(${slot.rot}deg)` }}
+              draggable={false}
             />
-            <ellipse
-              cx={stone.x - stone.rx * 0.16}
-              cy={stone.y - stone.ry * 0.25}
-              rx={stone.rx * 0.56}
-              ry={stone.ry * 0.34}
-              fill={stone.hi}
-              opacity="0.48"
-            />
-          </g>
-        ))}
-
-        {hasToken && (
-          <g>
-            <ellipse
-              cx="60"
-              cy={nextSlotY}
-              rx="14"
-              ry="5.5"
-              fill="rgba(34,211,238,0.18)"
-              stroke="#22d3ee"
-              strokeWidth="1.8"
-              strokeDasharray="4 3"
-            />
-          </g>
-        )}
-      </svg>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -214,8 +168,16 @@ export function MeditatingNinjaSVG({
   );
 }
 
+const SHRINE_CREATURE_SPRITE_BASE: Record<string, string> = {
+  shrine_monolith: 'shrine_kitsune',
+  shrine_koi_basin: 'shrine_turtle',
+  shrine_lantern_altar: 'shrine_golem',
+  shrine_komainu: 'shrine_komainu'
+};
+
 /**
- * Interactive 2.5D Painted Stone Sanctuaries switching visibly from weathered dormant stonework to luminous mystical art.
+ * Interactive 2.5D Stone Creature Guardians (`shrine_kitsune`, `shrine_turtle`, `shrine_golem`, `shrine_komainu`)
+ * switching visibly from dormant weathered stonework to awakened luminous mystical creatures with floating stones.
  */
 export function GardenSanctuarySVG({
   shrineId,
@@ -234,11 +196,12 @@ export function GardenSanctuarySVG({
 
   const sizeClass =
     shrineId === 'shrine_koi_basin'
-      ? 'w-[14cqw] h-[13cqw]'
+      ? 'w-[14.5cqw] h-[13.5cqw]'
       : shrineId === 'shrine_lantern_altar'
-        ? 'w-[11.5cqw] h-[14.5cqw]'
+        ? 'w-[14cqw] h-[14.5cqw]'
         : 'w-[13.5cqw] h-[14cqw]';
-  const spriteSrc = `./sprites/${shrineId}_${isDefeated ? 'restored' : 'dormant'}.png`;
+  const spriteBase = SHRINE_CREATURE_SPRITE_BASE[shrineId] || shrineId;
+  const spriteSrc = `./sprites/${spriteBase}_${isDefeated ? 'restored' : 'dormant'}.png`;
 
   return (
     <div
@@ -248,15 +211,29 @@ export function GardenSanctuarySVG({
       style={glowStyle}
     >
       {isDefeated && (
-        <div
-          className="absolute inset-[-14%] rounded-full pointer-events-none animate-pulse"
-          style={{
-            background:
-              shrineId === 'shrine_lantern_altar'
-                ? 'radial-gradient(circle, rgba(251,191,36,0.34) 0%, transparent 72%)'
-                : 'radial-gradient(circle, rgba(103,232,249,0.28) 0%, transparent 72%)'
-          }}
-        />
+        <>
+          <div
+            className="absolute inset-[-14%] rounded-full pointer-events-none animate-pulse"
+            style={{ background: 'radial-gradient(circle, rgba(103,232,249,0.28) 0%, transparent 72%)' }}
+          />
+          <svg
+            viewBox="0 0 30 30"
+            className="absolute -left-[8%] top-[18%] w-[2.6cqw] h-[2.6cqw] pointer-events-none animate-garden-float-stone"
+            aria-hidden="true"
+          >
+            <polygon points="14,3 25,11 21,24 7,22 5,10" fill="#64748b" stroke="#0f172a" strokeWidth="2.2" />
+            <circle cx="14" cy="14" r="3" fill="#67e8f9" opacity="0.85" />
+          </svg>
+          <svg
+            viewBox="0 0 24 24"
+            className="absolute -right-[6%] top-[28%] w-[2.1cqw] h-[2.1cqw] pointer-events-none animate-garden-float-stone"
+            style={{ animationDelay: '-1.5s' }}
+            aria-hidden="true"
+          >
+            <polygon points="12,3 20,10 17,20 6,18 4,9" fill="#475569" stroke="#0f172a" strokeWidth="2.2" />
+            <circle cx="12" cy="12" r="2.4" fill="#67e8f9" opacity="0.8" />
+          </svg>
+        </>
       )}
       <img
         src={spriteSrc}
@@ -264,6 +241,44 @@ export function GardenSanctuarySVG({
         className="w-full h-full object-contain select-none drop-shadow-lg"
         draggable={false}
       />
+    </div>
+  );
+}
+
+/**
+ * Mystical gravity-defying balanced stone stacks that slowly lift & glow as the garden awakens.
+ */
+export function FloatingMysticStonesSVG({
+  restorationProgress,
+  phaseDelaySec = 0
+}: {
+  restorationProgress: number;
+  phaseDelaySec?: number;
+}) {
+  const liftFactor = Math.max(0, Math.min(1, restorationProgress));
+  const topStoneOffset = -liftFactor * 7;
+  const midStoneOffset = -liftFactor * 3.5;
+
+  return (
+    <div
+      className={liftFactor > 0.12 ? 'animate-garden-float-stone' : undefined}
+      style={{ animationDelay: `${-phaseDelaySec}s` }}
+    >
+      <svg viewBox="0 0 48 56" className="w-[5.2cqw] h-[6.2cqw] drop-shadow-md overflow-visible">
+        <ellipse cx="24" cy="48" rx="14" ry="5.5" fill="#475569" stroke="#0f172a" strokeWidth="2" />
+        <g transform={`translate(0, ${midStoneOffset})`}>
+          <ellipse cx="24" cy="36" rx="10.5" ry="4.5" fill="#64748b" stroke="#0f172a" strokeWidth="2" />
+          {liftFactor > 0.18 && (
+            <path d="M19 36 Q24 33 29 36" fill="none" stroke="#67e8f9" strokeWidth="1.4" opacity={liftFactor * 0.9} />
+          )}
+        </g>
+        <g transform={`translate(0, ${topStoneOffset})`}>
+          <ellipse cx="24" cy="24" rx="7" ry="3.8" fill="#94a3b8" stroke="#0f172a" strokeWidth="2" />
+          {liftFactor > 0.3 && (
+            <circle cx="24" cy="24" r="2" fill="#67e8f9" opacity={liftFactor * 0.9} />
+          )}
+        </g>
+      </svg>
     </div>
   );
 }
@@ -323,7 +338,7 @@ export function FloorPickupSVG({
       data-direct-lit={isDirectLit ? 'true' : 'false'}
       data-shiny-sparkle={isShiny && isIlluminated ? 'true' : 'false'}
       data-reflection-tint={effectiveTint || 'none'}
-      className="relative w-[7.8cqw] h-[7.8cqw] flex items-center justify-center transition-all duration-300"
+      className="relative w-[7.8cqw] h-[7.8cqw] flex items-center justify-center transition-opacity duration-300"
       style={{ opacity, filter }}
     >
       {effectiveTint && !isDirectLit && (
@@ -353,7 +368,7 @@ export function WaterBuffaloSVG({ scaleX, isLit, adaptRatio = 0 }: { scaleX: num
     <img
       src="./sprites/water_buffalo.png"
       alt="Resting Water Buffalo"
-      className="w-[12.2cqw] h-[9.2cqw] object-contain select-none transition-all duration-300 drop-shadow-md"
+      className="w-[12.2cqw] h-[9.2cqw] object-contain select-none drop-shadow-md"
       style={{ filter, transform: `scaleX(${scaleX})` }}
       draggable={false}
     />
@@ -421,7 +436,7 @@ export function CritterSpriteSVG({
         src={`./sprites/${frameKey}.png`}
         alt="Garden Owl"
         data-critter-frame={frameKey}
-        className={`${sizeCls} object-contain select-none transition-all duration-150`}
+        className={`${sizeCls} object-contain select-none`}
         style={{ filter: lightFilter }}
         draggable={false}
       />
@@ -435,7 +450,7 @@ export function CritterSpriteSVG({
       src={`./sprites/${frogFrame}.png`}
       alt="Garden Frog"
       data-critter-frame={frogFrame}
-      className={`${frogSizeCls} object-contain select-none transition-all duration-150`}
+      className={`${frogSizeCls} object-contain select-none`}
       style={{ filter: lightFilter }}
       draggable={false}
     />

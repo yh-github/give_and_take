@@ -31,6 +31,7 @@ import {
 import type { NinjaGardenSettings } from './presets.ts';
 import {
   CritterSpriteSVG,
+  FloatingMysticStonesSVG,
   FloorPickupSVG,
   GardenSanctuarySVG,
   KawarimiLogSVG,
@@ -64,7 +65,23 @@ export {
 
 export const SHADOW_FILL_HEX = '#0d1322';
 const VANISH_GHOST_MS = 1150;
+const LIGHT_FLEE_GHOST_MS = 1350;
 const BELL_RIPPLE_MS = 1500;
+
+/**
+ * Shared Y-to-Z sorter for all ground props, rocks, critters, buffalo, lanterns, and the hero:
+ * stays strictly in `20..160` so nothing ever floats above the darkness veil (`185`) or speaking bubbles (`230`).
+ */
+export function gardenYToZ(y: number): number {
+  return 20 + Math.round(y * 1.4);
+}
+
+const MYSTIC_STONE_ACCENTS: ReadonlyArray<{ id: string; x: number; y: number; delay: number }> = [
+  { id: 'mystic_t3_w', x: 42.5, y: 11.2, delay: 0.2 },
+  { id: 'mystic_t3_e', x: 57.5, y: 11.2, delay: 1.4 },
+  { id: 'mystic_t2_c', x: 44.0, y: 31.4, delay: 0.8 },
+  { id: 'mystic_t1_w', x: 35.5, y: 80.5, delay: 2.1 }
+];
 
 /**
  * Top-Down / Isometric Moonlit Zen Garden Terraces Background (`zIndex: 0`).
@@ -286,32 +303,31 @@ function resolveNinjaVisualPose(
 }
 
 const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
-  sakuraProgress
+  sakuraProgress,
+  restorationProgress
 }: {
   sakuraProgress: number;
+  restorationProgress: number;
 }) {
   return (
     <>
-      {GARDEN_PROPS.map(prop => {
-        const zIdx = Math.round(prop.y * 2.5);
-        return (
-          <div
-            key={prop.id}
-            data-testid={`garden-prop-${prop.id}`}
-            className="absolute transform -translate-x-1/2 -translate-y-[78%] pointer-events-none transition-transform duration-150"
-            style={{ left: `${prop.x}%`, top: `${prop.y}%`, zIndex: zIdx }}
-          >
-            <PropImage prop={prop} restorationProgress={sakuraProgress} />
-          </div>
-        );
-      })}
+      {GARDEN_PROPS.map(prop => (
+        <div
+          key={prop.id}
+          data-testid={`garden-prop-${prop.id}`}
+          className="absolute transform -translate-x-1/2 -translate-y-[78%] pointer-events-none"
+          style={{ left: `${prop.x}%`, top: `${prop.y}%`, zIndex: gardenYToZ(prop.y) }}
+        >
+          <PropImage prop={prop} restorationProgress={sakuraProgress} />
+        </div>
+      ))}
 
       {LOW_COVER_PROPS.map((cover, idx) => (
         <div
           key={cover.id}
           data-testid={`low-cover-${cover.id}`}
           className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
-          style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: Math.round(cover.y * 2.5) }}
+          style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: gardenYToZ(cover.y) }}
         >
           <LowCoverPropSVG kind={cover.kind} phaseSec={(idx * 0.85) % 4} />
         </div>
@@ -322,9 +338,20 @@ const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
           key={fol.id}
           data-testid={`wind-foliage-${fol.id}`}
           className="absolute transform -translate-x-1/2 -translate-y-[76%] pointer-events-none"
-          style={{ left: `${fol.x}%`, top: `${fol.y}%`, zIndex: Math.round(fol.y * 2.5) }}
+          style={{ left: `${fol.x}%`, top: `${fol.y}%`, zIndex: gardenYToZ(fol.y) }}
         >
           <WindFoliageSVG foliage={fol} />
+        </div>
+      ))}
+
+      {MYSTIC_STONE_ACCENTS.map(stone => (
+        <div
+          key={stone.id}
+          data-testid={`mystic-floating-stones-${stone.id}`}
+          className="absolute transform -translate-x-1/2 -translate-y-[82%] pointer-events-none"
+          style={{ left: `${stone.x}%`, top: `${stone.y}%`, zIndex: gardenYToZ(stone.y) }}
+        >
+          <FloatingMysticStonesSVG restorationProgress={restorationProgress} phaseDelaySec={stone.delay} />
         </div>
       ))}
     </>
@@ -352,7 +379,7 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
     <>
       {GARDEN_BRAZIERS.map(brazier => {
         const isLit = litBraziers.includes(brazier.id);
-        const zIdx = Math.round(brazier.y * 2.5);
+        const visualZ = gardenYToZ(brazier.y);
         const poly = brazierPolygons.find(p => p.id === brazier.id);
         const isBlockingSpooked = Boolean(
           isLit &&
@@ -361,39 +388,48 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
           isPointInVisibilityPolygon({ x: spookedSpotObj.x, y: spookedSpotObj.y * GARDEN_SCREENS }, poly.points)
         );
         return (
-          <button
-            key={brazier.id}
-            type="button"
-            data-testid={`garden-brazier-${brazier.id}`}
-            data-lit={isLit ? 'true' : 'false'}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleBrazier(brazier, e);
-            }}
-            className="absolute transform -translate-x-1/2 -translate-y-[74%] cursor-pointer hover:scale-105 bg-transparent border-0 p-0 focus:outline-none transition-transform"
-            style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: Math.max(zIdx, 192) }}
-          >
-            {isBlockingSpooked && (
-              <div
-                data-testid={`blocking-toro-ring-${brazier.id}`}
-                className="absolute inset-[-45%] rounded-full border-4 border-amber-300 pointer-events-none animate-ping"
+          <React.Fragment key={brazier.id}>
+            {/* Depth-sorted visual sprite strictly below dark veil (`185`) & speaking bubbles (`230`) */}
+            <div
+              className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none"
+              style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: visualZ }}
+            >
+              {isBlockingSpooked && (
+                <div
+                  data-testid={`blocking-toro-ring-${brazier.id}`}
+                  className="absolute inset-[-45%] rounded-full border-4 border-amber-300 pointer-events-none animate-ping"
+                />
+              )}
+              {isLit && (
+                <div
+                  className="absolute inset-[-70%] rounded-full pointer-events-none animate-pulse"
+                  style={{
+                    background: 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.14) 55%, transparent 78%)'
+                  }}
+                />
+              )}
+              <img
+                src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
+                alt="Tōrō Lantern"
+                className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
+                draggable={false}
               />
-            )}
-            {isLit && (
-              <div
-                className="absolute inset-[-70%] rounded-full pointer-events-none animate-pulse"
-                style={{
-                  background: 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.14) 55%, transparent 78%)'
-                }}
-              />
-            )}
-            <img
-              src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
-              alt="Tōrō Lantern"
-              className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
-              draggable={false}
+            </div>
+
+            {/* Interactive hitbox above darkness veil (`188`) but well below speaking bubbles (`230`) */}
+            <button
+              type="button"
+              data-testid={`garden-brazier-${brazier.id}`}
+              data-lit={isLit ? 'true' : 'false'}
+              aria-label={brazier.name}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleBrazier(brazier, e);
+              }}
+              className="absolute transform -translate-x-1/2 -translate-y-[74%] w-[10.8cqw] h-[12.2cqw] cursor-pointer bg-transparent border-0 p-0 focus:outline-none"
+              style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: 188 }}
             />
-          </button>
+          </React.Fragment>
         );
       })}
     </>
@@ -425,6 +461,91 @@ const RainSheetLayer = React.memo(function RainSheetLayer() {
             />
           );
         })}
+      </svg>
+    </div>
+  );
+});
+
+const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
+  leafCount,
+  sakuraProgress,
+  windIntensity
+}: {
+  leafCount: number;
+  sakuraProgress: number;
+  windIntensity: number;
+}) {
+  const durSec = Math.max(8, Math.round(18 - windIntensity * 6));
+  return (
+    <>
+      {Array.from({ length: leafCount }).map((_, idx) => {
+        const topPct = (6 + idx * 8.3) % 92;
+        const delaySec = -((idx * 1.9) % durSec);
+        const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
+        return (
+          <div
+            key={`wind-leaf-${idx}`}
+            className="absolute pointer-events-none animate-garden-leaf-drift"
+            style={{
+              left: 0,
+              top: `${topPct}%`,
+              animationDuration: `${durSec + (idx % 3) * 2}s`,
+              animationDelay: `${delaySec}s`
+            }}
+          >
+            <span className="text-xs select-none">{isPetal ? '🌸' : '🍂'}</span>
+          </div>
+        );
+      })}
+    </>
+  );
+});
+
+const KoiPondLayer = React.memo(function KoiPondLayer({
+  koiRestored,
+  restorationProgress
+}: {
+  koiRestored: boolean;
+  restorationProgress: number;
+}) {
+  return (
+    <div
+      data-testid="ninja-koi-pond"
+      className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+      style={{ left: '30%', top: '49.2%', width: '31cqw', height: '18.5cqw', zIndex: 5 }}
+    >
+      <svg viewBox="0 0 240 170" className="w-full h-full">
+        <defs>
+          <radialGradient id="ng-pond-glow" cx="50%" cy="50%" r="55%">
+            <stop offset="0%" stopColor="#06b6d4" stopOpacity={koiRestored ? '0.32' : String((restorationProgress * 0.22).toFixed(2))} />
+            <stop offset="70%" stopColor="#0891b2" stopOpacity={koiRestored ? '0.16' : '0.04'} />
+            <stop offset="100%" stopColor="#0891b2" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <ellipse cx="120" cy="88" rx="95" ry="56" fill="url(#ng-pond-glow)" />
+        <g style={{ opacity: koiRestored ? 1 : 0.35 + restorationProgress * 0.65 }}>
+          <circle cx="76" cy="70" r="11" fill="#166534" stroke="#052e16" strokeWidth="1.8" />
+          <circle cx="164" cy="106" r="13" fill="#15803d" stroke="#052e16" strokeWidth="1.8" />
+          {(koiRestored || restorationProgress > 0.25) && (
+            <>
+              <circle cx="76" cy="70" r="4.5" fill="#f9a8d4" />
+              <circle cx="164" cy="106" r="5.5" fill="#fbcfe8" />
+              <ellipse cx="115" cy="88" rx="11" ry="4.8" fill="#fb923c" opacity="0.9" />
+              <ellipse cx="135" cy="74" rx="9" ry="4" fill="#fde047" opacity="0.86" />
+            </>
+          )}
+        </g>
+        <ellipse
+          cx="120"
+          cy="88"
+          rx="42"
+          ry="18"
+          fill="none"
+          stroke="#67e8f9"
+          strokeWidth="1.4"
+          className="animate-garden-pond-ripple"
+          opacity={Math.max(0.14, restorationProgress * 0.48)}
+        />
       </svg>
     </div>
   );
@@ -467,18 +588,23 @@ export function NinjaGardenOverlay({
   const hasMovingCritter = critters.some(
     c => Boolean(c.prevPerchId && c.moveStartedAt && (animNow - c.moveStartedAt) < (c.moveDurationMs || 2400))
   );
+  const hasHighFreqAnim =
+    hasMovingCritter ||
+    walkOffs.length > 0 ||
+    vanishGhosts.length > 0 ||
+    Boolean(bellRippleAt && (animNow - bellRippleAt) < BELL_RIPPLE_MS);
 
   useEffect(() => {
     if (gameTime > 0 || typeof window === 'undefined') return;
     const start = Date.now();
-    const intervalMs = (hasMovingCritter || walkOffs.length > 0) ? 55 : 110;
+    const intervalMs = hasHighFreqAnim ? 55 : 250;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setLocalTime(now - start);
       setAnimNow(now);
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [gameTime, hasMovingCritter, walkOffs.length]);
+  }, [gameTime, hasHighFreqAnim]);
 
   const effectiveTime = gameTime > 0 ? gameTime : localTime;
   const cycleNow = animNow;
@@ -563,13 +689,36 @@ export function NinjaGardenOverlay({
       ? 1
       : Math.min(1, adaptationMoves / settings.adaptMoves);
   const isDarkAdapted = !heroInLight && adaptRatio >= 1;
-  const leafCount = Math.round(8 + settings.windIntensity * 11);
+  const leafCount = Math.round(8 + settings.windIntensity * 10);
   const hintedSpotId = hintedEntityId ? hidingSlots[hintedEntityId] : null;
   const activeOccupiedSpotIds = new Set(
     ninjaEntities
       .filter(n => !foundNinjaIds.includes(n.id) && !defeated.includes(n.id))
       .map(n => hidingSlots[n.id] || (n.hidingSpotId as string))
   );
+
+  // Precompute static buffalo reflection & lighting outside tick-dependent blink math
+  const buffaloStates = useMemo(() => {
+    return WATER_BUFFALO_HERD.map(buf => {
+      const refl = getPointReflectionState(
+        buf,
+        brazierPolygons,
+        sweepPolygon,
+        lightningActive,
+        obstacleSegments,
+        GARDEN_SCREENS,
+        heroPos
+      );
+      const inBufSweep = Boolean(
+        sweepPolygon && isPointInVisibilityPolygon({ x: buf.x, y: buf.y * GARDEN_SCREENS }, sweepPolygon)
+      );
+      const isLit =
+        isPointInBrazierLight(buf, brazierPolygons, GARDEN_SCREENS) ||
+        inBufSweep ||
+        lightningActive;
+      return { buf, refl, isLit };
+    });
+  }, [brazierPolygons, sweepPolygon, lightningActive, obstacleSegments, heroPos]);
 
   let activeMirageSpot: HidingSpotSpec | null = null;
   let mirageOpacity = 0;
@@ -592,58 +741,7 @@ export function NinjaGardenOverlay({
 
   return (
     <>
-      <div
-        data-testid="ninja-koi-pond"
-        className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-        style={{ left: '30%', top: '49.2%', width: '31cqw', height: '18.5cqw', zIndex: 5 }}
-      >
-        <svg viewBox="0 0 240 170" className="w-full h-full">
-          <defs>
-            <radialGradient id="ng-pond-glow" cx="50%" cy="50%" r="55%">
-              <stop offset="0%" stopColor="#06b6d4" stopOpacity={koiRestored ? '0.32' : String((restorationProgress * 0.22).toFixed(2))} />
-              <stop offset="70%" stopColor="#0891b2" stopOpacity={koiRestored ? '0.16' : '0.04'} />
-              <stop offset="100%" stopColor="#0891b2" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <ellipse cx="120" cy="88" rx="95" ry="56" fill="url(#ng-pond-glow)" />
-          <g style={{ opacity: koiRestored ? 1 : 0.35 + restorationProgress * 0.65 }}>
-            <circle cx="76" cy="70" r="11" fill="#166534" stroke="#052e16" strokeWidth="1.8" />
-            <circle cx="164" cy="106" r="13" fill="#15803d" stroke="#052e16" strokeWidth="1.8" />
-            {(koiRestored || restorationProgress > 0.25) && (
-              <>
-                <circle cx="76" cy="70" r="4.5" fill="#f9a8d4" />
-                <circle cx="164" cy="106" r="5.5" fill="#fbcfe8" />
-                <ellipse
-                  cx={115 + Math.sin(effectiveTime * 0.0012) * 30}
-                  cy={88 + Math.cos(effectiveTime * 0.0012) * 14}
-                  rx="11"
-                  ry="4.8"
-                  fill="#fb923c"
-                  opacity="0.9"
-                />
-                <ellipse
-                  cx={135 + Math.cos(effectiveTime * 0.0009) * 24}
-                  cy={74 + Math.sin(effectiveTime * 0.0009) * 10}
-                  rx="9"
-                  ry="4"
-                  fill="#fde047"
-                  opacity="0.86"
-                />
-              </>
-            )}
-          </g>
-          <ellipse
-            cx="120"
-            cy="88"
-            rx={28 + (effectiveTime * 0.01) % 26}
-            ry={12 + ((effectiveTime * 0.005) % 11)}
-            fill="none"
-            stroke="#67e8f9"
-            strokeWidth="1.4"
-            opacity={Math.max(0.1, restorationProgress * 0.48)}
-          />
-        </svg>
-      </div>
+      <KoiPondLayer koiRestored={koiRestored} restorationProgress={restorationProgress} />
 
       <GroundShadowLayer
         moonlightPointsStr={moonlightPointsStr}
@@ -653,7 +751,10 @@ export function NinjaGardenOverlay({
         lightningActive={lightningActive}
       />
 
-      <StaticSceneryPropsLayer sakuraProgress={sakuraProgress} />
+      <StaticSceneryPropsLayer
+        sakuraProgress={sakuraProgress}
+        restorationProgress={restorationProgress}
+      />
 
       <ToroBraziersLayer
         litBraziers={litBraziers}
@@ -663,31 +764,32 @@ export function NinjaGardenOverlay({
         onToggleBrazier={onToggleBrazier}
       />
 
-      {WATER_BUFFALO_HERD.map((buf, bIdx) => {
-        const refl = getPointReflectionState(
-          buf,
-          brazierPolygons,
-          sweepPolygon,
-          lightningActive,
-          obstacleSegments,
-          GARDEN_SCREENS,
-          heroPos
-        );
-        const isLit = isPointInBrazierLight(buf, brazierPolygons, GARDEN_SCREENS) || lightningActive;
+      {buffaloStates.map(({ buf, refl, isLit }, bIdx) => {
         const eyeCycleMs = settings.glintIntervalMs + bIdx * 480;
         const eyePhaseMs = (effectiveTime + buf.phaseOffsetMs) % eyeCycleMs;
         const blinkOn = eyePhaseMs < settings.glintDurationMs * 1.15;
-        const eyeOpacity = blinkOn ? (refl.lit ? Math.max(0.75, refl.intensity) : isDarkAdapted ? 0.68 : 0.36) : 0;
+        // Eyes never glow when buffalo is directly inside lit light cones, sweep, or lightning
+        const eyeOpacity =
+          !blinkOn || isLit
+            ? 0
+            : heroInLight
+              ? (refl.lit ? Math.max(0.76, refl.intensity) : 0)
+              : isDarkAdapted
+                ? (refl.lit ? Math.max(0.66, refl.intensity) : 0.56)
+                : 0;
         return (
           <React.Fragment key={buf.id}>
             <div
               data-testid={`garden-buffalo-${buf.id}`}
+              data-lit={isLit ? 'true' : 'false'}
               className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ left: `${buf.x}%`, top: `${buf.y}%`, zIndex: Math.round(buf.y * 2.5) }}
+              style={{ left: `${buf.x}%`, top: `${buf.y}%`, zIndex: gardenYToZ(buf.y) }}
             >
               <WaterBuffaloSVG scaleX={buf.scaleX} isLit={isLit} adaptRatio={adaptRatio} />
             </div>
             <div
+              data-testid={`garden-buffalo-eyes-${buf.id}`}
+              data-eye-opacity={eyeOpacity.toFixed(2)}
               className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
               style={{
                 left: `${buf.x + buf.scaleX * 2.1}%`,
@@ -710,13 +812,13 @@ export function NinjaGardenOverlay({
         const parentProp = GARDEN_PROPS.find(p => p.id === spot.propId);
         const parentLowCover = LOW_COVER_PROPS.find(p => p.id === spot.propId);
 
-        let zIdx = Math.round(spot.y * 2.5) - 1;
+        let zIdx = gardenYToZ(spot.y) - 1;
         if (parentProp) {
           zIdx = spot.method === 'canopy_perch'
-            ? Math.round(parentProp.y * 2.5) + 1
-            : Math.round(parentProp.y * 2.5) - 1;
+            ? gardenYToZ(parentProp.y) + 1
+            : gardenYToZ(parentProp.y) - 1;
         } else if (parentLowCover) {
-          zIdx = Math.round(parentLowCover.y * 2.5) - 1;
+          zIdx = gardenYToZ(parentLowCover.y) - 1;
         }
 
         const isSpooked = spookedSpotId === spot.id;
@@ -779,12 +881,11 @@ export function NinjaGardenOverlay({
 
         const boxTransform =
           `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg) scaleX(${pose.scaleX ?? 1})`;
-        const isVisiblyExposed = peekPhase.state === 'peeking' || peekPhase.state === 'exposed_light';
-        // Ducked cover spots also accept clicks (without cursor-pointer) so players get clear Tōrō-too-bright feedback
+        const isVisiblyExposed = peekPhase.state === 'peeking';
         const isSpotClickable = isVisiblyExposed || peekPhase.state === 'ducked';
 
         const detailBlurCss =
-          lightningActive || inBrazierLight || inSweepLight || peekPhase.state === 'exposed_light'
+          lightningActive || inBrazierLight || inSweepLight
             ? ''
             : ` blur(${(1.35 - adaptRatio * 0.85).toFixed(2)}px)`;
         const combinedNinjaFilter =
@@ -797,12 +898,8 @@ export function NinjaGardenOverlay({
             <div
               data-testid={`hidden-ninja-visual-${ninja.id}`}
               data-ninja-state={peekPhase.state}
-              className={`absolute pointer-events-none transition-all duration-200 ${
+              className={`absolute pointer-events-none transition-[transform,opacity] duration-200 ease-out ${
                 isHinted ? 'ring-2 ring-amber-400 rounded-full animate-pulse' : ''
-              } ${
-                peekPhase.state === 'exposed_light'
-                  ? 'ring-2 ring-amber-300/90 rounded-full'
-                  : ''
               }`}
               style={{
                 left: `${spot.x}%`,
@@ -811,14 +908,9 @@ export function NinjaGardenOverlay({
                 height: pose.spriteSize,
                 opacity: pose.bodyOpacity,
                 transform: boxTransform,
-                zIndex: peekPhase.state === 'exposed_light' ? Math.max(zIdx, 190) : zIdx
+                zIndex: zIdx
               }}
             >
-              {peekPhase.state === 'exposed_light' && (
-                <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-amber-400 text-stone-950 rounded-full px-1.5 py-0.2 text-[1.05cqw] font-black whitespace-nowrap shadow-md animate-bounce">
-                  ! ☀️
-                </div>
-              )}
               <img
                 src={pose.spriteSrc}
                 alt="Hidden Ninja"
@@ -916,7 +1008,7 @@ export function NinjaGardenOverlay({
               <img
                 src="./sprites/ninja_revealed.png"
                 alt="Stepping Out Ninja"
-                className="w-full h-full object-contain select-none drop-shadow-[0_0_14px_rgba(251,191,36,0.75)] transition-transform duration-300"
+                className="w-full h-full object-contain select-none drop-shadow-[0_0_14px_rgba(251,191,36,0.75)]"
                 draggable={false}
               />
             </div>
@@ -1105,7 +1197,7 @@ export function NinjaGardenOverlay({
               style={{
                 left: `${drawX}%`,
                 top: `${drawY}%`,
-                zIndex: isMoving ? Math.round(drawY * 2.5) + 6 : Math.round(drawY * 2.5),
+                zIndex: gardenYToZ(drawY) + (isMoving ? 4 : 0),
                 transform: `translate(-50%, -50%) scaleX(${facing}) scale(${hopScale}) rotate(${hopTilt}deg)`
               }}
             >
@@ -1147,9 +1239,12 @@ export function NinjaGardenOverlay({
         );
       })}
 
+      {/* Vanish Ghosts + Dramatic Smoke-Bomb Light-Flee Bursts (ONLY where ninjas WERE) */}
       {vanishGhosts.map(ghost => {
+        const isLightFlee = ghost.reason === 'light_flee';
+        const durMs = isLightFlee ? LIGHT_FLEE_GHOST_MS : VANISH_GHOST_MS;
         const elapsed = Math.max(0, animNow - (ghost.startedAt || animNow));
-        const fade = Math.max(0, 1 - elapsed / VANISH_GHOST_MS);
+        const fade = Math.max(0, 1 - elapsed / durMs);
         const ghostRot =
           ghost.method === 'edge_peek'
             ? (ghost.peekSide === 'left' ? -90 : 90)
@@ -1157,27 +1252,49 @@ export function NinjaGardenOverlay({
         return (
           <div
             key={`vanish-ghost-${ghost.id}`}
-            data-testid={`vanish-ghost-${ghost.id}`}
+            data-testid={isLightFlee ? `light-flee-smoke-${ghost.id}` : `vanish-ghost-${ghost.id}`}
             className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
             style={{
               left: `${ghost.x}%`,
               top: `${ghost.y}%`,
               opacity: fade,
-              zIndex: 203
+              zIndex: 206
             }}
           >
-            <div className="relative w-[10cqw] h-[10cqw] flex items-center justify-center">
+            <div className="relative w-[11cqw] h-[11cqw] flex items-center justify-center">
+              {isLightFlee && (
+                <>
+                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-amber-300 text-stone-950 rounded-full px-1.5 py-0.5 text-[1.15cqw] font-black shadow-lg whitespace-nowrap">
+                    ! 🔥
+                  </div>
+                  <svg
+                    viewBox="0 0 100 100"
+                    className="absolute left-1/2 top-1/2 w-[18cqw] h-[18cqw] pointer-events-none animate-garden-smoke-bomb"
+                    aria-hidden="true"
+                  >
+                    <circle cx="50" cy="54" r="24" fill="#cbd5e1" opacity="0.88" />
+                    <circle cx="32" cy="48" r="18" fill="#e2e8f0" opacity="0.85" />
+                    <circle cx="68" cy="46" r="19" fill="#94a3b8" opacity="0.82" />
+                    <circle cx="50" cy="34" r="17" fill="#f1f5f9" opacity="0.9" />
+                    <circle cx="42" cy="64" r="15" fill="#94a3b8" opacity="0.78" />
+                  </svg>
+                </>
+              )}
               <img
                 src="./sprites/ninja_revealed.png"
                 alt="Vanishing Ninja Afterimage"
-                className="w-full h-full object-contain select-none opacity-80"
+                className="w-full h-full object-contain select-none opacity-85"
                 style={{
-                  transform: `rotate(${ghostRot}deg) scale(${0.92 + (1 - fade) * 0.16})`,
-                  filter: ghost.isShadow ? 'brightness(0.18) contrast(1.4)' : undefined
+                  transform: `rotate(${ghostRot}deg) scale(${0.92 + (1 - fade) * 0.2})`,
+                  filter: isLightFlee
+                    ? 'brightness(1.05) drop-shadow(0 0 10px rgba(251,191,36,0.85))'
+                    : ghost.isShadow
+                      ? 'brightness(0.18) contrast(1.4)'
+                      : undefined
                 }}
                 draggable={false}
               />
-              <span className="absolute -top-2 text-2xl">💨</span>
+              {!isLightFlee && <span className="absolute -top-2 text-2xl">💨</span>}
             </div>
           </div>
         );
@@ -1188,7 +1305,7 @@ export function NinjaGardenOverlay({
           key={log.id}
           data-testid={`kawarimi-log-${log.id}`}
           className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-          style={{ left: `${log.x}%`, top: `${log.y}%`, zIndex: Math.round(log.y * 2.5) - 1 }}
+          style={{ left: `${log.x}%`, top: `${log.y}%`, zIndex: gardenYToZ(log.y) - 1 }}
         >
           <KawarimiLogSVG />
         </div>
@@ -1269,27 +1386,11 @@ export function NinjaGardenOverlay({
 
         {isRaining && <RainSheetLayer />}
 
-        {Array.from({ length: leafCount }).map((_, idx) => {
-          const speed = 0.004 + (idx % 3) * 0.002 * settings.windIntensity;
-          const lx = ((idx * 17 + effectiveTime * speed) % 108) - 4;
-          const ly = (4 + idx * 8.5 + Math.sin(effectiveTime * 0.0018 + idx) * 4) % 94;
-          const rot = Math.round((effectiveTime * 0.05 + idx * 45) % 360);
-          const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
-          return (
-            <div
-              key={`wind-leaf-${idx}`}
-              className="absolute pointer-events-none"
-              style={{
-                left: `${lx}%`,
-                top: `${ly}%`,
-                transform: `rotate(${rot}deg)`,
-                opacity: 0.55
-              }}
-            >
-              <span className="text-xs select-none">{isPetal ? '🌸' : '🍂'}</span>
-            </div>
-          );
-        })}
+        <DriftingLeavesLayer
+          leafCount={leafCount}
+          sakuraProgress={sakuraProgress}
+          windIntensity={settings.windIntensity}
+        />
       </div>
     </>
   );

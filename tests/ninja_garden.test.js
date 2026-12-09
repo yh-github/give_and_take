@@ -20,6 +20,7 @@ import {
   computeMoonlightPolygon,
   computeSweepLightPolygon,
   createInitialCritters,
+  fleeNinjasFromLight,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
   getPointReflectionState,
@@ -30,6 +31,7 @@ import {
   isPointInBrazierLight,
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
+import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
 import { NINJA_GARDEN_PRESETS } from '../src/levels/ninja_garden/presets.ts';
 
 describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
@@ -177,7 +179,7 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
       GARDEN_SCREENS
     );
     expect(occluded.lit).toBe(false);
-    expect(DEFAULT_LIT_BRAZIERS.length).toBe(3);
+    expect(DEFAULT_LIT_BRAZIERS).toEqual(['toro_pavilion']);
 
     // Every floor pickup (shiny OR matte) becomes directly illuminated when all garden Tōrōs are lit
     for (const pSpot of FLOOR_PICKUP_SPOTS) {
@@ -208,7 +210,7 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(longWalk).toBeLessThanOrEqual(1800);
   });
 
-  it('enforces shadow/sweep expose vs. cover ducking, buffalo spots, and terrace-locked vanishes', () => {
+  it('unifies light-fleeing behavior, smoke-bomb relocation, and Z-index layering below darkness veil', () => {
     const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     const shadowSpot = HIDING_SPOTS.find(s => s.id === 'spot_t3_shadow_nw');
     const coverSpot = HIDING_SPOTS.find(s => s.id === 'spot_t3_ob_nw_left');
@@ -221,20 +223,42 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(isPointInBrazierLight(shadowSpot, litWestPolys, GARDEN_SCREENS)).toBe(true);
     expect(isPointInBrazierLight(coverSpot, litWestPolys, GARDEN_SCREENS)).toBe(true);
 
-    // Shadow spot exposed by Tōrō OR Light Sweep (`inSweepLight`)
-    expect(getNinjaPeekPhase('ninja_1', shadowSpot, 5000, 0, true).state).toBe('exposed_light');
-    expect(getNinjaPeekPhase('ninja_1', shadowSpot, 5000, 0, false, 2200, 2400, true).state).toBe('exposed_light');
-    expect(isNinjaCatchableAtSpot(shadowSpot, [], 0, 3, true, GARDEN_SCREENS, true)).toBe(true);
+    // Unified rule: ALL ninjas duck/flee under Tōrō light OR Light Sweep (`ducked`, never catchable in light)
+    expect(getNinjaPeekPhase('ninja_1', shadowSpot, 5000, 0, true).state).toBe('ducked');
+    expect(getNinjaPeekPhase('ninja_1', shadowSpot, 5000, 0, false, 2200, 2400, true).state).toBe('ducked');
+    expect(isNinjaCatchableAtSpot(shadowSpot, litWestPolys, 3, 3, true, GARDEN_SCREENS, false)).toBe(false);
+    expect(isNinjaCatchableAtSpot(shadowSpot, [], 3, 3, true, GARDEN_SCREENS, true)).toBe(false);
 
-    // Cover spot DUCKS under Tōrō light (`ducked`)
     expect(getNinjaPeekPhase('ninja_2', coverSpot, 5000, 0, true).state).toBe('ducked');
     expect(isNinjaCatchableAtSpot(coverSpot, litWestPolys, 3, 3, false, GARDEN_SCREENS)).toBe(false);
     expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 3, 'ducked', GARDEN_SCREENS)).toBe(0);
 
+    // Turning on a Tōrō flushes ninjas caught inside its cone to unlit spots with `light_flee` ghosts
+    const { fledIds, nextSlotMap: fledSlotMap, vanishGhosts: fleeGhosts } = fleeNinjasFromLight(
+      ['ninja_1', 'ninja_2'],
+      { ninja_1: shadowSpot.id, ninja_2: coverSpot.id },
+      litWestPolys,
+      'flee-test',
+      GARDEN_SCREENS
+    );
+    expect(fledIds).toEqual(['ninja_1', 'ninja_2']);
+    expect(fleeGhosts).toHaveLength(2);
+    expect(fleeGhosts.every(g => g.reason === 'light_flee')).toBe(true);
+    for (const nid of fledIds) {
+      const destSpot = HIDING_SPOTS.find(s => s.id === fledSlotMap[nid]);
+      expect(destSpot).toBeTruthy();
+      expect(isPointInBrazierLight(destSpot, litWestPolys, GARDEN_SCREENS)).toBe(false);
+    }
+
+    // Shared Z-index sorter keeps all ground props strictly below darkness veil (`185`)
+    for (const y of [0, 5.5, 50, 89.5, 100]) {
+      expect(gardenYToZ(y)).toBeLessThan(185);
+    }
+
     // Eye reflections ONLY appear for creatures lurking in unlit darkness
     const farMoonRefl = getPointReflectionState({ x: 35, y: 69.6 }, [], null, false, segments, GARDEN_SCREENS);
     expect(farMoonRefl.lit).toBe(true);
-    expect(getNinjaEyeGlintStrength(shadowSpot, litWestPolys, 0, 3, 'exposed_light', GARDEN_SCREENS, false, farMoonRefl, true)).toBe(0);
+    expect(getNinjaEyeGlintStrength(shadowSpot, litWestPolys, 0, 3, 'ducked', GARDEN_SCREENS, false, farMoonRefl, true)).toBe(0);
     expect(getNinjaEyeGlintStrength(coverSpot, litWestPolys, 3, 3, 'peeking', GARDEN_SCREENS, true, farMoonRefl, false)).toBe(0);
     expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 3, 'peeking', GARDEN_SCREENS, false, farMoonRefl, false)).toBe(0);
     expect(getNinjaEyeGlintStrength(coverSpot, [], 0, 3, 'peeking', GARDEN_SCREENS, false, farMoonRefl, true)).toBeGreaterThanOrEqual(0.75);

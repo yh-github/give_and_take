@@ -172,6 +172,7 @@ import {
   computeMoonlightPolygon,
   computeSweepLightPolygon,
   createInitialCritters,
+  fleeNinjasFromLight,
   getNinjaPeekPhase,
   hopCritters,
   isGardenPointClickable,
@@ -3727,6 +3728,34 @@ export function GameInstance({
       { x: brazier.x, y: brazier.y },
       litBraziers
     );
+
+    if (!alreadyLit && puzzle) {
+      const nextPolys = computeBrazierLightPolygons(nextBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
+      const unfoundIds = puzzle.puzzleEntities
+        .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !stateRefs.current.defeated.includes(e.id))
+        .map(e => e.id);
+      if (unfoundIds.length > 0) {
+        ninjaScatterNonceRef.current += 1;
+        const { fledIds, nextSlotMap, vanishGhosts } = fleeNinjasFromLight(
+          unfoundIds,
+          ninjaSlotsRef.current,
+          nextPolys,
+          `${puzzle.seed || 'ng'}_flee_${ninjaScatterNonceRef.current}`,
+          GARDEN_SCREENS
+        );
+        if (fledIds.length > 0) {
+          setNinjaHidingSlots(nextSlotMap);
+          setNinjaVanishGhosts(vanishGhosts);
+          const until = Date.now() + 1500;
+          setNinjaHideUntilMap(prev => {
+            const copy = { ...prev };
+            fledIds.forEach(id => { copy[id] = until; });
+            return copy;
+          });
+          scheduleTimeout(() => setNinjaVanishGhosts([]), 1350);
+        }
+      }
+    }
   };
 
   const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
@@ -5005,6 +5034,10 @@ export function GameInstance({
         }
         const endsDirectlyOnGoal = !(level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit');
         if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+          if (level.id === 'ninja_garden' && isFinalPhaseHit) {
+            setHeroEnteredShip(true);
+            setPathHistory(prev => [...prev, { x: entity.x, y: entity.y, depth: 3, zone: 1 }]);
+          }
           if (level.id === 'underwater') triggerUnderwaterGoalVictory();
           else triggerVictory();
         }
@@ -5045,6 +5078,88 @@ export function GameInstance({
     }
   };
   handleInteractRef.current = handleInteract;
+
+  const ninjaHandlersRef = useRef({
+    onCatchNinja: handleCatchGardenNinja,
+    onAcceptSurrender: handleAcceptNinjaOffer,
+    onClickCritter: handleClickGardenCritter,
+    onToggleBrazier: handleToggleGardenBrazier
+  });
+  ninjaHandlersRef.current = {
+    onCatchNinja: handleCatchGardenNinja,
+    onAcceptSurrender: handleAcceptNinjaOffer,
+    onClickCritter: handleClickGardenCritter,
+    onToggleBrazier: handleToggleGardenBrazier
+  };
+  const stableCatchNinja = useCallback((n: PuzzleEntity, s: HidingSpotSpec, e: MouseEvent) => ninjaHandlersRef.current.onCatchNinja(n, s, e), []);
+  const stableAcceptSurrender = useCallback((e: MouseEvent) => ninjaHandlersRef.current.onAcceptSurrender(e), []);
+  const stableClickCritter = useCallback((c: NinjaCritterState, e: MouseEvent) => ninjaHandlersRef.current.onClickCritter(c, e), []);
+  const stableToggleBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onToggleBrazier(b, e), []);
+  const memoizedNinjaGardenProps = useMemo(() => {
+    if (level.id !== 'ninja_garden' || !puzzle) return null;
+    return {
+      puzzleEntities: puzzle.puzzleEntities,
+      defeated,
+      foundNinjaIds: ninjaFoundIds,
+      heroPos: ninjaSweepOrigin,
+      litBraziers,
+      adaptationMoves: ninjaAdaptationMoves,
+      settings: resolvedNinjaGardenSettings,
+      hidingSlots: ninjaHidingSlots,
+      critters: ninjaCritters,
+      vanishGhosts: ninjaVanishGhosts,
+      hideUntilMap: ninjaHideUntilMap,
+      decoyLogs: ninjaDecoyLogs,
+      surrenderOffer: ninjaSurrenderOffer,
+      walkOffs: ninjaWalkOffs,
+      sweepActive: ninjaSweepActive,
+      lightningActive: ninjaLightningActive,
+      spookedSpotId: ninjaSpookedSpotId,
+      spookReason: ninjaSpookReason,
+      gameTime,
+      hintedEntityId: selectedEntityId,
+      bellRippleAt: ninjaBellRippleAt,
+      obstacleSegments: ninjaObstacleSegments,
+      moonlightPoly: ninjaMoonlightPoly,
+      brazierPolygons: ninjaBrazierPolys,
+      sweepPolygon: ninjaSweepPoly,
+      onCatchNinja: stableCatchNinja,
+      onAcceptSurrender: stableAcceptSurrender,
+      onClickCritter: stableClickCritter,
+      onToggleBrazier: stableToggleBrazier
+    };
+  }, [
+    level.id,
+    puzzle,
+    defeated,
+    ninjaFoundIds,
+    ninjaSweepOrigin,
+    litBraziers,
+    ninjaAdaptationMoves,
+    resolvedNinjaGardenSettings,
+    ninjaHidingSlots,
+    ninjaCritters,
+    ninjaVanishGhosts,
+    ninjaHideUntilMap,
+    ninjaDecoyLogs,
+    ninjaSurrenderOffer,
+    ninjaWalkOffs,
+    ninjaSweepActive,
+    ninjaLightningActive,
+    ninjaSpookedSpotId,
+    ninjaSpookReason,
+    gameTime,
+    selectedEntityId,
+    ninjaBellRippleAt,
+    ninjaObstacleSegments,
+    ninjaMoonlightPoly,
+    ninjaBrazierPolys,
+    ninjaSweepPoly,
+    stableCatchNinja,
+    stableAcceptSurrender,
+    stableClickCritter,
+    stableToggleBrazier
+  ]);
 
   if (generationFailed) {
     return (
@@ -5097,7 +5212,7 @@ export function GameInstance({
   const displayPlayerPos = tempPlayerPos || playerPos;
   const playerScale = heroEnteredShip ? 'scale-50 opacity-0' : 'scale-100';
   const playerFilter = '';
-  const playerZ = level.id === 'ninja_garden' ? Math.round(displayPlayerPos.y) * 2 : 35;
+  const playerZ = level.id === 'ninja_garden' ? 20 + Math.round(displayPlayerPos.y * 1.4) + 2 : 35;
 
   const totalMapWidth = screensX > 1 ? `${screensX * 100}%` : '100%';
   const totalMapHeight = (level.mechanics.isVertical || useIsotropic) ? `${screens * 100}%` : '100%';
@@ -5511,41 +5626,7 @@ export function GameInstance({
               shipwreckChestClicks={shipwreckChestClicks}
               isChestShaking={isChestShaking}
               onStrongroomChestClick={handleStrongroomChestClick}
-              ninjaGardenProps={
-                level.id === 'ninja_garden' && puzzle
-                  ? {
-                      puzzleEntities: puzzle.puzzleEntities,
-                      defeated,
-                      foundNinjaIds: ninjaFoundIds,
-                      heroPos: displayPlayerPos,
-                      litBraziers,
-                      adaptationMoves: ninjaAdaptationMoves,
-                      settings: resolvedNinjaGardenSettings,
-                      hidingSlots: ninjaHidingSlots,
-                      critters: ninjaCritters,
-                      vanishGhosts: ninjaVanishGhosts,
-                      hideUntilMap: ninjaHideUntilMap,
-                      decoyLogs: ninjaDecoyLogs,
-                      surrenderOffer: ninjaSurrenderOffer,
-                      walkOffs: ninjaWalkOffs,
-                      sweepActive: ninjaSweepActive,
-                      lightningActive: ninjaLightningActive,
-                      spookedSpotId: ninjaSpookedSpotId,
-                      spookReason: ninjaSpookReason,
-                      gameTime,
-                      hintedEntityId: selectedEntityId,
-                      bellRippleAt: ninjaBellRippleAt,
-                      obstacleSegments: ninjaObstacleSegments,
-                      moonlightPoly: ninjaMoonlightPoly,
-                      brazierPolygons: ninjaBrazierPolys,
-                      sweepPolygon: ninjaSweepPoly,
-                      onCatchNinja: handleCatchGardenNinja,
-                      onAcceptSurrender: handleAcceptNinjaOffer,
-                      onClickCritter: handleClickGardenCritter,
-                      onToggleBrazier: handleToggleGardenBrazier
-                    }
-                  : null
-              }
+              ninjaGardenProps={memoizedNinjaGardenProps}
               showTrophy={showTrophy}
               onCellClick={(e) => {
                 if (!innerMapRef.current) return;

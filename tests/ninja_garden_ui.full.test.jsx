@@ -48,6 +48,15 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     const groundShadowSvg = screen.getByTestId('ninja-ground-shadows-layer').querySelector('svg');
     expect(groundShadowSvg?.getAttribute('viewBox')).toBe('0 0 100 214');
 
+    // All garden props & boulders sit strictly below the darkness veil (`zIndex < 185`)
+    for (const propEl of Array.from(container.querySelectorAll('[data-testid^="garden-prop-"], [data-testid^="low-cover-"]'))) {
+      expect(Number(propEl.style.zIndex)).toBeLessThan(185);
+    }
+
+    // Moon-Gate EXIT badge clearly labels Exit and has zero dotted ellipses
+    expect(screen.getByTestId('moon-gate-exit-badge').textContent).toContain('Exit');
+    expect(screen.getByTestId('zen-cairn-progressive').querySelectorAll('ellipse[stroke-dasharray]').length).toBe(0);
+
     // Clicking a critter commits & moves the hero up to it
     const heroToken = screen.getByTestId('hero-bob-wrapper').parentElement;
     expect(heroToken).toBeTruthy();
@@ -97,6 +106,28 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       expect(z1Matte.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-direct-lit')).toBe('true');
       expect(Number(z1Matte.style.zIndex)).toBeGreaterThan(185);
     }
+
+    // Lighting Tōrōs flushes ninjas caught in the beam with a smoke-bomb flee (`light-flee-smoke-*`),
+    // and keeps water buffalo eyes completely dark (`0.00`) when directly lit!
+    let sawLightFleeSmoke = false;
+    for (const tid of ['toro_gallery_mid', 'toro_pond_west', 'toro_gallery_east', 'toro_summit_west', 'toro_summit_east']) {
+      const btn = screen.getByTestId(`garden-brazier-${tid}`);
+      if (btn.getAttribute('data-lit') !== 'true') {
+        await act(async () => {
+          fireEvent.click(btn);
+          vi.advanceTimersByTime(80);
+        });
+        if (container.querySelector('[data-testid^="light-flee-smoke-"]')) {
+          sawLightFleeSmoke = true;
+        }
+      }
+    }
+    expect(sawLightFleeSmoke).toBe(true);
+    expect(screen.getByTestId('garden-buffalo-buffalo_1').getAttribute('data-lit')).toBe('true');
+    expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
+    await act(async () => {
+      vi.advanceTimersByTime(1400);
+    });
 
     // Extinguish all lit Tōrōs -> hero eyes dazzled at 0/3
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
@@ -183,7 +214,7 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
         const btn = screen.queryByTestId(`hidden-ninja-${ninjaId}`);
         if (!btn) break;
         const st = btn.getAttribute('data-peek-state');
-        if (st === 'peeking' || st === 'exposed_light') {
+        if (st === 'peeking') {
           await act(async () => {
             fireEvent.click(btn);
             vi.advanceTimersByTime(520);

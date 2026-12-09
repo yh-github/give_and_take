@@ -5,6 +5,50 @@ import { SWEEP_RADIUS, type BrazierLightPolygon } from './logic.ts';
 
 export const GARDEN_WORLD_H = Math.round(GARDEN_SCREENS * 100);
 
+let cachedGrainDataUrl: string | null = null;
+
+function getPrebakedVisualSnowUrl(): string {
+  if (cachedGrainDataUrl) return cachedGrainDataUrl;
+  if (typeof document !== 'undefined') {
+    try {
+      const size = 96;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const img = ctx.createImageData(size, size);
+        let seed = 0x51a7beef;
+        for (let i = 0; i < img.data.length; i += 4) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = (seed >>> 24) & 0xff;
+          const bright = v > 155;
+          img.data[i] = bright ? 128 : 48;
+          img.data[i + 1] = bright ? 142 : 58;
+          img.data[i + 2] = bright ? 196 : 98;
+          img.data[i + 3] = Math.round((v / 255) * 140);
+        }
+        ctx.putImageData(img, 0, 0);
+        cachedGrainDataUrl = canvas.toDataURL('image/png');
+        return cachedGrainDataUrl;
+      }
+    } catch {
+      // Fallback below for non-canvas environments
+    }
+  }
+  cachedGrainDataUrl =
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">' +
+        '<rect x="2" y="3" width="2" height="2" fill="#818cf8" opacity="0.45"/>' +
+        '<rect x="13" y="7" width="2" height="2" fill="#64748b" opacity="0.4"/>' +
+        '<rect x="8" y="16" width="2" height="2" fill="#94a3b8" opacity="0.42"/>' +
+        '<rect x="19" y="19" width="2" height="2" fill="#67e8f9" opacity="0.32"/>' +
+      '</svg>'
+    );
+  return cachedGrainDataUrl;
+}
+
 /**
  * Plane 1: Ground-Plane Cast Raycast Shadows + Prop Contact Anchors (`zIndex: 12`, below all props & characters).
  * Uses `GARDEN_WORLD_H` (`214`) so cast shadow polygons align 1:1 with `y * GARDEN_SCREENS`.
@@ -30,9 +74,6 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
     >
       <svg viewBox={`0 0 100 ${GARDEN_WORLD_H}`} preserveAspectRatio="none" className="w-full h-full pointer-events-none">
         <defs>
-          <filter id="ng-penumbra-blur" x="-8%" y="-8%" width="116%" height="116%">
-            <feGaussianBlur stdDeviation="0.48" />
-          </filter>
           <radialGradient id="ng-ground-brazier-cut" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#000000" />
             <stop offset="72%" stopColor="#262626" />
@@ -44,36 +85,34 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
             </clipPath>
           ))}
           <mask id="ng-ground-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
-            <g filter="url(#ng-penumbra-blur)">
-              <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
-              {moonlightPointsStr && (
-                <polygon points={moonlightPointsStr} fill={lightningActive ? '#000000' : '#141414'} />
-              )}
-              {sweepPointsStr && (
-                <clipPath id="ng-g-sweep-clip">
-                  <polygon points={sweepPointsStr} />
-                </clipPath>
-              )}
-              {sweepPointsStr && (
-                <circle
-                  cx={heroPos.x}
-                  cy={heroPos.y * GARDEN_SCREENS}
-                  r={SWEEP_RADIUS}
-                  fill="#000000"
-                  clipPath="url(#ng-g-sweep-clip)"
-                />
-              )}
-              {brazierPolygons.map(poly => (
-                <circle
-                  key={`gmask-${poly.id}`}
-                  cx={poly.x}
-                  cy={poly.y * GARDEN_SCREENS}
-                  r={poly.radius}
-                  fill="url(#ng-ground-brazier-cut)"
-                  clipPath={`url(#ng-g-brazier-clip-${poly.id})`}
-                />
-              ))}
-            </g>
+            <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
+            {moonlightPointsStr && (
+              <polygon points={moonlightPointsStr} fill={lightningActive ? '#000000' : '#141414'} />
+            )}
+            {sweepPointsStr && (
+              <clipPath id="ng-g-sweep-clip">
+                <polygon points={sweepPointsStr} />
+              </clipPath>
+            )}
+            {sweepPointsStr && (
+              <circle
+                cx={heroPos.x}
+                cy={heroPos.y * GARDEN_SCREENS}
+                r={SWEEP_RADIUS}
+                fill="#000000"
+                clipPath="url(#ng-g-sweep-clip)"
+              />
+            )}
+            {brazierPolygons.map(poly => (
+              <circle
+                key={`gmask-${poly.id}`}
+                cx={poly.x}
+                cy={poly.y * GARDEN_SCREENS}
+                r={poly.radius}
+                fill="url(#ng-ground-brazier-cut)"
+                clipPath={`url(#ng-g-brazier-clip-${poly.id})`}
+              />
+            ))}
           </mask>
         </defs>
 
@@ -189,7 +228,8 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
 });
 
 /**
- * Plane 2: Atmospheric Eigengrau (#121318), Noisy Dazzle, Phosphene/CEV Waves, Scotopic Clarity & Tōrō Cones.
+ * Plane 2: Atmospheric Eigengrau (#121318), Live Animated Visual Snow (zero live feTurbulence!),
+ * Counter-Drifting Dual Phosphene Clouds/Rings, Scotopic Clarity & Warm Tōrō Light Cones.
  */
 export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   adaptRatio,
@@ -210,6 +250,18 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   sweepPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
+  const snowTileUrl = getPrebakedVisualSnowUrl();
+  const phospheneOpacity = lightningActive
+    ? 0.03
+    : heroInLight
+      ? 0.14
+      : Number(Math.max(0.08, (1 - adaptRatio) * 0.92).toFixed(2));
+  const noiseOpacity = lightningActive
+    ? 0.04
+    : heroInLight
+      ? 0.36
+      : Number(Math.max(0.18, 0.92 - adaptRatio * 0.68).toFixed(2));
+
   return (
     <svg
       viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
@@ -217,24 +269,33 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
       className="w-full h-full pointer-events-none"
     >
       <defs>
-        <filter id="ng-nocturnal-noise" x="0%" y="0%" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch" result="turb" />
-          <feColorMatrix
-            type="matrix"
-            in="turb"
-            values="0 0 0 0 0.24   0 0 0 0 0.28   0 0 0 0 0.44   0 0 0 0.72 0"
-          />
-        </filter>
+        <pattern id="ng-noise-tile" width="22" height="22" patternUnits="userSpaceOnUse">
+          <image href={snowTileUrl} width="22" height="22" preserveAspectRatio="none" />
+        </pattern>
 
-        <filter id="ng-phosphene-blur" x="-15%" y="-15%" width="130%" height="130%">
-          <feGaussianBlur stdDeviation="0.55" />
-        </filter>
+        <radialGradient id="ng-phosphene-indigo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#818cf8" stopOpacity="0.45" />
+          <stop offset="42%" stopColor="#6366f1" stopOpacity="0.22" />
+          <stop offset="70%" stopColor="#2dd4bf" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#312e81" stopOpacity="0" />
+        </radialGradient>
 
-        <pattern id="ng-phosphene-cev" width="32" height="32" patternUnits="userSpaceOnUse">
-          <circle cx="11" cy="11" r="7.5" fill="none" stroke="#818cf8" strokeWidth="0.95" opacity="0.62" />
-          <circle cx="11" cy="11" r="4.2" fill="none" stroke="#a5b4fc" strokeWidth="0.65" opacity="0.46" />
-          <circle cx="24" cy="23" r="6.5" fill="none" stroke="#2dd4bf" strokeWidth="0.85" opacity="0.52" />
-          <path d="M2 27 Q16 17 30 27" fill="none" stroke="#94a3b8" strokeWidth="0.7" opacity="0.44" />
+        <radialGradient id="ng-phosphene-ring" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#0f172a" stopOpacity="0" />
+          <stop offset="48%" stopColor="#2dd4bf" stopOpacity="0.28" />
+          <stop offset="68%" stopColor="#a5b4fc" stopOpacity="0.34" />
+          <stop offset="86%" stopColor="#38bdf8" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+        </radialGradient>
+
+        <pattern id="ng-phosphene-pattern-a" width="44" height="44" patternUnits="userSpaceOnUse">
+          <circle cx="16" cy="18" r="14" fill="url(#ng-phosphene-indigo)" />
+          <circle cx="34" cy="34" r="11" fill="url(#ng-phosphene-ring)" />
+        </pattern>
+
+        <pattern id="ng-phosphene-pattern-b" width="52" height="52" patternUnits="userSpaceOnUse">
+          <circle cx="28" cy="18" r="16" fill="url(#ng-phosphene-ring)" />
+          <circle cx="14" cy="40" r="13" fill="url(#ng-phosphene-indigo)" />
         </pattern>
 
         <radialGradient id="ng-cutout-black" cx="50%" cy="50%" r="50%">
@@ -329,40 +390,41 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         mask="url(#ng-shadow-mask)"
       />
 
-      <rect
+      {/* Counter-drifting dual dynamic phosphene / closed-eye visual waves */}
+      <g
         data-testid="ninja-phosphene-layer"
-        className="animate-garden-phosphene"
-        x="0"
-        y="0"
-        width="100"
-        height={GARDEN_WORLD_H}
-        fill="url(#ng-phosphene-cev)"
-        filter="url(#ng-phosphene-blur)"
-        fillOpacity={
-          lightningActive
-            ? 0.03
-            : heroInLight
-              ? 0.1
-              : Number(Math.max(0.06, (1 - adaptRatio) * 0.88).toFixed(2))
-        }
         mask="url(#ng-shadow-mask)"
-      />
+        opacity={phospheneOpacity}
+      >
+        <rect
+          x="-8"
+          y="-8"
+          width="116"
+          height={GARDEN_WORLD_H + 16}
+          fill="url(#ng-phosphene-pattern-a)"
+          className="animate-garden-phosphene-a"
+        />
+        <rect
+          x="-8"
+          y="-8"
+          width="116"
+          height={GARDEN_WORLD_H + 16}
+          fill="url(#ng-phosphene-pattern-b)"
+          className="animate-garden-phosphene-b"
+        />
+      </g>
 
-      <rect
-        x="0"
-        y="0"
-        width="100"
-        height={GARDEN_WORLD_H}
-        filter="url(#ng-nocturnal-noise)"
-        opacity={
-          lightningActive
-            ? 0.04
-            : heroInLight
-              ? 0.34
-              : Number(Math.max(0.18, 0.94 - adaptRatio * 0.7).toFixed(2))
-        }
-        mask="url(#ng-shadow-mask)"
-      />
+      {/* Live animated dark-room visual snow (pre-baked grain tile jittered at 12fps via CSS steps) */}
+      <g id="ng-nocturnal-noise" mask="url(#ng-shadow-mask)" opacity={noiseOpacity}>
+        <rect
+          x="-6"
+          y="-6"
+          width="112"
+          height={GARDEN_WORLD_H + 12}
+          fill="url(#ng-noise-tile)"
+          className="animate-garden-visual-snow"
+        />
+      </g>
 
       {adaptRatio >= 1 && (
         <circle
