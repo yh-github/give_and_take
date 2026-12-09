@@ -154,6 +154,7 @@ import {
 } from '../logic/campChest.ts';
 import {
   NinjaGardenHud,
+  gardenYToZ,
   type NinjaSurrenderOfferState,
   type NinjaWalkOffState
 } from '../levels/ninja_garden/components.tsx';
@@ -177,6 +178,7 @@ import {
   computeGardenWalkDurationMs,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
+  computeNinjaGardenProgress,
   computeSweepLightPolygon,
   createInitialCritters,
   fleeNinjasFromLight,
@@ -2619,16 +2621,17 @@ export function GameInstance({
       await new Promise<void>(r => scheduleTimeout(r, 600));
       if (!demoRef.current) break;
 
+      if (level.id === 'ninja_garden') {
+        setNinjaFoundIds(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
+        setNinjaAdaptationMoves(resolvedNinjaGardenSettings.adaptMoves);
+      }
+
       if (!demoWalkPath) {
         const lastSimPos = currentPath[currentPath.length - 1];
         const prevPoint = waypoints.length > 0 ? waypoints[waypoints.length - 1] : lastSimPos;
         const liveNinjaSpot = level.id === 'ninja_garden' && entity.id.startsWith('ninja_')
           ? HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[entity.id] || entity.hidingSpotId))
           : null;
-        if (level.id === 'ninja_garden') {
-          setNinjaFoundIds(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-          setNinjaAdaptationMoves(resolvedNinjaGardenSettings.adaptMoves);
-        }
         let targetX = liveNinjaSpot
           ? liveNinjaSpot.x
           : (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
@@ -4042,7 +4045,7 @@ export function GameInstance({
       stateRefs.current.defeated = nextDefeated;
       setDefeated(nextDefeated);
 
-      const giftItem = caughtEnt?.reward || 'stone_token';
+      const giftItem = caughtEnt?.reward || 'river_pebble';
       const giftDef = level.items.find(it => it.id === giftItem);
       const nextInv = [...inventoryRef.current, giftItem];
       inventoryRef.current = nextInv;
@@ -5533,7 +5536,7 @@ export function GameInstance({
   const displayPlayerPos = tempPlayerPos || playerPos;
   const playerScale = heroEnteredShip ? 'scale-50 opacity-0' : 'scale-100';
   const playerFilter = '';
-  const playerZ = level.id === 'ninja_garden' ? 20 + Math.round(displayPlayerPos.y * 1.4) + 2 : 35;
+  const playerZ = level.id === 'ninja_garden' ? gardenYToZ(displayPlayerPos.y) + 2 : 35;
 
   const totalMapWidth = screensX > 1 ? `${screensX * 100}%` : '100%';
   const totalMapHeight = (level.mechanics.isVertical || useIsotropic) ? `${screens * 100}%` : '100%';
@@ -5978,7 +5981,7 @@ export function GameInstance({
             </button>
           )}
 
-          {level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && (
+          {level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && level.id !== 'ninja_garden' && (
             <div className="absolute inset-0 opacity-10 z-[140] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#5c3a21 1px, transparent 1px)', backgroundSize: '30px 30px' }} />
           )}
           
@@ -5987,36 +5990,18 @@ export function GameInstance({
           />
 
           {level.id === 'ninja_garden' && !isLevelEditor && puzzle && (() => {
-            const ninjaList = puzzle.puzzleEntities.filter(e => e.id.startsWith('ninja_'));
-            const shrineList = puzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'));
-            const totalN = ninjaList.length;
-            const foundN = ninjaList.filter(e => ninjaFoundIds.includes(e.id) || defeated.includes(e.id)).length;
-            const restoredShrines = shrineList.filter(s => defeated.includes(s.id)).length;
-            const goalEnt = puzzle.puzzleEntities.find(e => e.id === puzzle.goalEntityId);
-            const maxCairn = goalEnt?.portalSections?.length || goalEnt?.maxPhases || totalN;
-            let cairnP = 0;
-            if (goalEnt) {
-              if (defeated.includes(goalEnt.id)) cairnP = maxCairn;
-              else if (isSectionedPortal(goalEnt)) {
-                cairnP = getCompletedPortalSectionIndices(goalEnt, defeated).length;
-              } else {
-                for (let k = 1; k < maxCairn; k++) {
-                  if (defeated.includes(`${goalEnt.id}#p${k}`)) cairnP = k;
-                  else break;
-                }
-              }
-            }
+            const prog = computeNinjaGardenProgress(puzzle.puzzleEntities, defeated, ninjaFoundIds);
             const heroInLight = isPointInBrazierLight(displayPlayerPos, ninjaBrazierPolys, GARDEN_SCREENS);
             return (
               <NinjaGardenHud
                 adaptationMoves={ninjaAdaptationMoves}
                 requiredAdaptMoves={resolvedNinjaGardenSettings.adaptMoves}
-                foundCount={foundN}
-                totalNinjas={totalN}
-                restoredShrines={restoredShrines}
-                totalShrines={shrineList.length}
-                cairnPhases={cairnP}
-                maxCairnPhases={maxCairn}
+                foundCount={prog.foundNinjaCount}
+                totalNinjas={prog.totalNinjas}
+                restoredShrines={prog.restoredShrineCount}
+                totalShrines={prog.totalShrines}
+                cairnPhases={prog.cairnCompletedPhases}
+                maxCairnPhases={prog.totalCairnPhases}
                 heroInLight={heroInLight}
                 sweepActive={ninjaSweepActive}
                 sweepCoolingDown={ninjaSweepCoolingDown}

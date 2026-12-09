@@ -33,6 +33,7 @@ import {
   computeGardenWalkDurationMs,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
+  computeNinjaGardenProgress,
   computeSweepLightPolygon,
   createInitialCritters,
   fleeNinjasFromLight,
@@ -48,7 +49,8 @@ import {
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
-import { NINJA_GARDEN_PRESETS } from '../src/levels/ninja_garden/presets.ts';
+import { resolveNinjaVisualPose } from '../src/levels/ninja_garden/pose.ts';
+import { NINJA_GARDEN_PRESETS, normalizeNinjaGardenSettings } from '../src/levels/ninja_garden/presets.ts';
 
 describe('Ninja Stone Garden Logic & Raycast Generator', () => {
   it('generates solvable procedural all-stone + thematic barter chains across all 4 presets', () => {
@@ -373,5 +375,65 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     const wander = hopCritters(critters, 'ng-c-wander', critters[1].id, { startled: false, nowMs: 2000 });
     expect(wander[1].isStartled).toBe(false);
     expect(wander[1].moveDurationMs).toBeGreaterThanOrEqual(2500);
+  });
+
+  it('resolves ninja visual poses, shared progression metrics, and extreme custom knob matrices cleanly', () => {
+    const level = LEVEL_REGISTRY.ninja_garden;
+
+    // 1. resolveNinjaVisualPose covers all 7 hiding methods + hidden + exposed_light
+    const methods = [
+      'edge_peek',
+      'top_peek',
+      'canopy_perch',
+      'statue_mimic',
+      'pond_reed',
+      'ground_shadow',
+      'buffalo_herd'
+    ];
+    for (const m of methods) {
+      const sampleSpot = HIDING_SPOTS.find(s => s.method === m) || { ...HIDING_SPOTS[0], method: m };
+      const peekingPose = resolveNinjaVisualPose(sampleSpot, 'peeking', 0.8, false);
+      expect(peekingPose.bodyOpacity).toBeGreaterThan(0.8);
+      expect(peekingPose.spriteSrc).toContain('.png');
+      const hiddenPose = resolveNinjaVisualPose(sampleSpot, 'hidden', 0, false);
+      expect(hiddenPose.bodyOpacity).toBe(0);
+    }
+    const exposedPose = resolveNinjaVisualPose(HIDING_SPOTS[0], 'exposed_light', 1, false);
+    expect(exposedPose.spriteSrc).toContain('ninja_revealed.png');
+
+    // 2. computeNinjaGardenProgress unifies HUD & overlay calculations
+    const easyPuzzle = generateLevelPuzzle(level, NINJA_GARDEN_PRESETS.easy.targetSteps, 1, 'ng-prog-check', NINJA_GARDEN_PRESETS.easy);
+    expect(easyPuzzle).toBeTruthy();
+    const initialProg = computeNinjaGardenProgress(easyPuzzle.puzzleEntities, [], []);
+    expect(initialProg.totalNinjas).toBe(3);
+    expect(initialProg.totalCairnPhases).toBe(2);
+    expect(initialProg.isRaining).toBe(true);
+    expect(initialProg.restorationProgress).toBe(0);
+
+    const shrineIds = easyPuzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_')).map(s => s.id);
+    const midProg = computeNinjaGardenProgress(
+      easyPuzzle.puzzleEntities,
+      [...shrineIds.slice(0, 2), 'zen_cairn#sec0'],
+      ['ninja_1']
+    );
+    expect(midProg.isRaining).toBe(false);
+    expect(midProg.foundNinjaCount).toBe(1);
+    expect(midProg.cairnCompletedPhases).toBe(1);
+    expect(midProg.restorationProgress).toBeGreaterThan(0.4);
+
+    // 3. Extreme custom knob boundaries (2..5 portal sections x 3..7 ninjas) generate cleanly with stone-only rewards
+    for (const ps of [2, 5]) {
+      for (const nc of [3, 7]) {
+        const customSettings = normalizeNinjaGardenSettings({ presetId: 'custom', portalSections: ps, ninjaCount: nc });
+        const customPuzzle = generateLevelPuzzle(level, customSettings.targetSteps, customSettings.critterCount, `ng-custom-${ps}-${nc}`, customSettings);
+        expect(customPuzzle).toBeTruthy();
+        const customGoal = customPuzzle.puzzleEntities.find(e => e.id === 'zen_cairn');
+        expect(customGoal?.portalSections).toHaveLength(ps);
+        const traders = customPuzzle.puzzleEntities.filter(e => !e.isPreset && e.id !== 'zen_cairn');
+        for (const tr of traders) {
+          expect(PORTAL_STONE_IDS).toContain(tr.reward);
+        }
+      }
+    }
   });
 });

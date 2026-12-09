@@ -11,7 +11,6 @@ export interface NinjaGardenSettings {
   shrineCount: number;
   critterCount: number;
   adaptMoves: number;
-  critterTriggersScatter: boolean;
   windIntensity: number;
   glintDurationMs: number;
   glintIntervalMs: number;
@@ -33,7 +32,6 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     shrineCount: 2,
     critterCount: 1,
     adaptMoves: 2,
-    critterTriggersScatter: false,
     windIntensity: 0.4,
     glintDurationMs: 1150,
     glintIntervalMs: 2500,
@@ -47,7 +45,6 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     shrineCount: 3,
     critterCount: 2,
     adaptMoves: 3,
-    critterTriggersScatter: false,
     windIntensity: 0.7,
     glintDurationMs: 900,
     glintIntervalMs: 3000,
@@ -61,7 +58,6 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     shrineCount: 3,
     critterCount: 3,
     adaptMoves: 3,
-    critterTriggersScatter: false,
     windIntensity: 0.9,
     glintDurationMs: 750,
     glintIntervalMs: 3400,
@@ -75,7 +71,6 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     shrineCount: 4,
     critterCount: 4,
     adaptMoves: 4,
-    critterTriggersScatter: false,
     windIntensity: 1.0,
     glintDurationMs: 650,
     glintIntervalMs: 3800,

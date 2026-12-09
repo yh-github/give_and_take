@@ -1,0 +1,433 @@
+import React, { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { isPointInVisibilityPolygon } from '../../logic/visibility.ts';
+import {
+  GARDEN_BRAZIERS,
+  GARDEN_PROPS,
+  GARDEN_SCREENS,
+  HIDING_SPOTS,
+  LOW_COVER_PROPS,
+  TEMPLE_GONG_POS,
+  WIND_FOLIAGE,
+  type GardenBrazierSpec
+} from './data.ts';
+import type { BrazierLightPolygon } from './logic.ts';
+import { LowCoverPropSVG, PropImage, WindFoliageSVG } from './sprites.tsx';
+
+export const LANTERN_HOLD_TOGGLE_MS = 420;
+
+/**
+ * Computes consistent Y-depth CSS `zIndex` for garden props and actors so everything
+ * stays strictly in `20..160`, below the darkness veil (`185`) and speech bubbles (`230`).
+ */
+export function gardenYToZ(y: number): number {
+  return 20 + Math.round(y * 1.4);
+}
+
+const RAIN_TILE_DATA_URL =
+  'url("data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="160" viewBox="0 0 120 160">' +
+      '<g stroke="#bae6fd" stroke-width="1.35" stroke-linecap="round" opacity="0.52">' +
+        '<line x1="18" y1="12" x2="10" y2="38"/>' +
+        '<line x1="64" y1="24" x2="55" y2="54"/>' +
+        '<line x1="102" y1="8" x2="94" y2="32"/>' +
+        '<line x1="36" y1="86" x2="27" y2="116"/>' +
+        '<line x1="82" y1="98" x2="74" y2="126"/>' +
+        '<line x1="112" y1="118" x2="104" y2="146"/>' +
+      '</g>' +
+    '</svg>'
+  ) +
+  '")';
+
+export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
+  sakuraProgress,
+  restorationProgress,
+  mysticalAwakening = false
+}: {
+  sakuraProgress: number;
+  restorationProgress: number;
+  mysticalAwakening?: boolean;
+}) {
+  return (
+    <>
+      {GARDEN_PROPS.map(prop => (
+        <div
+          key={prop.id}
+          data-testid={`garden-prop-${prop.id}`}
+          className="absolute transform -translate-x-1/2 -translate-y-[78%] pointer-events-none"
+          style={{ left: `${prop.x}%`, top: `${prop.y}%`, zIndex: gardenYToZ(prop.y) }}
+        >
+          <PropImage
+            prop={prop}
+            restorationProgress={sakuraProgress}
+            mysticalAwakening={mysticalAwakening}
+          />
+        </div>
+      ))}
+
+      {LOW_COVER_PROPS.map((cover, idx) => (
+        <div
+          key={cover.id}
+          data-testid={`low-cover-${cover.id}`}
+          className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
+          style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: gardenYToZ(cover.y) }}
+        >
+          <LowCoverPropSVG
+            kind={cover.kind}
+            phaseSec={(idx * 0.85) % 4}
+            restorationProgress={restorationProgress}
+            mysticalAwakening={mysticalAwakening}
+          />
+        </div>
+      ))}
+
+      {WIND_FOLIAGE.map(fol => (
+        <div
+          key={fol.id}
+          data-testid={`wind-foliage-${fol.id}`}
+          className="absolute transform -translate-x-1/2 -translate-y-[76%] pointer-events-none"
+          style={{ left: `${fol.x}%`, top: `${fol.y}%`, zIndex: gardenYToZ(fol.y) }}
+        >
+          <WindFoliageSVG foliage={fol} />
+        </div>
+      ))}
+    </>
+  );
+});
+
+export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
+  litBraziers,
+  brazierPolygons,
+  spookedSpotId,
+  spookReason,
+  mysticalAwakening = false,
+  onToggleBrazier
+}: {
+  litBraziers: readonly string[];
+  brazierPolygons: readonly BrazierLightPolygon[];
+  spookedSpotId: string | null;
+  spookReason: 'bright' | 'adapting' | 'hidden' | null;
+  mysticalAwakening?: boolean;
+  onToggleBrazier: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
+}) {
+  const [holdState, setHoldState] = useState<{ id: string; progress: number; isLit: boolean } | null>(null);
+  const [quickTapHintId, setQuickTapHintId] = useState<string | null>(null);
+  const holdRef = useRef<{ brazier: GardenBrazierSpec; timerId: number; startedAt: number; completed: boolean } | null>(null);
+
+  const clearActiveHold = () => {
+    if (holdRef.current) {
+      window.clearInterval(holdRef.current.timerId);
+      holdRef.current = null;
+    }
+    setHoldState(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (holdRef.current) {
+        window.clearInterval(holdRef.current.timerId);
+        holdRef.current = null;
+      }
+    };
+  }, []);
+
+  const spookedSpotObj = spookedSpotId && spookReason === 'bright'
+    ? HIDING_SPOTS.find(s => s.id === spookedSpotId)
+    : null;
+
+  const startHold = (brazier: GardenBrazierSpec, isLit: boolean, e: PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    e.stopPropagation();
+    clearActiveHold();
+    const startedAt = Date.now();
+    setHoldState({ id: brazier.id, progress: 0.05, isLit });
+
+    const timerId = window.setInterval(() => {
+      const ref = holdRef.current;
+      if (!ref || ref.brazier.id !== brazier.id) return;
+      const elapsed = Date.now() - ref.startedAt;
+      const progress = Math.min(1, elapsed / LANTERN_HOLD_TOGGLE_MS);
+      if (progress >= 1 && !ref.completed) {
+        ref.completed = true;
+        window.clearInterval(ref.timerId);
+        holdRef.current = null;
+        setHoldState(null);
+        onToggleBrazier(brazier, e as unknown as MouseEvent);
+      } else {
+        setHoldState({ id: brazier.id, progress, isLit });
+      }
+    }, 30);
+
+    holdRef.current = { brazier, timerId, startedAt, completed: false };
+  };
+
+  const endHold = (brazierId: string, e: PointerEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const ref = holdRef.current;
+    if (ref && ref.brazier.id === brazierId && !ref.completed) {
+      setQuickTapHintId(brazierId);
+      window.setTimeout(() => {
+        setQuickTapHintId(prev => (prev === brazierId ? null : prev));
+      }, 650);
+    }
+    clearActiveHold();
+  };
+
+  return (
+    <>
+      {GARDEN_BRAZIERS.map(brazier => {
+        const isLit = litBraziers.includes(brazier.id);
+        const visualZ = gardenYToZ(brazier.y);
+        const poly = brazierPolygons.find(p => p.id === brazier.id);
+        const isBlockingSpooked = Boolean(
+          isLit &&
+          spookedSpotObj &&
+          poly &&
+          isPointInVisibilityPolygon({ x: spookedSpotObj.x, y: spookedSpotObj.y * GARDEN_SCREENS }, poly.points)
+        );
+        const activeHold = holdState && holdState.id === brazier.id ? holdState : null;
+        const showQuickHint = quickTapHintId === brazier.id;
+        const ringCircumference = 2 * Math.PI * 22;
+
+        return (
+          <React.Fragment key={brazier.id}>
+            {/* Depth-sorted visual sprite strictly below dark veil (`185`) & speaking bubbles (`230`) */}
+            <div
+              className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none"
+              style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: visualZ }}
+            >
+              {isBlockingSpooked && (
+                <div
+                  data-testid={`blocking-toro-ring-${brazier.id}`}
+                  className="absolute inset-[-45%] rounded-full border-4 border-amber-300 pointer-events-none animate-ping"
+                />
+              )}
+              {isLit && (
+                <div
+                  className="absolute inset-[-70%] rounded-full pointer-events-none"
+                  style={{
+                    background: mysticalAwakening
+                      ? 'radial-gradient(circle, rgba(103,232,249,0.72) 0%, rgba(45,212,191,0.34) 48%, rgba(251,191,36,0.16) 66%, transparent 80%)'
+                      : 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.14) 55%, transparent 78%)'
+                  }}
+                />
+              )}
+              <img
+                src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
+                alt="Tōrō Lantern"
+                className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
+                draggable={false}
+              />
+            </div>
+
+            {/* Interactive Hold-to-Toggle hitbox above darkness veil (`188`) */}
+            <button
+              type="button"
+              data-testid={`garden-brazier-${brazier.id}`}
+              data-brazier-kind="toro"
+              data-lit={isLit ? 'true' : 'false'}
+              data-holding={activeHold ? 'true' : 'false'}
+              aria-label={brazier.name}
+              onPointerDown={(e) => startHold(brazier, isLit, e)}
+              onPointerUp={(e) => endHold(brazier.id, e)}
+              onPointerLeave={(e) => endHold(brazier.id, e)}
+              onPointerCancel={(e) => endHold(brazier.id, e)}
+              onClick={(e) => {
+                e.stopPropagation();
+                // Allow keyboard Enter/Space (`detail === 0`) while keeping pointer clicks hold-gated (`10C`)
+                if (e.detail === 0) {
+                  onToggleBrazier(brazier, e);
+                }
+              }}
+              className="absolute transform -translate-x-1/2 -translate-y-[74%] w-[10.8cqw] h-[12.2cqw] cursor-pointer bg-transparent border-0 p-0 focus:outline-none touch-none"
+              style={{ left: `${brazier.x}%`, top: `${brazier.y}%`, zIndex: 188 }}
+            >
+              {activeHold && (
+                <svg
+                  data-testid={`lantern-hold-ring-${brazier.id}`}
+                  viewBox="0 0 56 56"
+                  className="absolute inset-[-12%] w-[124%] h-[124%] pointer-events-none -rotate-90"
+                >
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    fill="none"
+                    stroke="rgba(15, 23, 42, 0.72)"
+                    strokeWidth="4.5"
+                  />
+                  <circle
+                    cx="28"
+                    cy="28"
+                    r="22"
+                    fill="none"
+                    stroke={activeHold.isLit ? '#94a3b8' : '#fbbf24'}
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringCircumference * (1 - activeHold.progress)}
+                  />
+                </svg>
+              )}
+              {showQuickHint && !activeHold && (
+                <div
+                  data-testid={`lantern-hold-hint-${brazier.id}`}
+                  className="absolute -top-4 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-950/95 border border-amber-400/80 text-[2.8cqw] sm:text-xs font-bold text-amber-200 whitespace-nowrap pointer-events-none shadow-md"
+                >
+                  {isLit ? '💨 Hold' : '🔥 Hold'}
+                </div>
+              )}
+            </button>
+          </React.Fragment>
+        );
+      })}
+    </>
+  );
+});
+
+export const TempleGongLayer = React.memo(function TempleGongLayer({
+  bellRippleActive,
+  bellCoolingDown,
+  bellRippleAt,
+  onRingGong
+}: {
+  bellRippleActive: boolean;
+  bellCoolingDown: boolean;
+  bellRippleAt: number | null;
+  onRingGong?: (e: MouseEvent) => void;
+}) {
+  return (
+    <>
+      <div
+        className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none"
+        style={{
+          left: `${TEMPLE_GONG_POS.x}%`,
+          top: `${TEMPLE_GONG_POS.y}%`,
+          zIndex: gardenYToZ(TEMPLE_GONG_POS.y)
+        }}
+      >
+        <img
+          src="./sprites/temple_gong.png"
+          alt="Temple Gong"
+          className={`w-[12.6cqw] h-[12.6cqw] object-contain select-none drop-shadow-lg ${
+            bellRippleActive ? 'animate-garden-gong-swing' : ''
+          }`}
+          draggable={false}
+        />
+      </div>
+
+      {bellRippleActive && (
+        <div
+          key={`bell-ripple-${bellRippleAt}`}
+          data-testid="ninja-bell-ripple"
+          className="absolute rounded-full border-2 border-amber-300/80 shadow-[0_0_24px_rgba(251,191,36,0.5)] pointer-events-none animate-garden-bell-ripple"
+          style={{
+            left: `${TEMPLE_GONG_POS.x}%`,
+            top: `${TEMPLE_GONG_POS.y - 2}%`,
+            width: '40cqw',
+            height: '40cqw',
+            zIndex: 186
+          }}
+        />
+      )}
+
+      <button
+        type="button"
+        data-testid="garden-temple-gong"
+        aria-label="Temple Gong"
+        disabled={bellCoolingDown}
+        onClick={(e) => {
+          e.stopPropagation();
+          onRingGong?.(e);
+        }}
+        className={`absolute transform -translate-x-1/2 -translate-y-[74%] w-[12.6cqw] h-[12.6cqw] bg-transparent border-0 p-0 focus:outline-none ${
+          bellCoolingDown ? 'cursor-not-allowed' : 'cursor-pointer'
+        }`}
+        style={{
+          left: `${TEMPLE_GONG_POS.x}%`,
+          top: `${TEMPLE_GONG_POS.y}%`,
+          zIndex: 188
+        }}
+      />
+    </>
+  );
+});
+
+export const RainSheetLayer = React.memo(function RainSheetLayer() {
+  return (
+    <div
+      data-testid="ninja-rain-layer"
+      className="absolute inset-0 pointer-events-none overflow-hidden opacity-65"
+    >
+      <div
+        className="absolute -top-[160px] inset-x-0 bottom-0 animate-garden-rain-tile"
+        style={{
+          backgroundImage: RAIN_TILE_DATA_URL,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '120px 160px'
+        }}
+      />
+    </div>
+  );
+});
+
+export const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
+  leafCount,
+  sakuraProgress,
+  windIntensity
+}: {
+  leafCount: number;
+  sakuraProgress: number;
+  windIntensity: number;
+}) {
+  const durSec = Math.max(8, Math.round(18 - windIntensity * 6));
+  const cappedCount = Math.min(4, leafCount);
+  return (
+    <>
+      {Array.from({ length: cappedCount }).map((_, idx) => {
+        const topPct = (6 + idx * 8.3) % 92;
+        const delaySec = -((idx * 1.9) % durSec);
+        const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
+        return (
+          <div
+            key={`wind-leaf-${idx}`}
+            className="absolute pointer-events-none animate-garden-leaf-drift"
+            style={{
+              left: 0,
+              top: `${topPct}%`,
+              animationDuration: `${durSec + (idx % 3) * 2}s`,
+              animationDelay: `${delaySec}s`
+            }}
+          >
+            <span className="text-xs select-none">{isPetal ? '🌸' : '🍂'}</span>
+          </div>
+        );
+      })}
+    </>
+  );
+});
+
+export const KoiPondLayer = React.memo(function KoiPondLayer({
+  koiRestored,
+  restorationProgress
+}: {
+  koiRestored: boolean;
+  restorationProgress: number;
+}) {
+  return (
+    <div
+      data-testid="ninja-koi-pond"
+      className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+      style={{ left: '30%', top: '49.2%', width: '31cqw', height: '18.5cqw', zIndex: 5 }}
+    >
+      <div
+        className="w-full h-full rounded-full transition-opacity duration-700"
+        style={{
+          background: koiRestored
+            ? 'radial-gradient(circle, rgba(34,211,238,0.34) 0%, rgba(8,145,178,0.14) 60%, transparent 78%)'
+            : `radial-gradient(circle, rgba(34,211,238,${(restorationProgress * 0.2).toFixed(2)}) 0%, transparent 72%)`
+        }}
+      />
+    </div>
+  );
+});

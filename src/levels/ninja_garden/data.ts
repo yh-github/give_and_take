@@ -186,7 +186,7 @@ export const entities: EntityTemplate[] = [
 ];
 
 export const TEA_PAVILION_CAMP: Point2D = { x: 14, y: 90.7 };
-export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 8.6 };
+export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 7.4 };
 export const TEMPLE_GONG_POS: Point2D = { x: 64.5, y: 46.5 };
 
 export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [

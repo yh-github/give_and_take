@@ -161,88 +161,8 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
 });
 
 /**
- * True Scotopic Grayscale Saturation Filter outside lit Tōrōs when dark-adapted (`zIndex: 184`).
- */
-export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLayer({
-  adaptRatio,
-  brazierPolygons,
-  sweepPointsStr,
-  heroPos
-}: {
-  adaptRatio: number;
-  brazierPolygons: readonly BrazierLightPolygon[];
-  sweepPointsStr: string;
-  heroPos: Point2D;
-}) {
-  return (
-    <svg
-      data-testid="ninja-scotopic-desaturate"
-      viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
-      preserveAspectRatio="none"
-      className="absolute inset-0 w-full h-full pointer-events-none"
-      style={{ zIndex: 184, mixBlendMode: 'saturation', transition: 'opacity 750ms ease-out' }}
-    >
-      <defs>
-        <radialGradient id="ng-scotopic-cutout" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" />
-          <stop offset="68%" stopColor="#262626" />
-          <stop offset="100%" stopColor="#ffffff" />
-        </radialGradient>
-        {brazierPolygons.map(poly => (
-          <clipPath key={`sc-clip-${poly.id}`} id={`ng-sc-brazier-${poly.id}`}>
-            <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
-          </clipPath>
-        ))}
-        {sweepPointsStr && (
-          <clipPath id="ng-sc-sweep-clip">
-            <polygon points={sweepPointsStr} />
-          </clipPath>
-        )}
-        <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
-          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
-          <circle
-            cx={heroPos.x}
-            cy={heroPos.y * GARDEN_SCREENS}
-            r={13}
-            fill="url(#ng-scotopic-cutout)"
-          />
-          {sweepPointsStr && (
-            <circle
-              cx={heroPos.x}
-              cy={heroPos.y * GARDEN_SCREENS}
-              r={SWEEP_RADIUS}
-              fill="url(#ng-scotopic-cutout)"
-              clipPath="url(#ng-sc-sweep-clip)"
-            />
-          )}
-          {brazierPolygons.map(poly => (
-            <circle
-              key={`sc-mask-${poly.id}`}
-              cx={poly.x}
-              cy={poly.y * GARDEN_SCREENS}
-              r={poly.radius}
-              fill="url(#ng-scotopic-cutout)"
-              clipPath={`url(#ng-sc-brazier-${poly.id})`}
-            />
-          ))}
-        </mask>
-      </defs>
-      <rect
-        x="0"
-        y="0"
-        width="100"
-        height={GARDEN_WORLD_H}
-        fill="#808080"
-        fillOpacity={Number((adaptRatio * 0.95).toFixed(2))}
-        mask="url(#ng-scotopic-mask)"
-      />
-    </svg>
-  );
-});
-
-/**
- * Plane 2: Atmospheric Eigengrau (#121318), Live Animated Visual Snow (zero live feTurbulence!),
- * Counter-Drifting Dual Phosphene Clouds/Rings, Scotopic Clarity & Warm Tōrō Light Cones.
+ * Plane 2: Atmospheric Eigengrau (#121318), Static Visual Snow Texture,
+ * Phosphene Veil, Scotopic Clarity & Warm Tōrō Light Cones.
  */
 export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   adaptRatio,
@@ -320,23 +240,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
           <circle cx="16" cy="18" r="14" fill="url(#ng-phosphene-indigo)" />
           <circle cx="34" cy="34" r="11" fill="url(#ng-phosphene-ring)" />
         </pattern>
-
-        <pattern id="ng-phosphene-pattern-b" width="52" height="52" patternUnits="userSpaceOnUse">
-          <circle cx="28" cy="18" r="16" fill="url(#ng-phosphene-ring)" />
-          <circle cx="14" cy="40" r="13" fill="url(#ng-phosphene-indigo)" />
-        </pattern>
-
-        <radialGradient id="ng-cutout-black" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" />
-          <stop offset="68%" stopColor="#262626" />
-          <stop offset="100%" stopColor="#6a6a6a" />
-        </radialGradient>
-
-        <radialGradient id="ng-warm-amber" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor={mysticalAwakening ? '#a5f3fc' : '#fde68a'} stopOpacity={mysticalAwakening ? '0.46' : '0.34'} />
-          <stop offset="55%" stopColor={mysticalAwakening ? '#2dd4bf' : '#f59e0b'} stopOpacity={mysticalAwakening ? '0.24' : '0.14'} />
-          <stop offset="100%" stopColor={mysticalAwakening ? '#6366f1' : '#f59e0b'} stopOpacity="0" />
-        </radialGradient>
 
         <radialGradient id="ng-mystical-awakening" cx="50%" cy="10%" r="85%">
           <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.42" />

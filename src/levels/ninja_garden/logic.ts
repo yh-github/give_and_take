@@ -1,6 +1,6 @@
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import { checkCollision, getVisibilityPolygon, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
-import type { ObstacleSegment, Point2D } from '../../types/index.ts';
+import type { ObstacleSegment, Point2D, PuzzleEntity } from '../../types/index.ts';
 import {
   CRITTER_PERCHES,
   GARDEN_BRAZIERS,
@@ -723,4 +723,82 @@ export function hopCritters(
       isStartled: startled
     };
   });
+}
+
+export interface NinjaGardenProgress {
+  totalNinjas: number;
+  foundNinjaCount: number;
+  totalShrines: number;
+  restoredShrineCount: number;
+  totalCairnPhases: number;
+  cairnCompletedPhases: number;
+  isRaining: boolean;
+  restorationProgress: number;
+  sakuraProgress: number;
+  koiRestored: boolean;
+}
+
+/**
+ * Computes unified Ninja Stone Garden progression counts, Moon-Gate socket progress,
+ * rain-stop threshold, and garden bloom factor (shared by both HUD and overlay layers).
+ */
+export function computeNinjaGardenProgress(
+  puzzleEntities: readonly PuzzleEntity[],
+  defeated: readonly string[],
+  foundNinjaIds: readonly string[]
+): NinjaGardenProgress {
+  const ninjaEntities = puzzleEntities.filter(e => e.id.startsWith('ninja_'));
+  const sanctuaryEntities = puzzleEntities.filter(e => e.id.startsWith('shrine_'));
+  const goalEntity = puzzleEntities.find(e => e.isGoal || e.id === 'zen_cairn');
+
+  const totalNinjas = ninjaEntities.length;
+  const foundNinjaCount = ninjaEntities.filter(
+    n => foundNinjaIds.includes(n.id) || defeated.includes(n.id)
+  ).length;
+  const totalShrines = sanctuaryEntities.length;
+  const restoredShrineCount = sanctuaryEntities.filter(s => defeated.includes(s.id)).length;
+
+  const totalCairnPhases = Math.max(
+    1,
+    goalEntity?.portalSections?.length || goalEntity?.maxPhases || Math.max(1, totalNinjas)
+  );
+  let cairnCompletedPhases = 0;
+  if (goalEntity) {
+    if (defeated.includes(goalEntity.id)) {
+      cairnCompletedPhases = totalCairnPhases;
+    } else if (goalEntity.portalSections && goalEntity.portalSections.length > 0) {
+      cairnCompletedPhases = goalEntity.portalSections.filter(s =>
+        defeated.includes(`${goalEntity.id}#sec${s.index}`)
+      ).length;
+    } else {
+      for (let k = 1; k < totalCairnPhases; k++) {
+        if (defeated.includes(`${goalEntity.id}#p${k}`)) cairnCompletedPhases = k;
+        else break;
+      }
+    }
+  }
+
+  const isRaining = restoredShrineCount < Math.min(2, Math.max(1, totalShrines));
+  const monolithLit = defeated.includes('shrine_monolith');
+  const koiRestored = defeated.includes('shrine_koi_basin');
+  const restorationProgress = Math.min(
+    1,
+    (cairnCompletedPhases / totalCairnPhases) * 0.45 +
+      (restoredShrineCount / Math.max(1, totalShrines)) * 0.35 +
+      (foundNinjaCount / Math.max(1, totalNinjas)) * 0.2
+  );
+  const sakuraProgress = monolithLit ? 1 : restorationProgress;
+
+  return {
+    totalNinjas,
+    foundNinjaCount,
+    totalShrines,
+    restoredShrineCount,
+    totalCairnPhases,
+    cairnCompletedPhases,
+    isRaining,
+    restorationProgress,
+    sakuraProgress,
+    koiRestored
+  };
 }
