@@ -20,26 +20,26 @@ export function NinjaGardenCampIcon() {
 
 const PORTAL_SOCKET_LAYOUTS: Record<number, ReadonlyArray<{ left: string; top: string }>> = {
   2: [
-    { left: '19%', top: '48%' },
-    { left: '81%', top: '48%' }
+    { left: '10%', top: '48%' },
+    { left: '90%', top: '48%' }
   ],
   3: [
-    { left: '20%', top: '50%' },
-    { left: '50%', top: '14%' },
-    { left: '80%', top: '50%' }
+    { left: '10%', top: '56%' },
+    { left: '50%', top: '8%' },
+    { left: '90%', top: '56%' }
   ],
   4: [
-    { left: '19%', top: '56%' },
-    { left: '30%', top: '21%' },
-    { left: '70%', top: '21%' },
-    { left: '81%', top: '56%' }
+    { left: '8%', top: '64%' },
+    { left: '28%', top: '16%' },
+    { left: '72%', top: '16%' },
+    { left: '92%', top: '64%' }
   ],
   5: [
-    { left: '19%', top: '57%' },
-    { left: '27%', top: '25%' },
-    { left: '50%', top: '13%' },
-    { left: '73%', top: '25%' },
-    { left: '81%', top: '57%' }
+    { left: '6%', top: '68%' },
+    { left: '15%', top: '30%' },
+    { left: '50%', top: '8%' },
+    { left: '85%', top: '30%' },
+    { left: '94%', top: '68%' }
   ]
 };
 
@@ -52,8 +52,8 @@ function SilhouetteItemImg({ itemId, className }: { itemId: string; className: s
         alt=""
         className={`${className} object-contain select-none pointer-events-none`}
         style={{
-          filter: 'brightness(0) contrast(1.4) drop-shadow(0.5px 0.8px 0 rgba(255,255,255,0.22))',
-          opacity: 0.92
+          filter: 'brightness(0.06) contrast(1.5) drop-shadow(0 1px 0 rgba(255,255,255,0.45))',
+          opacity: 0.96
         }}
         draggable={false}
       />
@@ -104,7 +104,7 @@ export function ZenCairnSVG({
     <div
       data-testid={isComplete ? 'zen-cairn-complete' : 'zen-cairn-progressive'}
       data-cairn-stones={matchedCount}
-      className="relative w-[20cqw] h-[20cqw] flex items-center justify-center"
+      className="relative w-[30cqw] h-[30cqw] flex items-center justify-center"
     >
       {isComplete && (
         <div
@@ -136,12 +136,12 @@ export function ZenCairnSVG({
         <div
           data-testid={`portal-section-inspect-${inspectedSection.index}`}
           onClick={(e) => e.stopPropagation()}
-          className="absolute -top-[30%] left-1/2 -translate-x-1/2 z-40 pointer-events-none flex flex-col items-center animate-bounce"
+          className="absolute top-[94%] left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center animate-bounce"
         >
-          <div className="w-[7.4cqw] h-[7.4cqw] rounded-2xl bg-stone-800/95 border-2 border-stone-400/80 shadow-[0_6px_18px_rgba(0,0,0,0.85),inset_0_3px_8px_rgba(0,0,0,0.9)] flex items-center justify-center p-1.5">
-            <SilhouetteItemImg itemId={inspectedSection.requiredItem} className="w-[5.2cqw] h-[5.2cqw]" />
+          <div className="w-3 h-3 bg-stone-300 border-t-2 border-l-2 border-amber-300 rotate-45 -mb-1.5 z-10" />
+          <div className="w-[16cqw] h-[16cqw] rounded-2xl bg-stone-300/95 border-2 border-amber-300 shadow-[0_8px_22px_rgba(0,0,0,0.9),inset_0_2px_7px_rgba(0,0,0,0.55)] flex items-center justify-center p-1.5">
+            <SilhouetteItemImg itemId={inspectedSection.requiredItem} className="w-[12.2cqw] h-[12.2cqw]" />
           </div>
-          <div className="w-2.5 h-2.5 bg-stone-800 border-r-2 border-b-2 border-stone-400/80 rotate-45 -mt-1.5" />
         </div>
       )}
 
@@ -166,32 +166,32 @@ export function ZenCairnSVG({
               e.stopPropagation();
               onClickSection?.(sec.index, e);
             }}
-            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[4.5cqw] h-[4.5cqw] rounded-full flex items-center justify-center p-0.5 transition-transform focus:outline-none ${
+            className={`absolute -translate-x-1/2 -translate-y-1/2 w-[8.2cqw] h-[8.2cqw] rounded-full flex items-center justify-center p-0.5 transition-transform focus:outline-none ${
               isMatched
-                ? `bg-cyan-950/90 border-2 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.9)] ${
+                ? `bg-cyan-950/95 border-2 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.9)] ${
                     isComplete ? 'cursor-default' : 'cursor-pointer hover:scale-110'
                   }`
                 : isWrong
-                  ? `bg-stone-900/95 border-2 border-rose-400/90 shadow-[0_0_8px_rgba(244,63,94,0.6)] cursor-pointer hover:scale-110 ${
+                  ? `bg-stone-800/95 border-2 border-rose-400/90 shadow-[0_0_8px_rgba(244,63,94,0.6)] cursor-pointer hover:scale-110 ${
                       isSputtering ? 'animate-garden-portal-sputter' : ''
                     }`
-                  : `bg-stone-900/92 border-2 ${
+                  : `bg-stone-400/95 border-2 ${
                       isInspected
-                        ? 'border-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.75)] scale-110'
+                        ? 'border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.85)] scale-110'
                         : hasSelectedItem
-                          ? 'border-cyan-300/80 hover:scale-115 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)]'
-                          : 'border-stone-500/80 hover:border-amber-300/80 hover:scale-110 shadow-[inset_0_2px_6px_rgba(0,0,0,0.92)]'
+                          ? 'border-cyan-300 hover:scale-115 shadow-[inset_0_2px_5px_rgba(0,0,0,0.65)]'
+                          : 'border-stone-200/80 hover:border-amber-300 hover:scale-110 shadow-[inset_0_2px_5px_rgba(0,0,0,0.65)]'
                     } cursor-pointer`
             }`}
             style={{ left: pos.left, top: pos.top, zIndex: 24 }}
           >
             {/* Carved stone silhouette indentation underneath */}
-            <SilhouetteItemImg itemId={sec.requiredItem} className="w-[3.1cqw] h-[3.1cqw]" />
+            <SilhouetteItemImg itemId={sec.requiredItem} className="w-[6.2cqw] h-[6.2cqw]" />
 
             {/* Matched stone snaps flush inside */}
             {isMatched && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <SpriteIcon id={sec.requiredItem} sizeClassName="w-[3.3cqw] h-[3.3cqw] drop-shadow-[0_0_6px_rgba(103,232,249,0.9)]" />
+                <SpriteIcon id={sec.requiredItem} sizeClassName="w-[6.4cqw] h-[6.4cqw] drop-shadow-[0_0_6px_rgba(103,232,249,0.9)]" />
               </div>
             )}
 
@@ -201,7 +201,7 @@ export function ZenCairnSVG({
                 className="absolute inset-0 flex items-center justify-center pointer-events-none"
                 style={{ transform: 'rotate(18deg) translate(8%, -8%) scale(0.95)', filter: 'brightness(0.84) saturate(0.85)' }}
               >
-                <SpriteIcon id={placed} sizeClassName="w-[3.2cqw] h-[3.2cqw] drop-shadow-md" />
+                <SpriteIcon id={placed} sizeClassName="w-[6.2cqw] h-[6.2cqw] drop-shadow-md" />
               </div>
             )}
           </button>
@@ -561,7 +561,7 @@ export function LowCoverPropSVG({
         <img
           src="./sprites/pond_reeds.png"
           alt="Pond Reeds"
-          className="w-[12.2cqw] h-[11.2cqw] object-contain select-none drop-shadow-md"
+          className="w-[12.2cqw] h-[11.2cqw] object-contain select-none"
           draggable={false}
         />
       </div>
@@ -587,7 +587,7 @@ export function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
       <img
         src="./sprites/pampas_tuft.png"
         alt="Pampas Grass"
-        className="w-[9.2cqw] h-[10.2cqw] object-contain select-none drop-shadow-md"
+        className="w-[9.2cqw] h-[10.2cqw] object-contain select-none"
         draggable={false}
       />
     </div>
@@ -614,7 +614,7 @@ export function PropImage({
         <img
           src="./sprites/sakura_dormant.png"
           alt="Dormant Sakura"
-          className="w-full h-full object-contain select-none pointer-events-none drop-shadow-lg"
+          className="w-full h-full object-contain select-none pointer-events-none"
           style={{ opacity: 1 - bloomOpacity * 0.85 }}
           draggable={false}
         />
@@ -622,7 +622,7 @@ export function PropImage({
           <img
             src="./sprites/sakura_blooming.png"
             alt="Blooming Sakura"
-            className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none drop-shadow-lg transition-opacity duration-700"
+            className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none transition-opacity duration-700"
             style={{
               opacity: bloomOpacity,
               filter: mysticalAwakening ? 'drop-shadow(0 0 18px rgba(244,114,182,0.55))' : undefined

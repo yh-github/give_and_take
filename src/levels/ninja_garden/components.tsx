@@ -48,8 +48,7 @@ import {
 import {
   AtmosphericVeilSvg,
   GARDEN_WORLD_H,
-  GroundShadowLayer,
-  ScotopicDesaturateLayer
+  GroundShadowLayer
 } from './LightingLayers.tsx';
 import { NinjaGardenHud, type NinjaGardenHudProps } from './Hud.tsx';
 
@@ -468,7 +467,7 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
               )}
               {isLit && (
                 <div
-                  className="absolute inset-[-70%] rounded-full pointer-events-none animate-pulse"
+                  className="absolute inset-[-70%] rounded-full pointer-events-none"
                   style={{
                     background: mysticalAwakening
                       ? 'radial-gradient(circle, rgba(103,232,249,0.72) 0%, rgba(45,212,191,0.34) 48%, rgba(251,191,36,0.16) 66%, transparent 80%)'
@@ -536,7 +535,7 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
               {showQuickHint && !activeHold && (
                 <div
                   data-testid={`lantern-hold-hint-${brazier.id}`}
-                  className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded-full bg-slate-950/90 border border-amber-400/70 text-[1.15cqw] font-bold text-amber-200 whitespace-nowrap pointer-events-none shadow-md"
+                  className="absolute -top-4 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-950/95 border border-amber-400/80 text-[2.8cqw] sm:text-xs font-bold text-amber-200 whitespace-nowrap pointer-events-none shadow-md"
                 >
                   {isLit ? '💨 Hold' : '🔥 Hold'}
                 </div>
@@ -617,32 +616,36 @@ const TempleGongLayer = React.memo(function TempleGongLayer({
   );
 });
 
+const RAIN_TILE_DATA_URL =
+  'url("data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="160" viewBox="0 0 120 160">' +
+      '<g stroke="#bae6fd" stroke-width="1.35" stroke-linecap="round" opacity="0.52">' +
+        '<line x1="18" y1="12" x2="10" y2="38"/>' +
+        '<line x1="64" y1="24" x2="55" y2="54"/>' +
+        '<line x1="102" y1="8" x2="94" y2="32"/>' +
+        '<line x1="36" y1="86" x2="27" y2="116"/>' +
+        '<line x1="82" y1="98" x2="74" y2="126"/>' +
+        '<line x1="112" y1="118" x2="104" y2="146"/>' +
+      '</g>' +
+    '</svg>'
+  ) +
+  '")';
+
 const RainSheetLayer = React.memo(function RainSheetLayer() {
   return (
     <div
       data-testid="ninja-rain-layer"
       className="absolute inset-0 pointer-events-none overflow-hidden opacity-65"
     >
-      <svg viewBox={`0 0 100 ${GARDEN_WORLD_H}`} preserveAspectRatio="none" className="w-[118%] h-[118%] animate-garden-rain">
-        {Array.from({ length: 72 }).map((_, i) => {
-          const rx = (i * 13 + (i % 5) * 4.7) % 100;
-          const ry = (i * 23 + (i % 7) * 9.3) % Math.max(100, GARDEN_WORLD_H - 5);
-          const len = 6.5 + (i % 3) * 2.4;
-          return (
-            <line
-              key={i}
-              x1={rx}
-              y1={ry}
-              x2={rx - 1.7}
-              y2={ry + len}
-              stroke={i % 2 === 0 ? '#bae6fd' : '#cbd5e1'}
-              strokeWidth={i % 3 === 0 ? '0.36' : '0.28'}
-              strokeLinecap="round"
-              opacity={0.44 + (i % 4) * 0.13}
-            />
-          );
-        })}
-      </svg>
+      <div
+        className="absolute -top-[160px] inset-x-0 bottom-0 animate-garden-rain-tile"
+        style={{
+          backgroundImage: RAIN_TILE_DATA_URL,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '120px 160px'
+        }}
+      />
     </div>
   );
 });
@@ -657,9 +660,10 @@ const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
   windIntensity: number;
 }) {
   const durSec = Math.max(8, Math.round(18 - windIntensity * 6));
+  const cappedCount = Math.min(4, leafCount);
   return (
     <>
-      {Array.from({ length: leafCount }).map((_, idx) => {
+      {Array.from({ length: cappedCount }).map((_, idx) => {
         const topPct = (6 + idx * 8.3) % 92;
         const delaySec = -((idx * 1.9) % durSec);
         const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
@@ -759,7 +763,7 @@ export function NinjaGardenOverlay({
   useEffect(() => {
     if (gameTime > 0 || typeof window === 'undefined') return;
     const start = Date.now();
-    const intervalMs = hasHighFreqAnim ? 55 : 250;
+    const intervalMs = hasHighFreqAnim ? 60 : 600;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setLocalTime(now - start);
@@ -1067,14 +1071,7 @@ export function NinjaGardenOverlay({
         const isVisiblyExposed = peekPhase.state === 'peeking';
         const isSpotClickable = isVisiblyExposed || peekPhase.state === 'ducked';
 
-        const detailBlurCss =
-          lightningActive || inBrazierLight || inSweepLight
-            ? ''
-            : ` blur(${(1.35 - adaptRatio * 0.85).toFixed(2)}px)`;
-        const combinedNinjaFilter =
-          pose.imgFilter === 'none'
-            ? (detailBlurCss.trim() || 'none')
-            : `${pose.imgFilter}${detailBlurCss}`;
+        const combinedNinjaFilter = pose.imgFilter;
 
         return (
           <React.Fragment key={ninja.id}>
@@ -1236,22 +1233,22 @@ export function NinjaGardenOverlay({
               ) : (
                 <div
                   data-testid={`ninja-offer-trade-preview-${surrenderOffer.ninjaId}`}
-                  className="absolute -top-[30%] left-1/2 -translate-x-1/2 flex items-center gap-1 px-2 py-1 rounded-full bg-slate-950/92 border-2 border-amber-300/85 shadow-[0_0_16px_rgba(251,191,36,0.5)] pointer-events-none whitespace-nowrap animate-bounce"
+                  className="absolute -top-[30%] left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/92 border-2 border-amber-300/85 shadow-[0_0_16px_rgba(251,191,36,0.5)] pointer-events-none whitespace-nowrap animate-bounce"
                 >
                   {(surrenderOffer.requires || []).map((reqId, rIdx) => (
                     <SpriteIcon
                       key={`${reqId}-${rIdx}`}
                       id={reqId}
                       emoji={GARDEN_ITEMS.find(i => i.id === reqId)?.emoji || '❓'}
-                      sizeClassName="w-[2.6cqw] h-[2.6cqw]"
+                      sizeClassName="w-[5.2cqw] h-[5.2cqw]"
                     />
                   ))}
-                  <span className="text-amber-200 text-[1.4cqw] font-black">→</span>
+                  <span className="text-amber-200 text-xs font-black">→</span>
                   {surrenderOffer.reward && (
                     <SpriteIcon
                       id={surrenderOffer.reward}
                       emoji={GARDEN_ITEMS.find(i => i.id === surrenderOffer.reward)?.emoji || '✨'}
-                      sizeClassName="w-[2.8cqw] h-[2.8cqw]"
+                      sizeClassName="w-[5.4cqw] h-[5.4cqw]"
                     />
                   )}
                 </div>
@@ -1452,7 +1449,7 @@ export function NinjaGardenOverlay({
           >
             <div className="relative w-[13cqw] h-[13cqw] flex items-center justify-center">
               {isLightFlee && (
-                <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-amber-300 text-stone-950 rounded-full px-1.5 py-0.5 text-[1.15cqw] font-black shadow-lg whitespace-nowrap z-20">
+                <div className="absolute -top-5 left-1/2 -translate-x-1/2 bg-amber-300 text-stone-950 rounded-full px-2 py-0.5 text-[2.6cqw] sm:text-xs font-black shadow-lg whitespace-nowrap z-20">
                   ! 🔥
                 </div>
               )}
@@ -1518,7 +1515,7 @@ export function NinjaGardenOverlay({
             width: '9cqw',
             height: '9cqw',
             opacity: mirageOpacity,
-            filter: 'blur(1.8px) brightness(0.16) contrast(1.4)',
+            filter: 'brightness(0.14) contrast(1.25)',
             zIndex: 184
           }}
         >
@@ -1529,15 +1526,6 @@ export function NinjaGardenOverlay({
             draggable={false}
           />
         </div>
-      )}
-
-      {adaptRatio > 0 && !lightningActive && !mysticalAwakening && (
-        <ScotopicDesaturateLayer
-          adaptRatio={adaptRatio}
-          brazierPolygons={brazierPolygons}
-          sweepPointsStr={sweepPointsStr}
-          heroPos={heroPos}
-        />
       )}
 
       <div

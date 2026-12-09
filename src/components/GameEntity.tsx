@@ -902,7 +902,7 @@ export const GameEntity = memo(function GameEntity({
         {level.id === 'ninja_garden' && ent.id === 'zen_cairn' && (
           <div
             data-testid="moon-gate-exit-badge"
-            className={`absolute -bottom-5 left-1/2 transform -translate-x-1/2 text-[1.2cqw] font-bold px-2.5 py-0.5 rounded-full shadow-md whitespace-nowrap z-30 border ${
+            className={`absolute -bottom-5 left-1/2 transform -translate-x-1/2 text-[2.8cqw] sm:text-xs font-bold px-2.5 py-0.5 rounded-full shadow-md whitespace-nowrap z-30 border ${
               isDefeated || phaseProgress >= maxPhases
                 ? 'bg-cyan-950/95 border-cyan-300 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.65)]'
                 : 'bg-slate-950/90 border-cyan-300/60 text-cyan-100'

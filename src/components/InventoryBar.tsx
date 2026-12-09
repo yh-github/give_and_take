@@ -45,7 +45,10 @@ export function InventoryBar({
   const isFull = uniqueCount >= 4;
 
   return (
-    <div className="w-full shrink-0 bg-stone-800 border-t-2 border-stone-700 sm:border-0 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] z-[150] h-[12dvh] flex items-center justify-center relative px-[2cqw]">
+    <div
+      className="isolate w-full shrink-0 bg-stone-800 border-t-2 border-stone-700 sm:border-0 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] z-[150] h-[12dvh] flex items-center justify-center relative px-[2cqw]"
+      style={{ transform: 'translateZ(0)', backfaceVisibility: 'hidden' }}
+    >
       <button 
         onClick={handleUndo} 
         disabled={isDemonstrating || isAnimatingLoot || isRefillingAir || historyStack.length === 0} 

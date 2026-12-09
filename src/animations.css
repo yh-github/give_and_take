@@ -845,12 +845,12 @@
   animation: gardenLeafFlutter 2.6s ease-in-out infinite;
 }
 
-@keyframes gardenRainFall {
-  0% { transform: translate3d(0, -10%, 0); }
-  100% { transform: translate3d(-6%, 10%, 0); }
+@keyframes gardenRainTile {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-30px, 160px, 0); }
 }
-.animate-garden-rain {
-  animation: gardenRainFall 0.68s linear infinite;
+.animate-garden-rain-tile {
+  animation: gardenRainTile 0.55s linear infinite;
 }
 
 @keyframes gardenPhospheneDriftA {
@@ -883,7 +883,6 @@
 }
 .animate-garden-visual-snow {
   animation: gardenVisualSnow 0.42s steps(1) infinite;
-  will-change: transform;
 }
 
 @keyframes gardenFloatStone {
@@ -913,10 +912,10 @@
 }
 
 @keyframes gardenLeafDrift {
-  0% { transform: translate3d(-6vw, -4vh, 0) rotate(0deg); opacity: 0; }
+  0% { transform: translate3d(-8cqw, -2cqw, 0) rotate(0deg); opacity: 0; }
   12% { opacity: 0.58; }
   88% { opacity: 0.58; }
-  100% { transform: translate3d(106vw, 18vh, 0) rotate(360deg); opacity: 0; }
+  100% { transform: translate3d(104cqw, 16cqw, 0) rotate(360deg); opacity: 0; }
 }
 .animate-garden-leaf-drift {
   animation: gardenLeafDrift 14s linear infinite;

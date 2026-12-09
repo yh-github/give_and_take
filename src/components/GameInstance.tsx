@@ -5767,7 +5767,7 @@ export function GameInstance({
       >
         <div 
           ref={mapRef} 
-          className={`@container relative w-full flex-1 ${
+          className={`@container isolate relative w-full flex-1 ${
             useIsotropic
               ? 'bg-stone-950 flex items-center justify-center'
               : (level.id === 'underwater' || level.id === 'shipwreck')
@@ -5776,7 +5776,7 @@ export function GameInstance({
                   ? 'bg-[#14100d]'
                   : 'bg-[#dcb27b] shadow-[inset_0_0_80px_rgba(100,50,0,0.6),0_10px_30px_rgba(0,0,0,0.5)]'
           } overflow-hidden cursor-pointer`}
-          style={useIsotropic ? { containerType: 'size' } : undefined}
+          style={useIsotropic ? { containerType: 'size', contain: 'layout paint' } : { contain: 'layout paint' }}
           onWheel={(e) => {
             if (isLevelEditor) {
               setEditorScrollY(prev => {

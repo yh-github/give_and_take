@@ -78,43 +78,46 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
     >
       <svg viewBox={`0 0 100 ${GARDEN_WORLD_H}`} preserveAspectRatio="none" className="w-full h-full pointer-events-none">
         <defs>
-          <radialGradient id="ng-ground-brazier-cut" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#000000" />
-            <stop offset="72%" stopColor="#262626" />
-            <stop offset="100%" stopColor="#999999" />
-          </radialGradient>
           {brazierPolygons.map(poly => (
-            <clipPath key={`gclip-${poly.id}`} id={`ng-g-brazier-clip-${poly.id}`}>
-              <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
-            </clipPath>
+            <radialGradient
+              key={`ggrad-${poly.id}`}
+              id={`ng-g-grad-${poly.id}`}
+              cx={poly.x}
+              cy={poly.y * GARDEN_SCREENS}
+              r={poly.radius}
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+              <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
+            </radialGradient>
           ))}
+          {sweepPointsStr && (
+            <radialGradient
+              id="ng-g-sweep-grad"
+              cx={heroPos.x}
+              cy={heroPos.y * GARDEN_SCREENS}
+              r={SWEEP_RADIUS}
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+              <stop offset="72%" stopColor="#000000" stopOpacity="0.9" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </radialGradient>
+          )}
           <mask id="ng-ground-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
             <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
             {moonlightPointsStr && (
               <polygon points={moonlightPointsStr} fill={lightningActive ? '#000000' : '#141414'} />
             )}
             {sweepPointsStr && (
-              <clipPath id="ng-g-sweep-clip">
-                <polygon points={sweepPointsStr} />
-              </clipPath>
-            )}
-            {sweepPointsStr && (
-              <circle
-                cx={heroPos.x}
-                cy={heroPos.y * GARDEN_SCREENS}
-                r={SWEEP_RADIUS}
-                fill="#000000"
-                clipPath="url(#ng-g-sweep-clip)"
-              />
+              <polygon points={sweepPointsStr} fill="url(#ng-g-sweep-grad)" />
             )}
             {brazierPolygons.map(poly => (
-              <circle
+              <polygon
                 key={`gmask-${poly.id}`}
-                cx={poly.x}
-                cy={poly.y * GARDEN_SCREENS}
-                r={poly.radius}
-                fill="url(#ng-ground-brazier-cut)"
-                clipPath={`url(#ng-g-brazier-clip-${poly.id})`}
+                points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+                fill={`url(#ng-g-grad-${poly.id})`}
               />
             ))}
           </mask>
@@ -349,28 +352,60 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         </radialGradient>
 
         <radialGradient id="ng-night-vision-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0a0a0e" />
-          <stop offset="55%" stopColor="#282830" />
-          <stop offset="100%" stopColor="#888890" stopOpacity="0" />
+          <stop offset="0%" stopColor="#000000" stopOpacity="0.92" />
+          <stop offset="55%" stopColor="#000000" stopOpacity="0.62" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
         </radialGradient>
 
         <radialGradient id="ng-close-proximity-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" />
-          <stop offset="48%" stopColor="#14141a" />
-          <stop offset="82%" stopColor="#606070" />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+          <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+          <stop offset="48%" stopColor="#000000" stopOpacity="0.88" />
+          <stop offset="82%" stopColor="#000000" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
         </radialGradient>
 
         {brazierPolygons.map(poly => (
-          <clipPath key={`clip-${poly.id}`} id={`ng-brazier-clip-${poly.id}`}>
-            <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
-          </clipPath>
+          <radialGradient
+            key={`vgrad-${poly.id}`}
+            id={`ng-v-mask-grad-${poly.id}`}
+            cx={poly.x}
+            cy={poly.y * GARDEN_SCREENS}
+            r={poly.radius}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+            <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.42" />
+          </radialGradient>
+        ))}
+
+        {brazierPolygons.map(poly => (
+          <radialGradient
+            key={`wgrad-${poly.id}`}
+            id={`ng-warm-cone-grad-${poly.id}`}
+            cx={poly.x}
+            cy={poly.y * GARDEN_SCREENS}
+            r={poly.radius}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor={mysticalAwakening ? '#a5f3fc' : '#fde68a'} stopOpacity={mysticalAwakening ? '0.46' : '0.34'} />
+            <stop offset="55%" stopColor={mysticalAwakening ? '#2dd4bf' : '#f59e0b'} stopOpacity={mysticalAwakening ? '0.24' : '0.14'} />
+            <stop offset="100%" stopColor={mysticalAwakening ? '#6366f1' : '#f59e0b'} stopOpacity="0" />
+          </radialGradient>
         ))}
 
         {sweepPointsStr && (
-          <clipPath id="ng-sweep-clip">
-            <polygon points={sweepPointsStr} />
-          </clipPath>
+          <radialGradient
+            id="ng-v-sweep-mask-grad"
+            cx={heroPos.x}
+            cy={heroPos.y * GARDEN_SCREENS}
+            r={SWEEP_RADIUS}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+            <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+          </radialGradient>
         )}
 
         <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
@@ -379,7 +414,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
             <polygon
               points={moonlightPointsStr}
               fill={adaptRatio >= 1 ? '#222230' : adaptRatio > 0 ? '#50505c' : '#80808c'}
-              style={{ transition: 'fill 900ms ease-out' }}
             />
           )}
           {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
@@ -399,43 +433,56 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
             />
           )}
           {sweepPointsStr && (
-            <circle
-              cx={heroPos.x}
-              cy={heroPos.y * GARDEN_SCREENS}
-              r={SWEEP_RADIUS}
-              fill="url(#ng-cutout-black)"
-              clipPath="url(#ng-sweep-clip)"
-            />
+            <polygon points={sweepPointsStr} fill="url(#ng-v-sweep-mask-grad)" />
           )}
           {brazierPolygons.map(poly => (
-            <circle
-              key={`mask-circle-${poly.id}`}
-              cx={poly.x}
-              cy={poly.y * GARDEN_SCREENS}
-              r={poly.radius}
-              fill="url(#ng-cutout-black)"
-              clipPath={`url(#ng-brazier-clip-${poly.id})`}
+            <polygon
+              key={`mask-poly-${poly.id}`}
+              points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+              fill={`url(#ng-v-mask-grad-${poly.id})`}
             />
           ))}
         </mask>
       </defs>
 
-      <rect
-        x="0"
-        y="0"
-        width="100"
-        height={GARDEN_WORLD_H}
-        fill={mysticalAwakening ? '#132a3e' : '#121318'}
-        fillOpacity={veilFillOpacity}
-        style={{
-          transition: lightningActive
-            ? 'fill-opacity 40ms linear'
-            : mysticalAwakening
-              ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
-              : 'fill-opacity 900ms ease-out'
-        }}
-        mask="url(#ng-shadow-mask)"
-      />
+      {/* Single-pass masked darkness + static atmospheric grain & phosphene texture (mobile-safe) */}
+      <g mask="url(#ng-shadow-mask)">
+        <rect
+          x="0"
+          y="0"
+          width="100"
+          height={GARDEN_WORLD_H}
+          fill={mysticalAwakening ? '#132a3e' : '#121318'}
+          fillOpacity={veilFillOpacity}
+          style={{
+            transition: lightningActive
+              ? 'fill-opacity 40ms linear'
+              : mysticalAwakening
+                ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
+                : 'fill-opacity 900ms ease-out'
+          }}
+        />
+
+        <g data-testid="ninja-phosphene-layer" opacity={phospheneOpacity}>
+          <rect
+            x="0"
+            y="0"
+            width="100"
+            height={GARDEN_WORLD_H}
+            fill="url(#ng-phosphene-pattern-a)"
+          />
+        </g>
+
+        <g id="ng-nocturnal-noise" opacity={noiseOpacity}>
+          <rect
+            x="0"
+            y="0"
+            width="100"
+            height={GARDEN_WORLD_H}
+            fill="url(#ng-noise-tile)"
+          />
+        </g>
+      </g>
 
       {mysticalAwakening && (
         <rect
@@ -449,60 +496,19 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         />
       )}
 
-      {/* Counter-drifting dual dynamic phosphene / closed-eye visual waves */}
-      <g
-        data-testid="ninja-phosphene-layer"
-        mask="url(#ng-shadow-mask)"
-        opacity={phospheneOpacity}
-      >
-        <rect
-          x="-8"
-          y="-8"
-          width="116"
-          height={GARDEN_WORLD_H + 16}
-          fill="url(#ng-phosphene-pattern-a)"
-          className="animate-garden-phosphene-a"
-        />
-        <rect
-          x="-8"
-          y="-8"
-          width="116"
-          height={GARDEN_WORLD_H + 16}
-          fill="url(#ng-phosphene-pattern-b)"
-          className="animate-garden-phosphene-b"
-        />
-      </g>
-
-      {/* Live animated dark-room visual snow (pre-baked grain tile jittered at 12fps via CSS steps) */}
-      <g id="ng-nocturnal-noise" mask="url(#ng-shadow-mask)" opacity={noiseOpacity}>
-        <rect
-          x="-6"
-          y="-6"
-          width="112"
-          height={GARDEN_WORLD_H + 12}
-          fill="url(#ng-noise-tile)"
-          className="animate-garden-visual-snow"
-        />
-      </g>
-
       {sweepPointsStr && (
-        <circle
-          cx={heroPos.x}
-          cy={heroPos.y * GARDEN_SCREENS}
-          r={SWEEP_RADIUS}
+        <polygon
+          points={sweepPointsStr}
           fill="url(#ng-sweep-beam)"
-          clipPath="url(#ng-sweep-clip)"
+          opacity={0.75}
         />
       )}
 
       {brazierPolygons.map(poly => (
-        <circle
+        <polygon
           key={`warm-cone-${poly.id}`}
-          cx={poly.x}
-          cy={poly.y * GARDEN_SCREENS}
-          r={poly.radius}
-          fill="url(#ng-warm-amber)"
-          clipPath={`url(#ng-brazier-clip-${poly.id})`}
+          points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+          fill={`url(#ng-warm-cone-grad-${poly.id})`}
         />
       ))}
     </svg>

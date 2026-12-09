@@ -715,11 +715,12 @@ export function WorldViewport({
     <div 
       ref={innerMapRef}
       onClick={onCellClick}
-      className={`absolute left-0 top-0 ${viewportTransitionClass} pointer-events-auto animate-map-appear cursor-pointer`} 
+      className={`isolate absolute left-0 top-0 ${viewportTransitionClass} pointer-events-auto animate-map-appear cursor-pointer`} 
       style={{
         width: totalMapWidth,
         height: totalMapHeight,
         transform: `translate3d(${mapTranslateX}, ${mapTranslateY}, 0)`,
+        backfaceVisibility: 'hidden',
         ...(!isCameraLocked
           ? {
               transitionDuration: isDrowning
