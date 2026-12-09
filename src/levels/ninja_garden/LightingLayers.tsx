@@ -248,6 +248,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   heroPos,
   lightningActive,
   lightningIntensity = lightningActive ? 1 : 0,
+  mysticalAwakening = false,
   moonlightPointsStr,
   sweepPointsStr,
   brazierPolygons
@@ -258,26 +259,33 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   heroPos: Point2D;
   lightningActive: boolean;
   lightningIntensity?: number;
+  mysticalAwakening?: boolean;
   moonlightPointsStr: string;
   sweepPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
   const snowTileUrl = getPrebakedVisualSnowUrl();
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
-  const phospheneOpacity = lStrength > 0.25
-    ? 0.03
-    : heroInLight
-      ? 0.14
-      : Number(Math.max(0.08, (1 - adaptRatio) * 0.92).toFixed(2));
-  const noiseOpacity = lStrength > 0.25
-    ? 0.04
-    : heroInLight
-      ? 0.36
-      : Number(Math.max(0.18, 0.92 - adaptRatio * 0.68).toFixed(2));
+  const phospheneOpacity = mysticalAwakening
+    ? 0
+    : lStrength > 0.25
+      ? 0.03
+      : heroInLight
+        ? 0.14
+        : Number(Math.max(0.08, (1 - adaptRatio) * 0.92).toFixed(2));
+  const noiseOpacity = mysticalAwakening
+    ? 0
+    : lStrength > 0.25
+      ? 0.04
+      : heroInLight
+        ? 0.36
+        : Number(Math.max(0.18, 0.92 - adaptRatio * 0.68).toFixed(2));
   const baseDarkOpacity = heroInLight
     ? 0.89
     : Math.max(0.56, 0.95 - adaptRatio * 0.36 - restorationProgress * 0.05);
-  const veilFillOpacity = Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
+  const veilFillOpacity = mysticalAwakening
+    ? 0.12
+    : Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
 
   return (
     <svg
@@ -322,9 +330,16 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         </radialGradient>
 
         <radialGradient id="ng-warm-amber" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fde68a" stopOpacity="0.34" />
-          <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+          <stop offset="0%" stopColor={mysticalAwakening ? '#a5f3fc' : '#fde68a'} stopOpacity={mysticalAwakening ? '0.46' : '0.34'} />
+          <stop offset="55%" stopColor={mysticalAwakening ? '#2dd4bf' : '#f59e0b'} stopOpacity={mysticalAwakening ? '0.24' : '0.14'} />
+          <stop offset="100%" stopColor={mysticalAwakening ? '#6366f1' : '#f59e0b'} stopOpacity="0" />
+        </radialGradient>
+
+        <radialGradient id="ng-mystical-awakening" cx="50%" cy="10%" r="85%">
+          <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.42" />
+          <stop offset="38%" stopColor="#2dd4bf" stopOpacity="0.24" />
+          <stop offset="72%" stopColor="#fde68a" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#312e81" stopOpacity="0.1" />
         </radialGradient>
 
         <radialGradient id="ng-sweep-beam" cx="50%" cy="50%" r="50%">
@@ -410,11 +425,29 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         y="0"
         width="100"
         height={GARDEN_WORLD_H}
-        fill="#121318"
+        fill={mysticalAwakening ? '#132a3e' : '#121318'}
         fillOpacity={veilFillOpacity}
-        style={{ transition: lightningActive ? 'fill-opacity 40ms linear' : 'fill-opacity 900ms ease-out' }}
+        style={{
+          transition: lightningActive
+            ? 'fill-opacity 40ms linear'
+            : mysticalAwakening
+              ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
+              : 'fill-opacity 900ms ease-out'
+        }}
         mask="url(#ng-shadow-mask)"
       />
+
+      {mysticalAwakening && (
+        <rect
+          data-testid="ninja-mystical-awakening"
+          x="0"
+          y="0"
+          width="100"
+          height={GARDEN_WORLD_H}
+          fill="url(#ng-mystical-awakening)"
+          style={{ transition: 'opacity 1400ms ease-out' }}
+        />
+      )}
 
       {/* Counter-drifting dual dynamic phosphene / closed-eye visual waves */}
       <g

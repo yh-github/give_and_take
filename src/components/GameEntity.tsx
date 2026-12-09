@@ -95,6 +95,7 @@ export interface GameEntityProps {
   inspectedPortalSection?: number | null;
   portalSputterIndices?: readonly number[];
   hasSelectedItem?: boolean;
+  ninjaMysticalAwakening?: boolean;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
 }
 
@@ -141,6 +142,7 @@ export const GameEntity = memo(function GameEntity({
   inspectedPortalSection = null,
   portalSputterIndices = [],
   hasSelectedItem = false,
+  ninjaMysticalAwakening = false,
   onPortalSectionClick
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
@@ -845,6 +847,7 @@ export const GameEntity = memo(function GameEntity({
                       inspectedSectionIndex={inspectedPortalSection}
                       sputteringIndices={portalSputterIndices}
                       hasSelectedItem={hasSelectedItem}
+                      mysticalAwakening={ninjaMysticalAwakening}
                       onClickSection={(sectionIdx, e) => onPortalSectionClick?.(ent, sectionIdx, e)}
                     />
                   ) : level.id === 'ninja_garden' && ent.id.startsWith('shrine_') ? (
@@ -852,6 +855,7 @@ export const GameEntity = memo(function GameEntity({
                       shrineId={ent.id}
                       isDefeated={isDefeated}
                       isAlerting={isAlerting}
+                      mysticalAwakening={ninjaMysticalAwakening}
                     />
                   ) : level.id === 'ninja_garden' && ent.id.startsWith('ninja_') ? (
                     <MeditatingNinjaSVG

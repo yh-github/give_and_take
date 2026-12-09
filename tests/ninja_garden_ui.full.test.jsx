@@ -382,7 +382,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(sec0.getAttribute('data-section-state')).toBe('empty');
     expect(getOwnedSprites()).toContain(req1);
 
-    // 3. Place both matching stones manually -> triggers victory cutscene -> Victory!
+    // 3. Matching stone can still be retrieved back out before portal completes, then re-placed -> slowed mystical awakening cutscene -> Victory!
     await selectItemFromDock(req0);
     await act(async () => {
       fireEvent.click(sec0);
@@ -390,16 +390,47 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     });
     expect(sec0.getAttribute('data-section-state')).toBe('matched');
 
+    // Empty-handed click on matched socket retrieves `req0` back into inventory!
+    await act(async () => {
+      fireEvent.click(sec0);
+      vi.advanceTimersByTime(100);
+    });
+    expect(sec0.getAttribute('data-section-state')).toBe('empty');
+    expect(getOwnedSprites()).toContain(req0);
+
+    await selectItemFromDock(req0);
+    await act(async () => {
+      fireEvent.click(sec0);
+      vi.advanceTimersByTime(100);
+    });
+    expect(sec0.getAttribute('data-section-state')).toBe('matched');
+
     await selectItemFromDock(req1);
     await act(async () => {
       fireEvent.click(sec1);
-      vi.advanceTimersByTime(1900);
+      vi.advanceTimersByTime(100);
     });
     expect(screen.getByTestId('zen-cairn-complete')).toBeTruthy();
 
-    // Portal victory cutscene finishes after ~2s
+    // At ~1.15s: garden awakens in mystical light & all Tōrō lanterns ignite
     await act(async () => {
-      vi.advanceTimersByTime(2100);
+      vi.advanceTimersByTime(1050);
+    });
+    expect(screen.getByTestId('ninja-mystical-awakening')).toBeTruthy();
+    expect(screen.getByTestId('ninja-mystical-wave-ring')).toBeTruthy();
+    for (const brazierBtn of container.querySelectorAll('[data-testid^="garden-brazier-"]')) {
+      expect(brazierBtn.getAttribute('data-lit')).toBe('true');
+    }
+
+    // At ~4.75s: slow portal suction gives way to soft flash
+    await act(async () => {
+      vi.advanceTimersByTime(3600);
+    });
+    expect(screen.getByTestId('ninja-portal-flash')).toBeTruthy();
+
+    // At ~5.75s: cutscene ends and Victory triggers
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
     });
     expect(screen.getByText(/Quest Complete|Victory/i)).toBeTruthy();
   });

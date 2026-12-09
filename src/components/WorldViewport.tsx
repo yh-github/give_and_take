@@ -660,6 +660,8 @@ export function WorldViewport({
     const walkingNinjaIds = new Set((ninjaGardenProps.walkOffs || []).map(w => w.ninjaId));
     const visibleFoundIds = ninjaGardenProps.foundNinjaIds.filter(id => !walkingNinjaIds.has(id));
 
+    const stage = ninjaGardenProps.portalCutsceneStage || 'idle';
+    const mysticalAwakeningNow = stage === 'illuminating' || stage === 'sucking' || stage === 'flash';
     const illuminatedIds = new Set<string>();
     const directLitIds = new Set<string>();
     const nearHeroIds = new Set<string>();
@@ -669,7 +671,7 @@ export function WorldViewport({
       const inSweep = Boolean(
         sweepPoly && sweepPoly.length > 0 && isPointIlluminatedForSparkle(ent, [], sweepPoly, false, GARDEN_SCREENS)
       );
-      const inDirect = inBrazier || inSweep || ninjaGardenProps.lightningActive;
+      const inDirect = inBrazier || inSweep || ninjaGardenProps.lightningActive || mysticalAwakeningNow;
       const refl = getPointReflectionState(
         ent,
         brazierPolys,
@@ -705,7 +707,8 @@ export function WorldViewport({
     ninjaGardenProps?.adaptationMoves,
     ninjaGardenProps?.settings.adaptMoves,
     ninjaGardenProps?.foundNinjaIds,
-    ninjaGardenProps?.walkOffs
+    ninjaGardenProps?.walkOffs,
+    ninjaGardenProps?.portalCutsceneStage
   ]);
 
   return (
@@ -1106,6 +1109,11 @@ export function WorldViewport({
           inspectedPortalSection={inspectedPortalSection}
           portalSputterIndices={portalSputterIndices}
           hasSelectedItem={selectedItemTypes.length > 0}
+          ninjaMysticalAwakening={Boolean(
+            ninjaGardenProps?.portalCutsceneStage === 'illuminating' ||
+            ninjaGardenProps?.portalCutsceneStage === 'sucking' ||
+            ninjaGardenProps?.portalCutsceneStage === 'flash'
+          )}
           onPortalSectionClick={onPortalSectionClick}
         />
         )

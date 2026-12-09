@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import STRINGS from '../src/strings.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
+import { assessPuzzleDifficulty } from '../src/logic/solver.ts';
 import { isPointInVisibilityPolygon } from '../src/logic/visibility.ts';
 import {
   getCompletedPortalSectionIndices,
@@ -18,7 +19,9 @@ import {
   LOW_COVER_PROPS,
   PORTAL_STONE_IDS,
   SANCTUARY_SPECS,
+  TEA_PAVILION_CAMP,
   TEMPLE_GONG_POS,
+  THEMATIC_BARTER_IDS,
   WATER_BUFFALO_HERD,
   entities as GARDEN_ENTITIES,
   getNinjaGardenObstacleSegments
@@ -95,8 +98,33 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(shrines.length).toBeGreaterThanOrEqual(2);
       expect(pickups.some(p => p.isShiny)).toBe(true);
       expect(pickups.some(p => !p.isShiny)).toBe(true);
+      expect(pickups.every(p => THEMATIC_BARTER_IDS.includes(p.reward))).toBe(true);
+      expect(pickups.every(p => !PORTAL_STONE_IDS.includes(p.reward))).toBe(true);
       expect(ninjas.every(n => (n.requires || []).length > 0)).toBe(true);
       expect(shrines.every(s => (s.requires || []).length > 0)).toBe(true);
+
+      // Traders ONLY reward stones and never reward thematic floor items (pond_lily, gold_koban, shinobi_scroll)
+      for (const trader of [...ninjas, ...shrines]) {
+        expect(THEMATIC_BARTER_IDS).not.toContain(trader.reward);
+        expect(PORTAL_STONE_IDS).toContain(trader.reward);
+      }
+
+      // Non-Easy difficulties must have genuine anti-greedy traps (`greedyTrapCount >= 1`),
+      // and Hard/Expert include portal-stone reinvestment (`requires` uses a portal stone)
+      if (presetId !== 'easy') {
+        const diff = assessPuzzleDifficulty([], puzzle.puzzleEntities, puzzle.goalEntityId, level, {
+          startPos: TEA_PAVILION_CAMP,
+          includeGreedyCheck: true
+        });
+        expect(diff.greedyTrapCount).toBeGreaterThanOrEqual(1);
+      }
+      if (presetId === 'hard' || presetId === 'expert') {
+        const goalReqSet = new Set((goal?.portalSections || []).map(s => s.requiredItem));
+        const hasReinvestmentTrader = [...ninjas, ...shrines].some(tr =>
+          (tr.requires || []).some(req => goalReqSet.has(req))
+        );
+        expect(hasReinvestmentTrader).toBe(true);
+      }
 
       // No stone_token, brass_mirror, smoke_pouch, or lantern_monk remnants
       const allIds = puzzle.puzzleEntities.map(e => `${e.id}:${e.reward || ''}`);

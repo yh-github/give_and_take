@@ -75,6 +75,7 @@ export function ZenCairnSVG({
   inspectedSectionIndex = null,
   sputteringIndices = [],
   hasSelectedItem = false,
+  mysticalAwakening = false,
   onClickSection
 }: {
   maxPhases: number;
@@ -85,6 +86,7 @@ export function ZenCairnSVG({
   inspectedSectionIndex?: number | null;
   sputteringIndices?: readonly number[];
   hasSelectedItem?: boolean;
+  mysticalAwakening?: boolean;
   onClickSection?: (sectionIndex: number, e: MouseEvent) => void;
 }) {
   const sections = portalSections.length > 0 ? portalSections : [];
@@ -106,10 +108,13 @@ export function ZenCairnSVG({
     >
       {isComplete && (
         <div
-          className="absolute inset-[-14%] rounded-full pointer-events-none animate-garden-portal-swirl"
+          className={`absolute rounded-full pointer-events-none animate-garden-portal-swirl ${
+            mysticalAwakening ? 'inset-[-32%]' : 'inset-[-14%]'
+          }`}
           style={{
-            background:
-              'radial-gradient(circle, rgba(34,211,238,0.52) 0%, rgba(99,102,241,0.24) 52%, transparent 74%)'
+            background: mysticalAwakening
+              ? 'radial-gradient(circle, rgba(103,232,249,0.88) 0%, rgba(45,212,191,0.48) 46%, rgba(253,224,71,0.22) 68%, transparent 80%)'
+              : 'radial-gradient(circle, rgba(34,211,238,0.52) 0%, rgba(99,102,241,0.24) 52%, transparent 74%)'
           }}
         />
       )}
@@ -117,8 +122,12 @@ export function ZenCairnSVG({
       <img
         src={isComplete ? './sprites/moon_gate_open_front.png' : './sprites/moon_gate_base.png'}
         alt={isComplete ? 'Opened Moon-Gate Portal' : 'Dormant Moon-Gate Portal'}
-        className={`relative w-full h-full object-contain select-none pointer-events-none ${
-          isComplete ? 'drop-shadow-[0_0_16px_rgba(34,211,238,0.72)]' : 'drop-shadow-lg'
+        className={`relative w-full h-full object-contain select-none pointer-events-none transition-all duration-1000 ${
+          mysticalAwakening
+            ? 'drop-shadow-[0_0_28px_rgba(103,232,249,0.95)] brightness-125'
+            : isComplete
+              ? 'drop-shadow-[0_0_16px_rgba(34,211,238,0.72)]'
+              : 'drop-shadow-lg'
         }`}
         draggable={false}
       />
@@ -159,7 +168,9 @@ export function ZenCairnSVG({
             }}
             className={`absolute -translate-x-1/2 -translate-y-1/2 w-[4.5cqw] h-[4.5cqw] rounded-full flex items-center justify-center p-0.5 transition-transform focus:outline-none ${
               isMatched
-                ? 'bg-cyan-950/90 border-2 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.9)] cursor-default'
+                ? `bg-cyan-950/90 border-2 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.9)] ${
+                    isComplete ? 'cursor-default' : 'cursor-pointer hover:scale-110'
+                  }`
                 : isWrong
                   ? `bg-stone-900/95 border-2 border-rose-400/90 shadow-[0_0_8px_rgba(244,63,94,0.6)] cursor-pointer hover:scale-110 ${
                       isSputtering ? 'animate-garden-portal-sputter' : ''
@@ -262,17 +273,21 @@ const SHRINE_CREATURE_SPRITE_BASE: Record<string, string> = {
 export function GardenSanctuarySVG({
   shrineId,
   isDefeated,
-  isAlerting
+  isAlerting,
+  mysticalAwakening = false
 }: {
   shrineId: string;
   isDefeated: boolean;
   isAlerting?: boolean;
+  mysticalAwakening?: boolean;
 }) {
-  const glowStyle = isDefeated
-    ? { filter: 'drop-shadow(0 0 12px rgba(103,232,249,0.58))' }
-    : isAlerting
-      ? { filter: 'drop-shadow(0 0 10px rgba(248,113,113,0.75))' }
-      : undefined;
+  const glowStyle = mysticalAwakening
+    ? { filter: 'drop-shadow(0 0 20px rgba(103,232,249,0.9)) brightness(1.18)' }
+    : isDefeated
+      ? { filter: 'drop-shadow(0 0 12px rgba(103,232,249,0.58))' }
+      : isAlerting
+        ? { filter: 'drop-shadow(0 0 10px rgba(248,113,113,0.75))' }
+        : undefined;
 
   const sizeClass =
     shrineId === 'shrine_koi_basin'
@@ -281,19 +296,23 @@ export function GardenSanctuarySVG({
         ? 'w-[14cqw] h-[14.5cqw]'
         : 'w-[13.5cqw] h-[14cqw]';
   const spriteBase = SHRINE_CREATURE_SPRITE_BASE[shrineId] || shrineId;
-  const spriteSrc = `./sprites/${spriteBase}_${isDefeated ? 'restored' : 'dormant'}.png`;
+  const spriteSrc = `./sprites/${spriteBase}_${isDefeated || mysticalAwakening ? 'restored' : 'dormant'}.png`;
 
   return (
     <div
       data-testid={`sanctuary-${shrineId}`}
-      data-restored={isDefeated ? 'true' : 'false'}
-      className={`relative flex items-center justify-center ${sizeClass}`}
+      data-restored={isDefeated || mysticalAwakening ? 'true' : 'false'}
+      className={`relative flex items-center justify-center transition-all duration-1000 ${sizeClass}`}
       style={glowStyle}
     >
-      {isDefeated && (
+      {(isDefeated || mysticalAwakening) && (
         <div
-          className="absolute inset-[-14%] rounded-full pointer-events-none animate-pulse"
-          style={{ background: 'radial-gradient(circle, rgba(103,232,249,0.28) 0%, transparent 72%)' }}
+          className="absolute inset-[-18%] rounded-full pointer-events-none animate-pulse"
+          style={{
+            background: mysticalAwakening
+              ? 'radial-gradient(circle, rgba(103,232,249,0.52) 0%, rgba(253,224,71,0.18) 56%, transparent 76%)'
+              : 'radial-gradient(circle, rgba(103,232,249,0.28) 0%, transparent 72%)'
+          }}
         />
       )}
       <img
@@ -506,20 +525,31 @@ export function CritterSpriteSVG({
 
 export function LowCoverPropSVG({
   kind,
-  phaseSec = 0
+  phaseSec = 0,
+  mysticalAwakening = false
 }: {
   kind: 'boulder' | 'reeds' | 'iwakura';
   phaseSec?: number;
   restorationProgress?: number;
+  mysticalAwakening?: boolean;
 }) {
   if (kind === 'iwakura') {
     return (
-      <img
-        src="./sprites/iwakura_stones.png"
-        alt="Sacred Iwakura Monolith"
-        className="w-[14.2cqw] h-[14.2cqw] object-contain select-none drop-shadow-lg"
-        draggable={false}
-      />
+      <div className="relative">
+        {mysticalAwakening && (
+          <div
+            className="absolute inset-[-18%] rounded-full pointer-events-none blur-[8px] animate-pulse"
+            style={{ background: 'radial-gradient(circle, rgba(94,234,212,0.58) 0%, transparent 72%)' }}
+          />
+        )}
+        <img
+          src="./sprites/iwakura_stones.png"
+          alt="Sacred Iwakura Monolith"
+          className="relative w-[14.2cqw] h-[14.2cqw] object-contain select-none drop-shadow-lg transition-all duration-1000"
+          style={mysticalAwakening ? { filter: 'drop-shadow(0 0 16px rgba(103,232,249,0.85)) brightness(1.18)' } : undefined}
+          draggable={false}
+        />
+      </div>
     );
   }
   if (kind === 'reeds') {
@@ -566,13 +596,15 @@ export function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
 
 export function PropImage({
   prop,
-  restorationProgress
+  restorationProgress,
+  mysticalAwakening = false
 }: {
   prop: GardenPropSpec;
   restorationProgress: number;
+  mysticalAwakening?: boolean;
 }) {
   if (prop.kind === 'sakura') {
-    const bloomOpacity = Math.max(0, Math.min(1, restorationProgress * 1.15));
+    const bloomOpacity = mysticalAwakening ? 1 : Math.max(0, Math.min(1, restorationProgress * 1.15));
     const swayDelay = `${-((prop.x % 5) * 0.7).toFixed(1)}s`;
     return (
       <div
@@ -591,7 +623,10 @@ export function PropImage({
             src="./sprites/sakura_blooming.png"
             alt="Blooming Sakura"
             className="absolute inset-0 w-full h-full object-contain select-none pointer-events-none drop-shadow-lg transition-opacity duration-700"
-            style={{ opacity: bloomOpacity }}
+            style={{
+              opacity: bloomOpacity,
+              filter: mysticalAwakening ? 'drop-shadow(0 0 18px rgba(244,114,182,0.55))' : undefined
+            }}
             draggable={false}
           />
         )}
@@ -611,20 +646,28 @@ export function PropImage({
       : prop.kind === 'stone_jizo'
         ? 'Stone Jizō Statue'
         : 'Terracotta Guardian';
+  const statueAwakened = mysticalAwakening || (prop.kind === 'obelisk' && restorationProgress > 0.2);
   return (
     <div className="relative" style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw` }}>
+      {mysticalAwakening && (
+        <div
+          className="absolute inset-[-14%] rounded-full pointer-events-none blur-[7px] animate-pulse"
+          style={{ background: 'radial-gradient(circle, rgba(103,232,249,0.52) 0%, rgba(253,224,71,0.16) 62%, transparent 76%)' }}
+        />
+      )}
       <img
         src={src}
         alt={alt}
-        className="w-full h-full object-contain select-none pointer-events-none drop-shadow-lg"
+        className="relative w-full h-full object-contain select-none pointer-events-none drop-shadow-lg transition-all duration-1000"
+        style={mysticalAwakening ? { filter: 'drop-shadow(0 0 16px rgba(103,232,249,0.85)) brightness(1.16)' } : undefined}
         draggable={false}
       />
-      {prop.kind === 'obelisk' && restorationProgress > 0.2 && (
+      {statueAwakened && (
         <div
-          className="absolute inset-x-[32%] top-[24%] bottom-[26%] rounded-full pointer-events-none blur-[6px] transition-opacity duration-700"
+          className="absolute inset-x-[28%] top-[20%] bottom-[22%] rounded-full pointer-events-none blur-[6px] transition-opacity duration-700"
           style={{
-            background: 'radial-gradient(circle, rgba(94,234,212,0.55) 0%, transparent 72%)',
-            opacity: Math.min(0.85, restorationProgress)
+            background: 'radial-gradient(circle, rgba(94,234,212,0.68) 0%, transparent 72%)',
+            opacity: mysticalAwakening ? 0.92 : Math.min(0.85, restorationProgress)
           }}
         />
       )}

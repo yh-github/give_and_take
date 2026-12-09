@@ -12,6 +12,7 @@ import {
   TEMPLE_GONG_POS,
   WATER_BUFFALO_HERD,
   WIND_FOLIAGE,
+  ZEN_CAIRN_POS,
   getNinjaGardenObstacleSegments,
   items as GARDEN_ITEMS,
   type GardenBrazierSpec,
@@ -134,6 +135,7 @@ export interface NinjaGardenOverlayProps {
   sweepActive: boolean;
   lightningActive: boolean;
   lightningIntensity?: number;
+  portalCutsceneStage?: 'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash';
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
   gameTime: number;
@@ -303,10 +305,12 @@ function resolveNinjaVisualPose(
 
 const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
   sakuraProgress,
-  restorationProgress
+  restorationProgress,
+  mysticalAwakening = false
 }: {
   sakuraProgress: number;
   restorationProgress: number;
+  mysticalAwakening?: boolean;
 }) {
   return (
     <>
@@ -317,7 +321,11 @@ const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
           className="absolute transform -translate-x-1/2 -translate-y-[78%] pointer-events-none"
           style={{ left: `${prop.x}%`, top: `${prop.y}%`, zIndex: gardenYToZ(prop.y) }}
         >
-          <PropImage prop={prop} restorationProgress={sakuraProgress} />
+          <PropImage
+            prop={prop}
+            restorationProgress={sakuraProgress}
+            mysticalAwakening={mysticalAwakening}
+          />
         </div>
       ))}
 
@@ -332,6 +340,7 @@ const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
             kind={cover.kind}
             phaseSec={(idx * 0.85) % 4}
             restorationProgress={restorationProgress}
+            mysticalAwakening={mysticalAwakening}
           />
         </div>
       ))}
@@ -355,12 +364,14 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
   brazierPolygons,
   spookedSpotId,
   spookReason,
+  mysticalAwakening = false,
   onToggleBrazier
 }: {
   litBraziers: readonly string[];
   brazierPolygons: readonly BrazierLightPolygon[];
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
+  mysticalAwakening?: boolean;
   onToggleBrazier: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
 }) {
   const [holdState, setHoldState] = useState<{ id: string; progress: number; isLit: boolean } | null>(null);
@@ -459,7 +470,9 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
                 <div
                   className="absolute inset-[-70%] rounded-full pointer-events-none animate-pulse"
                   style={{
-                    background: 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.14) 55%, transparent 78%)'
+                    background: mysticalAwakening
+                      ? 'radial-gradient(circle, rgba(103,232,249,0.72) 0%, rgba(45,212,191,0.34) 48%, rgba(251,191,36,0.16) 66%, transparent 80%)'
+                      : 'radial-gradient(circle, rgba(251,191,36,0.44) 0%, rgba(245,158,11,0.14) 55%, transparent 78%)'
                   }}
                 />
               )}
@@ -712,6 +725,7 @@ export function NinjaGardenOverlay({
   sweepActive,
   lightningActive,
   lightningIntensity,
+  portalCutsceneStage = 'idle',
   spookedSpotId,
   spookReason,
   gameTime,
@@ -889,6 +903,11 @@ export function NinjaGardenOverlay({
   }
 
   const bellRippleActive = Boolean(bellRippleAt && (animNow - bellRippleAt) < BELL_RIPPLE_MS);
+  const isCutsceneRunning = portalCutsceneStage !== 'idle';
+  const mysticalAwakening =
+    portalCutsceneStage === 'illuminating' ||
+    portalCutsceneStage === 'sucking' ||
+    portalCutsceneStage === 'flash';
 
   return (
     <>
@@ -906,6 +925,7 @@ export function NinjaGardenOverlay({
       <StaticSceneryPropsLayer
         sakuraProgress={sakuraProgress}
         restorationProgress={restorationProgress}
+        mysticalAwakening={mysticalAwakening}
       />
 
       <ToroBraziersLayer
@@ -913,6 +933,7 @@ export function NinjaGardenOverlay({
         brazierPolygons={brazierPolygons}
         spookedSpotId={spookedSpotId}
         spookReason={spookReason}
+        mysticalAwakening={mysticalAwakening}
         onToggleBrazier={onToggleBrazier}
       />
 
@@ -1510,7 +1531,7 @@ export function NinjaGardenOverlay({
         </div>
       )}
 
-      {adaptRatio > 0 && !lightningActive && (
+      {adaptRatio > 0 && !lightningActive && !mysticalAwakening && (
         <ScotopicDesaturateLayer
           adaptRatio={adaptRatio}
           brazierPolygons={brazierPolygons}
@@ -1522,7 +1543,7 @@ export function NinjaGardenOverlay({
       <div
         data-testid="ninja-raycast-shadow-layer"
         data-adapt-level={adaptRatio.toFixed(2)}
-        data-night-vision={isDarkAdapted ? 'scotopic' : adaptRatio > 0 ? 'adapting' : 'dazzled'}
+        data-night-vision={mysticalAwakening ? 'awakened' : isDarkAdapted ? 'scotopic' : adaptRatio > 0 ? 'adapting' : 'dazzled'}
         data-sweep-active={sweepActive ? 'true' : 'false'}
         data-lightning={lightningActive ? 'true' : 'false'}
         className="absolute inset-0 pointer-events-none overflow-hidden"
@@ -1535,10 +1556,34 @@ export function NinjaGardenOverlay({
           heroPos={heroPos}
           lightningActive={lightningActive}
           lightningIntensity={effectiveLightningIntensity}
+          mysticalAwakening={mysticalAwakening}
           moonlightPointsStr={moonlightPointsStr}
           sweepPointsStr={sweepPointsStr}
           brazierPolygons={brazierPolygons}
         />
+
+        {mysticalAwakening && (
+          <div
+            data-testid="ninja-mystical-wave-ring"
+            className="absolute rounded-full border-2 border-cyan-300/80 shadow-[0_0_40px_rgba(103,232,249,0.75)] pointer-events-none animate-garden-mystical-wave"
+            style={{
+              left: `${ZEN_CAIRN_POS.x}%`,
+              top: `${ZEN_CAIRN_POS.y}%`,
+              width: '55cqw',
+              height: '55cqw'
+            }}
+          />
+        )}
+
+        {portalCutsceneStage === 'flash' && (
+          <div
+            data-testid="ninja-portal-flash"
+            className="absolute inset-0 pointer-events-none transition-opacity duration-700"
+            style={{
+              background: 'radial-gradient(circle at 50% 10%, rgba(236,254,255,0.92) 0%, rgba(165,243,252,0.76) 48%, rgba(240,253,250,0.88) 100%)'
+            }}
+          />
+        )}
 
         {lightningActive && (
           <div
@@ -1548,7 +1593,15 @@ export function NinjaGardenOverlay({
           />
         )}
 
-        {isRaining && <RainSheetLayer />}
+        {isRaining && (
+          <div
+            data-testid="ninja-rain-wrapper"
+            className="absolute inset-0 transition-opacity duration-700 pointer-events-none"
+            style={{ opacity: isCutsceneRunning ? 0 : 1 }}
+          >
+            <RainSheetLayer />
+          </div>
+        )}
 
         <DriftingLeavesLayer
           leafCount={leafCount}

@@ -448,7 +448,7 @@ export function GameInstance({
   const [transformCinematic, setTransformCinematic] = useState<TransformCinematicState | null>(null);
   const [ninjaSurrenderOffer, setNinjaSurrenderOffer] = useState<(NinjaSurrenderOfferState & { spotId: string }) | null>(null);
   const [ninjaWalkOffs, setNinjaWalkOffs] = useState<NinjaWalkOffState[]>([]);
-  const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'opening' | 'sucking' | 'flash'>('idle');
+  const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>('idle');
   const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle';
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
@@ -1520,33 +1520,47 @@ export function GameInstance({
 
   const triggerNinjaGardenPortalVictory = useCallback((portalPos: Point2D) => {
     setIsAnimatingLoot(true);
-    setNinjaPortalCutsceneStage('opening');
-    setMoveDurationMs(450);
-    setTempPlayerPos({ x: portalPos.x, y: portalPos.y + 9, zone: 1 });
+    setNinjaLightningActive(false);
+    setNinjaLightningIntensity(0);
+    setNinjaPortalCutsceneStage('awakening');
+    setMoveDurationMs(1000);
+    setTempPlayerPos({ x: portalPos.x, y: portalPos.y + 10.5, zone: 1 });
     setCinematicZoom({
-      scale: 1.5,
+      scale: 1.45,
       worldX: portalPos.x,
-      worldY: portalPos.y + 3,
-      durationMs: 750
+      worldY: portalPos.y + 4,
+      durationMs: 1600
     });
 
     scheduleTimeout(() => {
+      setNinjaPortalCutsceneStage('illuminating');
+      setLitBraziers(GARDEN_BRAZIERS.map(b => b.id));
+    }, 1050);
+
+    scheduleTimeout(() => {
       setNinjaPortalCutsceneStage('sucking');
-      setMoveDurationMs(750);
-      setTempPlayerPos({ x: portalPos.x, y: portalPos.y - 1, zone: 1 });
-    }, 750);
+      setMoveDurationMs(1750);
+      setTempPlayerPos({ x: portalPos.x, y: portalPos.y - 0.5, zone: 1 });
+      setCinematicZoom({
+        scale: 1.65,
+        worldX: portalPos.x,
+        worldY: portalPos.y + 1,
+        durationMs: 1650
+      });
+    }, 2900);
 
     scheduleTimeout(() => {
       setNinjaPortalCutsceneStage('flash');
       setHeroEnteredShip(true);
-    }, 1550);
+    }, 4700);
 
     scheduleTimeout(() => {
       setIsAnimatingLoot(false);
       setNinjaPortalCutsceneStage('idle');
       setCinematicZoom(null);
+      setTempPlayerPos(null);
       triggerVictory();
-    }, 1950);
+    }, 5600);
   }, [scheduleTimeout, triggerVictory]);
 
   const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
@@ -3792,7 +3806,7 @@ export function GameInstance({
 
   // Realistic multi-stroke storm lightning flash (reveals map & eye reflections, bumps dark adaptation down by 1)
   useEffect(() => {
-    if (level.id !== 'ninja_garden' || isVictorious || !puzzle) return;
+    if (level.id !== 'ninja_garden' || isVictorious || !puzzle || ninjaPortalCutsceneStage !== 'idle') return;
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
     const shrines = puzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'));
     const restoredCount = shrines.filter(s => defeated.includes(s.id)).length;
@@ -3835,7 +3849,7 @@ export function GameInstance({
       window.clearInterval(timer);
       if (tickTimer !== null) window.clearInterval(tickTimer);
     };
-  }, [level.id, isVictorious, puzzle, defeated, ninjaObstacleSegments]);
+  }, [level.id, isVictorious, puzzle, defeated, ninjaObstacleSegments, ninjaPortalCutsceneStage]);
 
   const handleTriggerGardenSweep = () => {
     if (level.id !== 'ninja_garden' || isVictorious || Boolean(ninjaSurrenderOffer) || ninjaSweepActive || ninjaSweepCoolingDown) return;
@@ -5245,16 +5259,16 @@ export function GameInstance({
 
     const currentPlacedMap = ninjaPortalPlacedRef.current;
     const currentlyPlaced = currentPlacedMap[sectionIndex];
-    const isAlreadyMatched = defeated.includes(entity.id) || currentlyPlaced === sec.requiredItem;
-    if (isAlreadyMatched) return;
+    if (defeated.includes(entity.id)) return;
 
     const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const portalApproachPt = { x: entity.x, y: entity.y + 8.5, depth: 3, zone: 1 };
+    const secToken = `${entity.id}#sec${sectionIndex}`;
 
     // Empty-handed click on a socket
     if (selectedItemTypes.length === 0) {
       if (currentlyPlaced) {
-        // Retrieve wrong stone back into inventory
+        // Retrieve ANY placed stone (wrong OR matching) back into inventory before portal opens
         const fit = canFitInInventory(inventoryRef.current, [], currentlyPlaced);
         if (!fit.fits) {
           triggerInventoryFullAlert(entity.id);
@@ -5273,6 +5287,11 @@ export function GameInstance({
         const nextInv = [...inventoryRef.current, currentlyPlaced];
         inventoryRef.current = nextInv;
         setInventory(nextInv);
+        if (stateRefs.current.defeated.includes(secToken)) {
+          const nextDef = stateRefs.current.defeated.filter(id => id !== secToken);
+          stateRefs.current.defeated = nextDef;
+          setDefeated(nextDef);
+        }
         setInspectedPortalSection(null);
       } else {
         // Toggle magnified silhouette-only indentation inspection bubble
@@ -5281,14 +5300,18 @@ export function GameInstance({
       return;
     }
 
-    // Placing a selected item into this socket (wrong items ARE allowed, will sit crooked!)
+    // Placing or swapping a selected item into this socket (wrong items sit crooked!)
     const chosenItem = selectedItemTypes.find(id => inventoryRef.current.includes(id));
     if (!chosenItem) {
       setSelectedItemTypes([]);
       return;
     }
+    if (chosenItem === currentlyPlaced) {
+      setSelectedItemTypes([]);
+      return;
+    }
 
-    // Check inventory fit if swapping out a previously placed wrong item
+    // Check inventory fit if swapping out a previously placed item
     if (currentlyPlaced) {
       const swapFit = canFitInInventory(inventoryRef.current, [chosenItem], currentlyPlaced);
       if (!swapFit.fits) {
@@ -5317,10 +5340,9 @@ export function GameInstance({
     ninjaPortalPlacedRef.current = nextPlaced;
     setNinjaPortalPlaced(nextPlaced);
 
-    const secToken = `${entity.id}#sec${sectionIndex}`;
     const isCorrect = chosenItem === sec.requiredItem;
-    let nextDef = stateRefs.current.defeated;
-    if (isCorrect && !nextDef.includes(secToken)) {
+    let nextDef = stateRefs.current.defeated.filter(id => id !== secToken);
+    if (isCorrect) {
       nextDef = [...nextDef, secToken];
     }
 
@@ -5404,6 +5426,7 @@ export function GameInstance({
       sweepActive: ninjaSweepActive,
       lightningActive: ninjaLightningActive,
       lightningIntensity: ninjaLightningIntensity,
+      portalCutsceneStage: ninjaPortalCutsceneStage,
       spookedSpotId: ninjaSpookedSpotId,
       spookReason: ninjaSpookReason,
       gameTime,
@@ -5440,6 +5463,7 @@ export function GameInstance({
     ninjaSweepActive,
     ninjaLightningActive,
     ninjaLightningIntensity,
+    ninjaPortalCutsceneStage,
     ninjaSpookedSpotId,
     ninjaSpookReason,
     gameTime,
