@@ -1,4 +1,3 @@
-import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import type { TranslationDictionary } from '../../types/index.ts';
 
 export interface NinjaGardenHudProps {
@@ -13,10 +12,8 @@ export interface NinjaGardenHudProps {
   heroInLight: boolean;
   sweepActive: boolean;
   sweepCoolingDown: boolean;
-  bellCoolingDown?: boolean;
   debugMode?: boolean;
   onTriggerSweep: () => void;
-  onRingGong: () => void;
   dict: TranslationDictionary;
 }
 
@@ -32,10 +29,8 @@ export function NinjaGardenHud({
   heroInLight,
   sweepActive,
   sweepCoolingDown,
-  bellCoolingDown = false,
   debugMode = false,
   onTriggerSweep,
-  onRingGong,
   dict
 }: NinjaGardenHudProps) {
   const isAdapted = !heroInLight && adaptationMoves >= requiredAdaptMoves;
@@ -45,9 +40,7 @@ export function NinjaGardenHud({
       ? (dict.gardenAdaptReady || 'Night vision adapted')
       : (dict.gardenAdaptAdjusting || 'Eyes adjusting to darkness');
   const progressTooltip =
-    dict.gardenProgressTooltip || 'Ninjas found | Stone sanctuaries restored | Cairn balanced';
-  const bellTooltip =
-    dict.gardenBellTooltip || 'Ring the Temple Bell to startle hidden ninjas';
+    dict.gardenProgressTooltip || 'Ninjas found | Stone guardians awakened | Moon-Gate sockets';
 
   return (
     <div
@@ -109,28 +102,8 @@ export function NinjaGardenHud({
           </>
         )}
         <span className="text-slate-500">|</span>
-        <span className="inline-flex items-center gap-1">
-          <SpriteIcon id="stone_token" emoji="🪨" /> {cairnPhases}/{maxCairnPhases}
-        </span>
+        <span>⛩️ {cairnPhases}/{maxCairnPhases}</span>
       </div>
-
-      {foundCount < totalNinjas && (
-        <button
-          type="button"
-          data-testid="ninja-gong-button"
-          title={bellTooltip}
-          aria-label={bellTooltip}
-          disabled={bellCoolingDown}
-          onClick={onRingGong}
-          className={`px-2.5 py-1.5 rounded-full border text-xs font-bold shadow-md flex items-center gap-1 transition-colors ${
-            bellCoolingDown
-              ? 'bg-stone-900/60 border-stone-700 text-stone-500 cursor-not-allowed opacity-60'
-              : 'bg-stone-900/85 hover:bg-stone-800 border-amber-500/60 text-amber-200 cursor-pointer'
-          }`}
-        >
-          <span>🔔</span>
-        </button>
-      )}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import {
 } from '../levels/river_crossing/presets.ts';
 import {
   NINJA_GARDEN_PRESETS,
+  normalizeNinjaGardenSettings,
   resolveNinjaGardenSettings
 } from '../levels/ninja_garden/presets.ts';
 import type { ActiveGameSettings } from '../types/index.ts';
@@ -76,11 +77,12 @@ export function getDefaultSettingsForLevel(levelId: string): ActiveGameSettings 
     };
   }
   if (levelId === 'ninja_garden') {
+    const preset = { ...NINJA_GARDEN_PRESETS.normal };
     return {
       levelId,
-      steps: NINJA_GARDEN_PRESETS.normal.targetSteps,
-      diggers: NINJA_GARDEN_PRESETS.normal.critterCount,
-      deepCaveSettings: null
+      steps: preset.targetSteps,
+      diggers: preset.critterCount,
+      deepCaveSettings: preset as unknown as Record<string, any>
     };
   }
   return {
@@ -163,12 +165,14 @@ export function normalizeSettingsForLevel(
     };
   }
   if (levelId === 'ninja_garden') {
-    const normalized = resolveNinjaGardenSettings(raw.steps, raw.deepCaveSettings || null);
+    const normalized = raw.deepCaveSettings
+      ? normalizeNinjaGardenSettings(raw.deepCaveSettings as Record<string, any>)
+      : resolveNinjaGardenSettings(raw.steps, null);
     return {
       levelId,
       steps: normalized.targetSteps,
       diggers: normalized.critterCount,
-      deepCaveSettings: null
+      deepCaveSettings: normalized as unknown as Record<string, any>
     };
   }
   return {

@@ -662,7 +662,7 @@ describe('GUI Component & Integration Tests', () => {
       { id: 'shipwreck', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
       { id: 'shipwreck_v2', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
       { id: 'river_crossing', prefix: 'river-preset', customBadge: 'river-custom-badge' },
-      { id: 'ninja_garden', prefix: 'ninja-preset', customBadge: null }
+      { id: 'ninja_garden', prefix: 'ninja-preset', customBadge: 'ninja-custom-badge' }
     ];
 
     for (const chk of checks) {

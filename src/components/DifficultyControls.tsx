@@ -38,7 +38,11 @@ import {
 } from '../levels/home_island/presets.ts';
 import {
   NINJA_GARDEN_PRESETS,
+  NINJA_GARDEN_KNOB_DEFS,
+  detectNinjaGardenPresetId,
+  normalizeNinjaGardenSettings,
   resolveNinjaGardenSettings,
+  type NinjaGardenKnobKey,
   type NinjaGardenPresetId
 } from '../levels/ninja_garden/presets.ts';
 import type {
@@ -233,7 +237,12 @@ export function resolveFinalSettingsForSubmit(settings: ActiveGameSettings): Act
   }
   if (levelId === 'ninja_garden') {
     const ng = resolveNinjaGardenSettings(settings.steps, settings.deepCaveSettings || null);
-    return { ...settings, steps: ng.targetSteps, diggers: ng.critterCount, deepCaveSettings: null };
+    return {
+      ...settings,
+      steps: ng.targetSteps,
+      diggers: ng.critterCount,
+      deepCaveSettings: ng as unknown as Record<string, any>
+    };
   }
   return settings;
 }
@@ -244,6 +253,7 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
   const [showAdvancedSea, setShowAdvancedSea] = useState(false);
   const [showAdvancedRiver, setShowAdvancedRiver] = useState(false);
   const [showAdvancedHome, setShowAdvancedHome] = useState(false);
+  const [showAdvancedNinja, setShowAdvancedNinja] = useState(false);
 
   const fourTierPresetOptions = (ids: string[]): PresetOption[] =>
     ids.map((id) => ({ id, label: dict.presets?.[id] || id }));
@@ -439,6 +449,8 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
   }
 
   if (settings.levelId === 'ninja_garden') {
+    const resolvedNinja = resolveNinjaGardenSettings(settings.steps, settings.deepCaveSettings || null);
+    const activeNinjaPresetId = detectNinjaGardenPresetId(resolvedNinja);
     return (
       <div className="space-y-3">
         <StarDifficultyPicker
@@ -446,20 +458,53 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
           presets={(Object.keys(NINJA_GARDEN_PRESETS) as NinjaGardenPresetId[]).map((presetId) => ({
             id: presetId,
             label: dict.presets?.[presetId] || presetId,
-            subtitle: `🥷 ${NINJA_GARDEN_PRESETS[presetId].ninjaCount}`
+            subtitle: `⛩️ ${NINJA_GARDEN_PRESETS[presetId].portalSections} · 🥷 ${NINJA_GARDEN_PRESETS[presetId].ninjaCount}`
           }))}
-          activePresetId={resolveNinjaGardenSettings(settings.steps).presetId}
+          activePresetId={activeNinjaPresetId}
           customLabel={dict.presets?.custom || 'Custom'}
           testIdPrefix="ninja-preset"
+          customBadgeTestId="ninja-custom-badge"
           onSelectPreset={(presetId) => {
             const preset = NINJA_GARDEN_PRESETS[presetId as NinjaGardenPresetId];
             if (!preset) return;
+            const normalized = normalizeNinjaGardenSettings(preset);
             onChange({
               ...settings,
-              steps: preset.targetSteps,
-              diggers: preset.critterCount
+              steps: normalized.targetSteps,
+              diggers: normalized.critterCount,
+              deepCaveSettings: normalized as unknown as Record<string, any>
             });
           }}
+        />
+        <AdvancedSettingsAccordion
+          title={dict.advancedSettings || 'Advanced Settings'}
+          isOpen={showAdvancedNinja}
+          onToggle={() => setShowAdvancedNinja((prev) => !prev)}
+          toggleTestId="toggle-ninja-advanced-settings"
+          knobs={(Object.entries(NINJA_GARDEN_KNOB_DEFS) as Array<[NinjaGardenKnobKey, { min: number; max: number; step: number }]>).map(
+            ([knobKey, def]) => ({
+              key: knobKey,
+              label: getKnobLabel(knobKey),
+              value: resolvedNinja[knobKey],
+              min: def.min,
+              max: def.max,
+              step: def.step,
+              testId: `ninja-knob-${knobKey}`,
+              onChange: (rawValue) => {
+                const nextNinja = normalizeNinjaGardenSettings({
+                  ...resolvedNinja,
+                  presetId: undefined,
+                  [knobKey]: Number(rawValue)
+                });
+                onChange({
+                  ...settings,
+                  steps: nextNinja.targetSteps,
+                  diggers: nextNinja.critterCount,
+                  deepCaveSettings: nextNinja as unknown as Record<string, any>
+                });
+              }
+            })
+          )}
         />
       </div>
     );

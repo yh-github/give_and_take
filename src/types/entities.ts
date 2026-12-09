@@ -18,6 +18,11 @@ export interface RockSegmentSpec {
   reward?: string | null;
 }
 
+export interface PortalSectionSpec {
+  index: number;
+  requiredItem: string;
+}
+
 export interface OrbitConfig {
   rx: number;
   ry: number;
@@ -102,6 +107,7 @@ export interface AbstractPuzzleEntity {
   peekable?: boolean;
   containerType?: ContainerType | (string & {});
   rockSegments?: RockSegmentSpec[];
+  portalSections?: PortalSectionSpec[];
   requiredAdjacent?: number;
   allowedReqs?: string[];
   isGatekeeper?: boolean;

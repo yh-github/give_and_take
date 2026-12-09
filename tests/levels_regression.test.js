@@ -127,12 +127,13 @@ describe('Levels Registry & Schema Regression Suite', () => {
   });
 
   describe('Ninja Stone Garden specific mechanics integrity', () => {
-    it('configures 3/5/7 ninja presets, eye adaptation, and puzzle generator', () => {
+    it('configures 3/5/6/7 ninja presets, eye adaptation, and puzzle generator', () => {
       expect(ninjaGarden.mechanics.hasNinjas).toBe(true);
       expect(ninjaGarden.mechanics.hasEyeAdaptation).toBe(true);
       expect(ninjaGarden.presets.easy.ninjaCount).toBe(3);
       expect(ninjaGarden.presets.normal.ninjaCount).toBe(5);
-      expect(ninjaGarden.presets.hard.ninjaCount).toBe(7);
+      expect(ninjaGarden.presets.hard.ninjaCount).toBe(6);
+      expect(ninjaGarden.presets.expert.ninjaCount).toBe(7);
       expect(typeof ninjaGarden.generatePuzzle).toBe('function');
     });
   });

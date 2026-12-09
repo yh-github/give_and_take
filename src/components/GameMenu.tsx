@@ -341,9 +341,9 @@ export function GameMenu({
       ...(sea.numDiggers > 0 ? [`🐙 ${sea.numDiggers}`] : [])
     ];
   } else if (activeLevelId === 'ninja_garden') {
-    const ng = resolveNinjaGardenSettings(currentSource.steps);
+    const ng = resolveNinjaGardenSettings(currentSource.steps, currentSource.deepCaveSettings || null);
     activeDiffId = ng.presetId;
-    currentSummaryChips = [`🥷 ${ng.ninjaCount}`, `🦉 ${ng.critterCount}`];
+    currentSummaryChips = [`⛩️ ${ng.portalSections}`, `🥷 ${ng.ninjaCount}`, `🦉 ${ng.critterCount}`];
   } else if (activeLevelId === 'home_island') {
     const home = normalizeHomeIslandSettings({
       targetSteps: currentSource.steps,

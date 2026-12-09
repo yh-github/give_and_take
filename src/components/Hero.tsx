@@ -23,6 +23,7 @@ export interface HeroProps {
   isHeavy?: boolean;
   lanternfishLightCount?: number;
   fishReachCue?: FishReachCueState | null;
+  isPortalSucking?: boolean;
 }
 
 export const Hero = memo(function Hero({
@@ -45,7 +46,8 @@ export const Hero = memo(function Hero({
   isInventoryFullAlert = false,
   isHeavy = false,
   lanternfishLightCount = 0,
-  fishReachCue = null
+  fishReachCue = null,
+  isPortalSucking = false
 }: HeroProps) {
   const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
   const heroGlowOpacity = getLanternfishGlowOpacity(level, { x: playerVisualX, y: playerVisualY });
@@ -85,7 +87,7 @@ export const Hero = memo(function Hero({
       <div
         data-testid="hero-bob-wrapper"
         style={isHeavy && shouldBob && !isTransformed ? { animationDuration: '5.5s' } : undefined}
-        className={`relative flex items-center justify-center ${shouldBob ? 'animate-bob' : ''}`}
+        className={`relative flex items-center justify-center ${isPortalSucking ? 'animate-hero-portal-suck' : shouldBob ? 'animate-bob' : ''}`}
       >
         {/* Bioluminescent Lanternfish Halo centered on Hero so it bobs in lockstep */}
         {lanternfishLightCount > 0 && level.mechanics.hasMurkyWater && !isDrowning && (

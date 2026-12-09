@@ -940,5 +940,46 @@
   animation: gardenBellRipple 1.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes gardenSmokeCloudPuff {
+  0% { transform: scale(0.65) translateY(4%); opacity: 1; }
+  14% { transform: scale(1.06) translateY(-2%); opacity: 1; }
+  100% { transform: scale(1.52) translateY(-24%); opacity: 0; }
+}
+.animate-garden-smoke-puff {
+  animation: gardenSmokeCloudPuff 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes gardenPortalSputter {
+  0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+  20% { transform: translate(-54%, -50%) rotate(-8deg); }
+  45% { transform: translate(-46%, -50%) rotate(8deg); }
+  70% { transform: translate(-53%, -50%) rotate(-5deg); }
+}
+.animate-garden-portal-sputter {
+  animation: gardenPortalSputter 0.48s ease-in-out;
+}
+
+@keyframes gardenGongSwing {
+  0% { transform: rotate(0deg) scale(1); }
+  18% { transform: rotate(-7deg) scale(1.04); }
+  40% { transform: rotate(6deg) scale(1.02); }
+  65% { transform: rotate(-3.5deg) scale(1); }
+  85% { transform: rotate(2deg) scale(1); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+.animate-garden-gong-swing {
+  transform-origin: 50% 18%;
+  animation: gardenGongSwing 0.9s ease-out;
+}
+
+@keyframes heroPortalSuck {
+  0% { transform: scale(1) rotate(0deg); opacity: 1; }
+  35% { transform: scale(0.84) rotate(75deg); opacity: 0.96; }
+  100% { transform: scale(0.1) rotate(260deg); opacity: 0; }
+}
+.animate-hero-portal-suck {
+  animation: heroPortalSuck 0.78s cubic-bezier(0.45, 0, 0.85, 0.65) forwards;
+}
+
 
 

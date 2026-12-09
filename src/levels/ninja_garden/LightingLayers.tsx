@@ -58,14 +58,18 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
   brazierPolygons,
   sweepPointsStr,
   heroPos,
-  lightningActive
+  lightningActive,
+  lightningIntensity = lightningActive ? 1 : 0
 }: {
   moonlightPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
   sweepPointsStr: string;
   heroPos: Point2D;
   lightningActive: boolean;
+  lightningIntensity?: number;
 }) {
+  const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
+  const shadowOpacity = Number((0.78 - lStrength * 0.66).toFixed(2));
   return (
     <div
       data-testid="ninja-ground-shadows-layer"
@@ -122,7 +126,7 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
           width="100"
           height={GARDEN_WORLD_H}
           fill="#040814"
-          fillOpacity={lightningActive ? 0.12 : 0.78}
+          fillOpacity={shadowOpacity}
           mask="url(#ng-ground-shadow-mask)"
         />
 
@@ -193,6 +197,12 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
         )}
         <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
           <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
+          <circle
+            cx={heroPos.x}
+            cy={heroPos.y * GARDEN_SCREENS}
+            r={13}
+            fill="url(#ng-scotopic-cutout)"
+          />
           {sweepPointsStr && (
             <circle
               cx={heroPos.x}
@@ -237,6 +247,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   heroInLight,
   heroPos,
   lightningActive,
+  lightningIntensity = lightningActive ? 1 : 0,
   moonlightPointsStr,
   sweepPointsStr,
   brazierPolygons
@@ -246,21 +257,27 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   heroInLight: boolean;
   heroPos: Point2D;
   lightningActive: boolean;
+  lightningIntensity?: number;
   moonlightPointsStr: string;
   sweepPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
   const snowTileUrl = getPrebakedVisualSnowUrl();
-  const phospheneOpacity = lightningActive
+  const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
+  const phospheneOpacity = lStrength > 0.25
     ? 0.03
     : heroInLight
       ? 0.14
       : Number(Math.max(0.08, (1 - adaptRatio) * 0.92).toFixed(2));
-  const noiseOpacity = lightningActive
+  const noiseOpacity = lStrength > 0.25
     ? 0.04
     : heroInLight
       ? 0.36
       : Number(Math.max(0.18, 0.92 - adaptRatio * 0.68).toFixed(2));
+  const baseDarkOpacity = heroInLight
+    ? 0.89
+    : Math.max(0.56, 0.95 - adaptRatio * 0.36 - restorationProgress * 0.05);
+  const veilFillOpacity = Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
 
   return (
     <svg
@@ -322,6 +339,13 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
           <stop offset="100%" stopColor="#888890" stopOpacity="0" />
         </radialGradient>
 
+        <radialGradient id="ng-close-proximity-halo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#000000" />
+          <stop offset="48%" stopColor="#14141a" />
+          <stop offset="82%" stopColor="#606070" />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </radialGradient>
+
         {brazierPolygons.map(poly => (
           <clipPath key={`clip-${poly.id}`} id={`ng-brazier-clip-${poly.id}`}>
             <polygon points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')} />
@@ -343,6 +367,14 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
               style={{ transition: 'fill 900ms ease-out' }}
             />
           )}
+          {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
+          <circle
+            data-testid="ninja-close-proximity-halo"
+            cx={heroPos.x}
+            cy={heroPos.y * GARDEN_SCREENS}
+            r={16 + adaptRatio * 14}
+            fill="url(#ng-close-proximity-halo)"
+          />
           {adaptRatio > 0.15 && (
             <circle
               cx={heroPos.x}
@@ -379,14 +411,8 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         width="100"
         height={GARDEN_WORLD_H}
         fill="#121318"
-        fillOpacity={
-          lightningActive
-            ? 0.08
-            : heroInLight
-              ? 0.89
-              : Number(Math.max(0.56, 0.95 - adaptRatio * 0.36 - restorationProgress * 0.05).toFixed(2))
-        }
-        style={{ transition: lightningActive ? 'fill-opacity 60ms linear' : 'fill-opacity 900ms ease-out' }}
+        fillOpacity={veilFillOpacity}
+        style={{ transition: lightningActive ? 'fill-opacity 40ms linear' : 'fill-opacity 900ms ease-out' }}
         mask="url(#ng-shadow-mask)"
       />
 
@@ -425,19 +451,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
           className="animate-garden-visual-snow"
         />
       </g>
-
-      {adaptRatio >= 1 && (
-        <circle
-          cx={heroPos.x}
-          cy={heroPos.y * GARDEN_SCREENS}
-          r={28}
-          fill="none"
-          stroke="#7dd3fc"
-          strokeWidth="0.28"
-          strokeDasharray="1.8 1.6"
-          opacity="0.32"
-        />
-      )}
 
       {sweepPointsStr && (
         <circle

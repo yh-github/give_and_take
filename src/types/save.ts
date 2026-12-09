@@ -45,6 +45,9 @@ export interface HistoryEntryInput {
   campItems?: CampItemState[];
   buriedEntities?: string[];
   litBraziers?: string[];
+  ninjaFoundIds?: string[];
+  ninjaPortalPlaced?: Record<number, string>;
+  ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];
@@ -67,6 +70,9 @@ export interface SerializedHistoryEntry {
   campItems?: CampItemState[];
   buriedEntities?: string[];
   litBraziers?: string[];
+  ninjaFoundIds?: string[];
+  ninjaPortalPlaced?: Record<number, string>;
+  ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];
@@ -113,6 +119,9 @@ export interface CreateSavePayloadInput {
   campItems?: CampItemState[];
   buriedEntities?: string[];
   litBraziers?: string[];
+  ninjaFoundIds?: string[];
+  ninjaPortalPlaced?: Record<number, string>;
+  ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];
@@ -151,6 +160,8 @@ export interface SavePayload {
   buriedEntities: string[];
   litBraziers?: string[];
   ninjaFoundIds?: string[];
+  ninjaPortalPlaced?: Record<number, string>;
+  ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];

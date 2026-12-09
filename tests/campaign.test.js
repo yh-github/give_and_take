@@ -92,17 +92,17 @@ describe('Campaign Progression Logic & Home Island Generator', () => {
     expect(summary.raftBuilt).toBe(true);
   });
 
-  it('clamps stepUpDifficulty at node maxPreset (hard for ninja_garden, expert for others)', () => {
+  it('clamps stepUpDifficulty at node maxPreset (expert across all 7 campaign nodes)', () => {
     expect(stepUpDifficulty('easy', 'expert')).toBe('normal');
     expect(stepUpDifficulty('normal', 'expert')).toBe('hard');
     expect(stepUpDifficulty('hard', 'expert')).toBe('expert');
     expect(stepUpDifficulty('expert', 'expert')).toBe('expert');
 
-    expect(getAllowedPresetsForNode('ninja_garden')).toEqual(['easy', 'normal', 'hard']);
+    expect(getAllowedPresetsForNode('ninja_garden')).toEqual(['easy', 'normal', 'hard', 'expert']);
     const p1 = recordCampaignVictory(createInitialCampaignProgress(), 'home_island', 'normal').progress;
     const ngRes = recordCampaignVictory(p1, 'ninja_garden', 'hard');
-    expect(ngRes.nextReplayDifficulty).toBe('hard');
-    expect(ngRes.progress.nodes.ninja_garden.recommendedDifficulty).toBe('hard');
+    expect(ngRes.nextReplayDifficulty).toBe('expert');
+    expect(ngRes.progress.nodes.ninja_garden.recommendedDifficulty).toBe('expert');
   });
 
   it('steps difficulty down one tier on campaign restart and stops at easy', () => {

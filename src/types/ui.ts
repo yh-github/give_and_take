@@ -103,6 +103,7 @@ export type GameHistoryEntry = {
   ninjaAdaptationMoves?: number;
   ninjaHidingSlots?: Record<string, string>;
   ninjaFoundIds?: string[];
+  ninjaPortalPlaced?: Record<number, string>;
   ninjaCritters?: Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>;
 };
 

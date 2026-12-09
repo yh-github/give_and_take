@@ -25,6 +25,8 @@ import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   getEntityMaxPhases,
   getEntityPhaseProgress,
+  getCompletedPortalSectionIndices,
+  isSectionedPortal,
   isSegmentedRock,
   getBrokenRockSegmentIndices
 } from '../logic/rules.ts';
@@ -86,8 +88,14 @@ export interface GameEntityProps {
   ninjaFoundIds?: readonly string[];
   ninjaIlluminatedIds?: ReadonlySet<string> | null;
   ninjaDirectLit?: boolean;
+  ninjaNearHero?: boolean;
   ninjaReflectionState?: PointReflectionState | null;
   ninjaAdaptRatio?: number;
+  ninjaPortalPlaced?: Record<number, string>;
+  inspectedPortalSection?: number | null;
+  portalSputterIndices?: readonly number[];
+  hasSelectedItem?: boolean;
+  onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
 }
 
 export const GameEntity = memo(function GameEntity({
@@ -126,8 +134,14 @@ export const GameEntity = memo(function GameEntity({
   ninjaFoundIds = [],
   ninjaIlluminatedIds = null,
   ninjaDirectLit = false,
+  ninjaNearHero = false,
   ninjaReflectionState = null,
-  ninjaAdaptRatio = 0
+  ninjaAdaptRatio = 0,
+  ninjaPortalPlaced = {},
+  inspectedPortalSection = null,
+  portalSputterIndices = [],
+  hasSelectedItem = false,
+  onPortalSectionClick
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
   const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
@@ -155,8 +169,10 @@ export const GameEntity = memo(function GameEntity({
   const brokenSegmentIndices = segmentedRock ? getBrokenRockSegmentIndices(ent, defeated) : [];
   const breakingSegmentIndex = breakingRockSegment[ent.id] ?? null;
   const hasIntactSegments = segmentedRock && brokenSegmentIndices.length < (ent.rockSegments?.length || 0);
-  const maxPhases = getEntityMaxPhases(ent);
-  const phaseProgress = getEntityPhaseProgress(ent, defeated);
+  const sectionedPortal = isSectionedPortal(ent);
+  const completedPortalIndices = sectionedPortal ? getCompletedPortalSectionIndices(ent, defeated) : [];
+  const maxPhases = sectionedPortal ? (ent.portalSections?.length || 1) : getEntityMaxPhases(ent);
+  const phaseProgress = sectionedPortal ? completedPortalIndices.length : getEntityPhaseProgress(ent, defeated);
   const remainingPhases = Math.max(1, maxPhases - phaseProgress);
   const rewardCount = Math.max(1, Number(ent.rewardCount) || 1);
   const isCurrent = ent.id === 'current' || (ent.isGatekeeper && ent.id?.startsWith('current_'));
@@ -362,7 +378,7 @@ export const GameEntity = memo(function GameEntity({
           </div>
         )}
 
-        {(!isDefeated || (segmentedRock && hasIntactSegments)) && isSelected && !ent.isPreset && !inInkFog && (
+        {(!isDefeated || (segmentedRock && hasIntactSegments)) && isSelected && !ent.isPreset && !inInkFog && !sectionedPortal && (
           <div
             className={`pointer-events-auto absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} ${isGiantOctopus ? 'z-[170]' : 'z-[100]'}`}
             style={segTooltipLeftPct !== null ? { left: `${segTooltipLeftPct}%`, transform: 'translateX(-50%)' } : undefined}
@@ -824,7 +840,12 @@ export const GameEntity = memo(function GameEntity({
                       maxPhases={maxPhases}
                       phaseProgress={phaseProgress}
                       isDefeated={isDefeated}
-                      hasToken={inventory.includes('stone_token')}
+                      portalSections={ent.portalSections || []}
+                      placedItems={ninjaPortalPlaced}
+                      inspectedSectionIndex={inspectedPortalSection}
+                      sputteringIndices={portalSputterIndices}
+                      hasSelectedItem={hasSelectedItem}
+                      onClickSection={(sectionIdx, e) => onPortalSectionClick?.(ent, sectionIdx, e)}
                     />
                   ) : level.id === 'ninja_garden' && ent.id.startsWith('shrine_') ? (
                     <GardenSanctuarySVG
@@ -844,6 +865,7 @@ export const GameEntity = memo(function GameEntity({
                       isShiny={Boolean(ent.isShiny)}
                       isDirectLit={ninjaDirectLit}
                       isIlluminated={Boolean(ninjaDirectLit || (ent.isShiny && (ninjaReflectionState?.lit ?? ninjaIlluminatedIds?.has(ent.id))))}
+                      isNearHero={ninjaNearHero}
                       reflectionTint={ninjaReflectionState?.tint ?? null}
                       reflectionIntensity={ninjaReflectionState?.intensity ?? 0}
                       adaptRatio={ninjaAdaptRatio}
@@ -884,7 +906,7 @@ export const GameEntity = memo(function GameEntity({
           >
             {isDefeated || phaseProgress >= maxPhases
               ? `✨ ${dict.exit} ✨`
-              : `⛩️ ${dict.exit} · 🪨 ${phaseProgress}/${maxPhases}`}
+              : `⛩️ ${dict.exit} · ${phaseProgress}/${maxPhases}`}
           </div>
         )}
       </div>

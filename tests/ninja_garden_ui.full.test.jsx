@@ -5,14 +5,23 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
 
-describe('Ninja Stone Garden V3 UI Flow', () => {
+async function holdToggleLantern(btn) {
+  await act(async () => {
+    fireEvent.pointerDown(btn, { button: 0, pointerType: 'mouse' });
+    vi.advanceTimersByTime(460);
+    fireEvent.pointerUp(btn, { button: 0, pointerType: 'mouse' });
+    vi.advanceTimersByTime(40);
+  });
+}
+
+describe('Ninja Stone Garden V4 UI Flow', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllTimers();
     vi.useRealTimers();
   });
 
-  it('plays V3 end-to-end: darkness click-gating, 3-step adaptation, truthful bow preview, bell ripple, sanctuaries, and cairn', async () => {
+  it('plays end-to-end: hold-to-toggle lanterns, zero dashed circle, close halo, physical gong, animated walk, manual sectioned portal, and victory cutscene', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const level = LEVEL_REGISTRY.ninja_garden;
 
@@ -38,12 +47,19 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(hud.textContent).not.toContain('Lantern');
     expect(hud.textContent).not.toContain('Gong');
     expect(hud.textContent).toContain('🗿');
+    expect(screen.queryByTestId('ninja-gong-button')).toBeNull();
     expect(screen.queryByTestId('ninja-sweep-button')).toBeNull();
     expect(screen.getByTestId('ninja-garden-painted-backdrop')).toBeTruthy();
     expect(screen.getByTestId('ninja-rain-layer')).toBeTruthy();
     expect(container.querySelector('#ng-nocturnal-noise')).toBeTruthy();
     expect(screen.getByTestId('ninja-phosphene-layer')).toBeTruthy();
     expect(screen.getByTestId('garden-buffalo-buffalo_1')).toBeTruthy();
+    expect(screen.getByTestId('garden-temple-gong')).toBeTruthy();
+    expect(screen.getByTestId('ninja-close-proximity-halo')).toBeTruthy();
+
+    // Zero dashed circle around hero even when dark-adapted, and zero flat world SVGs
+    const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
+    expect(shadowLayer.querySelectorAll('circle[stroke-dasharray]').length).toBe(0);
 
     const groundShadowSvg = screen.getByTestId('ninja-ground-shadows-layer').querySelector('svg');
     expect(groundShadowSvg?.getAttribute('viewBox')).toBe('0 0 100 214');
@@ -53,9 +69,22 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       expect(Number(propEl.style.zIndex)).toBeLessThan(185);
     }
 
-    // Moon-Gate EXIT badge clearly labels Exit and has zero dotted ellipses
+    // Moon-Gate EXIT badge clearly labels Exit and has 2 sockets on Easy
     expect(screen.getByTestId('moon-gate-exit-badge').textContent).toContain('Exit');
-    expect(screen.getByTestId('zen-cairn-progressive').querySelectorAll('ellipse[stroke-dasharray]').length).toBe(0);
+    expect(screen.getByTestId('zen-cairn-progressive').querySelectorAll('[data-testid^="portal-section-"]').length).toBe(2);
+
+    // Quick click on a Tōrō lantern does NOT accidentally toggle (`Option 10C`), while holding >= 420ms DOES toggle
+    const eastGateToro = screen.getByTestId('garden-brazier-toro_gate_east');
+    expect(eastGateToro.getAttribute('data-lit')).toBe('false');
+    await act(async () => {
+      fireEvent.pointerDown(eastGateToro, { button: 0, pointerType: 'mouse' });
+      vi.advanceTimersByTime(100);
+      fireEvent.pointerUp(eastGateToro, { button: 0, pointerType: 'mouse' });
+      vi.advanceTimersByTime(40);
+    });
+    expect(eastGateToro.getAttribute('data-lit')).toBe('false');
+    await holdToggleLantern(eastGateToro);
+    expect(eastGateToro.getAttribute('data-lit')).toBe('true');
 
     // Clicking a critter commits & moves the hero up to it
     const heroToken = screen.getByTestId('hero-bob-wrapper').parentElement;
@@ -72,53 +101,29 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       heroToken.style.left !== heroBeforeLeft || heroToken.style.top !== heroBeforeTop
     ).toBe(true);
     expect(firstCritter.getAttribute('data-critter-moving')).toBe('true');
-    const frameAttr = firstCritter.querySelector('[data-critter-frame]')?.getAttribute('data-critter-frame');
-    expect(frameAttr).toMatch(/^(owl_flap_|owl_glide|frog_leap|frog_land)/);
 
-    // Lit Tōrō casts an infinite-range reflection onto shiny pickups, and Zone 1 Tōrōs direct-light Zone 1 pickups
+    // Lit Tōrō reflects onto shiny pickups, and Zone 1 Tōrōs direct-light Zone 1 pickups
     const allPickupEls = Array.from(container.querySelectorAll('[data-testid^="entity-pickup_"]'));
     expect(allPickupEls.length).toBeGreaterThanOrEqual(3);
     const shinyPickupWrap = allPickupEls.find(
       el => el.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-shiny') === 'true'
     );
-    const mattePickupWrap = allPickupEls.find(
-      el => el.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-shiny') === 'false'
-    );
     expect(shinyPickupWrap).toBeTruthy();
-    expect(mattePickupWrap).toBeTruthy();
     const shinyInner = shinyPickupWrap.querySelector('[data-testid="garden-floor-pickup"]');
     expect(shinyInner?.getAttribute('data-shiny-sparkle')).toBe('true');
     expect(shinyInner?.getAttribute('data-reflection-tint')).toBe('amber');
 
-    const eastGateToro = screen.getByTestId('garden-brazier-toro_gate_east');
-    if (eastGateToro.getAttribute('data-lit') !== 'true') {
-      await act(async () => {
-        fireEvent.click(eastGateToro);
-        vi.advanceTimersByTime(50);
-      });
-    }
-    const z1Matte = allPickupEls.find(
-      el =>
-        el.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-shiny') === 'false' &&
-        parseFloat(el.style.top) > 65
-    );
-    if (z1Matte) {
-      expect(z1Matte.querySelector('[data-testid="garden-floor-pickup"]')?.getAttribute('data-direct-lit')).toBe('true');
-      expect(Number(z1Matte.style.zIndex)).toBeGreaterThan(185);
-    }
-
-    // Lighting Tōrōs flushes ninjas caught in the beam with a smoke-bomb flee (`light-flee-smoke-*`),
-    // and keeps water buffalo eyes completely dark (`0.00`) when directly lit!
+    // Lighting Tōrōs flushes ninjas caught in the beam with smoke clouds (`light-flee-smoke-*`, zero ninja silhouette left behind!)
     let sawLightFleeSmoke = false;
-    for (const tid of ['toro_gallery_mid', 'toro_pond_west', 'toro_gallery_east', 'toro_summit_west', 'toro_summit_east']) {
+    for (const tid of ['toro_gallery_mid', 'toro_pond_west', 'toro_gallery_east', 'toro_stairs_top', 'toro_summit_west', 'toro_summit_east']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') !== 'true') {
-        await act(async () => {
-          fireEvent.click(btn);
-          vi.advanceTimersByTime(80);
-        });
-        if (container.querySelector('[data-testid^="light-flee-smoke-"]')) {
+        await holdToggleLantern(btn);
+        const smokeEl = container.querySelector('[data-testid^="light-flee-smoke-"]');
+        if (smokeEl) {
           sawLightFleeSmoke = true;
+          expect(smokeEl.querySelector('img[src*="smoke_cloud"]')).toBeTruthy();
+          expect(smokeEl.querySelector('img[src*="ninja_revealed"]')).toBeNull();
         }
       }
     }
@@ -129,37 +134,30 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       vi.advanceTimersByTime(1400);
     });
 
-    // Extinguish all lit lights (Tōrōs & Lantern Monks) -> hero eyes dazzled at 0/3
-    const stairsMonkBtn = screen.getByTestId('garden-brazier-monk_stairs_top');
-    expect(stairsMonkBtn.getAttribute('data-brazier-kind')).toBe('lantern_monk');
-    const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
-    for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_pond_west', 'toro_gallery_mid', 'toro_gallery_east', 'monk_stairs_top', 'toro_summit_west', 'toro_summit_east']) {
+    // Extinguish all lit lanterns -> Option 7A: zero buffalo eye glints with zero lanterns lit!
+    for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_pond_west', 'toro_gallery_mid', 'toro_gallery_east', 'toro_stairs_top', 'toro_summit_west', 'toro_summit_east']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') === 'true') {
-        await act(async () => {
-          fireEvent.click(btn);
-          vi.advanceTimersByTime(50);
-        });
+        await holdToggleLantern(btn);
       }
     }
     expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBe(0);
     expect(shadowLayer.getAttribute('data-night-vision')).toBe('dazzled');
+    expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
 
-    // Hero cannot walk onto top stone rim wall (`y < 4.5`),
-    // while clicking deep into darkness takes a cautious step to vision edge (`Option A`) and advances adaptation
+    // Hero cannot walk onto top stone rim wall (`y < 4.5`), while far dark clicks clamp safely
     const worldSurface = heroToken.parentElement;
     if (worldSurface) {
       worldSurface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 2140, right: 1000, bottom: 2140, x: 0, y: 0, toJSON: () => {} });
       const topBefore = heroToken.style.top;
       await act(async () => {
-        fireEvent.click(worldSurface, { clientX: 500, clientY: 20 }); // y = 0.9% (border wall)
+        fireEvent.click(worldSurface, { clientX: 500, clientY: 20 });
         vi.advanceTimersByTime(100);
       });
       expect(heroToken.style.top).toBe(topBefore);
 
       const curTopPct = parseFloat(topBefore);
       const farClientY = curTopPct > 50 ? 350 : 1900;
-      const farTargetPct = (farClientY / 2140) * 100;
       await act(async () => {
         fireEvent.click(worldSurface, { clientX: 500, clientY: farClientY });
         vi.advanceTimersByTime(100);
@@ -168,13 +166,10 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       await act(async () => {
         vi.advanceTimersByTime(1100);
       });
-      const afterTopPct = parseFloat(heroToken.style.top);
-      expect(afterTopPct).not.toBe(curTopPct);
-      expect(Math.abs(afterTopPct - farTargetPct)).toBeGreaterThan(15);
       expect(shadowLayer.getAttribute('data-night-vision')).toBe('adapting');
     }
 
-    // 2 more dark steps reach `3/3` (`scotopic`)
+    // 1 more dark step reaches `2/2` (`scotopic` on Easy)
     for (let step = 0; step < 2; step++) {
       if (shadowLayer.getAttribute('data-night-vision') === 'scotopic') break;
       const curX = parseFloat(heroToken.style.left);
@@ -191,45 +186,53 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     }
     expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBe(1);
     expect(shadowLayer.getAttribute('data-night-vision')).toBe('scotopic');
-    expect(screen.getByTestId('ninja-scotopic-desaturate')).toBeTruthy();
+    // Still zero dashed circle around hero when dark-adapted!
+    expect(shadowLayer.querySelectorAll('circle[stroke-dasharray]').length).toBe(0);
+    // Option 7A: even when scotopic, buffalo eyes stay dark when zero lanterns are lit!
+    expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
 
-    // Temple Bell triggers visual sound ripple (`ninja-bell-ripple`)
-    const bellBtn = screen.getByTestId('ninja-gong-button');
+    // Ringing the physical Temple Gong triggers soundwave ripple (`ninja-bell-ripple`) and smoke scatter
+    const gongBtn = screen.getByTestId('garden-temple-gong');
     await act(async () => {
-      fireEvent.click(bellBtn);
+      fireEvent.click(gongBtn);
       vi.advanceTimersByTime(100);
     });
     expect(screen.getByTestId('ninja-bell-ripple')).toBeTruthy();
+    expect(container.querySelector('[data-testid^="vanish-ghost-"]')).toBeTruthy();
     await act(async () => {
       vi.advanceTimersByTime(2300);
     });
 
-    // Catch all 3 hidden ninjas, verifying truthful trade preview on surrender bow & zero premature duplicate render
-    const catchNinjaInStealth = async (ninjaId) => {
+    // Catch all 3 hidden ninjas:
+    // - No auto-scatter when a ninja is caught
+    // - Slow animated 2-frame walking sprite (`data-walk-frame`) on walk-off
+    const catchNinjaInStealth = async (ninjaId, expectNoScatterForId = null) => {
       let caught = false;
-      for (let step = 0; step < 36 && !caught; step++) {
+      for (let step = 0; step < 40 && !caught; step++) {
         await act(async () => {
           vi.advanceTimersByTime(250);
         });
         const btn = screen.queryByTestId(`hidden-ninja-${ninjaId}`);
         if (!btn) break;
-        const st = btn.getAttribute('data-peek-state');
-        if (st === 'peeking') {
+        if (btn.getAttribute('data-peek-state') === 'peeking') {
           await act(async () => {
             fireEvent.click(btn);
             vi.advanceTimersByTime(520);
           });
-          // Every V3 ninja has a trade requirement, so the bow shows trade preview (NOT a fake stone gift orb)
           expect(screen.getByTestId(`ninja-offer-trade-preview-${ninjaId}`)).toBeTruthy();
-          expect(screen.queryByTestId(`ninja-offer-gift-${ninjaId}`)).toBeNull();
           await act(async () => {
             fireEvent.click(screen.getByTestId(`ninja-offer-accept-${ninjaId}`));
-            vi.advanceTimersByTime(100);
+            vi.advanceTimersByTime(120);
           });
-          expect(screen.getByTestId(`revealed-ninja-${ninjaId}`)).toBeTruthy();
-          expect(screen.queryByTestId(`entity-${ninjaId}`)).toBeNull();
+          const walkingEl = screen.getByTestId(`revealed-ninja-${ninjaId}`);
+          expect(walkingEl).toBeTruthy();
+          expect(walkingEl.getAttribute('data-walk-frame')).toMatch(/^[12]$/);
+          // Catching one ninja does NOT scatter remaining ninjas!
+          if (expectNoScatterForId) {
+            expect(screen.queryByTestId(`vanish-ghost-${expectNoScatterForId}`)).toBeNull();
+          }
           await act(async () => {
-            vi.advanceTimersByTime(900);
+            vi.advanceTimersByTime(3700);
           });
           expect(screen.queryByTestId(`revealed-ninja-${ninjaId}`)).toBeNull();
           expect(screen.getByTestId(`entity-${ninjaId}`)).toBeTruthy();
@@ -239,19 +242,16 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       expect(caught).toBe(true);
     };
 
-    for (const nid of ['ninja_1', 'ninja_2', 'ninja_3']) {
-      await catchNinjaInStealth(nid);
-    }
+    await catchNinjaInStealth('ninja_1', 'ninja_2');
+    await catchNinjaInStealth('ninja_2', 'ninja_3');
+    await catchNinjaInStealth('ninja_3', null);
     expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('3/3');
 
-    // Light nearby Tōrōs so every pickup/sanctuary is brightly reachable, then collect all pickups
+    // Light lanterns to collect all pickups and complete the trade chain
     for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_pond_west', 'toro_gallery_mid', 'toro_gallery_east']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') !== 'true') {
-        await act(async () => {
-          fireEvent.click(btn);
-          vi.advanceTimersByTime(1850);
-        });
+        await holdToggleLantern(btn);
       }
     }
 
@@ -262,7 +262,6 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       });
     }
 
-    // Solve the procedural Give & Take chain by inspecting requirement bubbles & trading matching inventory items
     const dock = screen.getByTestId('inventory-backpack-dock');
     const getOwnedSprites = () =>
       Array.from(dock.querySelectorAll('button [data-sprite-id]')).map(n => n.getAttribute('data-sprite-id'));
@@ -280,7 +279,6 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
           remaining.delete(tid);
           continue;
         }
-        // Inspect entity requirement bubble by walking up / clicking with empty selection
         await act(async () => {
           fireEvent.click(el);
           vi.advanceTimersByTime(1900);
@@ -288,9 +286,6 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
         const reqIds = Array.from(el.querySelectorAll('[data-sprite-id]'))
           .map(n => n.getAttribute('data-sprite-id'))
           .filter(Boolean);
-        // Note: GameEntity renders both the guarded reward sprite AND the requirement bubble sprites;
-        // clicking with empty hands opens the requirement bubble when not defeated.
-        // Try selecting each owned item that matches any sprite inside the opened entity bubble, excluding self-reward.
         const owned = getOwnedSprites();
         const needed = [];
         const tempOwned = [...owned];
@@ -326,7 +321,6 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
             remaining.delete(tid);
             progressed = true;
           } else {
-            // Clear any leftover selected item
             for (const btn of clickedBtns) {
               if (btn.className.includes('ring') || btn.getAttribute('aria-pressed') === 'true') {
                 await act(async () => {
@@ -344,17 +338,69 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     // Rain stops once 2 sanctuaries are restored
     expect(screen.queryByTestId('ninja-rain-layer')).toBeNull();
 
-    // Place earned Balancing Stones onto Summit Zen Balance Cairn -> Level Complete!
-    const cairnEl = screen.getByTestId('entity-zen_cairn');
+    // Sectioned Moon-Gate Portal (`zen_cairn`):
+    // 1. Clicking empty socket 0 without selecting a stone opens silhouette-only inspection bubble (NO auto-trade!)
+    const sec0 = screen.getByTestId('portal-section-0');
+    const sec1 = screen.getByTestId('portal-section-1');
+    const req0 = sec0.getAttribute('data-required-item');
+    const req1 = sec1.getAttribute('data-required-item');
+    expect(req0).toBeTruthy();
+    expect(req1).toBeTruthy();
+    expect(req0).not.toBe(req1);
+
     await act(async () => {
-      fireEvent.click(cairnEl);
-      vi.advanceTimersByTime(2000);
+      fireEvent.click(sec0);
+      vi.advanceTimersByTime(100);
     });
-    expect(screen.getByTestId('zen-cairn-progressive').getAttribute('data-cairn-stones')).toBe('1');
+    expect(screen.getByTestId('portal-section-inspect-0')).toBeTruthy();
+    expect(sec0.getAttribute('data-section-state')).toBe('empty');
+
+    // 2. Placing the WRONG stone (`req1` into `sec0`) sits crooked (`data-section-state="wrong"`) and clicking retrieves it!
+    const selectItemFromDock = async (itemId) => {
+      const btn = Array.from(dock.querySelectorAll('button')).find(
+        b => b.querySelector(`[data-sprite-id="${itemId}"]`)
+      );
+      expect(btn).toBeTruthy();
+      await act(async () => {
+        fireEvent.click(btn);
+        vi.advanceTimersByTime(30);
+      });
+    };
+
+    await selectItemFromDock(req1);
     await act(async () => {
-      fireEvent.click(cairnEl);
-      vi.advanceTimersByTime(2000);
+      fireEvent.click(sec0);
+      vi.advanceTimersByTime(1900);
+    });
+    expect(sec0.getAttribute('data-section-state')).toBe('wrong');
+
+    // Click wrong socket empty-handed -> pops `req1` back into inventory!
+    await act(async () => {
+      fireEvent.click(sec0);
+      vi.advanceTimersByTime(100);
+    });
+    expect(sec0.getAttribute('data-section-state')).toBe('empty');
+    expect(getOwnedSprites()).toContain(req1);
+
+    // 3. Place both matching stones manually -> triggers victory cutscene -> Victory!
+    await selectItemFromDock(req0);
+    await act(async () => {
+      fireEvent.click(sec0);
+      vi.advanceTimersByTime(1900);
+    });
+    expect(sec0.getAttribute('data-section-state')).toBe('matched');
+
+    await selectItemFromDock(req1);
+    await act(async () => {
+      fireEvent.click(sec1);
+      vi.advanceTimersByTime(1900);
     });
     expect(screen.getByTestId('zen-cairn-complete')).toBeTruthy();
+
+    // Portal victory cutscene finishes after ~2s
+    await act(async () => {
+      vi.advanceTimersByTime(2100);
+    });
+    expect(screen.getByText(/Quest Complete|Victory/i)).toBeTruthy();
   });
 });

@@ -53,6 +53,44 @@ export interface NinjaPeekPhase {
 export const SWEEP_RADIUS = 46;
 export const SWEEP_DURATION_MS = 1650;
 export const SWEEP_COOLDOWN_MS = 2200;
+export const NINJA_PROXIMITY_HIDE_RADIUS = 16;
+export const LIGHTNING_TOTAL_DURATION_MS = 520;
+
+/**
+ * Returns true if the hero is within very close proximity of `spot` (scaled garden coordinates).
+ */
+export function isHeroTooCloseToSpot(
+  heroPos: Point2D,
+  spot: Point2D,
+  screens: number = GARDEN_SCREENS,
+  radius: number = NINJA_PROXIMITY_HIDE_RADIUS
+): boolean {
+  return Math.hypot(heroPos.x - spot.x, (heroPos.y - spot.y) * screens) < radius;
+}
+
+/**
+ * Realistic multi-stroke storm lightning intensity curve (`0..1` over `520ms`):
+ * - `0..95ms`: Stroke 1 sharp flash (`1.0`)
+ * - `95..155ms`: Inter-stroke dark gap (`0.18` — perceptible 60ms strobe flicker)
+ * - `155..340ms`: Stroke 2 continuing-current bright sustain (`0.92`)
+ * - `340..520ms`: Smooth atmospheric afterglow decay (`0.45 -> 0`)
+ */
+export function computeLightningFlashIntensity(elapsedMs: number): number {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= LIGHTNING_TOTAL_DURATION_MS) {
+    return 0;
+  }
+  if (elapsedMs < 95) {
+    return 0.88 + 0.12 * Math.sin((elapsedMs / 95) * Math.PI);
+  }
+  if (elapsedMs < 155) {
+    return 0.18;
+  }
+  if (elapsedMs < 340) {
+    return 0.92;
+  }
+  const decayT = (elapsedMs - 340) / (LIGHTNING_TOTAL_DURATION_MS - 340);
+  return Math.max(0, Number((0.45 * (1 - decayT)).toFixed(3)));
+}
 
 /**
  * Computes real 2D raycast visibility polygons for every currently lit Tōrō stone lantern.
@@ -183,11 +221,7 @@ export function getPointReflectionState(
     }
   }
 
-  // 3. Overhead Moonlight rays: infinite range across the open terraces (blocked behind cover!)
-  if (obstacleSegments.length > 0 && !checkCollision(MOONLIGHT_ORIGIN, scaledTarget, obstacleSegments)) {
-    return { lit: true, tint: 'moon', intensity: 0.68 };
-  }
-
+  // 3. Option 7A strict lighting: zero unlit ambient moonlight eye/gem reflections.
   return { lit: false, tint: null, intensity: 0 };
 }
 
@@ -230,10 +264,15 @@ export function getNinjaPeekPhase(
   inBrazierLight: boolean,
   peekDurationMs = 2200,
   hiddenDurationMs = 2400,
-  inSweepLight = false
+  inSweepLight = false,
+  heroTooClose = false
 ): NinjaPeekPhase {
   if (inBrazierLight || inSweepLight) {
     return { state: 'ducked', progress: 0 };
+  }
+
+  if (heroTooClose) {
+    return { state: 'hidden', progress: 0 };
   }
 
   if (nowMs < hideUntilMs) {
@@ -278,13 +317,12 @@ export function isNinjaCatchableAtSpot(
 }
 
 /**
- * Computes reflective eye glint strength (`0..1`) strictly for creatures/ninjas lurking in DARKNESS:
- * - A creature/ninja directly inside any lit light radius (lit Tōrō cone, Light Sweep, or Lightning)
- *   can already be seen clearly and has ZERO artificial eye glare (`0`).
+ * Computes reflective eye glint strength (`0..1`) strictly for creatures/ninjas lurking in DARKNESS (Option 7A):
+ * - A creature/ninja directly inside a lit Tōrō cone or Quick Light Sweep has ZERO artificial eye glare (`0`).
  * - Ducked cover ninjas also show zero eyes (`0`).
- * - In unlit darkness, standing near a lit Tōrō (`heroInLight`) catches crisp eye glare along
- *   unobstructed light rays (`reflectionState?.lit`), whereas dazzled eyes (`!heroInLight && ratio < 1`)
- *   see zero eye glints until dark-adapted (`ratio >= 1`).
+ * - With zero lit lanterns, eyes NEVER glow unless an active storm lightning flash catches them (`lightningActive`).
+ * - When a lit Tōrō casts an unobstructed ray onto an unlit hiding spot (`reflectionState?.lit`), eyes glint
+ *   crisp amber when standing near light (`heroInLight`) or once dark-adapted (`isAdapted`).
  */
 export function getNinjaEyeGlintStrength(
   spot: HidingSpotSpec,
@@ -293,36 +331,42 @@ export function getNinjaEyeGlintStrength(
   requiredAdaptMoves: number,
   peekState: NinjaPeekState,
   screens: number = GARDEN_SCREENS,
-  inSweepOrLightning = false,
+  inSweepLight = false,
   reflectionState?: PointReflectionState | null,
-  heroInLight = false
+  heroInLight = false,
+  lightningActive = false
 ): number {
   const inDirectLight =
-    inSweepOrLightning ||
+    inSweepLight ||
     peekState === 'exposed_light' ||
     isPointInBrazierLight(spot, brazierPolygons, screens);
   if (peekState === 'ducked' || inDirectLight) return 0;
 
+  if (lightningActive || reflectionState?.tint === 'lightning') {
+    return peekState === 'peeking' ? 0.94 : 0.48;
+  }
+
   const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
   const isAdapted = !heroInLight && ratio >= 1;
 
-  if (peekState === 'peeking') {
-    if (heroInLight) {
-      return reflectionState?.lit ? Math.max(0.78, reflectionState.intensity) : 0;
-    }
-    if (isAdapted) {
-      return reflectionState?.lit ? Math.max(0.72, reflectionState.intensity) : 0.68;
-    }
-    // Dazzled after stepping out of or extinguishing a light: nearly blind until adapted
+  if (!reflectionState?.lit) {
     return 0;
   }
 
-  // Resting/hidden occasional subtle blink in darkness
-  if (heroInLight) {
-    return reflectionState?.lit && reflectionState.tint === 'amber' ? 0.54 : 0;
+  if (peekState === 'peeking') {
+    if (heroInLight || isAdapted) {
+      return Math.max(0.76, reflectionState.intensity);
+    }
+    // Dazzled after stepping out of or extinguishing a light: blind until adapted
+    return 0;
+  }
+
+  // Resting/hidden occasional subtle blink when catching an unobstructed lantern ray
+  if (heroInLight && reflectionState.tint === 'amber') {
+    return 0.54;
   }
   if (isAdapted) {
-    return 0.34;
+    return Math.max(0.36, Number((reflectionState.intensity * 0.52).toFixed(2)));
   }
   return 0;
 }

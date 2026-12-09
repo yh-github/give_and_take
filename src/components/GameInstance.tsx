@@ -61,7 +61,10 @@ import {
   canFitInInventory,
   evaluateEntityTrade,
   computeUnlockedZones,
+  getCompletedPortalSectionIndices,
   getNextPhaseDefeatToken,
+  isSectionedPortal,
+  isSectionedPortalComplete,
   isSegmentedRock,
   getBrokenRockSegmentIndices,
   isSegmentedRockPassable,
@@ -160,16 +163,19 @@ import {
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  TEMPLE_GONG_POS,
   getNinjaGardenObstacleSegments,
   type GardenBrazierSpec,
   type HidingSpotSpec
 } from '../levels/ninja_garden/data.ts';
 import {
+  LIGHTNING_TOTAL_DURATION_MS,
   SWEEP_COOLDOWN_MS,
   SWEEP_DURATION_MS,
   clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
+  computeLightningFlashIntensity,
   computeMoonlightPolygon,
   computeSweepLightPolygon,
   createInitialCritters,
@@ -177,6 +183,7 @@ import {
   getNinjaPeekPhase,
   hopCritters,
   isGardenPointClickable,
+  isHeroTooCloseToSpot,
   isNinjaCatchableAtSpot,
   isPointInBrazierLight,
   scatterHiddenNinjas,
@@ -264,7 +271,12 @@ const hydrateHistoryStack = (
     hasDeepTreasure: Boolean(entry.hasDeepTreasure),
     inkFogEntities: new Set(entry.inkFogEntities || []),
     dolphinState: entry.dolphinState || 'idle_surface',
-    dolphinYPos: typeof entry.dolphinYPos === 'number' ? entry.dolphinYPos : 22
+    dolphinYPos: typeof entry.dolphinYPos === 'number' ? entry.dolphinYPos : 22,
+    ...(entry.ninjaAdaptationMoves !== undefined ? { ninjaAdaptationMoves: entry.ninjaAdaptationMoves as number } : {}),
+    ...(entry.ninjaHidingSlots ? { ninjaHidingSlots: entry.ninjaHidingSlots as Record<string, string> } : {}),
+    ...(entry.ninjaFoundIds ? { ninjaFoundIds: entry.ninjaFoundIds as string[] } : {}),
+    ...(entry.ninjaPortalPlaced ? { ninjaPortalPlaced: entry.ninjaPortalPlaced as Record<number, string> } : {}),
+    ...(entry.ninjaCritters ? { ninjaCritters: entry.ninjaCritters as Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }> } : {})
   }));
 
 export function GameInstance({
@@ -367,6 +379,14 @@ export function GameInstance({
     return deriveUndergroundSettingsFromSteps(targetSteps, numDiggers);
   }, [level.id, savedState?.settings, deepCaveSettings, targetSteps, numDiggers]);
 
+  const resolvedNinjaInputSettings = useMemo(() => {
+    if (level.id !== 'ninja_garden') return null;
+    return resolveNinjaGardenSettings(
+      targetSteps,
+      (savedState?.settings as Record<string, any> | undefined) || deepCaveSettings || null
+    );
+  }, [level.id, savedState?.settings, deepCaveSettings, targetSteps]);
+
   const activeGameSettings: ActiveGameSettings = useMemo(() => ({
     levelId: level.id,
     steps: Number((puzzle?.settings as Record<string, any> | undefined)?.targetSteps ?? targetSteps),
@@ -380,8 +400,10 @@ export function GameInstance({
           ? normalizeDeepCaveSettings(
               (puzzle?.settings as Record<string, any> | undefined) || resolvedDeepCaveSettings
             )
-          : null
-  }), [level.id, puzzle?.settings, targetSteps, numDiggers, resolvedUndergroundSettings, resolvedDeepCaveSettings]);
+          : level.id === 'ninja_garden'
+            ? (((puzzle?.settings as Record<string, unknown> | undefined) || resolvedNinjaInputSettings) as unknown as Record<string, unknown>)
+            : null
+  }), [level.id, puzzle?.settings, targetSteps, numDiggers, resolvedUndergroundSettings, resolvedDeepCaveSettings, resolvedNinjaInputSettings]);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>('main');
@@ -426,7 +448,8 @@ export function GameInstance({
   const [transformCinematic, setTransformCinematic] = useState<TransformCinematicState | null>(null);
   const [ninjaSurrenderOffer, setNinjaSurrenderOffer] = useState<(NinjaSurrenderOfferState & { spotId: string }) | null>(null);
   const [ninjaWalkOffs, setNinjaWalkOffs] = useState<NinjaWalkOffState[]>([]);
-  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer);
+  const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'opening' | 'sucking' | 'flash'>('idle');
+  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle';
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -439,9 +462,12 @@ export function GameInstance({
   const [bridgingChasmIds, setBridgingChasmIds] = useState<Record<string, boolean>>({});
   const [shipwreckChestClicks, setShipwreckChestClicks] = useState(0);
   const [isChestShaking, setIsChestShaking] = useState(false);
-  const [ninjaAdaptationMoves, setNinjaAdaptationMoves] = useState(0);
+  const [ninjaAdaptationMoves, setNinjaAdaptationMoves] = useState(() => savedState?.ninjaAdaptationMoves ?? 0);
   const [ninjaHidingSlots, setNinjaHidingSlots] = useState<Record<string, string>>({});
   const [ninjaFoundIds, setNinjaFoundIds] = useState<string[]>(() => savedState?.ninjaFoundIds || []);
+  const [ninjaPortalPlaced, setNinjaPortalPlaced] = useState<Record<number, string>>(() => savedState?.ninjaPortalPlaced || {});
+  const [inspectedPortalSection, setInspectedPortalSection] = useState<number | null>(null);
+  const [portalSputterIndices, setPortalSputterIndices] = useState<number[]>([]);
   const [ninjaCritters, setNinjaCritters] = useState<NinjaCritterState[]>([]);
   const [ninjaVanishGhosts, setNinjaVanishGhosts] = useState<NinjaVanishGhost[]>([]);
   const [ninjaHideUntilMap, setNinjaHideUntilMap] = useState<Record<string, number>>({});
@@ -451,12 +477,14 @@ export function GameInstance({
   const [ninjaSweepActive, setNinjaSweepActive] = useState(false);
   const [ninjaSweepCoolingDown, setNinjaSweepCoolingDown] = useState(false);
   const [ninjaLightningActive, setNinjaLightningActive] = useState(false);
+  const [ninjaLightningIntensity, setNinjaLightningIntensity] = useState(0);
   const [ninjaBellRippleAt, setNinjaBellRippleAt] = useState<number | null>(null);
   const [ninjaBellCoolingDown, setNinjaBellCoolingDown] = useState(false);
   const [ninjaDarkStepCue, setNinjaDarkStepCue] = useState<{ x: number; y: number; id: number } | null>(null);
   const ninjaAdaptRef = useRef(ninjaAdaptationMoves); ninjaAdaptRef.current = ninjaAdaptationMoves;
   const ninjaSlotsRef = useRef(ninjaHidingSlots); ninjaSlotsRef.current = ninjaHidingSlots;
   const ninjaFoundRef = useRef(ninjaFoundIds); ninjaFoundRef.current = ninjaFoundIds;
+  const ninjaPortalPlacedRef = useRef(ninjaPortalPlaced); ninjaPortalPlacedRef.current = ninjaPortalPlaced;
   const ninjaCrittersRef = useRef(ninjaCritters); ninjaCrittersRef.current = ninjaCritters;
   const ninjaHideUntilRef = useRef(ninjaHideUntilMap); ninjaHideUntilRef.current = ninjaHideUntilMap;
   const ninjaSweepActiveRef = useRef(ninjaSweepActive); ninjaSweepActiveRef.current = ninjaSweepActive;
@@ -1055,9 +1083,13 @@ export function GameInstance({
         });
         setNinjaHidingSlots(initSlots);
         setNinjaFoundIds(saved.ninjaFoundIds || []);
+        setNinjaPortalPlaced(saved.ninjaPortalPlaced || {});
+        setInspectedPortalSection(null);
+        setPortalSputterIndices([]);
+        setNinjaPortalCutsceneStage('idle');
         const ngSet = resolveNinjaGardenSettings(targetSteps, loadedPuzzle.settings as Record<string, any> | undefined);
         setNinjaCritters(createInitialCritters(ngSet.critterCount, loadedPuzzle.seed || 'ng'));
-        setNinjaAdaptationMoves(0);
+        setNinjaAdaptationMoves(saved.ninjaAdaptationMoves ?? 0);
         setNinjaVanishGhosts([]);
         setNinjaHideUntilMap({});
         setNinjaDecoyLogs([]);
@@ -1066,6 +1098,7 @@ export function GameInstance({
         setNinjaSweepActive(false);
         setNinjaSweepCoolingDown(false);
         setNinjaLightningActive(false);
+        setNinjaLightningIntensity(0);
         setCinematicZoom(null);
         setNinjaSpookedSpotId(null);
         setNinjaSpookReason(null);
@@ -1125,6 +1158,10 @@ export function GameInstance({
         });
         setNinjaHidingSlots(initSlots);
         setNinjaFoundIds([]);
+        setNinjaPortalPlaced({});
+        setInspectedPortalSection(null);
+        setPortalSputterIndices([]);
+        setNinjaPortalCutsceneStage('idle');
         const ngSet = resolveNinjaGardenSettings(targetSteps, generated.settings as Record<string, any> | undefined);
         setNinjaCritters(createInitialCritters(ngSet.critterCount, generated.seed || 'ng'));
         setNinjaAdaptationMoves(0);
@@ -1136,6 +1173,7 @@ export function GameInstance({
         setNinjaSweepActive(false);
         setNinjaSweepCoolingDown(false);
         setNinjaLightningActive(false);
+        setNinjaLightningIntensity(0);
         setCinematicZoom(null);
         setNinjaSpookedSpotId(null);
         setNinjaSpookReason(null);
@@ -1187,13 +1225,15 @@ export function GameInstance({
 
     const p = level.id === 'underground'
       ? generateLevelPuzzle(level, targetSteps, numDiggers, null, resolvedUndergroundSettings)
-      : generateLevelPuzzle(level, targetSteps, numDiggers);
+      : level.id === 'ninja_garden'
+        ? generateLevelPuzzle(level, targetSteps, numDiggers, null, resolvedNinjaInputSettings)
+        : generateLevelPuzzle(level, targetSteps, numDiggers);
     if (!p) {
       setGenerationFailed(true);
       return;
     }
     applyFreshPuzzle(p);
-  }, [level, targetSteps, numDiggers, savedState, resolvedDeepCaveSettings, resolvedUndergroundSettings, dict.deepCaveTimeoutHint]);
+  }, [level, targetSteps, numDiggers, savedState, resolvedDeepCaveSettings, resolvedUndergroundSettings, resolvedNinjaInputSettings, dict.deepCaveTimeoutHint]);
 
   const mapRef = useRef<HTMLDivElement | null>(null);
   const innerMapRef = useRef<HTMLDivElement | null>(null);
@@ -1477,6 +1517,37 @@ export function GameInstance({
     }
     triggerVictory();
   }, [level.id, scheduleTimeout, triggerVictory]);
+
+  const triggerNinjaGardenPortalVictory = useCallback((portalPos: Point2D) => {
+    setIsAnimatingLoot(true);
+    setNinjaPortalCutsceneStage('opening');
+    setMoveDurationMs(450);
+    setTempPlayerPos({ x: portalPos.x, y: portalPos.y + 9, zone: 1 });
+    setCinematicZoom({
+      scale: 1.5,
+      worldX: portalPos.x,
+      worldY: portalPos.y + 3,
+      durationMs: 750
+    });
+
+    scheduleTimeout(() => {
+      setNinjaPortalCutsceneStage('sucking');
+      setMoveDurationMs(750);
+      setTempPlayerPos({ x: portalPos.x, y: portalPos.y - 1, zone: 1 });
+    }, 750);
+
+    scheduleTimeout(() => {
+      setNinjaPortalCutsceneStage('flash');
+      setHeroEnteredShip(true);
+    }, 1550);
+
+    scheduleTimeout(() => {
+      setIsAnimatingLoot(false);
+      setNinjaPortalCutsceneStage('idle');
+      setCinematicZoom(null);
+      triggerVictory();
+    }, 1950);
+  }, [scheduleTimeout, triggerVictory]);
 
   const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
     const burstSpecs = [
@@ -2043,6 +2114,7 @@ export function GameInstance({
       ninjaAdaptationMoves: ninjaAdaptRef.current,
       ninjaHidingSlots: { ...ninjaSlotsRef.current },
       ninjaFoundIds: [...ninjaFoundRef.current],
+      ninjaPortalPlaced: { ...ninjaPortalPlacedRef.current },
       ninjaCritters: ninjaCrittersRef.current.map(c => ({ id: c.id, kind: c.kind, perchId: c.perchId }))
     }]);
   }, []);
@@ -2091,7 +2163,11 @@ export function GameInstance({
       if (prevState.ninjaAdaptationMoves !== undefined) setNinjaAdaptationMoves(prevState.ninjaAdaptationMoves);
       if (prevState.ninjaHidingSlots) setNinjaHidingSlots(prevState.ninjaHidingSlots);
       if (prevState.ninjaFoundIds) setNinjaFoundIds(prevState.ninjaFoundIds);
+      if (prevState.ninjaPortalPlaced) setNinjaPortalPlaced(prevState.ninjaPortalPlaced as Record<number, string>);
       if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
+      setInspectedPortalSection(null);
+      setPortalSputterIndices([]);
+      setNinjaPortalCutsceneStage('idle');
       setNinjaVanishGhosts([]);
       setNinjaHideUntilMap({});
       setNinjaDecoyLogs([]);
@@ -2100,6 +2176,7 @@ export function GameInstance({
       setNinjaSweepActive(false);
       setNinjaSweepCoolingDown(false);
       setNinjaLightningActive(false);
+      setNinjaLightningIntensity(0);
       setCinematicZoom(null);
       setNinjaSpookedSpotId(null);
       setNinjaSpookReason(null);
@@ -2196,6 +2273,10 @@ export function GameInstance({
       });
       setNinjaHidingSlots(initSlots);
       setNinjaFoundIds([]);
+      setNinjaPortalPlaced({});
+      setInspectedPortalSection(null);
+      setPortalSputterIndices([]);
+      setNinjaPortalCutsceneStage('idle');
       setNinjaCritters(createInitialCritters(resolvedNinjaGardenSettings.critterCount, puzzle.seed || 'ng'));
       setNinjaAdaptationMoves(0);
       setNinjaVanishGhosts([]);
@@ -2206,6 +2287,7 @@ export function GameInstance({
       setNinjaSweepActive(false);
       setNinjaSweepCoolingDown(false);
       setNinjaLightningActive(false);
+      setNinjaLightningIntensity(0);
       setCinematicZoom(null);
       setNinjaSpookedSpotId(null);
       setNinjaSpookReason(null);
@@ -2261,6 +2343,9 @@ export function GameInstance({
       campItems,
       buriedEntities,
       litBraziers,
+      ninjaFoundIds: ninjaFoundRef.current,
+      ninjaPortalPlaced: ninjaPortalPlacedRef.current,
+      ninjaAdaptationMoves: ninjaAdaptRef.current,
       exploredPolygons,
       exploredEntityIds,
       exploredBrazierIds,
@@ -2304,6 +2389,8 @@ export function GameInstance({
       hasDeepTreasure ||
       envItemState !== 'active' ||
       dolphinState !== 'idle_surface' ||
+      Object.keys(ninjaPortalPlaced).length > 0 ||
+      ninjaFoundIds.length > 0 ||
       (puzzle && JSON.stringify(inventory) !== JSON.stringify(puzzle.startItems))
     );
     if (!hasProgress) return;
@@ -2314,7 +2401,7 @@ export function GameInstance({
     }
   }, [
     level.id, puzzle, inventory, unlockedZones, defeated, pathHistory, historyStack,
-    campItems, buriedEntities, litBraziers, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
+    campItems, buriedEntities, litBraziers, ninjaFoundIds, ninjaPortalPlaced, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
     envItemState, dolphinState, dolphinYPos, lightingSettings, debugMode,
     isVictorious, isDemonstrating, isAnimatingLoot, generationFailed, getGameStatePayload,
     savedState
@@ -2564,20 +2651,35 @@ export function GameInstance({
       setSelectedItemTypes([]);
 
       const demoSegmentedRock = isSegmentedRock(entity);
+      const demoSectionedPortal = isSectionedPortal(entity);
       const demoSegIdx = demoSegmentedRock
         ? (typeof step.segmentIndex === 'number'
             ? step.segmentIndex
             : (pickDefaultRockSegmentIndex(entity, currentDefeated) ?? -1))
+        : -1;
+      const demoPortalIdx = demoSectionedPortal && typeof step.segmentIndex === 'number'
+        ? step.segmentIndex
         : -1;
       const demoSegReward = demoSegmentedRock
         ? (entity.rockSegments?.find(s => s.index === demoSegIdx)?.reward || null)
         : null;
       const nextPhaseToken = demoSegmentedRock
         ? `${entity.id}#s${demoSegIdx}`
-        : getNextPhaseDefeatToken(entity, currentDefeated);
+        : demoSectionedPortal && demoPortalIdx >= 0
+          ? `${entity.id}#sec${demoPortalIdx}`
+          : getNextPhaseDefeatToken(entity, currentDefeated);
       const isFinalPhaseDefeat = demoSegmentedRock
         ? !currentDefeated.includes(entity.id) && isSegmentedRockPassable(entity, [...currentDefeated, nextPhaseToken])
-        : nextPhaseToken === entity.id;
+        : demoSectionedPortal
+          ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, nextPhaseToken])
+          : nextPhaseToken === entity.id;
+
+      if (demoSectionedPortal && demoPortalIdx >= 0) {
+        const placedItemId = step.usedItems?.[0] || entity.portalSections?.find(s => s.index === demoPortalIdx)?.requiredItem;
+        if (placedItemId) {
+          setNinjaPortalPlaced(prev => ({ ...prev, [demoPortalIdx]: placedItemId }));
+        }
+      }
 
       if (demoSegmentedRock && demoSegIdx >= 0) {
         setBreakingRockSegment(prev => ({ ...prev, [entity.id]: demoSegIdx }));
@@ -2625,7 +2727,7 @@ export function GameInstance({
         if (!currentDefeated.includes(nextPhaseToken)) {
           currentDefeated.push(nextPhaseToken);
         }
-        if (demoSegmentedRock && isFinalPhaseDefeat && !currentDefeated.includes(entity.id)) {
+        if ((demoSegmentedRock || demoSectionedPortal) && isFinalPhaseDefeat && !currentDefeated.includes(entity.id)) {
           currentDefeated.push(entity.id);
         }
         setDefeated([...currentDefeated]);
@@ -3688,19 +3790,52 @@ export function GameInstance({
     return () => window.clearInterval(timer);
   }, [level.id, isVictorious, ninjaSurrenderOffer]);
 
-  // Occasional non-penalizing lightning flash while storm rain is active (reveals shinies & eyes momentarily!)
+  // Realistic multi-stroke storm lightning flash (reveals map & eye reflections, bumps dark adaptation down by 1)
   useEffect(() => {
     if (level.id !== 'ninja_garden' || isVictorious || !puzzle) return;
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
     const shrines = puzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'));
     const restoredCount = shrines.filter(s => defeated.includes(s.id)).length;
-    if (restoredCount >= Math.min(2, Math.max(1, shrines.length))) return;
-    const timer = window.setInterval(() => {
+    const isRainingNow = restoredCount < Math.min(2, Math.max(1, shrines.length));
+    const intervalMs = isRainingNow ? 13200 : 19500;
+    let tickTimer: number | null = null;
+
+    const triggerMultiStrokeFlash = () => {
+      const startedAt = Date.now();
       setNinjaLightningActive(true);
-      scheduleTimeout(() => setNinjaLightningActive(false), 220);
-    }, 13800);
-    return () => window.clearInterval(timer);
-  }, [level.id, isVictorious, puzzle, defeated, scheduleTimeout]);
+      setNinjaLightningIntensity(computeLightningFlashIntensity(0));
+
+      // Scotopic photostress: bright storm flash momentarily bumps eye adaptation down 1 step when in darkness
+      const curPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1];
+      const polys = computeBrazierLightPolygons(stateRefs.current.litBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
+      const inLanternLight = curPos ? isPointInBrazierLight(curPos, polys, GARDEN_SCREENS) : false;
+      if (!inLanternLight && ninjaAdaptRef.current > 0) {
+        setNinjaAdaptationMoves(prev => Math.max(0, prev - 1));
+      }
+
+      if (tickTimer !== null) window.clearInterval(tickTimer);
+      tickTimer = window.setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        const intensity = computeLightningFlashIntensity(elapsed);
+        if (elapsed >= LIGHTNING_TOTAL_DURATION_MS || intensity <= 0) {
+          setNinjaLightningIntensity(0);
+          setNinjaLightningActive(false);
+          if (tickTimer !== null) {
+            window.clearInterval(tickTimer);
+            tickTimer = null;
+          }
+        } else {
+          setNinjaLightningIntensity(intensity);
+        }
+      }, 28);
+    };
+
+    const timer = window.setInterval(triggerMultiStrokeFlash, intervalMs);
+    return () => {
+      window.clearInterval(timer);
+      if (tickTimer !== null) window.clearInterval(tickTimer);
+    };
+  }, [level.id, isVictorious, puzzle, defeated, ninjaObstacleSegments]);
 
   const handleTriggerGardenSweep = () => {
     if (level.id !== 'ninja_garden' || isVictorious || Boolean(ninjaSurrenderOffer) || ninjaSweepActive || ninjaSweepCoolingDown) return;
@@ -3774,6 +3909,7 @@ export function GameInstance({
     );
     const clickNow = Date.now();
     const peekDurMs = resolvedNinjaGardenSettings.glintDurationMs + 1450;
+    const heroTooClose = isHeroTooCloseToSpot(lastPos, spot, GARDEN_SCREENS);
     const peekPhase = getNinjaPeekPhase(
       ninja.id,
       spot,
@@ -3782,7 +3918,8 @@ export function GameInstance({
       spotInLight,
       peekDurMs,
       resolvedNinjaGardenSettings.glintIntervalMs,
-      spotInSweep
+      spotInSweep,
+      heroTooClose
     );
     const peekGracePhase = getNinjaPeekPhase(
       ninja.id,
@@ -3792,7 +3929,8 @@ export function GameInstance({
       spotInLight,
       peekDurMs,
       resolvedNinjaGardenSettings.glintIntervalMs,
-      spotInSweep
+      spotInSweep,
+      heroTooClose
     );
     const isPeekingNow =
       peekPhase.state === 'peeking' ||
@@ -3834,12 +3972,8 @@ export function GameInstance({
         setNinjaSpookReason(null);
       }, 1050);
       if (reason === 'adapting') {
-        if (resolvedNinjaGardenSettings.critterTriggersScatter) {
-          triggerNinjaScatter([spot.id], { x: spot.x, y: spot.y });
-        } else {
-          const until = Date.now() + 1400;
-          setNinjaHideUntilMap(prev => ({ ...prev, [ninja.id]: until }));
-        }
+        const until = Date.now() + 1400;
+        setNinjaHideUntilMap(prev => ({ ...prev, [ninja.id]: until }));
       }
       return;
     }
@@ -3904,27 +4038,22 @@ export function GameInstance({
       scheduleTimeout(() => setFlyingItem(null), 500);
     }
 
-    // Caught ninja visibly walks off to their nearby Meditation Cushion to meditate (and trade if Trader!)
+    // Caught ninja walks slowly with animated sprite to their nearby Meditation Cushion
+    const walkDist = Math.hypot(destX - offer.x, (destY - offer.y) * GARDEN_SCREENS);
+    const walkDurationMs = Math.min(3600, Math.max(1500, Math.round(walkDist * 85)));
     const walkEntry: NinjaWalkOffState = {
       ninjaId: offer.ninjaId,
       fromX: offer.x,
       fromY: offer.y,
       toX: destX,
       toY: destY,
-      startedAt: Date.now()
+      startedAt: Date.now(),
+      durationMs: walkDurationMs
     };
     setNinjaWalkOffs(prev => [...prev, walkEntry]);
     scheduleTimeout(() => {
       setNinjaWalkOffs(prev => prev.filter(w => w.ninjaId !== offer.ninjaId));
-    }, 900);
-
-    // Remaining unfound ninjas slip away with silent smoke vanish ghosts
-    const remainingUnfound = puzzle.puzzleEntities
-      .filter(ent => ent.id.startsWith('ninja_') && !nextFound.includes(ent.id) && !stateRefs.current.defeated.includes(ent.id))
-      .map(ent => ent.id);
-    if (remainingUnfound.length > 0) {
-      triggerNinjaScatter([offer.spotId], { x: offer.x, y: offer.y });
-    }
+    }, walkDurationMs + 50);
   };
 
   const handleClickGardenCritter = (critter: NinjaCritterState, _e: MouseEvent) => {
@@ -3946,14 +4075,17 @@ export function GameInstance({
         nowMs: Date.now()
       })
     );
-    if (resolvedNinjaGardenSettings.critterTriggersScatter) {
-      triggerNinjaScatter();
-    }
   };
 
   const handleRingGardenGong = () => {
-    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer) || ninjaBellCoolingDown) return;
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || ninjaBellCoolingDown) return;
     saveHistory();
+    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    const approachPt = { x: TEMPLE_GONG_POS.x + (lastPos.x < TEMPLE_GONG_POS.x ? -5 : 5), y: TEMPLE_GONG_POS.y + 3, depth: 3, zone: 1 };
+    setMoveDurationMs(computeGardenWalkDurationMs(lastPos, approachPt, GARDEN_SCREENS));
+    setPathHistory(prev => [...prev, approachPt]);
+    updateGardenAdaptationAt(approachPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
+
     const now = Date.now();
     setNinjaBellRippleAt(now);
     setNinjaBellCoolingDown(true);
@@ -4166,6 +4298,7 @@ export function GameInstance({
       handleStoreToCampChest(itemId, false);
       return;
     }
+    setInspectedPortalSection(null);
     if (selectedItemTypes.includes(itemId)) setSelectedItemTypes(prev => prev.filter(i => i !== itemId));
     else setSelectedItemTypes(prev => [...prev, itemId]);
   };
@@ -4453,10 +4586,21 @@ export function GameInstance({
     const tradeEvalEntity = segmentedRock
       ? { ...entity, reward: targetSegmentSpec?.reward || null, rewardCount: targetSegmentSpec?.reward ? 1 : 0 }
       : (isFinalPhaseHit ? entity : { ...entity, reward: null, rewardCount: 1 });
-    const effectiveSelection =
-      level.id === 'ninja_garden' && entity.id === 'zen_cairn' && selectedItemTypes.length === 0
-        ? null
-        : selectedItemTypes;
+    if (level.id === 'ninja_garden' && isSectionedPortal(entity)) {
+      const sections = entity.portalSections || [];
+      if (selectedItemTypes.length === 0) {
+        const firstEmpty = sections.find(s => !ninjaPortalPlacedRef.current[s.index]);
+        if (firstEmpty) {
+          setInspectedPortalSection(prev => (prev === firstEmpty.index ? null : firstEmpty.index));
+        }
+      } else {
+        setAlertEntityId(entity.id);
+        scheduleTimeout(() => setAlertEntityId(null), 650);
+      }
+      return;
+    }
+
+    const effectiveSelection = selectedItemTypes;
     const tradeResult = evaluateEntityTrade(
       inventoryRef.current,
       tradeEvalEntity,
@@ -4474,7 +4618,6 @@ export function GameInstance({
       (!defeated.includes(entity.id) || (segmentedRock && targetSegIndex >= 0)) &&
       !entity.isPreset &&
       !tradeResult.isFreeUnTransform &&
-      !(level.id === 'ninja_garden' && entity.id === 'zen_cairn' && tradeResult.canDefeat) &&
       selectedItemTypes.length === 0 &&
       entity.requires &&
       entity.requires.length > 0;
@@ -5047,11 +5190,12 @@ export function GameInstance({
         const endsDirectlyOnGoal = !(level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit');
         if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
           if (level.id === 'ninja_garden' && isFinalPhaseHit) {
-            setHeroEnteredShip(true);
-            setPathHistory(prev => [...prev, { x: entity.x, y: entity.y, depth: 3, zone: 1 }]);
+            triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
+          } else if (level.id === 'underwater') {
+            triggerUnderwaterGoalVictory();
+          } else {
+            triggerVictory();
           }
-          if (level.id === 'underwater') triggerUnderwaterGoalVictory();
-          else triggerVictory();
         }
       }
 
@@ -5091,22 +5235,155 @@ export function GameInstance({
   };
   handleInteractRef.current = handleInteract;
 
+  const handlePortalSectionClick = useCallback((entity: PuzzleEntity, sectionIndex: number, _e: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive) return;
+
+    const sections = entity.portalSections || [];
+    const sec = sections.find(s => s.index === sectionIndex);
+    if (!sec) return;
+
+    const currentPlacedMap = ninjaPortalPlacedRef.current;
+    const currentlyPlaced = currentPlacedMap[sectionIndex];
+    const isAlreadyMatched = defeated.includes(entity.id) || currentlyPlaced === sec.requiredItem;
+    if (isAlreadyMatched) return;
+
+    const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    const portalApproachPt = { x: entity.x, y: entity.y + 8.5, depth: 3, zone: 1 };
+
+    // Empty-handed click on a socket
+    if (selectedItemTypes.length === 0) {
+      if (currentlyPlaced) {
+        // Retrieve wrong stone back into inventory
+        const fit = canFitInInventory(inventoryRef.current, [], currentlyPlaced);
+        if (!fit.fits) {
+          triggerInventoryFullAlert(entity.id);
+          return;
+        }
+        saveHistory();
+        if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
+          setMoveDurationMs(computeGardenWalkDurationMs(curPos, portalApproachPt, GARDEN_SCREENS));
+          setPathHistory(prev => [...prev, portalApproachPt]);
+          updateGardenAdaptationAt(portalApproachPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+        }
+        const nextPlaced = { ...currentPlacedMap };
+        delete nextPlaced[sectionIndex];
+        ninjaPortalPlacedRef.current = nextPlaced;
+        setNinjaPortalPlaced(nextPlaced);
+        const nextInv = [...inventoryRef.current, currentlyPlaced];
+        inventoryRef.current = nextInv;
+        setInventory(nextInv);
+        setInspectedPortalSection(null);
+      } else {
+        // Toggle magnified silhouette-only indentation inspection bubble
+        setInspectedPortalSection(prev => (prev === sectionIndex ? null : sectionIndex));
+      }
+      return;
+    }
+
+    // Placing a selected item into this socket (wrong items ARE allowed, will sit crooked!)
+    const chosenItem = selectedItemTypes.find(id => inventoryRef.current.includes(id));
+    if (!chosenItem) {
+      setSelectedItemTypes([]);
+      return;
+    }
+
+    // Check inventory fit if swapping out a previously placed wrong item
+    if (currentlyPlaced) {
+      const swapFit = canFitInInventory(inventoryRef.current, [chosenItem], currentlyPlaced);
+      if (!swapFit.fits) {
+        triggerInventoryFullAlert(entity.id);
+        return;
+      }
+    }
+
+    saveHistory();
+    if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
+      setMoveDurationMs(computeGardenWalkDurationMs(curPos, portalApproachPt, GARDEN_SCREENS));
+      setPathHistory(prev => [...prev, portalApproachPt]);
+      updateGardenAdaptationAt(portalApproachPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+    }
+
+    const nextInv = [...inventoryRef.current];
+    const consumeIdx = nextInv.indexOf(chosenItem);
+    if (consumeIdx >= 0) nextInv.splice(consumeIdx, 1);
+    if (currentlyPlaced) nextInv.push(currentlyPlaced);
+    inventoryRef.current = nextInv;
+    setInventory(nextInv);
+    setSelectedItemTypes([]);
+    setInspectedPortalSection(null);
+
+    const nextPlaced: Record<number, string> = { ...currentPlacedMap, [sectionIndex]: chosenItem };
+    ninjaPortalPlacedRef.current = nextPlaced;
+    setNinjaPortalPlaced(nextPlaced);
+
+    const secToken = `${entity.id}#sec${sectionIndex}`;
+    const isCorrect = chosenItem === sec.requiredItem;
+    let nextDef = stateRefs.current.defeated;
+    if (isCorrect && !nextDef.includes(secToken)) {
+      nextDef = [...nextDef, secToken];
+    }
+
+    const allMatched = sections.every(s => nextPlaced[s.index] === s.requiredItem);
+    if (allMatched) {
+      if (!nextDef.includes(entity.id)) {
+        nextDef = [...nextDef, entity.id];
+      }
+      stateRefs.current.defeated = nextDef;
+      setDefeated(nextDef);
+      triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
+      return;
+    }
+
+    if (nextDef !== stateRefs.current.defeated) {
+      stateRefs.current.defeated = nextDef;
+      setDefeated(nextDef);
+    }
+
+    const allFilled = sections.every(s => Boolean(nextPlaced[s.index]));
+    if (allFilled) {
+      const mismatched = sections.filter(s => nextPlaced[s.index] !== s.requiredItem).map(s => s.index);
+      if (mismatched.length > 0) {
+        setPortalSputterIndices(mismatched);
+        scheduleTimeout(() => setPortalSputterIndices([]), 650);
+      }
+    }
+  }, [
+    level.id,
+    puzzle,
+    isVictorious,
+    isDemonstrating,
+    isAnimatingLoot,
+    isCutsceneActive,
+    defeated,
+    pathHistory,
+    effectiveCampPos,
+    selectedItemTypes,
+    saveHistory,
+    updateGardenAdaptationAt,
+    scheduleTimeout,
+    triggerNinjaGardenPortalVictory
+  ]);
+
   const ninjaHandlersRef = useRef({
     onCatchNinja: handleCatchGardenNinja,
     onAcceptSurrender: handleAcceptNinjaOffer,
     onClickCritter: handleClickGardenCritter,
-    onToggleBrazier: handleToggleGardenBrazier
+    onToggleBrazier: handleToggleGardenBrazier,
+    onRingGong: handleRingGardenGong
   });
   ninjaHandlersRef.current = {
     onCatchNinja: handleCatchGardenNinja,
     onAcceptSurrender: handleAcceptNinjaOffer,
     onClickCritter: handleClickGardenCritter,
-    onToggleBrazier: handleToggleGardenBrazier
+    onToggleBrazier: handleToggleGardenBrazier,
+    onRingGong: handleRingGardenGong
   };
   const stableCatchNinja = useCallback((n: PuzzleEntity, s: HidingSpotSpec, e: MouseEvent) => ninjaHandlersRef.current.onCatchNinja(n, s, e), []);
   const stableAcceptSurrender = useCallback((e: MouseEvent) => ninjaHandlersRef.current.onAcceptSurrender(e), []);
   const stableClickCritter = useCallback((c: NinjaCritterState, e: MouseEvent) => ninjaHandlersRef.current.onClickCritter(c, e), []);
   const stableToggleBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onToggleBrazier(b, e), []);
+  const stableRingGong = useCallback(() => ninjaHandlersRef.current.onRingGong(), []);
   const memoizedNinjaGardenProps = useMemo(() => {
     if (level.id !== 'ninja_garden' || !puzzle) return null;
     return {
@@ -5126,11 +5403,13 @@ export function GameInstance({
       walkOffs: ninjaWalkOffs,
       sweepActive: ninjaSweepActive,
       lightningActive: ninjaLightningActive,
+      lightningIntensity: ninjaLightningIntensity,
       spookedSpotId: ninjaSpookedSpotId,
       spookReason: ninjaSpookReason,
       gameTime,
       hintedEntityId: selectedEntityId,
       bellRippleAt: ninjaBellRippleAt,
+      bellCoolingDown: ninjaBellCoolingDown,
       darkStepCue: ninjaDarkStepCue,
       obstacleSegments: ninjaObstacleSegments,
       moonlightPoly: ninjaMoonlightPoly,
@@ -5139,7 +5418,8 @@ export function GameInstance({
       onCatchNinja: stableCatchNinja,
       onAcceptSurrender: stableAcceptSurrender,
       onClickCritter: stableClickCritter,
-      onToggleBrazier: stableToggleBrazier
+      onToggleBrazier: stableToggleBrazier,
+      onRingGong: stableRingGong
     };
   }, [
     level.id,
@@ -5159,11 +5439,13 @@ export function GameInstance({
     ninjaWalkOffs,
     ninjaSweepActive,
     ninjaLightningActive,
+    ninjaLightningIntensity,
     ninjaSpookedSpotId,
     ninjaSpookReason,
     gameTime,
     selectedEntityId,
     ninjaBellRippleAt,
+    ninjaBellCoolingDown,
     ninjaDarkStepCue,
     ninjaObstacleSegments,
     ninjaMoonlightPoly,
@@ -5172,7 +5454,8 @@ export function GameInstance({
     stableCatchNinja,
     stableAcceptSurrender,
     stableClickCritter,
-    stableToggleBrazier
+    stableToggleBrazier,
+    stableRingGong
   ]);
 
   if (generationFailed) {
@@ -5537,11 +5820,7 @@ export function GameInstance({
                   transformOrigin: getCinematicZoomOrigin(cinematicZoom.worldX, cinematicZoom.worldY),
                   transform: `scale(${cinematicZoom.scale})`,
                   transition: `transform ${cinematicZoom.durationMs ?? 700}ms cubic-bezier(0.22, 1, 0.36, 1)`
-                } : {
-                  transformOrigin: '50% 50%',
-                  transform: 'scale(1)',
-                  transition: 'transform 550ms ease-out'
-                }}
+                } : undefined}
               >
                 <WorldViewport 
                   innerMapRef={innerMapRef}
@@ -5641,6 +5920,11 @@ export function GameInstance({
               isChestShaking={isChestShaking}
               onStrongroomChestClick={handleStrongroomChestClick}
               ninjaGardenProps={memoizedNinjaGardenProps}
+              ninjaPortalPlaced={ninjaPortalPlaced}
+              inspectedPortalSection={inspectedPortalSection}
+              portalSputterIndices={portalSputterIndices}
+              onPortalSectionClick={handlePortalSectionClick}
+              isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
               showTrophy={showTrophy}
               onCellClick={(e) => {
                 if (!innerMapRef.current) return;
@@ -5685,11 +5969,13 @@ export function GameInstance({
             const foundN = ninjaList.filter(e => ninjaFoundIds.includes(e.id) || defeated.includes(e.id)).length;
             const restoredShrines = shrineList.filter(s => defeated.includes(s.id)).length;
             const goalEnt = puzzle.puzzleEntities.find(e => e.id === puzzle.goalEntityId);
-            const maxCairn = goalEnt?.maxPhases || totalN;
+            const maxCairn = goalEnt?.portalSections?.length || goalEnt?.maxPhases || totalN;
             let cairnP = 0;
             if (goalEnt) {
               if (defeated.includes(goalEnt.id)) cairnP = maxCairn;
-              else {
+              else if (isSectionedPortal(goalEnt)) {
+                cairnP = getCompletedPortalSectionIndices(goalEnt, defeated).length;
+              } else {
                 for (let k = 1; k < maxCairn; k++) {
                   if (defeated.includes(`${goalEnt.id}#p${k}`)) cairnP = k;
                   else break;
@@ -5710,10 +5996,8 @@ export function GameInstance({
                 heroInLight={heroInLight}
                 sweepActive={ninjaSweepActive}
                 sweepCoolingDown={ninjaSweepCoolingDown}
-                bellCoolingDown={ninjaBellCoolingDown}
                 debugMode={debugMode}
                 onTriggerSweep={handleTriggerGardenSweep}
-                onRingGong={handleRingGardenGong}
                 dict={dict}
               />
             );

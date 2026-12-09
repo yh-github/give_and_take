@@ -1,9 +1,14 @@
-export type NinjaGardenPresetId = 'easy' | 'normal' | 'hard';
+import type { DeepCavePresetId } from '../../types/index.ts';
+
+export type NinjaGardenPresetId = Exclude<DeepCavePresetId, 'custom'>;
+export type NinjaGardenKnobKey = 'portalSections' | 'ninjaCount' | 'critterCount';
 
 export interface NinjaGardenSettings {
-  presetId: NinjaGardenPresetId;
+  presetId: DeepCavePresetId;
   targetSteps: number;
+  portalSections: number;
   ninjaCount: number;
+  shrineCount: number;
   critterCount: number;
   adaptMoves: number;
   critterTriggersScatter: boolean;
@@ -13,13 +18,21 @@ export interface NinjaGardenSettings {
   hasKawarimiDecoy: boolean;
 }
 
+export interface NinjaGardenKnobDef {
+  min: number;
+  max: number;
+  step: number;
+}
+
 export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettings> = {
   easy: {
     presetId: 'easy',
     targetSteps: 3,
+    portalSections: 2,
     ninjaCount: 3,
+    shrineCount: 2,
     critterCount: 1,
-    adaptMoves: 3,
+    adaptMoves: 2,
     critterTriggersScatter: false,
     windIntensity: 0.4,
     glintDurationMs: 1150,
@@ -29,39 +42,143 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
   normal: {
     presetId: 'normal',
     targetSteps: 5,
+    portalSections: 3,
     ninjaCount: 5,
+    shrineCount: 3,
     critterCount: 2,
     adaptMoves: 3,
     critterTriggersScatter: false,
     windIntensity: 0.7,
-    glintDurationMs: 850,
-    glintIntervalMs: 3100,
+    glintDurationMs: 900,
+    glintIntervalMs: 3000,
     hasKawarimiDecoy: false
   },
   hard: {
     presetId: 'hard',
     targetSteps: 7,
-    ninjaCount: 7,
+    portalSections: 4,
+    ninjaCount: 6,
+    shrineCount: 3,
     critterCount: 3,
+    adaptMoves: 3,
+    critterTriggersScatter: false,
+    windIntensity: 0.9,
+    glintDurationMs: 750,
+    glintIntervalMs: 3400,
+    hasKawarimiDecoy: true
+  },
+  expert: {
+    presetId: 'expert',
+    targetSteps: 9,
+    portalSections: 5,
+    ninjaCount: 7,
+    shrineCount: 4,
+    critterCount: 4,
     adaptMoves: 4,
-    critterTriggersScatter: true,
+    critterTriggersScatter: false,
     windIntensity: 1.0,
     glintDurationMs: 650,
-    glintIntervalMs: 3700,
+    glintIntervalMs: 3800,
     hasKawarimiDecoy: true
   }
 };
+
+export const NINJA_GARDEN_KNOB_DEFS: Record<NinjaGardenKnobKey, NinjaGardenKnobDef> = {
+  portalSections: { min: 2, max: 5, step: 1 },
+  ninjaCount: { min: 3, max: 7, step: 1 },
+  critterCount: { min: 0, max: 4, step: 1 }
+};
+
+export const DEFAULT_NINJA_GARDEN_SETTINGS: NinjaGardenSettings = {
+  ...NINJA_GARDEN_PRESETS.normal
+};
+
+function clampNinjaKnob(key: NinjaGardenKnobKey, value: unknown, fallback: number): number {
+  const def = NINJA_GARDEN_KNOB_DEFS[key];
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.round(Math.max(def.min, Math.min(def.max, num)));
+}
+
+export function detectNinjaGardenPresetId(
+  settings: Partial<NinjaGardenSettings> | null | undefined
+): DeepCavePresetId {
+  if (!settings) return 'normal';
+  for (const [presetId, preset] of Object.entries(NINJA_GARDEN_PRESETS)) {
+    const matches = (Object.keys(NINJA_GARDEN_KNOB_DEFS) as NinjaGardenKnobKey[]).every(
+      (key) => Number(settings[key]) === Number(preset[key])
+    );
+    if (matches) return presetId as NinjaGardenPresetId;
+  }
+  return 'custom';
+}
+
+export function normalizeNinjaGardenSettings(
+  input: string | Partial<NinjaGardenSettings> | null | undefined = null,
+  overrides: Partial<NinjaGardenSettings> | null = null
+): NinjaGardenSettings {
+  let base: NinjaGardenSettings = NINJA_GARDEN_PRESETS.normal;
+  if (typeof input === 'string' && input in NINJA_GARDEN_PRESETS) {
+    base = NINJA_GARDEN_PRESETS[input as NinjaGardenPresetId];
+  } else if (input && typeof input === 'object') {
+    const maybePreset = (input.presetId || (input as { preset?: string; id?: string }).preset || (input as { id?: string }).id) as string | undefined;
+    if (maybePreset && maybePreset in NINJA_GARDEN_PRESETS) {
+      base = NINJA_GARDEN_PRESETS[maybePreset as NinjaGardenPresetId];
+    }
+  }
+
+  const merged = {
+    ...base,
+    ...(input && typeof input === 'object' ? input : {}),
+    ...(overrides && typeof overrides === 'object' ? overrides : {})
+  };
+
+  const portalSections = clampNinjaKnob('portalSections', merged.portalSections, base.portalSections);
+  const ninjaCount = clampNinjaKnob('ninjaCount', merged.ninjaCount, base.ninjaCount);
+  const critterCount = clampNinjaKnob('critterCount', merged.critterCount, base.critterCount);
+  const presetId = detectNinjaGardenPresetId({ portalSections, ninjaCount, critterCount });
+  const matchedPreset = presetId !== 'custom' ? NINJA_GARDEN_PRESETS[presetId] : null;
+
+  if (matchedPreset) {
+    return { ...matchedPreset };
+  }
+
+  return {
+    ...base,
+    presetId: 'custom',
+    portalSections,
+    ninjaCount,
+    critterCount,
+    targetSteps: Math.max(3, portalSections + Math.max(1, Math.floor(ninjaCount / 2))),
+    shrineCount: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2,
+    adaptMoves: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2,
+    hasKawarimiDecoy: ninjaCount >= 6 || portalSections >= 4
+  };
+}
 
 export function resolveNinjaGardenSettings(
   targetSteps: number = 5,
   explicitSettings?: Record<string, any> | null
 ): NinjaGardenSettings {
-  const explicitId = explicitSettings?.presetId as NinjaGardenPresetId | undefined;
-  if (explicitId && NINJA_GARDEN_PRESETS[explicitId]) {
-    return NINJA_GARDEN_PRESETS[explicitId];
+  if (explicitSettings && typeof explicitSettings === 'object') {
+    const hasKnobs =
+      explicitSettings.portalSections !== undefined ||
+      explicitSettings.ninjaCount !== undefined ||
+      explicitSettings.critterCount !== undefined;
+    const explicitId = (explicitSettings.presetId || explicitSettings.preset) as NinjaGardenPresetId | undefined;
+    if (hasKnobs) {
+      return normalizeNinjaGardenSettings(explicitSettings as Partial<NinjaGardenSettings>);
+    }
+    if (explicitId && NINJA_GARDEN_PRESETS[explicitId]) {
+      return { ...NINJA_GARDEN_PRESETS[explicitId] };
+    }
   }
   const n = Number(targetSteps);
-  if (Number.isFinite(n) && n <= 3) return NINJA_GARDEN_PRESETS.easy;
-  if (Number.isFinite(n) && n >= 6) return NINJA_GARDEN_PRESETS.hard;
-  return NINJA_GARDEN_PRESETS.normal;
+  if (Number.isFinite(n)) {
+    if (n <= 3) return { ...NINJA_GARDEN_PRESETS.easy };
+    if (n <= 5) return { ...NINJA_GARDEN_PRESETS.normal };
+    if (n <= 8) return { ...NINJA_GARDEN_PRESETS.hard };
+    return { ...NINJA_GARDEN_PRESETS.expert };
+  }
+  return { ...NINJA_GARDEN_PRESETS.normal };
 }

@@ -24,7 +24,20 @@ export const GARDEN_SCREENS = 2.14;
 export const MOONLIGHT_ORIGIN: Point2D = { x: 18, y: -38 };
 export const MOONLIGHT_RADIUS = 460;
 
-export const SHINY_ITEM_IDS = new Set<string>(['moon_shard', 'gold_koban', 'brass_mirror']);
+export const PORTAL_STONE_IDS = [
+  'moon_shard',
+  'emerald',
+  'amber_drop',
+  'stone_seal',
+  'river_pebble',
+  'jade_magatama'
+] as const;
+
+export const SHINY_STONE_IDS = ['moon_shard', 'emerald', 'amber_drop'] as const;
+export const MATTE_STONE_IDS = ['stone_seal', 'river_pebble', 'jade_magatama'] as const;
+export const THEMATIC_BARTER_IDS = ['gold_koban', 'shinobi_scroll', 'pond_lily'] as const;
+
+export const SHINY_ITEM_IDS = new Set<string>(['moon_shard', 'emerald', 'amber_drop', 'gold_koban']);
 
 export interface BlockerBoxCqw {
   wCqw: number;
@@ -55,7 +68,7 @@ export interface LowCoverPropSpec {
 export interface GardenBrazierSpec {
   id: string;
   name: string;
-  kind?: 'toro' | 'lantern_monk';
+  kind?: 'toro';
   terrace: NinjaTerraceId;
   x: number;
   y: number;
@@ -120,13 +133,15 @@ export interface SanctuarySpec {
 }
 
 export const items: ItemDefinition[] = [
-  { id: 'moon_shard', name: 'Moonstone Shard', emoji: '💎', isShiny: true },
-  { id: 'gold_koban', name: 'Gold Koban', emoji: '🪙', isShiny: true },
-  { id: 'brass_mirror', name: 'Brass Mirror', emoji: '🪞', isShiny: true },
-  { id: 'stone_seal', name: 'Carved Stone Seal', emoji: '🧱', isShiny: false },
-  { id: 'shinobi_scroll', name: 'Shinobi Scroll', emoji: '📜', isShiny: false },
-  { id: 'smoke_pouch', name: 'Smoke Pouch', emoji: '💨', isShiny: false },
-  { id: 'stone_token', name: 'Rune Keystone', emoji: '🪨', isShiny: false }
+  { id: 'moon_shard', name: 'Moonstone Shard', emoji: '💎', isShiny: true, isStone: true },
+  { id: 'emerald', name: 'Jade Emerald', emoji: '💚', isShiny: true, isStone: true },
+  { id: 'amber_drop', name: 'Sunstone Tear', emoji: '🔶', isShiny: true, isStone: true },
+  { id: 'stone_seal', name: 'Carved Stone Seal', emoji: '🪨', isShiny: false, isStone: true },
+  { id: 'river_pebble', name: 'Zen River Pebble', emoji: '🪨', isShiny: false, isStone: true },
+  { id: 'jade_magatama', name: 'Carved Magatama', emoji: '🌙', isShiny: false, isStone: true },
+  { id: 'gold_koban', name: 'Gold Koban', emoji: '🪙', isShiny: true, isStone: false },
+  { id: 'shinobi_scroll', name: 'Shinobi Scroll', emoji: '📜', isShiny: false, isStone: false },
+  { id: 'pond_lily', name: 'Moonlit Pond Lily', emoji: '🪷', isShiny: false, isStone: false }
 ];
 
 export const entities: EntityTemplate[] = [
@@ -135,43 +150,44 @@ export const entities: EntityTemplate[] = [
     name: 'Shadow Ninja',
     emoji: '🥷',
     spriteId: 'ninja_revealed',
-    allowedReqs: ['stone_seal', 'shinobi_scroll', 'smoke_pouch', 'moon_shard', 'gold_koban', 'brass_mirror']
+    allowedReqs: [...PORTAL_STONE_IDS, ...THEMATIC_BARTER_IDS]
   },
   {
     id: 'shrine_monolith',
     name: 'Stone Kitsune',
     emoji: '🦊',
-    allowedReqs: ['stone_seal', 'shinobi_scroll', 'smoke_pouch']
+    allowedReqs: ['stone_seal', 'river_pebble', 'jade_magatama', 'shinobi_scroll', 'pond_lily']
   },
   {
     id: 'shrine_koi_basin',
     name: 'Stone Turtle Spirit',
     emoji: '🐢',
-    allowedReqs: ['stone_seal', 'smoke_pouch', 'moon_shard']
+    allowedReqs: ['pond_lily', 'river_pebble', 'moon_shard', 'emerald']
   },
   {
     id: 'shrine_lantern_altar',
     name: 'Stone Golem Sentinel',
     emoji: '🗿',
-    allowedReqs: ['brass_mirror', 'gold_koban', 'shinobi_scroll']
+    allowedReqs: ['amber_drop', 'gold_koban', 'stone_seal', 'shinobi_scroll']
   },
   {
     id: 'shrine_komainu',
     name: 'Stone Komainu',
     emoji: '🦁',
-    allowedReqs: ['gold_koban', 'moon_shard', 'brass_mirror']
+    allowedReqs: ['jade_magatama', 'emerald', 'moon_shard', 'amber_drop']
   },
   {
     id: 'zen_cairn',
     name: 'Moon-Gate Portal',
     emoji: '⛩️',
     spriteId: 'zen_cairn',
-    allowedReqs: ['stone_token']
+    allowedReqs: [...PORTAL_STONE_IDS]
   }
 ];
 
 export const TEA_PAVILION_CAMP: Point2D = { x: 14, y: 90.7 };
 export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 7.1 };
+export const TEMPLE_GONG_POS: Point2D = { x: 64.5, y: 46.5 };
 
 export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
   {
@@ -241,11 +257,11 @@ export const FLOOR_PICKUP_SPOTS: readonly FloorPickupSpotSpec[] = [
 
 export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
   { id: 'toro_pavilion', name: 'Tea Gate Tōrō', kind: 'toro', terrace: 1, x: 31, y: 84.8, zone: 1, radius: 34 },
-  { id: 'toro_gate_east', name: 'East Courtyard Lantern Monk', kind: 'lantern_monk', terrace: 1, x: 77, y: 76.6, zone: 1, radius: 34 },
+  { id: 'toro_gate_east', name: 'East Courtyard Tōrō', kind: 'toro', terrace: 1, x: 77, y: 76.6, zone: 1, radius: 34 },
   { id: 'toro_pond_west', name: 'Koi Bank Tōrō', kind: 'toro', terrace: 2, x: 20, y: 43.9, zone: 2, radius: 34 },
   { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', kind: 'toro', terrace: 2, x: 52, y: 49.8, zone: 2, radius: 35 },
-  { id: 'toro_gallery_east', name: 'East Terrace Lantern Monk', kind: 'lantern_monk', terrace: 2, x: 81, y: 38.1, zone: 2, radius: 35 },
-  { id: 'monk_stairs_top', name: 'Stairway Lantern Monk', kind: 'lantern_monk', terrace: 2, x: 39, y: 25.5, zone: 2, radius: 34 },
+  { id: 'toro_gallery_east', name: 'East Terrace Tōrō', kind: 'toro', terrace: 2, x: 81, y: 38.1, zone: 2, radius: 35 },
+  { id: 'toro_stairs_top', name: 'Upper Landing Tōrō', kind: 'toro', terrace: 2, x: 35, y: 28.2, zone: 2, radius: 34 },
   { id: 'toro_summit_west', name: 'West Obelisk Tōrō', kind: 'toro', terrace: 3, x: 26, y: 13.6, zone: 3, radius: 34 },
   { id: 'toro_summit_east', name: 'East Obelisk Tōrō', kind: 'toro', terrace: 3, x: 74, y: 13.6, zone: 3, radius: 34 }
 ];
@@ -512,19 +528,10 @@ export const CRITTER_PERCHES: readonly CritterPerchSpec[] = [
 
 export const WIND_FOLIAGE: readonly WindFoliageSpec[] = [
   { id: 'fol_t3_pampas_w', kind: 'pampas', terrace: 3, x: 14, y: 14.7, scale: 1.05, phaseSec: 0.2, gusty: true },
-  { id: 'fol_t3_fern_mid', kind: 'fern', terrace: 3, x: 44, y: 5.5, scale: 0.9, phaseSec: 1.1 },
-  { id: 'fol_t3_bush_e', kind: 'bush', terrace: 3, x: 88, y: 15.9, scale: 1.0, phaseSec: 2.3, gusty: true },
-  { id: 'fol_t3_bamboo_e', kind: 'bamboo', terrace: 3, x: 93, y: 5.5, scale: 1.1, phaseSec: 0.7 },
-
-  { id: 'fol_t2_bush_w', kind: 'bush', terrace: 2, x: 13, y: 38.1, scale: 1.05, phaseSec: 1.6, gusty: true },
+  { id: 'fol_t3_pampas_e', kind: 'pampas', terrace: 3, x: 87, y: 15.9, scale: 0.95, phaseSec: 2.3, gusty: true },
   { id: 'fol_t2_pampas_c', kind: 'pampas', terrace: 2, x: 58, y: 57.9, scale: 1.0, phaseSec: 2.8, gusty: true },
-  { id: 'fol_t2_fern_e', kind: 'fern', terrace: 2, x: 74, y: 28.7, scale: 0.95, phaseSec: 0.5 },
-  { id: 'fol_t2_bamboo_w', kind: 'bamboo', terrace: 2, x: 8, y: 50.9, scale: 1.15, phaseSec: 1.9 },
-
   { id: 'fol_t1_pampas_e', kind: 'pampas', terrace: 1, x: 89, y: 69.6, scale: 1.05, phaseSec: 0.9, gusty: true },
-  { id: 'fol_t1_bush_mid', kind: 'bush', terrace: 1, x: 39, y: 69.6, scale: 0.95, phaseSec: 2.1, gusty: true },
-  { id: 'fol_t1_fern_se', kind: 'fern', terrace: 1, x: 64, y: 90.7, scale: 1.0, phaseSec: 1.4 },
-  { id: 'fol_t1_bamboo_e', kind: 'bamboo', terrace: 1, x: 92, y: 88.3, scale: 1.1, phaseSec: 2.6 }
+  { id: 'fol_t1_pampas_mid', kind: 'pampas', terrace: 1, x: 39, y: 69.6, scale: 0.95, phaseSec: 2.1, gusty: true }
 ];
 
 export const mapNodes: MapNode[] = [

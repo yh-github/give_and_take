@@ -70,13 +70,33 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
   },
   zen_cairn: {
     kind: 'image',
-    src: './sprites/moon_gate_open.png',
+    src: './sprites/moon_gate_open_front.png',
     alt: 'Moon-Gate Portal'
   },
   moon_shard: {
     kind: 'image',
     src: './sprites/moon_shard.png',
     alt: 'Moonstone Shard'
+  },
+  amber_drop: {
+    kind: 'image',
+    src: './sprites/amber_drop.png',
+    alt: 'Sunstone Tear'
+  },
+  river_pebble: {
+    kind: 'image',
+    src: './sprites/river_pebble.png',
+    alt: 'Zen River Pebble'
+  },
+  jade_magatama: {
+    kind: 'image',
+    src: './sprites/jade_magatama.png',
+    alt: 'Carved Magatama'
+  },
+  pond_lily: {
+    kind: 'image',
+    src: './sprites/pond_lily.png',
+    alt: 'Moonlit Pond Lily'
   },
   gold_koban: {
     kind: 'image',

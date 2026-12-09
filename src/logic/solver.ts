@@ -11,8 +11,11 @@ import {
   consumeRequiredItems,
   evaluateEntityTrade,
   getBrokenRockSegmentIndices,
+  getCompletedPortalSectionIndices,
   getNextPhaseDefeatToken,
   hasAdjacentBrokenGap,
+  isSectionedPortal,
+  isSectionedPortalComplete,
   isSegmentedRock,
   pickDefaultRockSegmentIndex
 } from './rules.ts';
@@ -193,6 +196,7 @@ export function solvePuzzle(
   puzzleEntities.forEach(e => {
     (e.requires || []).forEach(req => allRequiredItems.add(req));
     (e.returnRequires || []).forEach(req => allRequiredItems.add(req));
+    (e.portalSections || []).forEach(sec => allRequiredItems.add(sec.requiredItem));
   });
 
   const countInInv = (inv: readonly string[], itemId: string): number => {
@@ -205,6 +209,13 @@ export function solvePuzzle(
     let total = 0;
     for (const ent of puzzleEntities) {
       if (defIds.includes(ent.id)) continue;
+      if (isSectionedPortal(ent)) {
+        const doneSet = new Set(getCompletedPortalSectionIndices(ent, defIds));
+        for (const sec of ent.portalSections || []) {
+          if (!doneSet.has(sec.index) && sec.requiredItem === itemId) total++;
+        }
+        continue;
+      }
       if (!ent.isGatekeeper && !ent.isGoal && ent.id !== goalEntityId && ent.id !== 'sea_witch') {
         if (!ent.reward || !allRequiredItems.has(ent.reward)) continue;
       }
@@ -225,25 +236,89 @@ export function solvePuzzle(
       ? Boolean(options.initialUnlockedMerman)
       : initTransformed;
 
-  const queue: SolverResult[] = [
-    {
-      inv: [...startItems].sort(),
-      def: [...(options?.initialDef || [])],
-      path: [],
-      steps: 0,
-      transformed: initTransformed,
-      unlockedMerman: initUnlocked,
-      hasTreasure: Boolean(options?.initialHasTreasure)
+  const sectionedPortalEntity = puzzleEntities.find(isSectionedPortal) || null;
+  const portalRequiredSet = sectionedPortalEntity
+    ? new Set((sectionedPortalEntity.portalSections || []).map(s => s.requiredItem))
+    : null;
+
+  const scoreSectionedState = (st: SolverResult): number => {
+    if (!sectionedPortalEntity || !portalRequiredSet) return 0;
+    const doneSecs = getCompletedPortalSectionIndices(sectionedPortalEntity, st.def).length;
+    let portalInInv = 0;
+    for (const item of st.inv) {
+      if (portalRequiredSet.has(item)) portalInInv++;
     }
-  ];
+    return doneSecs * 1000 + portalInInv * 250 + st.def.length * 10 - st.steps;
+  };
+
+  type HeapEntry = { state: SolverResult; score: number };
+  const heap: HeapEntry[] = [];
+  const queue: SolverResult[] = [];
+
+  const heapPush = (state: SolverResult) => {
+    const score = scoreSectionedState(state);
+    heap.push({ state, score });
+    let idx = heap.length - 1;
+    while (idx > 0) {
+      const parent = (idx - 1) >> 1;
+      if (heap[parent].score >= heap[idx].score) break;
+      const tmp = heap[parent];
+      heap[parent] = heap[idx];
+      heap[idx] = tmp;
+      idx = parent;
+    }
+  };
+
+  const heapPop = (): SolverResult | undefined => {
+    if (heap.length === 0) return undefined;
+    const top = heap[0].state;
+    const last = heap.pop()!;
+    if (heap.length > 0) {
+      heap[0] = last;
+      let idx = 0;
+      const len = heap.length;
+      while (true) {
+        const left = idx * 2 + 1;
+        const right = left + 1;
+        let largest = idx;
+        if (left < len && heap[left].score > heap[largest].score) largest = left;
+        if (right < len && heap[right].score > heap[largest].score) largest = right;
+        if (largest === idx) break;
+        const tmp = heap[idx];
+        heap[idx] = heap[largest];
+        heap[largest] = tmp;
+        idx = largest;
+      }
+    }
+    return top;
+  };
+
+  const pushState = (st: SolverResult) => {
+    if (sectionedPortalEntity) {
+      heapPush(st);
+    } else {
+      queue.push(st);
+    }
+  };
+
+  pushState({
+    inv: [...startItems].sort(),
+    def: [...(options?.initialDef || [])],
+    path: [],
+    steps: 0,
+    transformed: initTransformed,
+    unlockedMerman: initUnlocked,
+    hasTreasure: Boolean(options?.initialHasTreasure)
+  });
+
   const visited = new Set<string>();
   let iters = 0;
 
-  while (queue.length > 0) {
+  while (sectionedPortalEntity ? heap.length > 0 : queue.length > 0) {
     iters++;
     if (iters > maxIters) return null;
 
-    const curr = queue.shift()!;
+    const curr = (sectionedPortalEntity ? heapPop() : queue.shift())!;
 
     // Victory condition
     const satisfiesPeek =
@@ -388,16 +463,111 @@ export function solvePuzzle(
     }
 
     const simUnlockedZones = computeSimulatedUnlockedZones(puzzleEntities, curr.def, hasTransformation);
+    if (sectionedPortalEntity && !curr.def.includes(sectionedPortalEntity.id) && simUnlockedZones.has(sectionedPortalEntity.zone)) {
+      const doneSet = new Set(getCompletedPortalSectionIndices(sectionedPortalEntity, curr.def));
+      let dominantNext: SolverResult | null = null;
+      for (const sec of sectionedPortalEntity.portalSections || []) {
+        if (doneSet.has(sec.index)) continue;
+        const idxInInv = curr.inv.indexOf(sec.requiredItem);
+        if (idxInInv < 0) continue;
+        const otherNeedsItem = puzzleEntities.some(
+          other =>
+            other.id !== sectionedPortalEntity.id &&
+            !curr.def.includes(other.id) &&
+            ((other.requires || []).includes(sec.requiredItem) || (other.returnRequires || []).includes(sec.requiredItem))
+        );
+        if (otherNeedsItem) continue;
+        const nextInv = [...curr.inv];
+        nextInv.splice(idxInInv, 1);
+        const secToken = `${sectionedPortalEntity.id}#sec${sec.index}`;
+        const nextDef = curr.def.includes(secToken) ? [...curr.def] : [...curr.def, secToken];
+        const completesPortal = isSectionedPortalComplete(sectionedPortalEntity, nextDef);
+        if (completesPortal && !nextDef.includes(sectionedPortalEntity.id)) {
+          nextDef.push(sectionedPortalEntity.id);
+        }
+        dominantNext = {
+          inv: nextInv.sort(),
+          def: nextDef,
+          path: [
+            ...curr.path,
+            {
+              entityId: sectionedPortalEntity.id,
+              segmentIndex: sec.index,
+              usedItems: [sec.requiredItem],
+              reqType: 'AND'
+            }
+          ],
+          steps: curr.steps + (completesPortal ? 1 : 0),
+          transformed: curr.transformed,
+          unlockedMerman: curr.unlockedMerman,
+          hasTreasure: curr.hasTreasure
+        };
+        break;
+      }
+      if (dominantNext) {
+        pushState(dominantNext);
+        continue;
+      }
+    }
+
     const forcedMoves: SolverResult[] = [];
     const seenUnlockedPresetRewards = new Set<string>();
 
     for (const entity of puzzleEntities) {
       if (isNonEssentialExtraRock(entity, goalEntityId)) continue;
       const entityIsSegmented = isSegmentedRock(entity);
-      if (!entityIsSegmented && curr.def.includes(entity.id) && !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)) continue;
+      const entityIsSectionedPortal = isSectionedPortal(entity);
+      if (!entityIsSegmented && !entityIsSectionedPortal && curr.def.includes(entity.id) && !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)) continue;
+      if (entityIsSectionedPortal && curr.def.includes(entity.id)) continue;
 
       const isReverseAccess = Boolean(entity.isGatekeeper && entity.unlocksZones && entity.unlocksZones.some(z => simUnlockedZones.has(z)));
       if (!simUnlockedZones.has(entity.zone) && !isReverseAccess) continue;
+
+      if (entityIsSectionedPortal) {
+        const doneSet = new Set(getCompletedPortalSectionIndices(entity, curr.def));
+        for (const sec of entity.portalSections || []) {
+          if (doneSet.has(sec.index)) continue;
+          const idxInInv = curr.inv.indexOf(sec.requiredItem);
+          if (idxInInv < 0) continue;
+          const nextInv = [...curr.inv];
+          nextInv.splice(idxInInv, 1);
+          const secToken = `${entity.id}#sec${sec.index}`;
+          const nextDef = curr.def.includes(secToken) ? [...curr.def] : [...curr.def, secToken];
+          const completesPortal = isSectionedPortalComplete(entity, nextDef);
+          if (completesPortal && !nextDef.includes(entity.id)) {
+            nextDef.push(entity.id);
+          }
+          const nextPortalState: SolverResult = {
+            inv: nextInv.sort(),
+            def: nextDef,
+            path: [
+              ...curr.path,
+              {
+                entityId: entity.id,
+                segmentIndex: sec.index,
+                usedItems: [sec.requiredItem],
+                reqType: 'AND'
+              }
+            ],
+            steps: curr.steps + (completesPortal ? 1 : 0),
+            transformed: curr.transformed,
+            unlockedMerman: curr.unlockedMerman,
+            hasTreasure: curr.hasTreasure
+          };
+          const otherNeedsItem = puzzleEntities.some(
+            other =>
+              other.id !== entity.id &&
+              !curr.def.includes(other.id) &&
+              ((other.requires || []).includes(sec.requiredItem) || (other.returnRequires || []).includes(sec.requiredItem))
+          );
+          if (!otherNeedsItem) {
+            forcedMoves.push(nextPortalState);
+          } else {
+            pushState(nextPortalState);
+          }
+        }
+        continue;
+      }
 
       if (entityIsSegmented) {
         const pickaxeCount = curr.inv.filter(it => it === 'pickaxe').length;
@@ -497,7 +667,7 @@ export function solvePuzzle(
           if (entity.reward === 'pickaxe' || (entity.reward && curr.inv.includes(entity.reward))) {
             forcedMoves.push(nextState);
           } else {
-            queue.push(nextState);
+            pushState(nextState);
           }
         }
         continue;
@@ -611,7 +781,7 @@ export function solvePuzzle(
               isReturnTrip: entity.id === 'sea_witch' && startsTransformed
             };
             const effectiveStepDelta = isFinalPhase ? stepDelta : 0;
-            queue.push({
+            pushState({
               inv: nextInv.sort(),
               def: nextDef,
               path: [...curr.path, step],
@@ -679,7 +849,7 @@ export function solvePuzzle(
 
             if (uniqueCount(newInv) <= MAX_UNIQUE_ITEMS) {
               const effectiveStepDelta = isFinalPhase ? stepDelta : 0;
-              queue.push({
+              pushState({
                 inv: newInv.sort(),
                 def: nextDef,
                 path: [...curr.path, { entityId: entity.id, itemId, reqType: 'OR' }],
@@ -695,7 +865,11 @@ export function solvePuzzle(
     }
 
     if (forcedMoves.length > 0) {
-      queue.unshift(...forcedMoves);
+      if (sectionedPortalEntity) {
+        for (const fm of forcedMoves) pushState(fm);
+      } else {
+        queue.unshift(...forcedMoves);
+      }
     }
   }
   return null;
@@ -792,6 +966,7 @@ function simulateGreedyPlay(
     } else if (
       goalEnt &&
       !isSegmentedRock(goalEnt) &&
+      !isSectionedPortal(goalEnt) &&
       !def.includes(goalEnt.id) &&
       getNextPhaseDefeatToken(goalEnt, def) === goalEnt.id &&
       isEntityAccessibleInSim(goalEnt, unlockedZones, false, witchZone, false, false) &&
@@ -809,6 +984,23 @@ function simulateGreedyPlay(
 
     for (const ent of puzzleEntities) {
       if (isNonEssentialExtraRock(ent, goalEntityId)) continue;
+      if (isSectionedPortal(ent)) {
+        if (def.includes(ent.id)) continue;
+        if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed, startsTransformed)) continue;
+        const doneSet = new Set(getCompletedPortalSectionIndices(ent, def));
+        const nextSec = (ent.portalSections || []).find(s => !doneSet.has(s.index) && inv.includes(s.requiredItem));
+        if (!nextSec) continue;
+        const nextInv = [...inv];
+        nextInv.splice(nextInv.indexOf(nextSec.requiredItem), 1);
+        const completesNow = (ent.portalSections || []).every(s => s.index === nextSec.index || doneSet.has(s.index));
+        if (ent.id === goalEntityId && !hasTransformation && completesNow) {
+          return true;
+        }
+        const ex = typeof ent.x === 'number' ? ent.x : curX;
+        const ey = typeof ent.y === 'number' ? ent.y : ent.zone * 50;
+        candidates.push({ ent, nextInv, dist: Math.hypot(ex - curX, ey - curY), segmentIndex: nextSec.index });
+        continue;
+      }
       if (isSegmentedRock(ent)) {
         if (def.includes(ent.id)) continue;
         if (!isEntityAccessibleInSim(ent, unlockedZones, hasTransformation, witchZone, transformed, startsTransformed)) continue;
@@ -875,7 +1067,13 @@ function simulateGreedyPlay(
     const chosen = candidates[0];
     const ent = chosen.ent;
     inv = chosen.nextInv;
-    if (isSegmentedRock(ent) && chosen.segmentIndex !== undefined) {
+    if (isSectionedPortal(ent) && chosen.segmentIndex !== undefined) {
+      const secTok = `${ent.id}#sec${chosen.segmentIndex}`;
+      if (!def.includes(secTok)) def.push(secTok);
+      if (isSectionedPortalComplete(ent, def) && !def.includes(ent.id)) {
+        def.push(ent.id);
+      }
+    } else if (isSegmentedRock(ent) && chosen.segmentIndex !== undefined) {
       const segTok = `${ent.id}#s${chosen.segmentIndex}`;
       if (!def.includes(segTok)) def.push(segTok);
       const brokenAfter = getBrokenRockSegmentIndices(ent, def);

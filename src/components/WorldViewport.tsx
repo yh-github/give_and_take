@@ -30,6 +30,7 @@ import {
   computeBrazierLightPolygons,
   computeSweepLightPolygon,
   getPointReflectionState,
+  isHeroTooCloseToSpot,
   isPointIlluminatedForSparkle,
   isPointInBrazierLight,
   type PointReflectionState
@@ -171,6 +172,11 @@ export interface WorldViewportProps {
   onFlushKelp?: (habitat: ReefKelpHabitat, e: MouseEvent) => void;
   rustlingKelpId?: string | null;
   ninjaGardenProps?: NinjaGardenOverlayProps | null;
+  ninjaPortalPlaced?: Record<number, string>;
+  inspectedPortalSection?: number | null;
+  portalSputterIndices?: readonly number[];
+  onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  isPortalSucking?: boolean;
   shipwreckChestClicks?: number;
   isChestShaking?: boolean;
   onStrongroomChestClick?: (e: MouseEvent) => void;
@@ -536,6 +542,11 @@ export function WorldViewport({
   onFlushKelp,
   rustlingKelpId = null,
   ninjaGardenProps = null,
+  ninjaPortalPlaced = {},
+  inspectedPortalSection = null,
+  portalSputterIndices = [],
+  onPortalSectionClick,
+  isPortalSucking = false,
   shipwreckChestClicks = 0,
   isChestShaking = false,
   onStrongroomChestClick,
@@ -627,6 +638,7 @@ export function WorldViewport({
       return {
         illuminatedIds: null as Set<string> | null,
         directLitIds: null as Set<string> | null,
+        nearHeroIds: null as Set<string> | null,
         reflections: {} as Record<string, PointReflectionState>,
         adaptRatio: 0,
         foundIds: [] as string[]
@@ -650,6 +662,7 @@ export function WorldViewport({
 
     const illuminatedIds = new Set<string>();
     const directLitIds = new Set<string>();
+    const nearHeroIds = new Set<string>();
     const reflections: Record<string, PointReflectionState> = {};
     for (const ent of puzzle.puzzleEntities) {
       const inBrazier = isPointInBrazierLight(ent, brazierPolys, GARDEN_SCREENS);
@@ -673,8 +686,11 @@ export function WorldViewport({
       if (inDirect || (ent.isShiny && refl.lit)) {
         illuminatedIds.add(ent.id);
       }
+      if (isHeroTooCloseToSpot(ninjaGardenProps.heroPos, ent, GARDEN_SCREENS)) {
+        nearHeroIds.add(ent.id);
+      }
     }
-    return { illuminatedIds, directLitIds, reflections, adaptRatio, foundIds: visibleFoundIds };
+    return { illuminatedIds, directLitIds, nearHeroIds, reflections, adaptRatio, foundIds: visibleFoundIds };
   }, [
     level.id,
     puzzle,
@@ -1083,8 +1099,14 @@ export function WorldViewport({
           ninjaFoundIds={ninjaGardenLightState.foundIds}
           ninjaIlluminatedIds={ninjaGardenLightState.illuminatedIds}
           ninjaDirectLit={Boolean(ninjaGardenLightState.directLitIds?.has(ent.id))}
+          ninjaNearHero={Boolean(ninjaGardenLightState.nearHeroIds?.has(ent.id))}
           ninjaReflectionState={ninjaGardenLightState.reflections[ent.id] || null}
           ninjaAdaptRatio={ninjaGardenLightState.adaptRatio}
+          ninjaPortalPlaced={ninjaPortalPlaced}
+          inspectedPortalSection={inspectedPortalSection}
+          portalSputterIndices={portalSputterIndices}
+          hasSelectedItem={selectedItemTypes.length > 0}
+          onPortalSectionClick={onPortalSectionClick}
         />
         )
       ))}
@@ -1110,6 +1132,7 @@ export function WorldViewport({
         isHeavy={isHeavyUnderwater}
         lanternfishLightCount={lanternfishLightCount}
         fishReachCue={fishReachCue}
+        isPortalSucking={isPortalSucking}
       />
 
       {!isLevelEditor && transformCinematic?.stage === 'beam' && (() => {

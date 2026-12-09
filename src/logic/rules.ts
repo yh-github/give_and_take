@@ -131,6 +131,55 @@ export function isEntityCracked(
 }
 
 /**
+ * Returns true if `entity` is a sectioned portal composed of individual shape-matched stone sockets.
+ */
+export function isSectionedPortal(
+  entity?: Pick<AbstractPuzzleEntity, 'portalSections'> | null
+): boolean {
+  return Array.isArray(entity?.portalSections) && entity!.portalSections!.length > 0;
+}
+
+/**
+ * Returns sorted completed portal section indices (`0..N-1`) recorded in `defeated` via `${id}#sec${k}`.
+ */
+export function getCompletedPortalSectionIndices(
+  entity: Pick<AbstractPuzzleEntity, 'id' | 'portalSections'> | null | undefined,
+  defeated: readonly string[]
+): number[] {
+  if (!entity || !Array.isArray(entity.portalSections) || entity.portalSections.length === 0) {
+    return [];
+  }
+  if (defeated.includes(entity.id)) {
+    return entity.portalSections.map(s => s.index).sort((a, b) => a - b);
+  }
+  const prefix = `${entity.id}#sec`;
+  const indices: number[] = [];
+  for (const token of defeated) {
+    if (token.startsWith(prefix)) {
+      const parsed = Number(token.slice(prefix.length));
+      if (Number.isInteger(parsed) && entity.portalSections.some(s => s.index === parsed) && !indices.includes(parsed)) {
+        indices.push(parsed);
+      }
+    }
+  }
+  return indices.sort((a, b) => a - b);
+}
+
+/**
+ * Returns true when every section in a sectioned portal has been completed.
+ */
+export function isSectionedPortalComplete(
+  entity: Pick<AbstractPuzzleEntity, 'id' | 'portalSections'> | null | undefined,
+  defeated: readonly string[]
+): boolean {
+  if (!entity) return false;
+  if (defeated.includes(entity.id)) return true;
+  if (!isSectionedPortal(entity)) return false;
+  const done = new Set(getCompletedPortalSectionIndices(entity, defeated));
+  return entity.portalSections!.every(s => done.has(s.index));
+}
+
+/**
  * Returns true if `entity` is a barricade composed of multiple individual rock segments.
  */
 export function isSegmentedRock(

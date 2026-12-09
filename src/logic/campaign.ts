@@ -106,7 +106,7 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     parentNodeId: null,
     requires: ['home_island'],
     nextStoryNodeId: null,
-    maxPreset: 'hard',
+    maxPreset: 'expert',
     mapPos: { x: 825, y: 192 },
     icon: '🥷'
   }
@@ -426,13 +426,12 @@ export function buildActiveSettingsForCampaignNode(
     };
   }
   if (node.levelId === 'ninja_garden') {
-    const ninjaKey = safePreset === 'expert' ? 'hard' : safePreset;
-    const preset = NINJA_GARDEN_PRESETS[ninjaKey];
+    const preset = NINJA_GARDEN_PRESETS[safePreset];
     return {
       levelId: 'ninja_garden',
       steps: preset.targetSteps,
       diggers: preset.critterCount,
-      deepCaveSettings: null
+      deepCaveSettings: { ...preset } as unknown as Record<string, any>
     };
   }
 
