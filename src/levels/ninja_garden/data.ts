@@ -7,7 +7,7 @@ import type {
   SceneryNode
 } from '../../types/index.ts';
 
-export type GardenPropKind = 'sakura' | 'obelisk' | 'terracotta_warrior';
+export type GardenPropKind = 'sakura' | 'obelisk' | 'terracotta_warrior' | 'stone_jizo';
 export type HidingKind = 'behind' | 'shadow';
 export type HidingMethod =
   | 'edge_peek'
@@ -45,7 +45,7 @@ export interface GardenPropSpec {
 
 export interface LowCoverPropSpec {
   id: string;
-  kind: 'boulder' | 'reeds';
+  kind: 'boulder' | 'reeds' | 'iwakura';
   terrace: NinjaTerraceId;
   x: number;
   y: number;
@@ -55,6 +55,7 @@ export interface LowCoverPropSpec {
 export interface GardenBrazierSpec {
   id: string;
   name: string;
+  kind?: 'toro' | 'lantern_monk';
   terrace: NinjaTerraceId;
   x: number;
   y: number;
@@ -239,13 +240,14 @@ export const FLOOR_PICKUP_SPOTS: readonly FloorPickupSpotSpec[] = [
 ];
 
 export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
-  { id: 'toro_pavilion', name: 'Tea Gate Tōrō', terrace: 1, x: 31, y: 84.8, zone: 1, radius: 34 },
-  { id: 'toro_gate_east', name: 'East Pine Tōrō', terrace: 1, x: 77, y: 76.6, zone: 1, radius: 34 },
-  { id: 'toro_pond_west', name: 'Koi Bank Tōrō', terrace: 2, x: 20, y: 43.9, zone: 2, radius: 34 },
-  { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', terrace: 2, x: 52, y: 49.8, zone: 2, radius: 35 },
-  { id: 'toro_gallery_east', name: 'Warrior Walk Tōrō', terrace: 2, x: 81, y: 38.1, zone: 2, radius: 35 },
-  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', terrace: 3, x: 26, y: 13.6, zone: 3, radius: 32 },
-  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', terrace: 3, x: 74, y: 13.6, zone: 3, radius: 32 }
+  { id: 'toro_pavilion', name: 'Tea Gate Tōrō', kind: 'toro', terrace: 1, x: 31, y: 84.8, zone: 1, radius: 34 },
+  { id: 'toro_gate_east', name: 'East Courtyard Lantern Monk', kind: 'lantern_monk', terrace: 1, x: 77, y: 76.6, zone: 1, radius: 34 },
+  { id: 'toro_pond_west', name: 'Koi Bank Tōrō', kind: 'toro', terrace: 2, x: 20, y: 43.9, zone: 2, radius: 34 },
+  { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', kind: 'toro', terrace: 2, x: 52, y: 49.8, zone: 2, radius: 35 },
+  { id: 'toro_gallery_east', name: 'East Terrace Lantern Monk', kind: 'lantern_monk', terrace: 2, x: 81, y: 38.1, zone: 2, radius: 35 },
+  { id: 'monk_stairs_top', name: 'Stairway Lantern Monk', kind: 'lantern_monk', terrace: 2, x: 39, y: 25.5, zone: 2, radius: 34 },
+  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', kind: 'toro', terrace: 3, x: 26, y: 13.6, zone: 3, radius: 34 },
+  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', kind: 'toro', terrace: 3, x: 74, y: 13.6, zone: 3, radius: 34 }
 ];
 
 export const DEFAULT_LIT_BRAZIERS: readonly string[] = [
@@ -296,23 +298,23 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
   },
   {
     id: 'statue_t3_west',
-    kind: 'terracotta_warrior',
+    kind: 'stone_jizo',
     terrace: 3,
     x: 31,
     y: 19.4,
-    widthCqw: 12.5,
+    widthCqw: 12.2,
     heightCqw: 14,
-    blocker: { wCqw: 6.2, hCqw: 6.4, offsetYCqw: 0 }
+    blocker: { wCqw: 6.0, hCqw: 6.2, offsetYCqw: 0 }
   },
   {
     id: 'statue_t3_east',
-    kind: 'terracotta_warrior',
+    kind: 'stone_jizo',
     terrace: 3,
     x: 70,
     y: 19.4,
-    widthCqw: 12.5,
+    widthCqw: 12.2,
     heightCqw: 14,
-    blocker: { wCqw: 6.2, hCqw: 6.4, offsetYCqw: 0 }
+    blocker: { wCqw: 6.0, hCqw: 6.2, offsetYCqw: 0 }
   },
 
   // Terrace 2 — Middle Koi Pond & Buffalo Marsh & Terracotta Gallery
@@ -397,15 +399,26 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
     widthCqw: 12.5,
     heightCqw: 14,
     blocker: { wCqw: 6.2, hCqw: 6.4, offsetYCqw: 0 }
+  },
+  {
+    id: 'jizo_t1_south',
+    kind: 'stone_jizo',
+    terrace: 1,
+    x: 73,
+    y: 90.8,
+    widthCqw: 11.8,
+    heightCqw: 13.8,
+    blocker: { wCqw: 5.8, hCqw: 6.0, offsetYCqw: 0 }
   }
 ];
 
 export const LOW_COVER_PROPS: readonly LowCoverPropSpec[] = [
   { id: 'boulder_t3_center', kind: 'boulder', terrace: 3, x: 50, y: 16.5, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
-  { id: 'boulder_t2_bridge', kind: 'boulder', terrace: 2, x: 64, y: 32.3, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
+  { id: 'boulder_t2_bridge', kind: 'iwakura', terrace: 2, x: 64, y: 32.3, blocker: { wCqw: 8.2, hCqw: 4.8, offsetYCqw: 0.2 } },
+  { id: 'iwakura_t2_nw', kind: 'iwakura', terrace: 2, x: 12.5, y: 29.0, blocker: { wCqw: 7.4, hCqw: 5.0, offsetYCqw: 0.2 } },
   { id: 'reeds_t2_north', kind: 'reeds', terrace: 2, x: 34, y: 36.9 },
   { id: 'reeds_t2_south', kind: 'reeds', terrace: 2, x: 21, y: 56.8 },
-  { id: 'boulder_t1_mid', kind: 'boulder', terrace: 1, x: 67, y: 69.6, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
+  { id: 'boulder_t1_mid', kind: 'iwakura', terrace: 1, x: 67, y: 69.6, blocker: { wCqw: 8.2, hCqw: 4.8, offsetYCqw: 0.2 } },
   { id: 'reeds_t1_west', kind: 'reeds', terrace: 1, x: 18, y: 67.3 },
   { id: 'boulder_t1_south', kind: 'boulder', terrace: 1, x: 42, y: 89.5, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } }
 ];
@@ -482,6 +495,7 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t1_top_boulder_s', propId: 'boulder_t1_south', terrace: 1, x: 42.0, y: 88.1, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center' },
   { id: 'spot_t1_canopy_w', propId: 'sakura_t1_west', terrace: 1, x: 27.6, y: 69.2, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'right' },
   { id: 'spot_t1_mimic_e', propId: 'statue_t1_east', terrace: 1, x: 89.8, y: 83.6, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center' },
+  { id: 'spot_t1_jizo_left', propId: 'jizo_t1_south', terrace: 1, x: 68.4, y: 90.4, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left' },
   { id: 'spot_t1_reed_w', propId: 'reeds_t1_west', terrace: 1, x: 18.0, y: 65.9, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right' },
   { id: 'spot_t1_shadow_center', propId: 'obelisk_t1_center', terrace: 1, x: 54.0, y: 83.9, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left' },
   { id: 'spot_t1_shadow_boulder', propId: 'boulder_t1_mid', terrace: 1, x: 68.2, y: 72.7, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'right' }

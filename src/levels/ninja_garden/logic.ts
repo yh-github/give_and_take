@@ -339,6 +339,22 @@ export function computeGardenWalkDurationMs(
   return Math.min(1800, Math.max(320, Math.round(scaledDist * 18)));
 }
 
+export function getGardenDarkReachRadius(
+  heroPos: Point2D,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  adaptationMoves: number,
+  requiredAdaptMoves: number,
+  screens: number = GARDEN_SCREENS
+): number {
+  const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
+  const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, screens);
+  return heroInLight || ratio === 0
+    ? 30
+    : ratio < 1
+      ? 30 + ratio * 16
+      : 54;
+}
+
 /**
  * Returns true if the player can currently see or reach `target` in the garden:
  * - Lit Tōrō lantern cones, Hero Quick Light Sweep, and Lightning flashes are always reachable.
@@ -362,14 +378,56 @@ export function isGardenPointClickable(
   }
 
   const scaledDist = Math.hypot(target.x - heroPos.x, (target.y - heroPos.y) * screens);
-  const ratio = requiredAdaptMoves <= 0 ? 1 : Math.min(1, adaptationMoves / requiredAdaptMoves);
-  const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, screens);
-  const reachRadius = heroInLight || ratio === 0
-    ? 30
-    : ratio < 1
-      ? 30 + ratio * 16
-      : 54;
+  const reachRadius = getGardenDarkReachRadius(heroPos, brazierPolygons, adaptationMoves, requiredAdaptMoves, screens);
   return scaledDist <= reachRadius;
+}
+
+/**
+ * Option A darkness movement: when clicking deep into unseen darkness beyond the current
+ * vision radius, take a cautious step toward `target` up to the edge of sight rather than
+ * silently rejecting the click.
+ */
+export function clampGardenDarkStep(
+  target: Point2D,
+  heroPos: Point2D,
+  brazierPolygons: readonly BrazierLightPolygon[],
+  sweepPolygon: readonly Point2D[] | null | undefined,
+  adaptationMoves: number,
+  requiredAdaptMoves: number,
+  lightningActive: boolean,
+  screens: number = GARDEN_SCREENS
+): { point: Point2D; clamped: boolean } {
+  if (
+    isGardenPointClickable(
+      target,
+      heroPos,
+      brazierPolygons,
+      sweepPolygon,
+      adaptationMoves,
+      requiredAdaptMoves,
+      lightningActive,
+      screens
+    )
+  ) {
+    return { point: target, clamped: false };
+  }
+
+  const reachRadius = getGardenDarkReachRadius(heroPos, brazierPolygons, adaptationMoves, requiredAdaptMoves, screens);
+  const dx = target.x - heroPos.x;
+  const dyScaled = (target.y - heroPos.y) * screens;
+  const dist = Math.hypot(dx, dyScaled);
+  if (dist <= 0.001) {
+    return { point: target, clamped: false };
+  }
+
+  const stepScaled = reachRadius * 0.95;
+  const t = stepScaled / dist;
+  const nextX = Number(Math.max(6.5, Math.min(93.5, heroPos.x + dx * t)).toFixed(2));
+  const nextY = Number(Math.max(4.5, Math.min(96, heroPos.y + (dyScaled * t) / screens)).toFixed(2));
+  return {
+    point: { x: nextX, y: nextY },
+    clamped: true
+  };
 }
 
 /**

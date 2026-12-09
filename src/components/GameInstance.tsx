@@ -167,6 +167,7 @@ import {
 import {
   SWEEP_COOLDOWN_MS,
   SWEEP_DURATION_MS,
+  clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
   computeMoonlightPolygon,
@@ -452,6 +453,7 @@ export function GameInstance({
   const [ninjaLightningActive, setNinjaLightningActive] = useState(false);
   const [ninjaBellRippleAt, setNinjaBellRippleAt] = useState<number | null>(null);
   const [ninjaBellCoolingDown, setNinjaBellCoolingDown] = useState(false);
+  const [ninjaDarkStepCue, setNinjaDarkStepCue] = useState<{ x: number; y: number; id: number } | null>(null);
   const ninjaAdaptRef = useRef(ninjaAdaptationMoves); ninjaAdaptRef.current = ninjaAdaptationMoves;
   const ninjaSlotsRef = useRef(ninjaHidingSlots); ninjaSlotsRef.current = ninjaHidingSlots;
   const ninjaFoundRef = useRef(ninjaFoundIds); ninjaFoundRef.current = ninjaFoundIds;
@@ -3967,14 +3969,17 @@ export function GameInstance({
     if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden') {
       const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
       let isValidClick = true;
+      let effectiveTargetX = targetX;
+      let effectiveTargetY = targetY;
+      let darkStepClamped = false;
 
       if (level.id === 'ninja_garden') {
         const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
         if (targetY < 4.5 || targetX < 6.5 || targetX > 93.5) {
           // Sky / stone coping border wall & outer bamboo fence are outside the playable courtyard
           isValidClick = false;
-        } else if (
-          !isGardenPointClickable(
+        } else {
+          const darkStep = clampGardenDarkStep(
             { x: targetX, y: targetY },
             curPos,
             ninjaBrazierPolys,
@@ -3983,9 +3988,10 @@ export function GameInstance({
             resolvedNinjaGardenSettings.adaptMoves,
             ninjaLightningActive,
             GARDEN_SCREENS
-          )
-        ) {
-          isValidClick = false;
+          );
+          effectiveTargetX = darkStep.point.x;
+          effectiveTargetY = darkStep.point.y;
+          darkStepClamped = darkStep.clamped;
         }
       }
 
@@ -4051,16 +4057,22 @@ export function GameInstance({
       }
 
       const indicatorId = Date.now();
-      const indicatorX = directPeekBreach ? directPeekBreach.peepPoint.x : targetX;
-      const indicatorY = directPeekBreach ? directPeekBreach.peepPoint.y : targetY;
+      const indicatorX = directPeekBreach ? directPeekBreach.peepPoint.x : effectiveTargetX;
+      const indicatorY = directPeekBreach ? directPeekBreach.peepPoint.y : effectiveTargetY;
       setClickIndicator({ x: indicatorX, y: indicatorY, isValid: isValidClick, id: indicatorId });
       scheduleTimeout(() => {
         setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
       }, 750);
+      if (darkStepClamped) {
+        setNinjaDarkStepCue({ x: effectiveTargetX, y: effectiveTargetY, id: indicatorId });
+        scheduleTimeout(() => {
+          setNinjaDarkStepCue(prev => prev?.id === indicatorId ? null : prev);
+        }, 950);
+      }
 
       if (!isValidClick) return;
 
-      if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current && isShipwreckAirPocketPos(level.id, targetX, targetY)) {
+      if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current && isShipwreckAirPocketPos(level.id, effectiveTargetX, effectiveTargetY)) {
         triggerAirPocketBlocked();
         return;
       }
@@ -4074,12 +4086,12 @@ export function GameInstance({
       setAttachedEntityId(null);
 
       const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
-      const targetZone = inferTargetZone(level, targetX, targetY, currentZone);
+      const targetZone = inferTargetZone(level, effectiveTargetX, effectiveTargetY, currentZone);
 
       const startP = pathHistory[pathHistory.length - 1];
       const newPath = directPeekBreach
         ? directPeekBreach.path
-        : navigateTo(targetX, targetY, targetZone, 3, false);
+        : navigateTo(effectiveTargetX, effectiveTargetY, targetZone, 3, false);
 
       if (!newPath || newPath.length === 0) {
         if (directPeekBreach) return; // Already centered in the peek spot
@@ -4125,7 +4137,7 @@ export function GameInstance({
       }
 
       if (level.mechanics.hasAir) {
-        handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: lastP });
+        handlePostActionAir(effectiveTargetY, false, { wasFullBeforeMove, dropPos: lastP });
       }
       if (level.id === 'ninja_garden') {
         updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers, startP, stateRefs.current.litBraziers);
@@ -5119,6 +5131,7 @@ export function GameInstance({
       gameTime,
       hintedEntityId: selectedEntityId,
       bellRippleAt: ninjaBellRippleAt,
+      darkStepCue: ninjaDarkStepCue,
       obstacleSegments: ninjaObstacleSegments,
       moonlightPoly: ninjaMoonlightPoly,
       brazierPolygons: ninjaBrazierPolys,
@@ -5151,6 +5164,7 @@ export function GameInstance({
     gameTime,
     selectedEntityId,
     ninjaBellRippleAt,
+    ninjaDarkStepCue,
     ninjaObstacleSegments,
     ninjaMoonlightPoly,
     ninjaBrazierPolys,

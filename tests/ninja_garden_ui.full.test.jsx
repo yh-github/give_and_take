@@ -129,9 +129,11 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       vi.advanceTimersByTime(1400);
     });
 
-    // Extinguish all lit Tōrōs -> hero eyes dazzled at 0/3
+    // Extinguish all lit lights (Tōrōs & Lantern Monks) -> hero eyes dazzled at 0/3
+    const stairsMonkBtn = screen.getByTestId('garden-brazier-monk_stairs_top');
+    expect(stairsMonkBtn.getAttribute('data-brazier-kind')).toBe('lantern_monk');
     const shadowLayer = screen.getByTestId('ninja-raycast-shadow-layer');
-    for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_pond_west', 'toro_gallery_mid', 'toro_gallery_east', 'toro_summit_west', 'toro_summit_east']) {
+    for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_pond_west', 'toro_gallery_mid', 'toro_gallery_east', 'monk_stairs_top', 'toro_summit_west', 'toro_summit_east']) {
       const btn = screen.getByTestId(`garden-brazier-${tid}`);
       if (btn.getAttribute('data-lit') === 'true') {
         await act(async () => {
@@ -143,7 +145,8 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
     expect(Number(shadowLayer.getAttribute('data-adapt-level'))).toBe(0);
     expect(shadowLayer.getAttribute('data-night-vision')).toBe('dazzled');
 
-    // Hero cannot walk onto top stone rim wall OR distant unseen unlit summit while dazzled
+    // Hero cannot walk onto top stone rim wall (`y < 4.5`),
+    // while clicking deep into darkness takes a cautious step to vision edge (`Option A`) and advances adaptation
     const worldSurface = heroToken.parentElement;
     if (worldSurface) {
       worldSurface.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 2140, right: 1000, bottom: 2140, x: 0, y: 0, toJSON: () => {} });
@@ -154,23 +157,20 @@ describe('Ninja Stone Garden V3 UI Flow', () => {
       });
       expect(heroToken.style.top).toBe(topBefore);
 
-      // Distant unlit summit at (50%, 12%) while dazzled near top/mid Tōrō is rejected
+      const curTopPct = parseFloat(topBefore);
+      const farClientY = curTopPct > 50 ? 350 : 1900;
+      const farTargetPct = (farClientY / 2140) * 100;
       await act(async () => {
-        fireEvent.click(worldSurface, { clientX: 500, clientY: 1900 }); // distant dark ground
+        fireEvent.click(worldSurface, { clientX: 500, clientY: farClientY });
         vi.advanceTimersByTime(100);
       });
-      expect(heroToken.style.top).toBe(topBefore);
-
-      // Nearby dark step within reach works and advances adaptation (`1/3` -> `adapting`)
-      const curX = parseFloat(heroToken.style.left);
-      const curY = parseFloat(heroToken.style.top);
+      expect(screen.getByTestId('ninja-dark-step-cue')).toBeTruthy();
       await act(async () => {
-        fireEvent.click(worldSurface, {
-          clientX: Math.min(900, Math.max(100, curX * 10 + 40)),
-          clientY: Math.min(2000, Math.max(150, (curY / 100) * 2140 + 40))
-        });
-        vi.advanceTimersByTime(1200);
+        vi.advanceTimersByTime(1100);
       });
+      const afterTopPct = parseFloat(heroToken.style.top);
+      expect(afterTopPct).not.toBe(curTopPct);
+      expect(Math.abs(afterTopPct - farTargetPct)).toBeGreaterThan(15);
       expect(shadowLayer.getAttribute('data-night-vision')).toBe('adapting');
     }
 

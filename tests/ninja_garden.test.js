@@ -7,14 +7,17 @@ import {
   DEFAULT_LIT_BRAZIERS,
   FLOOR_PICKUP_SPOTS,
   GARDEN_BRAZIERS,
+  GARDEN_PROPS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  LOW_COVER_PROPS,
   SANCTUARY_SPECS,
   WATER_BUFFALO_HERD,
   entities as GARDEN_ENTITIES,
   getNinjaGardenObstacleSegments
 } from '../src/levels/ninja_garden/data.ts';
 import {
+  clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
   computeMoonlightPolygon,
@@ -208,6 +211,32 @@ describe('Ninja Stone Garden V3 Logic & Raycast Generator', () => {
     expect(shortWalk).toBeGreaterThanOrEqual(320);
     expect(longWalk).toBeGreaterThan(shortWalk);
     expect(longWalk).toBeLessThanOrEqual(1800);
+
+    // Top stairs illumination via Stairway Lantern Monk (`monk_stairs_top`)
+    const stairsMonkPolys = computeBrazierLightPolygons(['monk_stairs_top'], segments, GARDEN_SCREENS);
+    for (const stairPt of [{ x: 50, y: 19 }, { x: 50, y: 24 }, { x: 50, y: 29 }]) {
+      expect(isPointInBrazierLight(stairPt, stairsMonkPolys, GARDEN_SCREENS)).toBe(true);
+    }
+
+    // New stone props & clickable Lantern Monks are present
+    expect(GARDEN_PROPS.some(p => p.kind === 'stone_jizo')).toBe(true);
+    expect(LOW_COVER_PROPS.some(p => p.kind === 'iwakura')).toBe(true);
+    expect(GARDEN_BRAZIERS.some(b => b.id === 'monk_stairs_top' && b.kind === 'lantern_monk')).toBe(true);
+
+    // Option A cautious dark-step clamping
+    const clampedDazzled = clampGardenDarkStep({ x: 50, y: 12 }, campPos, [], null, 0, 3, false, GARDEN_SCREENS);
+    expect(clampedDazzled.clamped).toBe(true);
+    expect(Math.hypot(clampedDazzled.point.x - campPos.x, (clampedDazzled.point.y - campPos.y) * GARDEN_SCREENS)).toBeLessThanOrEqual(30);
+    const clampedScotopic = clampGardenDarkStep({ x: 50, y: 12 }, campPos, [], null, 3, 3, false, GARDEN_SCREENS);
+    expect(clampedScotopic.clamped).toBe(true);
+    expect(
+      Math.hypot(clampedScotopic.point.x - campPos.x, (clampedScotopic.point.y - campPos.y) * GARDEN_SCREENS)
+    ).toBeGreaterThan(
+      Math.hypot(clampedDazzled.point.x - campPos.x, (clampedDazzled.point.y - campPos.y) * GARDEN_SCREENS)
+    );
+    const litTarget = clampGardenDarkStep({ x: 26, y: 13.6 }, campPos, summitPoly, null, 0, 3, false, GARDEN_SCREENS);
+    expect(litTarget.clamped).toBe(false);
+    expect(litTarget.point).toEqual({ x: 26, y: 13.6 });
   });
 
   it('unifies light-fleeing behavior, smoke-bomb relocation, and Z-index layering below darkness veil', () => {

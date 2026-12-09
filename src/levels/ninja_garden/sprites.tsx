@@ -457,7 +457,108 @@ export function CritterSpriteSVG({
   );
 }
 
-export function LowCoverPropSVG({ kind, phaseSec = 0 }: { kind: 'boulder' | 'reeds'; phaseSec?: number }) {
+export function LanternMonkSVG({ isLit }: { isLit: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 96 116"
+      className="w-[11.6cqw] h-[13.4cqw] select-none drop-shadow-lg"
+      aria-label={isLit ? 'Lit Stone Lantern Monk' : 'Unlit Stone Lantern Monk'}
+    >
+      {/* Carved stone pedestal */}
+      <polygon points="18,98 78,98 84,110 12,110" fill="#525b68" stroke="#14181f" strokeWidth="3" strokeLinejoin="round" />
+      <polygon points="22,90 74,90 78,98 18,98" fill="#6b7584" stroke="#14181f" strokeWidth="2.8" strokeLinejoin="round" />
+      {/* Monk robe body & shoulders */}
+      <path
+        d="M25 90 Q24 58 32 45 Q48 39 64 45 Q72 58 71 90 Z"
+        fill={isLit ? '#7a838e' : '#646e7b'}
+        stroke="#14181f"
+        strokeWidth="3"
+        strokeLinejoin="round"
+      />
+      <path d="M32 54 Q48 64 64 54" fill="none" stroke="#39414d" strokeWidth="2.2" />
+      {/* Olive moss patches */}
+      <path d="M26 83 Q30 77 35 83 Q32 88 26 86 Z" fill="#6b7f3e" stroke="#14181f" strokeWidth="1.5" />
+      <path d="M58 46 Q65 48 66 55 Q60 56 57 50 Z" fill="#6b7f3e" stroke="#14181f" strokeWidth="1.5" />
+      {/* Stone hood & serene head */}
+      <circle cx="48" cy="30" r="16" fill={isLit ? '#8a939e' : '#737d8b'} stroke="#14181f" strokeWidth="3" />
+      <path d="M35 20 Q48 11 61 20" fill="none" stroke="#47505c" strokeWidth="2" />
+      <path d="M40 28 Q43 31 46 28" fill="none" stroke="#14181f" strokeWidth="2" strokeLinecap="round" />
+      <path d="M50 28 Q53 31 56 28" fill="none" stroke="#14181f" strokeWidth="2" strokeLinecap="round" />
+      <path d="M44 36 Q48 39 52 36" fill="none" stroke="#14181f" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M40 16 Q46 13 51 17 Q46 20 40 16 Z" fill="#6b7f3e" stroke="#14181f" strokeWidth="1.2" />
+      {/* Stone lantern held in front of chest */}
+      <polygon points="35,55 61,55 57,49 39,49" fill="#4b5563" stroke="#14181f" strokeWidth="2.5" strokeLinejoin="round" />
+      <rect x="37" y="55" width="22" height="22" rx="2" fill="#525b68" stroke="#14181f" strokeWidth="2.6" />
+      <polygon points="34,77 62,77 58,82 38,82" fill="#4b5563" stroke="#14181f" strokeWidth="2.5" strokeLinejoin="round" />
+      {/* Firebox window (dark when unlit, glowing warm candle flame when lit) */}
+      <rect
+        x="41.5"
+        y="59"
+        width="13"
+        height="14"
+        rx="1.5"
+        fill={isLit ? '#78350f' : '#1e2430'}
+        stroke="#14181f"
+        strokeWidth="2"
+      />
+      {isLit && (
+        <>
+          <ellipse cx="48" cy="66" rx="5.5" ry="6.2" fill="#f59e0b" opacity="0.55" />
+          <path d="M48 60 Q52 65 50 70 Q48 72 46 70 Q44 65 48 60 Z" fill="#fef08a" stroke="#f59e0b" strokeWidth="1" />
+          <path d="M36 56 Q48 53 60 56" fill="none" stroke="#fde68a" strokeWidth="1.4" opacity="0.75" />
+        </>
+      )}
+      {/* Clasped stone hands cradling the lantern */}
+      <ellipse cx="34" cy="67" rx="6" ry="5" fill={isLit ? '#8c929c' : '#6f7987'} stroke="#14181f" strokeWidth="2.4" />
+      <ellipse cx="62" cy="67" rx="6" ry="5" fill={isLit ? '#8c929c' : '#6f7987'} stroke="#14181f" strokeWidth="2.4" />
+    </svg>
+  );
+}
+
+export function IwakuraClusterSVG({ restorationProgress = 0 }: { restorationProgress?: number }) {
+  const runeOpacity = Math.max(0.18, Math.min(0.95, restorationProgress));
+  return (
+    <svg viewBox="0 0 120 108" className="w-[15.2cqw] h-[13.4cqw] select-none drop-shadow-lg">
+      {/* Left & right flanking standing stones */}
+      <polygon points="14,94 20,46 36,36 44,92" fill="#596370" stroke="#14181f" strokeWidth="3" strokeLinejoin="round" />
+      <polygon points="74,92 84,38 100,48 106,94" fill="#525b68" stroke="#14181f" strokeWidth="3" strokeLinejoin="round" />
+      {/* Tall central Iwakura monolith */}
+      <polygon points="36,96 42,20 60,8 78,24 84,96" fill="#6c7684" stroke="#14181f" strokeWidth="3.2" strokeLinejoin="round" />
+      <polygon points="60,8 78,24 84,96 62,96" fill="#545e6b" opacity="0.6" />
+      {/* Moss patches & carved runes */}
+      <path d="M38 86 Q44 74 52 84 Q49 93 38 92 Z" fill="#6b7f3e" stroke="#14181f" strokeWidth="1.6" />
+      <path d="M84 62 Q92 56 97 65 Q91 72 84 68 Z" fill="#6b7f3e" stroke="#14181f" strokeWidth="1.6" />
+      <path d="M54 32 Q60 27 65 32 Q62 38 56 36" fill="none" stroke="#67e8f9" strokeWidth="2.2" strokeLinecap="round" opacity={runeOpacity} />
+      <circle cx="60" cy="44" r="2.2" fill="#67e8f9" opacity={runeOpacity} />
+      {/* Braided straw Shimenawa rope around central stone */}
+      <path
+        d="M39 58 Q60 66 81 58 Q83 63 80 66 Q60 74 40 66 Q37 63 39 58 Z"
+        fill="#c29b5b"
+        stroke="#14181f"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path d="M46 61 L50 67 M56 63 L60 69 M66 63 L70 69" stroke="#7c5d2c" strokeWidth="1.6" strokeLinecap="round" />
+      {/* Hanging white paper Shide zigzags */}
+      <polygon points="46,66 51,66 49,73 53,73 48,82 46,75 43,75" fill="#f1f5f9" stroke="#14181f" strokeWidth="1.8" strokeLinejoin="round" />
+      <polygon points="60,68 65,68 63,75 67,75 62,84 60,77 57,77" fill="#f8fafc" stroke="#14181f" strokeWidth="1.8" strokeLinejoin="round" />
+      <polygon points="73,65 78,65 76,72 80,72 75,81 73,74 70,74" fill="#f1f5f9" stroke="#14181f" strokeWidth="1.8" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function LowCoverPropSVG({
+  kind,
+  phaseSec = 0,
+  restorationProgress = 0
+}: {
+  kind: 'boulder' | 'reeds' | 'iwakura';
+  phaseSec?: number;
+  restorationProgress?: number;
+}) {
+  if (kind === 'iwakura') {
+    return <IwakuraClusterSVG restorationProgress={restorationProgress} />;
+  }
   if (kind === 'reeds') {
     return (
       <div
@@ -631,8 +732,18 @@ export function PropImage({
     );
   }
 
-  const src = prop.kind === 'obelisk' ? './sprites/obelisk_stone.png' : './sprites/terracotta_warrior.png';
-  const alt = prop.kind === 'obelisk' ? 'Stone Obelisk' : 'Terracotta Guardian';
+  const src =
+    prop.kind === 'obelisk'
+      ? './sprites/obelisk_stone.png'
+      : prop.kind === 'stone_jizo'
+        ? './sprites/stone_jizo.png'
+        : './sprites/terracotta_warrior.png';
+  const alt =
+    prop.kind === 'obelisk'
+      ? 'Stone Obelisk'
+      : prop.kind === 'stone_jizo'
+        ? 'Stone Jizō Statue'
+        : 'Terracotta Guardian';
   return (
     <div className="relative" style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw` }}>
       <img

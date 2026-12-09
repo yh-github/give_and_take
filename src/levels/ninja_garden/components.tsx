@@ -35,6 +35,7 @@ import {
   FloorPickupSVG,
   GardenSanctuarySVG,
   KawarimiLogSVG,
+  LanternMonkSVG,
   LowCoverPropSVG,
   MeditatingNinjaSVG,
   NinjaGardenCampIcon,
@@ -143,6 +144,7 @@ export interface NinjaGardenOverlayProps {
   gameTime: number;
   hintedEntityId: string | null;
   bellRippleAt?: number | null;
+  darkStepCue?: { x: number; y: number; id: number } | null;
   obstacleSegments?: readonly ObstacleSegment[];
   moonlightPoly?: readonly Point2D[];
   brazierPolygons?: readonly BrazierLightPolygon[];
@@ -329,7 +331,11 @@ const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
           className="absolute transform -translate-x-1/2 -translate-y-[68%] pointer-events-none"
           style={{ left: `${cover.x}%`, top: `${cover.y}%`, zIndex: gardenYToZ(cover.y) }}
         >
-          <LowCoverPropSVG kind={cover.kind} phaseSec={(idx * 0.85) % 4} />
+          <LowCoverPropSVG
+            kind={cover.kind}
+            phaseSec={(idx * 0.85) % 4}
+            restorationProgress={restorationProgress}
+          />
         </div>
       ))}
 
@@ -408,18 +414,23 @@ const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
                   }}
                 />
               )}
-              <img
-                src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
-                alt="Tōrō Lantern"
-                className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
-                draggable={false}
-              />
+              {brazier.kind === 'lantern_monk' ? (
+                <LanternMonkSVG isLit={isLit} />
+              ) : (
+                <img
+                  src={isLit ? './sprites/stone_lantern_lit.png' : './sprites/stone_lantern_unlit.png'}
+                  alt="Tōrō Lantern"
+                  className="w-[10.8cqw] h-[12.2cqw] object-contain select-none drop-shadow-lg"
+                  draggable={false}
+                />
+              )}
             </div>
 
             {/* Interactive hitbox above darkness veil (`188`) but well below speaking bubbles (`230`) */}
             <button
               type="button"
               data-testid={`garden-brazier-${brazier.id}`}
+              data-brazier-kind={brazier.kind || 'toro'}
               data-lit={isLit ? 'true' : 'false'}
               aria-label={brazier.name}
               onClick={(e) => {
@@ -573,6 +584,7 @@ export function NinjaGardenOverlay({
   gameTime,
   hintedEntityId,
   bellRippleAt = null,
+  darkStepCue = null,
   obstacleSegments: providedSegments,
   moonlightPoly: providedMoonlightPoly,
   brazierPolygons: providedBrazierPolys,
@@ -1310,6 +1322,17 @@ export function NinjaGardenOverlay({
           <KawarimiLogSVG />
         </div>
       ))}
+
+      {darkStepCue && (
+        <div
+          key={`dark-cue-${darkStepCue.id}`}
+          data-testid="ninja-dark-step-cue"
+          className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none animate-pulse text-sm drop-shadow-[0_0_8px_rgba(125,211,252,0.85)]"
+          style={{ left: `${darkStepCue.x}%`, top: `${darkStepCue.y}%`, zIndex: 206 }}
+        >
+          🌒
+        </div>
+      )}
 
       {activeMirageSpot && mirageOpacity > 0.02 && (
         <div
