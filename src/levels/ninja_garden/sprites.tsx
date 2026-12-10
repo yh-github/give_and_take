@@ -3,7 +3,7 @@ import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import { resolveSpriteAsset } from '../../components/sprites/registry.ts';
 import type { PortalSectionSpec } from '../../types/index.ts';
 import type { GardenPropSpec, WindFoliageSpec } from './data.ts';
-import type { ReflectionLightTint } from './logic.ts';
+import { computeGardenWindDelaySec, type ReflectionLightTint } from './logic.ts';
 
 export function NinjaGardenCampIcon() {
   return (
@@ -525,10 +525,13 @@ export function CritterSpriteSVG({
 
 export function LowCoverPropSVG({
   kind,
-  phaseSec = 0,
+  x = 50,
+  y = 50,
   mysticalAwakening = false
 }: {
   kind: 'boulder' | 'reeds' | 'iwakura';
+  x?: number;
+  y?: number;
   phaseSec?: number;
   restorationProgress?: number;
   mysticalAwakening?: boolean;
@@ -553,10 +556,11 @@ export function LowCoverPropSVG({
     );
   }
   if (kind === 'reeds') {
+    const waveDelaySec = computeGardenWindDelaySec(x, y);
     return (
       <div
         className="animate-garden-wind-sway"
-        style={{ animationDelay: `${-phaseSec}s` }}
+        style={{ animationDelay: `${waveDelaySec}s` }}
       >
         <img
           src="./sprites/pond_reeds.png"
@@ -580,16 +584,18 @@ export function LowCoverPropSVG({
 export function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
   const scale = foliage.scale ?? 1;
   const swayClass = foliage.gusty ? 'animate-garden-gust-rustle' : 'animate-garden-wind-sway';
-  const delayStyle = { animationDelay: `${-foliage.phaseSec}s` };
+  const waveDelaySec = computeGardenWindDelaySec(foliage.x, foliage.y);
 
   return (
-    <div className={swayClass} style={{ ...delayStyle, transform: `scale(${scale})` }}>
-      <img
-        src="./sprites/pampas_tuft.png"
-        alt="Pampas Grass"
-        className="w-[9.2cqw] h-[10.2cqw] object-contain select-none"
-        draggable={false}
-      />
+    <div style={{ transform: `scale(${scale})` }}>
+      <div className={swayClass} style={{ animationDelay: `${waveDelaySec}s` }}>
+        <img
+          src="./sprites/pampas_tuft.png"
+          alt="Pampas Grass"
+          className="w-[9.2cqw] h-[10.2cqw] object-contain select-none"
+          draggable={false}
+        />
+      </div>
     </div>
   );
 }
@@ -605,11 +611,11 @@ export function PropImage({
 }) {
   if (prop.kind === 'sakura') {
     const bloomOpacity = mysticalAwakening ? 1 : Math.max(0, Math.min(1, restorationProgress * 1.15));
-    const swayDelay = `${-((prop.x % 5) * 0.7).toFixed(1)}s`;
+    const swayDelaySec = computeGardenWindDelaySec(prop.x, prop.y);
     return (
       <div
         className="relative animate-garden-tree-sway"
-        style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw`, animationDelay: swayDelay }}
+        style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw`, animationDelay: `${swayDelaySec}s` }}
       >
         <img
           src="./sprites/sakura_dormant.png"

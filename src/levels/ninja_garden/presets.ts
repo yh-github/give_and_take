@@ -42,7 +42,7 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     targetSteps: 5,
     portalSections: 3,
     ninjaCount: 5,
-    shrineCount: 3,
+    shrineCount: 2,
     critterCount: 2,
     adaptMoves: 3,
     windIntensity: 0.7,
@@ -145,7 +145,7 @@ export function normalizeNinjaGardenSettings(
     ninjaCount,
     critterCount,
     targetSteps: Math.max(3, portalSections + Math.max(1, Math.floor(ninjaCount / 2))),
-    shrineCount: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2,
+    shrineCount: portalSections >= 5 ? 4 : portalSections >= 4 ? 3 : 2,
     adaptMoves: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2,
     hasKawarimiDecoy: ninjaCount >= 6 || portalSections >= 4
   };

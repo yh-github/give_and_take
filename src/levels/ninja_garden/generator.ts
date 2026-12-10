@@ -61,6 +61,18 @@ interface RoleBlueprint {
   isTrap?: boolean;
 }
 
+type TrapArchetype = 'reinvest_split' | 'dual_trap_bottleneck' | 'portal_transmute';
+
+function pickTrapArchetype(settings: NinjaGardenSettings, rng: () => number): TrapArchetype {
+  if (settings.presetId === 'easy' || settings.presetId === 'normal') {
+    return 'reinvest_split';
+  }
+  const r = rng();
+  if (r < 0.34) return 'reinvest_split';
+  if (r < 0.67) return 'dual_trap_bottleneck';
+  return 'portal_transmute';
+}
+
 function buildProceduralRecipe(
   settings: NinjaGardenSettings,
   rng: () => number
@@ -91,37 +103,67 @@ function buildProceduralRecipe(
   // Floor pickups MUST strictly come from THEMATIC_BARTER_IDS (gold_koban, pond_lily, shinobi_scroll).
   // Ninjas & shrines ONLY reward stones and never give back thematic non-stone items.
   const thematicOrder = shuffle([...THEMATIC_BARTER_IDS], rng);
-  const fScarceA = thematicOrder[0]; // Count = 1 on floor (contested by Trap Ninja on Normal/Hard/Expert)
-  const fExtra = thematicOrder[1];   // Count = 1 on Easy, 2 on Normal/Hard/Expert
-  const fScarceB = thematicOrder[2]; // Count = 1 on floor
+  const fScarceA = thematicOrder[0]; // Count = 1 on floor (contested by Trap 1)
+  const fExtra = thematicOrder[1];   // Count >= 1 on Easy, 2+ on Normal/Hard/Expert
+  const fScarceB = thematicOrder[2]; // Count = 1 on floor (contested by Trap 2 when dual traps active)
+
+  const archetype = pickTrapArchetype(settings, rng);
+  const isHardOrExpert = settings.presetId === 'hard' || settings.presetId === 'expert';
+  const useTransmuteCycle =
+    isHardOrExpert &&
+    archetype === 'portal_transmute' &&
+    portalCount >= 3 &&
+    totalTraders >= portalCount + 4;
 
   const wantReinvestModules =
-    settings.presetId === 'expert' || portalCount >= 5
-      ? 2
-      : settings.presetId === 'hard' || portalCount >= 4
+    useTransmuteCycle
+      ? 0
+      : archetype === 'dual_trap_bottleneck'
         ? 1
-        : 0;
-  const minSpareForTrap = totalTraders >= portalCount + 2 && settings.presetId !== 'easy' ? 1 : 0;
+        : settings.presetId === 'expert' || portalCount >= 5
+          ? 2
+          : settings.presetId === 'hard' || portalCount >= 4
+            ? 1
+            : 0;
+
+  const desiredTraps =
+    settings.presetId === 'easy'
+      ? 0
+      : (archetype === 'dual_trap_bottleneck' || (useTransmuteCycle && settings.presetId === 'expert')) &&
+          totalTraders >= portalCount + 5
+        ? 2
+        : 1;
+
+  const minSpareForTraps = totalTraders >= portalCount + 2 ? desiredTraps : 0;
   const maxModulesFitting = Math.max(
     0,
-    Math.min(Math.floor(portalCount / 2), Math.floor((totalTraders - minSpareForTrap - portalCount) / 2))
+    Math.min(Math.floor(portalCount / 2), Math.floor((totalTraders - minSpareForTraps - portalCount) / 2))
   );
   const modulesCount = Math.min(wantReinvestModules, maxModulesFitting);
 
-  // Only reserve trap when there is still spare trader budget after fitting portalStones + reinvestment modules
-  const coreMinTraders = portalCount + modulesCount * 2;
-  const useTrap = settings.presetId !== 'easy' && totalTraders >= coreMinTraders + 1;
-  const coreTradersTarget = totalTraders - (useTrap ? 1 : 0);
+  // Compute exact core traders needed BEFORE traps
+  const transmuteTraders = useTransmuteCycle ? 4 : 0;
+  const transmutePortals = useTransmuteCycle ? 2 : 0;
+  const coreMinTraders =
+    transmuteTraders + (portalCount - transmutePortals) + modulesCount * 2;
+  const trapCount =
+    settings.presetId === 'easy'
+      ? 0
+      : Math.max(0, Math.min(desiredTraps, totalTraders - coreMinTraders));
+  const coreTradersTarget = totalTraders - trapCount;
 
-  // Determine floor pickup count: 3 on Easy, 4 on Normal/Hard/Expert (or >= portalCount - modulesCount for extreme custom knobs)
-  const minPickupsNeeded = Math.max(3, portalCount - modulesCount);
+  // Determine floor pickup count: 3 on Easy, 4 on Normal/Hard/Expert (always keep fScarceA & fScarceB strictly scarce = 1!)
+  const minPickupsNeeded = Math.max(
+    3,
+    portalCount - modulesCount - (useTransmuteCycle ? 1 : 0)
+  );
   const pickupItemIds: string[] = [fScarceA, fExtra, fScarceB];
   const desiredPickups =
     settings.presetId === 'easy'
       ? Math.max(3, minPickupsNeeded)
       : Math.max(4, minPickupsNeeded);
   while (pickupItemIds.length < desiredPickups) {
-    pickupItemIds.push(pickupItemIds.length === 3 ? fExtra : thematicOrder[pickupItemIds.length % thematicOrder.length]);
+    pickupItemIds.push(fExtra);
   }
 
   // Assign Zone 1 / Zone 2 floor spots so gold_koban (shiny) is in Zone 1 on Easy/Normal
@@ -140,7 +182,6 @@ function buildProceduralRecipe(
     isShiny: SHINY_ITEM_IDS.has(itemId)
   }));
 
-  // Track exact live token pool & build structured non-greedy stone blueprints
   const blueprints: RoleBlueprint[] = [];
   const remainingPickups = [...pickupItemIds];
   const takeSpecificOrAny = (preferred: string): string => {
@@ -154,65 +195,110 @@ function buildProceduralRecipe(
 
   let coveredPortalCount = 0;
 
-  // 1. Add Portal-Stone Reinvestment Modules (each consumes 1 scarce floor item and 4 traders -> yields 2 portal stones)
-  const moduleStarters = [fScarceA, fScarceB];
-  for (let m = 0; m < modulesCount; m++) {
-    const pMain = portalStones[coveredPortalCount++];
-    const pPartner = portalStones[coveredPortalCount++];
-    const starter = takeSpecificOrAny(moduleStarters[m] || fScarceA);
-    // Use workStone when distinct from pMain/pPartner (always true because workStone is non-portal)
+  if (useTransmuteCycle) {
+    // Archetype C: Cross-Terrace Portal Transmutation + Dual-Hop Sacrifice
+    // fScarceA -> 2x workStone -> (workStone -> p0) -> ([p0, fScarceB] -> p1) -> ([workStone, fExtra] -> p0)
+    const pSwap = portalStones[coveredPortalCount++];
+    const pGain = portalStones[coveredPortalCount++];
+    const sA = takeSpecificOrAny(fScarceA);
+    const sB = takeSpecificOrAny(fScarceB);
+    const sE = takeSpecificOrAny(fExtra);
+
     blueprints.push({
-      requires: [starter],
-      reward: pMain,
-      rewardCount: 1,
+      requires: [sA],
+      reward: workStone,
+      rewardCount: 2,
       terracePref: 'upper'
     });
     blueprints.push({
-      requires: [pMain],
-      reward: workStone,
-      rewardCount: 2,
+      requires: [workStone],
+      reward: pSwap,
+      rewardCount: 1,
+      terracePref: 'any'
+    });
+    blueprints.push({
+      requires: [pSwap, sB],
+      reward: pGain,
+      rewardCount: 1,
       terracePref: 'upper',
       preferShrine: true
     });
     blueprints.push({
-      requires: [workStone],
-      reward: pMain,
+      requires: [workStone, sE],
+      reward: pSwap,
       rewardCount: 1,
-      terracePref: 'upper'
+      terracePref: 'upper',
+      preferShrine: true
     });
-    blueprints.push({
-      requires: [workStone],
-      reward: pPartner,
-      rewardCount: 1,
-      terracePref: 'upper'
-    });
+  } else {
+    // Archetype A / B: Portal-Stone Reinvestment Modules (1 -> 2x workStone -> P_main + P_partner)
+    const moduleStarters = [fScarceA, fScarceB];
+    for (let m = 0; m < modulesCount; m++) {
+      const pMain = portalStones[coveredPortalCount++];
+      const pPartner = portalStones[coveredPortalCount++];
+      const starter = takeSpecificOrAny(moduleStarters[m] || fScarceA);
+      blueprints.push({
+        requires: [starter],
+        reward: pMain,
+        rewardCount: 1,
+        terracePref: 'upper'
+      });
+      blueprints.push({
+        requires: [pMain],
+        reward: workStone,
+        rewardCount: 2,
+        terracePref: 'upper',
+        preferShrine: true
+      });
+      blueprints.push({
+        requires: [workStone],
+        reward: pMain,
+        rewardCount: 1,
+        terracePref: 'upper'
+      });
+      blueprints.push({
+        requires: [workStone],
+        reward: pPartner,
+        rewardCount: 1,
+        terracePref: 'upper'
+      });
+    }
   }
 
-  // 2. Cover remaining portal stones and fill remaining `coreTradersTarget` with multi-hop stone chains + AND shrine trades
+  // Fill remaining core traders with multi-hop stone chains + controlled 2-req AND shrines
   const remPortalStones = portalStones.slice(coveredPortalCount);
   const coreSlotsLeft = Math.max(remPortalStones.length, coreTradersTarget - blueprints.length);
   const hopBudget = Math.max(0, coreSlotsLeft - remPortalStones.length);
 
-  // If no reinvestment module consumed fScarceA yet (e.g. Normal), make sure core uses fScarceA on an upper terrace
-  // so Terrace 1's Trap Ninja competes cleanly for fScarceA!
   const tokenPool: string[] = [...remainingPickups];
-  const intermediateCandidates = nonPortalStones.length > 1 ? nonPortalStones.filter(id => id !== decoyStone) : [workStone];
+  const intermediateCandidates = nonPortalStones.length > 1
+    ? nonPortalStones.filter(id => id !== decoyStone)
+    : [workStone];
   const hopStone = intermediateCandidates[0] || workStone;
+
+  // Cap 2-req shrines strictly at <= 1 on Normal so Normal's score curve stays smoothly below Hard!
+  let twoReqCount = blueprints.filter(bp => bp.requires.length >= 2).length;
+  const maxTwoReqAllowed =
+    settings.presetId === 'easy' ? 0 : settings.presetId === 'normal' ? 1 : 3;
 
   let hopsRemaining = hopBudget;
   let remPortalsCount = remPortalStones.length;
 
   for (let s = 0; s < coreSlotsLeft; s++) {
     const mustBePortalNow = hopsRemaining <= 0 && remPortalsCount > 0;
-    const shouldHop = !mustBePortalNow && hopsRemaining > 0 && (remPortalsCount === 0 || rng() < 0.65 || s === 0);
+    const shouldHop =
+      !mustBePortalNow &&
+      hopsRemaining > 0 &&
+      (remPortalsCount === 0 || rng() < 0.65 || s === 0);
 
     if (shouldHop) {
       hopsRemaining--;
-      // Prefer consuming scarce fScarceA early on upper terrace so Trap Ninja on Terrace 1 is a genuine trap
-      const preferredIdx = tokenPool.indexOf(fScarceA);
+      const scarceIdx = tokenPool.indexOf(fScarceA) >= 0
+        ? tokenPool.indexOf(fScarceA)
+        : tokenPool.indexOf(fScarceB);
       let req1: string;
-      if (preferredIdx >= 0) {
-        req1 = tokenPool.splice(preferredIdx, 1)[0];
+      if (scarceIdx >= 0) {
+        req1 = tokenPool.splice(scarceIdx, 1)[0];
       } else if (tokenPool.length > 0) {
         req1 = tokenPool.shift()!;
       } else {
@@ -229,13 +315,14 @@ function buildProceduralRecipe(
         requires: [filteredReq],
         reward: rewardStone,
         rewardCount: rCount,
-        terracePref: req1 === fScarceA ? 'upper' : 'any'
+        terracePref: req1 === fScarceA || req1 === fScarceB ? 'upper' : 'any'
       });
     } else if (remPortalsCount > 0) {
       const pReward = remPortalStones[remPortalStones.length - remPortalsCount];
       remPortalsCount--;
-      // Prefer recently minted hop stones (`hopStone`) first so chain depth actually connects
-      const stoneIdx = tokenPool.findIndex(id => PORTAL_STONE_IDS.includes(id as (typeof PORTAL_STONE_IDS)[number]) && id !== pReward);
+      const stoneIdx = tokenPool.findIndex(
+        id => PORTAL_STONE_IDS.includes(id as (typeof PORTAL_STONE_IDS)[number]) && id !== pReward
+      );
       let req1: string;
       if (stoneIdx >= 0) {
         req1 = tokenPool.splice(stoneIdx, 1)[0];
@@ -245,15 +332,15 @@ function buildProceduralRecipe(
       }
       const reqs = [req1];
 
-      // Add a 2-item AND requirement when extra token slack exists (creates AND / order depth on Normal/Hard/Expert)
       const remainingStepsNeedingToken = remPortalsCount + hopsRemaining;
       const canAddSecondReq =
-        settings.presetId !== 'easy' &&
+        twoReqCount < maxTwoReqAllowed &&
         tokenPool.length >= remainingStepsNeedingToken + 1;
       if (canAddSecondReq) {
         const extraIdx = tokenPool.findIndex(id => id !== pReward && id !== req1);
         if (extraIdx >= 0) {
           reqs.push(tokenPool.splice(extraIdx, 1)[0]);
+          twoReqCount++;
         }
       }
 
@@ -261,14 +348,14 @@ function buildProceduralRecipe(
         requires: reqs,
         reward: pReward,
         rewardCount: 1,
-        terracePref: reqs.includes(fScarceA) ? 'upper' : 'any',
+        terracePref: reqs.includes(fScarceA) || reqs.includes(fScarceB) ? 'upper' : 'any',
         preferShrine: reqs.length > 1
       });
     }
   }
 
-  // Upgrade 1 intermediate hop/portal step to a 2-req AND shrine if tokenPool still has excess surplus token
-  if (settings.presetId !== 'easy' && tokenPool.length > 0) {
+  // Consume any leftover tokenPool token into an AND requirement (respecting Normal's max 1 2-req cap)
+  if (twoReqCount < maxTwoReqAllowed && tokenPool.length > 0) {
     const bonusToken = tokenPool[0];
     const targetBp = blueprints.find(
       bp => bp.requires.length === 1 && !bp.requires.includes(bonusToken) && bp.reward !== bonusToken
@@ -276,17 +363,27 @@ function buildProceduralRecipe(
     if (targetBp) {
       targetBp.requires.push(bonusToken);
       targetBp.preferShrine = true;
+      twoReqCount++;
       tokenPool.shift();
     }
   }
 
-  // 3. Add Competing-Buyer Trap Ninja on Terrace 1 (closest to camp, wastes scarce fScarceA)
-  if (useTrap) {
+  // Add 1 or 2 Competing-Buyer Traps (always consuming strictly scarce fScarceA / fScarceB!)
+  if (trapCount >= 1) {
     blueprints.push({
       requires: [fScarceA],
-      reward: decoyStone === fScarceA ? workStone : decoyStone,
+      reward: decoyStone,
       rewardCount: 1,
       terracePref: 'lower',
+      isTrap: true
+    });
+  }
+  if (trapCount >= 2) {
+    blueprints.push({
+      requires: [fScarceB],
+      reward: decoyStone,
+      rewardCount: 1,
+      terracePref: rng() < 0.5 ? 'lower' : 'upper',
       isTrap: true
     });
   }
@@ -574,8 +671,7 @@ export function generateNinjaGardenPuzzle(
 
     if (settings.presetId !== 'easy' && attempt < 8) {
       const diff = assessPuzzleDifficulty([], sanitized, 'zen_cairn', level, {
-        startPos: TEA_PAVILION_CAMP,
-        includeGreedyCheck: true
+        campPos: TEA_PAVILION_CAMP
       });
       if (diff.greedyTrapCount < 1) {
         continue;

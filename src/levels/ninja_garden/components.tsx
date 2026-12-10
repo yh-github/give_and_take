@@ -342,6 +342,7 @@ export function NinjaGardenOverlay({
       <StaticSceneryPropsLayer
         sakuraProgress={sakuraProgress}
         restorationProgress={restorationProgress}
+        windIntensity={settings.windIntensity}
         mysticalAwakening={mysticalAwakening}
       />
 

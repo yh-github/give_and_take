@@ -799,38 +799,80 @@
   animation: airBarAppear 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* === Ninja Stone Garden: Organic Wind Sway & Rustle Misdirection === */
+/* === Ninja Stone Garden: Synchronized East -> West Prevailing Wind Wave === */
 @keyframes gardenWindSway {
-  0%, 100% { transform: rotate(-2.5deg) skewX(-1deg); }
-  30% { transform: rotate(4.2deg) skewX(2.5deg); }
-  58% { transform: rotate(-0.8deg) skewX(0deg); }
-  80% { transform: rotate(3.1deg) skewX(1.8deg); }
+  0%, 100% {
+    transform: rotate(calc(-1.8deg * var(--wind-amp, 1))) skewX(calc(-0.8deg * var(--wind-amp, 1)));
+  }
+  26% {
+    transform: rotate(calc(-2.8deg * var(--wind-amp, 1))) skewX(calc(-1.4deg * var(--wind-amp, 1)));
+  }
+  48% {
+    transform: rotate(calc(-7.5deg * var(--wind-amp, 1))) skewX(calc(-4.2deg * var(--wind-amp, 1)));
+  }
+  56% {
+    transform: rotate(calc(-5.2deg * var(--wind-amp, 1))) skewX(calc(-2.6deg * var(--wind-amp, 1)));
+  }
+  64% {
+    transform: rotate(calc(-8.4deg * var(--wind-amp, 1))) skewX(calc(-4.6deg * var(--wind-amp, 1)));
+  }
+  80% {
+    transform: rotate(calc(0.9deg * var(--wind-amp, 1))) skewX(calc(0.4deg * var(--wind-amp, 1)));
+  }
 }
 .animate-garden-wind-sway {
   transform-origin: bottom center;
-  animation: gardenWindSway 4.8s ease-in-out infinite;
+  animation: gardenWindSway 12s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 36s;
+  }
 }
 
 @keyframes gardenTreeSway {
-  0%, 100% { transform: rotate(-1.2deg); }
-  40% { transform: rotate(1.8deg); }
-  72% { transform: rotate(-0.4deg); }
+  0%, 100% { transform: rotate(calc(-0.7deg * var(--wind-amp, 1))); }
+  26% { transform: rotate(calc(-1.3deg * var(--wind-amp, 1))); }
+  48% { transform: rotate(calc(-3.6deg * var(--wind-amp, 1))); }
+  56% { transform: rotate(calc(-2.5deg * var(--wind-amp, 1))); }
+  64% { transform: rotate(calc(-4.0deg * var(--wind-amp, 1))); }
+  82% { transform: rotate(calc(0.6deg * var(--wind-amp, 1))); }
 }
 .animate-garden-tree-sway {
-  transform-origin: 50% 88%;
-  animation: gardenTreeSway 6.2s ease-in-out infinite;
+  transform-origin: 50% 90%;
+  animation: gardenTreeSway 12s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 36s;
+  }
 }
 
 @keyframes gardenGustRustle {
-  0%, 72%, 100% { transform: rotate(0deg) scale(1); }
-  76% { transform: rotate(-6deg) scale(1.03, 0.97); }
-  81% { transform: rotate(7deg) scale(0.98, 1.03); }
-  86% { transform: rotate(-4deg) scale(1.02, 0.99); }
-  92% { transform: rotate(3deg) scale(1); }
+  0%, 100% {
+    transform: rotate(calc(-2.2deg * var(--wind-amp, 1))) skewX(calc(-1.2deg * var(--wind-amp, 1)));
+  }
+  26% {
+    transform: rotate(calc(-3.4deg * var(--wind-amp, 1))) skewX(calc(-1.8deg * var(--wind-amp, 1)));
+  }
+  47% {
+    transform: rotate(calc(-10.5deg * var(--wind-amp, 1))) skewX(calc(-5.5deg * var(--wind-amp, 1)));
+  }
+  54% {
+    transform: rotate(calc(-7.2deg * var(--wind-amp, 1))) skewX(calc(-3.6deg * var(--wind-amp, 1)));
+  }
+  62% {
+    transform: rotate(calc(-11.4deg * var(--wind-amp, 1))) skewX(calc(-6.0deg * var(--wind-amp, 1)));
+  }
+  70% {
+    transform: rotate(calc(-6.4deg * var(--wind-amp, 1))) skewX(calc(-3.2deg * var(--wind-amp, 1)));
+  }
+  82% {
+    transform: rotate(calc(1.2deg * var(--wind-amp, 1))) skewX(calc(0.6deg * var(--wind-amp, 1)));
+  }
 }
 .animate-garden-gust-rustle {
   transform-origin: bottom center;
-  animation: gardenGustRustle 7.5s ease-in-out infinite;
+  animation: gardenGustRustle 12s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 36s;
+  }
 }
 
 @keyframes gardenRainTile {
@@ -839,6 +881,9 @@
 }
 .animate-garden-rain-tile {
   animation: gardenRainTile 0.55s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1.6s;
+  }
 }
 
 @keyframes gardenPortalSwirl {
@@ -850,14 +895,33 @@
   animation: gardenPortalSwirl 8s linear infinite;
 }
 
+/* Prevailing East -> West diagonal drift aligned identically with rain slant */
 @keyframes gardenLeafDrift {
-  0% { transform: translate3d(-8cqw, -2cqw, 0) rotate(0deg); opacity: 0; }
-  12% { opacity: 0.58; }
-  88% { opacity: 0.58; }
-  100% { transform: translate3d(104cqw, 16cqw, 0) rotate(360deg); opacity: 0; }
+  0% { transform: translate3d(106cqw, -2cqw, 0) rotate(24deg); opacity: 0; }
+  10% { opacity: 0.66; }
+  36% { transform: translate3d(68cqw, 7cqw, 0) rotate(-95deg); opacity: 0.68; }
+  68% { transform: translate3d(30cqw, 14cqw, 0) rotate(-220deg); opacity: 0.62; }
+  90% { opacity: 0.52; }
+  100% { transform: translate3d(-12cqw, 24cqw, 0) rotate(-335deg); opacity: 0; }
 }
 .animate-garden-leaf-drift {
-  animation: gardenLeafDrift 14s linear infinite;
+  animation: gardenLeafDrift 11s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@keyframes gardenWindStreak {
+  0% { transform: translate3d(108cqw, 0cqw, 0) rotate(-9deg) scaleX(0.75); opacity: 0; }
+  18% { opacity: 0.24; transform: translate3d(78cqw, 3cqw, 0) rotate(-9deg) scaleX(1.1); }
+  55% { opacity: 0.18; transform: translate3d(26cqw, 9cqw, 0) rotate(-9deg) scaleX(1.25); }
+  100% { transform: translate3d(-26cqw, 16cqw, 0) rotate(-9deg) scaleX(0.85); opacity: 0; }
+}
+.animate-garden-wind-streak {
+  animation: gardenWindStreak 6.5s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
 }
 
 @keyframes gardenBellRipple {

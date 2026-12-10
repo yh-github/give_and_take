@@ -55,6 +55,19 @@ export const SWEEP_DURATION_MS = 1650;
 export const SWEEP_COOLDOWN_MS = 2200;
 export const NINJA_PROXIMITY_HIDE_RADIUS = 16;
 export const LIGHTNING_TOTAL_DURATION_MS = 520;
+export const GARDEN_WIND_CYCLE_SEC = 12;
+
+/**
+ * Computes the negative CSS `animation-delay` (in seconds) for a spatially coherent
+ * East -> West prevailing wind gust wave across the Ninja Garden terraces.
+ */
+export function computeGardenWindDelaySec(xPct: number, yPct: number): number {
+  const safeX = Number.isFinite(xPct) ? Math.max(0, Math.min(100, xPct)) : 50;
+  const safeY = Number.isFinite(yPct) ? Math.max(0, Math.min(100, yPct)) : 50;
+  const travelLagSec = (100 - safeX) * 0.032 + safeY * 0.008;
+  const phaseOffset = (GARDEN_WIND_CYCLE_SEC - (travelLagSec % GARDEN_WIND_CYCLE_SEC)) % GARDEN_WIND_CYCLE_SEC;
+  return phaseOffset === 0 ? 0 : -Number(phaseOffset.toFixed(2));
+}
 
 /**
  * Returns true if the hero is within very close proximity of `spot` (scaled garden coordinates).

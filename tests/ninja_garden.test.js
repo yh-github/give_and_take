@@ -31,10 +31,12 @@ import {
   clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
+  computeGardenWindDelaySec,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
   computeNinjaGardenProgress,
   computeSweepLightPolygon,
+  GARDEN_WIND_CYCLE_SEC,
   createInitialCritters,
   fleeNinjasFromLight,
   getNinjaEyeGlintStrength,
@@ -435,5 +437,26 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
         }
       }
     }
+
+    // 4. Difficulty curve & Hard/Expert archetype diversity:
+    // Normal uses 5 ninjas + 2 shrines (7 traders); Expert varies step counts across seeds via Archetypes A/B/C
+    const normPuzzle = generateLevelPuzzle(level, 5, 2, 'ng-norm-stair', NINJA_GARDEN_PRESETS.normal);
+    expect(normPuzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'))).toHaveLength(2);
+    const expertStepsSet = new Set();
+    for (let s = 1; s <= 8; s++) {
+      const ep = generateLevelPuzzle(level, 9, 4, `ng-exp-div-${s}`, NINJA_GARDEN_PRESETS.expert);
+      expect(ep).toBeTruthy();
+      expertStepsSet.add(ep.steps);
+    }
+    expect(expertStepsSet.size).toBeGreaterThanOrEqual(2);
+
+    // 5. Coherent East -> West prevailing wind wave delay (eastern props crest earlier than western props)
+    const eastDelay = computeGardenWindDelaySec(88, 30);
+    const midDelay = computeGardenWindDelaySec(50, 30);
+    const westDelay = computeGardenWindDelaySec(14, 30);
+    expect(eastDelay).toBeLessThanOrEqual(0);
+    expect(eastDelay).toBeGreaterThan(-GARDEN_WIND_CYCLE_SEC);
+    expect(Math.abs(eastDelay)).toBeGreaterThan(Math.abs(midDelay));
+    expect(Math.abs(midDelay)).toBeGreaterThan(Math.abs(westDelay));
   });
 });

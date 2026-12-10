@@ -42,14 +42,17 @@ const RAIN_TILE_DATA_URL =
 export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLayer({
   sakuraProgress,
   restorationProgress,
+  windIntensity = 0.7,
   mysticalAwakening = false
 }: {
   sakuraProgress: number;
   restorationProgress: number;
+  windIntensity?: number;
   mysticalAwakening?: boolean;
 }) {
+  const windAmp = Number((0.68 + Math.max(0, Math.min(1.2, windIntensity)) * 0.48).toFixed(2));
   return (
-    <>
+    <div className="contents" style={{ ['--wind-amp' as string]: String(windAmp) }}>
       {GARDEN_PROPS.map(prop => (
         <div
           key={prop.id}
@@ -65,7 +68,7 @@ export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLay
         </div>
       ))}
 
-      {LOW_COVER_PROPS.map((cover, idx) => (
+      {LOW_COVER_PROPS.map((cover) => (
         <div
           key={cover.id}
           data-testid={`low-cover-${cover.id}`}
@@ -74,7 +77,8 @@ export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLay
         >
           <LowCoverPropSVG
             kind={cover.kind}
-            phaseSec={(idx * 0.85) % 4}
+            x={cover.x}
+            y={cover.y}
             restorationProgress={restorationProgress}
             mysticalAwakening={mysticalAwakening}
           />
@@ -91,7 +95,7 @@ export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLay
           <WindFoliageSVG foliage={fol} />
         </div>
       ))}
-    </>
+    </div>
   );
 });
 
@@ -380,29 +384,76 @@ export const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
   sakuraProgress: number;
   windIntensity: number;
 }) {
-  const durSec = Math.max(8, Math.round(18 - windIntensity * 6));
-  const cappedCount = Math.min(4, leafCount);
+  const durSec = Math.max(7, Math.round(14 - windIntensity * 5));
+  const cappedCount = Math.min(6, Math.max(2, Math.round(leafCount * 0.35)));
+  const streakCount = windIntensity >= 0.65 ? 2 : 1;
+
   return (
     <>
       {Array.from({ length: cappedCount }).map((_, idx) => {
-        const topPct = (6 + idx * 8.3) % 92;
-        const delaySec = -((idx * 1.9) % durSec);
+        const topPct = (5 + idx * 14.5) % 86;
+        const delaySec = -((idx * 2.1) % durSec);
         const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
         return (
           <div
             key={`wind-leaf-${idx}`}
+            data-testid={`wind-leaf-${idx}`}
             className="absolute pointer-events-none animate-garden-leaf-drift"
             style={{
               left: 0,
               top: `${topPct}%`,
-              animationDuration: `${durSec + (idx % 3) * 2}s`,
+              animationDuration: `${durSec + (idx % 3) * 1.5}s`,
               animationDelay: `${delaySec}s`
             }}
           >
-            <span className="text-xs select-none">{isPetal ? '🌸' : '🍂'}</span>
+            {isPetal ? (
+              <svg viewBox="0 0 16 16" className="w-[2.1cqw] h-[2.1cqw] select-none" aria-hidden="true">
+                <path
+                  d="M8 2 C11.5 2.5 13.5 6 12.2 10.2 C10.8 13.5 5.2 13.5 3.8 10.2 C2.5 6 4.5 2.5 8 2 Z"
+                  fill="#fbcfe8"
+                  stroke="#9d174d"
+                  strokeOpacity="0.45"
+                  strokeWidth="0.9"
+                />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 18 12" className="w-[2.4cqw] h-[1.6cqw] select-none" aria-hidden="true">
+                <path
+                  d="M1 7 C4.5 2 11.5 1.5 17 4.5 C12.5 9.5 6 10.5 1 7 Z"
+                  fill={idx % 3 === 0 ? '#7f8c46' : '#8a6236'}
+                  stroke="#0f172a"
+                  strokeOpacity="0.6"
+                  strokeWidth="0.9"
+                />
+              </svg>
+            )}
           </div>
         );
       })}
+
+      {Array.from({ length: streakCount }).map((_, idx) => (
+        <div
+          key={`wind-streak-${idx}`}
+          data-testid={`wind-streak-${idx}`}
+          className="absolute pointer-events-none animate-garden-wind-streak"
+          style={{
+            left: 0,
+            top: `${18 + idx * 38}%`,
+            animationDuration: `${Math.max(4.8, 7.5 - windIntensity * 2)}s`,
+            animationDelay: `${-(idx * 3.1)}s`
+          }}
+        >
+          <svg viewBox="0 0 120 14" className="w-[20cqw] h-[2.4cqw] select-none" aria-hidden="true">
+            <path
+              d="M4 9 Q46 2 114 7"
+              fill="none"
+              stroke="rgba(186, 230, 253, 0.45)"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+      ))}
     </>
   );
 });
