@@ -111,6 +111,7 @@ export interface NinjaWalkOffState {
   fromY: number;
   toX: number;
   toY: number;
+  waypoints?: readonly Point2D[];
   startedAt: number;
   durationMs?: number;
 }
@@ -672,15 +673,43 @@ export function NinjaGardenOverlay({
         </div>
       )}
 
-      {/* Slow Animated Walk-Off to Meditation Cushion */}
+      {/* Slow Animated Walk-Off to Meditation Cushion (routing around walls/obstacles when present) */}
       {walkOffs.map(activeWalk => {
         const WALK_MS = activeWalk.durationMs || 1800;
         const elapsed = Math.max(0, animNow - activeWalk.startedAt);
         const rawT = Math.min(1, elapsed / WALK_MS);
         const easeT = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
-        const drawX = activeWalk.fromX + (activeWalk.toX - activeWalk.fromX) * easeT;
-        const drawY = activeWalk.fromY + (activeWalk.toY - activeWalk.fromY) * easeT;
-        const walkingFlip = activeWalk.toX < activeWalk.fromX ? -1 : 1;
+
+        const pts: Point2D[] = [
+          { x: activeWalk.fromX, y: activeWalk.fromY },
+          ...(activeWalk.waypoints && activeWalk.waypoints.length > 0
+            ? activeWalk.waypoints
+            : [{ x: activeWalk.toX, y: activeWalk.toY }])
+        ];
+        const segLens = pts.slice(1).map((p, idx) =>
+          Math.hypot(p.x - pts[idx].x, (p.y - pts[idx].y) * GARDEN_SCREENS)
+        );
+        const totalLen = segLens.reduce((sum, l) => sum + l, 0);
+
+        let drawX = activeWalk.toX;
+        let drawY = activeWalk.toY;
+        let segDx = activeWalk.toX - activeWalk.fromX;
+        if (totalLen > 0.001) {
+          let targetLen = totalLen * easeT;
+          let segIdx = 0;
+          while (segIdx < segLens.length - 1 && targetLen > segLens[segIdx]) {
+            targetLen -= segLens[segIdx];
+            segIdx++;
+          }
+          const len = Math.max(0.0001, segLens[segIdx]);
+          const localT = Math.min(1, Math.max(0, targetLen / len));
+          const a = pts[segIdx];
+          const b = pts[segIdx + 1];
+          drawX = a.x + (b.x - a.x) * localT;
+          drawY = a.y + (b.y - a.y) * localT;
+          segDx = b.x - a.x;
+        }
+        const walkingFlip = segDx < 0 ? -1 : 1;
         const walkFrame = Math.floor(elapsed / 200) % 2 === 0 ? './sprites/ninja_walk_1.png' : './sprites/ninja_walk_2.png';
         const walkBob = rawT < 1 ? -Math.abs(Math.sin(elapsed * 0.015)) * 5 : 0;
 

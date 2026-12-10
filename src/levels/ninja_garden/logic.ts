@@ -1,4 +1,5 @@
 import { createRNG, shuffle } from '../../logic/rng.ts';
+import { findGlobalPath } from '../../logic/pathfinding.ts';
 import { checkCollision, getVisibilityPolygon, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import type { ObstacleSegment, Point2D, PuzzleEntity } from '../../types/index.ts';
 import {
@@ -8,6 +9,10 @@ import {
   HIDING_SPOTS,
   MOONLIGHT_ORIGIN,
   MOONLIGHT_RADIUS,
+  getGardenTerraceAtPoint,
+  getNinjaGardenMovementPolygons,
+  getNinjaGardenMovementSegments,
+  isWalkableGardenGround,
   type CritterPerchSpec,
   type HidingMethod,
   type HidingSpotSpec,
@@ -396,6 +401,79 @@ export function computeGardenWalkDurationMs(
   return Math.min(1800, Math.max(320, Math.round(scaledDist * 18)));
 }
 
+/**
+ * Computes an obstacle-respecting path through stairs and around retaining walls & the Koi Pond.
+ */
+export function computeGardenWalkPath(
+  from: Point2D,
+  to: Point2D,
+  screens: number = GARDEN_SCREENS
+): Point2D[] {
+  const segs = getNinjaGardenMovementSegments(screens);
+  const polys = getNinjaGardenMovementPolygons(screens);
+  const raw = findGlobalPath(
+    { x: from.x, y: from.y * screens },
+    { x: to.x, y: to.y * screens },
+    segs,
+    { width: 100, height: 100 * screens },
+    polys,
+    2.5,
+    { radius: 2.2, maxIters: 25000, cornerClearance: 1.4 }
+  );
+  if (raw.length === 0) return [];
+  return raw.map(p => ({ x: Number(p.x.toFixed(2)), y: Number((p.y / screens).toFixed(2)) }));
+}
+
+/**
+ * Computes per-waypoint step durations for multi-segment garden paths while keeping
+ * total traversal responsive (capped <= 1250ms for multi-hop stair walks).
+ */
+export function computeGardenWaypointDurations(
+  start: Point2D,
+  waypoints: readonly Point2D[],
+  screens: number = GARDEN_SCREENS
+): number[] {
+  if (waypoints.length === 0) return [];
+  if (waypoints.length === 1) {
+    return [computeGardenWalkDurationMs(start, waypoints[0], screens)];
+  }
+  const raw = waypoints.map((wp, idx) => {
+    const prev = idx === 0 ? start : waypoints[idx - 1];
+    const dist = Math.hypot(wp.x - prev.x, (wp.y - prev.y) * screens);
+    return Math.max(120, Math.round(dist * 12));
+  });
+  const total = raw.reduce((a, b) => a + b, 0);
+  const maxTotal = 950;
+  if (total <= maxTotal) return raw;
+  const scale = maxTotal / total;
+  return raw.map(d => Math.max(110, Math.round(d * scale)));
+}
+
+function truncatePathToScaledDistance(
+  start: Point2D,
+  waypoints: readonly Point2D[],
+  maxScaledDist: number,
+  screens: number
+): Point2D {
+  let prev = start;
+  let remaining = maxScaledDist;
+  for (const wp of waypoints) {
+    const dx = wp.x - prev.x;
+    const dyScaled = (wp.y - prev.y) * screens;
+    const segLen = Math.hypot(dx, dyScaled);
+    if (segLen >= remaining && segLen > 0.001) {
+      const t = remaining / segLen;
+      return {
+        x: Number(Math.max(6.5, Math.min(93.5, prev.x + dx * t)).toFixed(2)),
+        y: Number(Math.max(4.5, Math.min(96, prev.y + (dyScaled * t) / screens)).toFixed(2))
+      };
+    }
+    remaining -= segLen;
+    prev = wp;
+  }
+  return prev;
+}
+
 export function getGardenDarkReachRadius(
   heroPos: Point2D,
   brazierPolygons: readonly BrazierLightPolygon[],
@@ -441,8 +519,8 @@ export function isGardenPointClickable(
 
 /**
  * Option A darkness movement: when clicking deep into unseen darkness beyond the current
- * vision radius, take a cautious step toward `target` up to the edge of sight rather than
- * silently rejecting the click.
+ * vision radius, take a cautious step toward `target` along a walkable stair-routing path
+ * (never landing inside a retaining wall or the Koi Pond).
  */
 export function clampGardenDarkStep(
   target: Point2D,
@@ -470,6 +548,16 @@ export function clampGardenDarkStep(
   }
 
   const reachRadius = getGardenDarkReachRadius(heroPos, brazierPolygons, adaptationMoves, requiredAdaptMoves, screens);
+  const stepScaled = reachRadius * 0.95;
+
+  const routed = computeGardenWalkPath(heroPos, target, screens);
+  if (routed.length > 0) {
+    const stepped = truncatePathToScaledDistance(heroPos, routed, stepScaled, screens);
+    if (isWalkableGardenGround(stepped, { allowStairs: true, checkProps: false, screens })) {
+      return { point: stepped, clamped: true };
+    }
+  }
+
   const dx = target.x - heroPos.x;
   const dyScaled = (target.y - heroPos.y) * screens;
   const dist = Math.hypot(dx, dyScaled);
@@ -477,20 +565,30 @@ export function clampGardenDarkStep(
     return { point: target, clamped: false };
   }
 
-  const stepScaled = reachRadius * 0.95;
-  const t = stepScaled / dist;
-  const nextX = Number(Math.max(6.5, Math.min(93.5, heroPos.x + dx * t)).toFixed(2));
-  const nextY = Number(Math.max(4.5, Math.min(96, heroPos.y + (dyScaled * t) / screens)).toFixed(2));
+  // Fallback walk-back along ray until outside walls/pond
+  for (const frac of [1, 0.8, 0.6, 0.4, 0.25]) {
+    const t = (stepScaled * frac) / dist;
+    const candidate = {
+      x: Number(Math.max(6.5, Math.min(93.5, heroPos.x + dx * t)).toFixed(2)),
+      y: Number(Math.max(4.5, Math.min(96, heroPos.y + (dyScaled * t) / screens)).toFixed(2))
+    };
+    if (isWalkableGardenGround(candidate, { allowStairs: true, checkProps: false, screens })) {
+      return { point: candidate, clamped: true };
+    }
+  }
+
   return {
-    point: { x: nextX, y: nextY },
+    point: {
+      x: Number(Math.max(6.5, Math.min(93.5, heroPos.x)).toFixed(2)),
+      y: Number(Math.max(4.5, Math.min(96, heroPos.y)).toFixed(2))
+    },
     clamped: true
   };
 }
 
 /**
- * Places a caught ninja's meditation mat right beside the hiding spot where they
- * were discovered (~4.5–7.5 units away), so the player immediately recognizes
- * it is the exact same ninja stepping out to meditate and trade.
+ * Places a caught ninja's meditation mat on flat walkable terrace ground beside their hiding
+ * spot (~4.5–9.8 units away), strictly avoiding retaining walls, stairs, boulders, and Koi Pond water.
  */
 export function pickNearbyMeditationPos(
   spot: HidingSpotSpec,
@@ -506,7 +604,9 @@ export function pickNearbyMeditationPos(
         { x: 0.0, y: 5.4 },
         { x: 5.0, y: 2.4 },
         { x: -7.5, y: 3.0 },
-        { x: 4.5, y: 5.2 }
+        { x: 4.5, y: 5.2 },
+        { x: -6.0, y: -4.5 },
+        { x: 5.5, y: -3.5 }
       ]
     : preferRight
       ? [
@@ -516,7 +616,9 @@ export function pickNearbyMeditationPos(
           { x: 0.0, y: 5.4 },
           { x: -5.0, y: 2.4 },
           { x: 7.5, y: 3.0 },
-          { x: -4.5, y: 5.2 }
+          { x: -4.5, y: 5.2 },
+          { x: 6.0, y: -4.5 },
+          { x: -5.5, y: -3.5 }
         ]
       : [
           { x: 0.0, y: 5.0 },
@@ -525,7 +627,9 @@ export function pickNearbyMeditationPos(
           { x: -5.8, y: -1.6 },
           { x: 5.8, y: -1.6 },
           { x: 0.0, y: 7.5 },
-          { x: -7.2, y: 4.0 }
+          { x: -7.2, y: 4.0 },
+          { x: -5.5, y: -4.5 },
+          { x: 5.5, y: -4.5 }
         ];
 
   const clampPt = (px: number, py: number): Point2D => ({
@@ -533,20 +637,38 @@ export function pickNearbyMeditationPos(
     y: Number(Math.max(6.5, Math.min(94, py)).toFixed(1))
   });
 
+  const isValidSeat = (pt: Point2D, minOccupiedDist: number): boolean =>
+    getGardenTerraceAtPoint(pt) === spot.terrace &&
+    isWalkableGardenGround(pt, { allowStairs: false, checkProps: true }) &&
+    !occupied.some(o => Math.hypot(o.x - pt.x, o.y - pt.y) < minOccupiedDist);
+
   for (const off of candidateOffsets) {
     const pt = clampPt(spot.x + off.x, spot.y + off.y);
-    const tooClose = occupied.some(o => Math.hypot(o.x - pt.x, o.y - pt.y) < 5.6);
-    if (!tooClose) return pt;
+    if (isValidSeat(pt, 5.4)) return pt;
   }
 
-  // Fallback spiral around spot if tight neighborhood is crowded
-  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 4) {
-    const pt = clampPt(spot.x + Math.cos(angle) * 7.2, spot.y + Math.sin(angle) * 5.8);
-    if (!occupied.some(o => Math.hypot(o.x - pt.x, o.y - pt.y) < 4.5)) {
-      return pt;
+  for (const rad of [5.5, 7.2, 8.8, 9.8]) {
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.72));
+      if (isValidSeat(pt, 4.4)) return pt;
     }
   }
-  return clampPt(spot.x + (preferLeft ? -5 : 5), spot.y + 3);
+
+  // Last-resort valid terrace seat relaxing occupied margin cleanly
+  for (const rad of [5.0, 7.5, 9.5]) {
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.72));
+      if (
+        getGardenTerraceAtPoint(pt) === spot.terrace &&
+        isWalkableGardenGround(pt, { allowStairs: false, checkProps: true })
+      ) {
+        return pt;
+      }
+    }
+  }
+  return clampPt(spot.x, spot.y);
 }
 
 /**

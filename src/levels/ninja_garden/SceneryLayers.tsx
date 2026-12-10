@@ -469,7 +469,7 @@ export const KoiPondLayer = React.memo(function KoiPondLayer({
     <div
       data-testid="ninja-koi-pond"
       className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-      style={{ left: '30%', top: '49.2%', width: '31cqw', height: '18.5cqw', zIndex: 5 }}
+      style={{ left: '28.5%', top: '40.6%', width: '34cqw', height: '15.5cqw', zIndex: 5 }}
     >
       <div
         className="w-full h-full rounded-full transition-opacity duration-700"

@@ -1,5 +1,8 @@
 import {
   entities,
+  GARDEN_SCREENS,
+  getNinjaGardenMovementPolygons,
+  getNinjaGardenMovementSegments,
   items,
   mapNodes,
   sceneryNodes,
@@ -19,8 +22,9 @@ const ninjaGarden: LevelDefinition = {
   sceneryNodes,
   campPos: TEA_PAVILION_CAMP,
   mechanics: {
-    screens: 2.14,
+    screens: GARDEN_SCREENS,
     isVertical: true,
+    hasWalls: true,
     hasNinjas: true,
     hasEyeAdaptation: true
   },
@@ -28,6 +32,10 @@ const ninjaGarden: LevelDefinition = {
   BackgroundComponent: NinjaGardenBackground,
   GatekeeperPropComponent: () => null,
   CampIcon: NinjaGardenCampIcon,
+  getObstacleSegments: (_ents, _zones, _defeated, screens) =>
+    getNinjaGardenMovementSegments(screens ?? GARDEN_SCREENS),
+  getObstaclePolygons: (screens) =>
+    getNinjaGardenMovementPolygons(screens ?? GARDEN_SCREENS),
   generatePuzzle: generateNinjaGardenPuzzle
 };
 

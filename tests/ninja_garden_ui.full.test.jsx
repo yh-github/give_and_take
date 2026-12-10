@@ -156,6 +156,21 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       });
       expect(heroToken.style.top).toBe(topBefore);
 
+      // Clicking inside Koi Pond water or on Lower Retaining Wall also rejects direct placement
+      const leftBefore = heroToken.style.left;
+      await act(async () => {
+        fireEvent.click(worldSurface, { clientX: 285, clientY: Math.round(0.405 * 2140) });
+        vi.advanceTimersByTime(100);
+      });
+      expect(heroToken.style.left).toBe(leftBefore);
+      expect(heroToken.style.top).toBe(topBefore);
+      await act(async () => {
+        fireEvent.click(worldSurface, { clientX: 200, clientY: Math.round(0.60 * 2140) });
+        vi.advanceTimersByTime(100);
+      });
+      expect(heroToken.style.left).toBe(leftBefore);
+      expect(heroToken.style.top).toBe(topBefore);
+
       const curTopPct = parseFloat(topBefore);
       const farClientY = curTopPct > 50 ? 350 : 1900;
       await act(async () => {

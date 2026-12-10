@@ -166,6 +166,7 @@ import {
   HIDING_SPOTS,
   TEMPLE_GONG_POS,
   getNinjaGardenObstacleSegments,
+  isPointInGardenWallOrPond,
   type GardenBrazierSpec,
   type HidingSpotSpec
 } from '../levels/ninja_garden/data.ts';
@@ -176,6 +177,8 @@ import {
   clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
+  computeGardenWalkPath,
+  computeGardenWaypointDurations,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
   computeNinjaGardenProgress,
@@ -1659,48 +1662,101 @@ export function GameInstance({
     }
   }, [level, triggerWaterSplash]);
 
-  const walkWaypointsStepByStep = useCallback(async (
+  const walkWaypointsStepByStep = useCallback((
     waypoints: readonly Waypoint[],
     startPos: Point2D,
-    wasFullBeforeMove: boolean
+    wasFullBeforeMove: boolean,
+    onArriveSync?: () => void
   ): Promise<boolean> => {
+    if (waypoints.length === 0) {
+      if (onArriveSync) onArriveSync();
+      return Promise.resolve(true);
+    }
     setIsAnimatingLoot(true);
     let lastP: Point2D = startPos;
     const sessionId = ++walkSessionRef.current;
+    const gardenDurations = level.id === 'ninja_garden'
+      ? computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS)
+      : null;
 
-    for (let i = 0; i < waypoints.length; i++) {
-      if (walkSessionRef.current !== sessionId) {
-        setIsMidMultiWaypoint(false);
-        return false;
-      }
-      const wp = waypoints[i];
-      const dx = wp.x - lastP.x;
-      const dy = wp.y - lastP.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const stepRate = level.id === 'shipwreck_v2' ? 15 : (useIsotropic ? 14 : 35);
-      const minStepMs = level.id === 'shipwreck_v2' ? 180 : (useIsotropic ? 180 : 250);
-      const maxStepMs = level.id === 'shipwreck_v2' ? 720 : 800;
-      const baseDuration = level.id === 'ninja_garden'
-        ? computeGardenWalkDurationMs(lastP, wp, GARDEN_SCREENS)
-        : Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
-      const duration = getDivingMoveDurationMs(level, baseDuration, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove);
+    return new Promise<boolean>((resolve) => {
+      const runStep = (idx: number) => {
+        if (walkSessionRef.current !== sessionId) {
+          setIsMidMultiWaypoint(false);
+          resolve(false);
+          return;
+        }
+        const wp = waypoints[idx];
+        const dx = wp.x - lastP.x;
+        const dy = wp.y - lastP.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const stepRate = level.id === 'shipwreck_v2' ? 15 : (useIsotropic ? 14 : 35);
+        const minStepMs = level.id === 'shipwreck_v2' ? 180 : (useIsotropic ? 180 : 250);
+        const maxStepMs = level.id === 'shipwreck_v2' ? 720 : 800;
+        const baseDuration = gardenDurations
+          ? gardenDurations[idx]
+          : Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
+        const duration = getDivingMoveDurationMs(
+          level,
+          baseDuration,
+          inventoryRef.current,
+          isTransformedRef.current,
+          wasFullBeforeMove
+        );
 
-      maybeTriggerWaterSplash(lastP, wp);
+        maybeTriggerWaterSplash(lastP, wp);
+        if (waypoints.length > 1) {
+          setIsMidMultiWaypoint(idx < waypoints.length - 1);
+        }
+        setMoveDurationMs(duration);
+        setPathHistory(prev => [...prev, wp]);
+        lastP = wp;
 
-      if (waypoints.length > 1) {
-        setIsMidMultiWaypoint(i < waypoints.length - 1);
-      }
-      setMoveDurationMs(duration);
-      setPathHistory(prev => [...prev, wp]);
-      lastP = wp;
+        scheduleTimeout(() => {
+          if (walkSessionRef.current !== sessionId) {
+            setIsMidMultiWaypoint(false);
+            resolve(false);
+            return;
+          }
+          if (idx + 1 < waypoints.length) {
+            runStep(idx + 1);
+          } else {
+            setIsMidMultiWaypoint(false);
+            if (onArriveSync) onArriveSync();
+            resolve(true);
+          }
+        }, duration);
+      };
 
-      await new Promise<void>(r => scheduleTimeout(r, duration));
-    }
-
-    setIsMidMultiWaypoint(false);
-    if (walkSessionRef.current !== sessionId) return false;
-    return true;
+      runStep(0);
+    });
   }, [level, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
+
+  /**
+   * Non-blocking stair-respecting waypoint stepper for interactive Ninja Garden props
+   * (Tōrō lanterns, critters, gong, stealth catches, portal sockets) so multiple rapid
+   * interactions can smoothly re-route from the current step without locking UI.
+   */
+  const walkNinjaGardenNonBlocking = useCallback((startPos: Point2D, targetPos: Point2D, zone = 1) => {
+    const nav = navigateTo(targetPos.x, targetPos.y, zone, 3, false);
+    const waypoints: Waypoint[] = nav.length > 0
+      ? nav
+      : [{ x: targetPos.x, y: targetPos.y, depth: 3, zone }];
+    const durations = computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS);
+    const sessionId = ++walkSessionRef.current;
+
+    const advance = (idx: number) => {
+      if (walkSessionRef.current !== sessionId || idx >= waypoints.length) return;
+      const dur = durations[idx] || 320;
+      setMoveDurationMs(dur);
+      setPathHistory(prev => [...prev, waypoints[idx]]);
+      if (idx + 1 < waypoints.length) {
+        scheduleTimeout(() => advance(idx + 1), dur);
+      }
+    };
+    advance(0);
+    return waypoints[waypoints.length - 1];
+  }, [navigateTo, scheduleTimeout]);
 
   const revertMermanOnSurface = useCallback(() => {
     if (level.id !== 'underwater') return;
@@ -2582,7 +2638,7 @@ export function GameInstance({
           { x: goalX, y: goalY * yScale },
           simSegs,
           { width: 100, height: worldHeight },
-          [],
+          obstaclePolygons,
           isCompact2DWorld ? 1.5 : 3,
           isCompact2DWorld ? { radius: 1.4, maxIters: 20000, cornerClearance: 0.9 } : {}
         );
@@ -3868,8 +3924,7 @@ export function GameInstance({
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    setMoveDurationMs(computeGardenWalkDurationMs(lastPos, brazier, GARDEN_SCREENS));
-    setPathHistory(prev => [...prev, { x: brazier.x, y: brazier.y, depth: 3, zone: 1 }]);
+    const arrivedPt = walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone);
 
     const alreadyLit = litBraziers.includes(brazier.id);
     const nextBraziers = alreadyLit
@@ -3877,9 +3932,9 @@ export function GameInstance({
       : [...litBraziers, brazier.id];
     setLitBraziers(nextBraziers);
     updateGardenAdaptationAt(
-      { x: brazier.x, y: brazier.y },
+      arrivedPt,
       nextBraziers,
-      { x: brazier.x, y: brazier.y },
+      arrivedPt,
       litBraziers
     );
 
@@ -3969,10 +4024,9 @@ export function GameInstance({
     );
 
     saveHistory();
-    const heroApproachX = spot.x + (spot.x > 50 ? -6.5 : 6.5);
+    const heroApproachX = Math.max(8, Math.min(92, spot.x + (spot.x > 50 ? -6.5 : 6.5)));
     const heroApproachPt = { x: heroApproachX, y: spot.y, depth: 3, zone: spot.zone };
-    setMoveDurationMs(computeGardenWalkDurationMs(lastPos, heroApproachPt, GARDEN_SCREENS));
-    setPathHistory(prev => [...prev, heroApproachPt]);
+    walkNinjaGardenNonBlocking(lastPos, heroApproachPt, spot.zone);
     setNinjaAdaptationMoves(nextAdapt);
 
     if (!catchable) {
@@ -4056,6 +4110,11 @@ export function GameInstance({
     }
 
     // Caught ninja walks slowly with animated sprite to their nearby Meditation Cushion
+    const walkWaypoints = computeGardenWalkPath(
+      { x: offer.x, y: offer.y },
+      { x: destX, y: destY },
+      GARDEN_SCREENS
+    );
     const walkDist = Math.hypot(destX - offer.x, (destY - offer.y) * GARDEN_SCREENS);
     const walkDurationMs = Math.min(3600, Math.max(1500, Math.round(walkDist * 85)));
     const walkEntry: NinjaWalkOffState = {
@@ -4064,6 +4123,7 @@ export function GameInstance({
       fromY: offer.y,
       toX: destX,
       toY: destY,
+      waypoints: walkWaypoints.length > 0 ? walkWaypoints : undefined,
       startedAt: Date.now(),
       durationMs: walkDurationMs
     };
@@ -4081,9 +4141,8 @@ export function GameInstance({
     if (perch) {
       const heroApproachX = perch.x + (perch.x > 50 ? -6.5 : 6.5);
       const approachPt = { x: heroApproachX, y: perch.y, depth: 3, zone: 1 };
-      setMoveDurationMs(computeGardenWalkDurationMs(lastPos, approachPt, GARDEN_SCREENS));
-      setPathHistory(prev => [...prev, approachPt]);
-      updateGardenAdaptationAt(approachPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
+      const arrivedPt = walkNinjaGardenNonBlocking(lastPos, approachPt, 1);
+      updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
     }
     ninjaScatterNonceRef.current += 1;
     setNinjaCritters(prev =>
@@ -4099,9 +4158,8 @@ export function GameInstance({
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const approachPt = { x: TEMPLE_GONG_POS.x + (lastPos.x < TEMPLE_GONG_POS.x ? -5 : 5), y: TEMPLE_GONG_POS.y + 3, depth: 3, zone: 1 };
-    setMoveDurationMs(computeGardenWalkDurationMs(lastPos, approachPt, GARDEN_SCREENS));
-    setPathHistory(prev => [...prev, approachPt]);
-    updateGardenAdaptationAt(approachPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
+    const arrivedPt = walkNinjaGardenNonBlocking(lastPos, approachPt, 1);
+    updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
 
     const now = Date.now();
     setNinjaBellRippleAt(now);
@@ -4124,8 +4182,13 @@ export function GameInstance({
 
       if (level.id === 'ninja_garden') {
         const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-        if (targetY < 4.5 || targetX < 6.5 || targetX > 93.5) {
-          // Sky / stone coping border wall & outer bamboo fence are outside the playable courtyard
+        if (
+          targetY < 4.5 ||
+          targetX < 6.5 ||
+          targetX > 93.5 ||
+          isPointInGardenWallOrPond({ x: targetX, y: targetY })
+        ) {
+          // Outer courtyard wall/fence, terrace retaining walls, and Koi Pond water are impassable
           isValidClick = false;
         } else {
           const darkStep = clampGardenDarkStep(
@@ -4272,36 +4335,44 @@ export function GameInstance({
 
       triggerAirLossBubbles(startP.x, startP.y, wasFullBeforeMove);
 
+    const lastP: Point2D = newPath[newPath.length - 1];
+      const onFloorArrive = () => {
+        setIsAnimatingLoot(false);
+        if (level.id === 'underwater' && fishingMode === 'chase') {
+          const arrivalNow = Date.now();
+          const fishToSpook = schoolsOfFishRef.current.filter(f =>
+            shouldSpookFishFromPoint(f, lastP, arrivalNow, isTransformedRef.current)
+          );
+          fishToSpook.forEach(f => spookFishById(f.id));
+        }
+
+        if (level.mechanics.hasAir) {
+          handlePostActionAir(effectiveTargetY, false, { wasFullBeforeMove, dropPos: lastP });
+        }
+        if (level.id === 'ninja_garden') {
+          updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers, startP, stateRefs.current.litBraziers);
+          ninjaScatterNonceRef.current += 1;
+          if (ninjaScatterNonceRef.current % 3 === 0) {
+            setNinjaCritters(prev => {
+              if (prev.length === 0) return prev;
+              const picked = prev[ninjaScatterNonceRef.current % prev.length];
+              return hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`, picked.id, {
+                startled: false,
+                nowMs: Date.now()
+              });
+            });
+          }
+        }
+      };
+
+      if (level.id === 'ninja_garden') {
+        walkWaypointsStepByStep(newPath, startP, wasFullBeforeMove, onFloorArrive);
+        return;
+      }
+
       const completed = await walkWaypointsStepByStep(newPath, startP, wasFullBeforeMove);
       if (!completed) return;
-      setIsAnimatingLoot(false);
-      const lastP: Point2D = newPath[newPath.length - 1];
-
-      if (level.id === 'underwater' && fishingMode === 'chase') {
-        const arrivalNow = Date.now();
-        const fishToSpook = schoolsOfFishRef.current.filter(f =>
-          shouldSpookFishFromPoint(f, lastP, arrivalNow, isTransformedRef.current)
-        );
-        fishToSpook.forEach(f => spookFishById(f.id));
-      }
-
-      if (level.mechanics.hasAir) {
-        handlePostActionAir(effectiveTargetY, false, { wasFullBeforeMove, dropPos: lastP });
-      }
-      if (level.id === 'ninja_garden') {
-        updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers, startP, stateRefs.current.litBraziers);
-        ninjaScatterNonceRef.current += 1;
-        if (ninjaScatterNonceRef.current % 3 === 0) {
-          setNinjaCritters(prev => {
-            if (prev.length === 0) return prev;
-            const picked = prev[ninjaScatterNonceRef.current % prev.length];
-            return hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`, picked.id, {
-              startled: false,
-              nowMs: Date.now()
-            });
-          });
-        }
-      }
+      onFloorArrive();
     } else {
       if (level.id === 'underwater' && Math.abs(targetY - level.campPos.y) < 5) {
         handlePostActionAir(targetY);
@@ -4680,39 +4751,16 @@ export function GameInstance({
     if (!newPath || newPath.length === 0) return;
     const finalPos = newPath[newPath.length - 1];
     const preWalkPathHistory = [...stateRefs.current.pathHistory];
-    const shouldStepWalk = Boolean((level.mechanics.isCaveType || level.id === 'shipwreck_v2') && newPath.length > 1);
-    const historyPathOverride = shouldStepWalk ? preWalkPathHistory : undefined;
+    const shouldStepCaveWalk = Boolean((level.mechanics.isCaveType || level.id === 'shipwreck_v2') && newPath.length > 1);
+    const shouldStepGardenWalk = level.id === 'ninja_garden' && newPath.length > 1;
+    const historyPathOverride = (shouldStepCaveWalk || shouldStepGardenWalk) ? preWalkPathHistory : undefined;
 
-    if (shouldStepWalk) {
-      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-      }
-      const completed = await walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove);
-      if (!completed) return;
-      setIsAnimatingLoot(false);
-    } else {
-      if (isDivingLevel(level) && entity.id !== 'dolphin_1') {
-        setMoveDurationMs(interactSwimDuration);
-      } else if (level.id === 'ninja_garden' && lastPos && finalPos) {
-        setMoveDurationMs(computeGardenWalkDurationMs(lastPos, finalPos, GARDEN_SCREENS));
+    const completeInteractAtArrival = () => {
+      if (level.id === 'ninja_garden' && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
+        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
       }
 
-      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-        maybeTriggerWaterSplash(lastPos, finalPos);
-      }
-
-      setPathHistory(prev => {
-        if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
-        return [...prev, ...newPath];
-      });
-    }
-
-    if (level.id === 'ninja_garden' && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-      updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-    }
-
-    const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
+      const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
     const triggerTransientContainerOpen = (durationMs: number, finishPostAction: boolean) => {
       setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
       setAnimatingEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
@@ -5249,6 +5297,42 @@ export function GameInstance({
       }
       handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
     }
+    };
+
+    if (shouldStepGardenWalk) {
+      walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove, () => {
+        setIsAnimatingLoot(false);
+        completeInteractAtArrival();
+      });
+      return;
+    }
+
+    if (shouldStepCaveWalk) {
+      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
+        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
+      }
+      const completed = await walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove);
+      if (!completed) return;
+      setIsAnimatingLoot(false);
+    } else {
+      if (isDivingLevel(level) && entity.id !== 'dolphin_1') {
+        setMoveDurationMs(interactSwimDuration);
+      } else if (level.id === 'ninja_garden' && lastPos && finalPos) {
+        setMoveDurationMs(computeGardenWalkDurationMs(lastPos, finalPos, GARDEN_SCREENS));
+      }
+
+      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
+        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
+        maybeTriggerWaterSplash(lastPos, finalPos);
+      }
+
+      setPathHistory(prev => {
+        if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
+        return [...prev, ...newPath];
+      });
+    }
+
+    completeInteractAtArrival();
   };
   handleInteractRef.current = handleInteract;
 
@@ -5265,7 +5349,7 @@ export function GameInstance({
     if (defeated.includes(entity.id)) return;
 
     const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const portalApproachPt = { x: entity.x, y: entity.y + 8.5, depth: 3, zone: 1 };
+    const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
     const secToken = `${entity.id}#sec${sectionIndex}`;
 
     // Empty-handed click on a socket
@@ -5279,9 +5363,8 @@ export function GameInstance({
         }
         saveHistory();
         if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
-          setMoveDurationMs(computeGardenWalkDurationMs(curPos, portalApproachPt, GARDEN_SCREENS));
-          setPathHistory(prev => [...prev, portalApproachPt]);
-          updateGardenAdaptationAt(portalApproachPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+          const arrivedPt = walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1);
+          updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
         }
         const nextPlaced = { ...currentPlacedMap };
         delete nextPlaced[sectionIndex];
@@ -5325,9 +5408,8 @@ export function GameInstance({
 
     saveHistory();
     if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
-      setMoveDurationMs(computeGardenWalkDurationMs(curPos, portalApproachPt, GARDEN_SCREENS));
-      setPathHistory(prev => [...prev, portalApproachPt]);
-      updateGardenAdaptationAt(portalApproachPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+      const arrivedPt = walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1);
+      updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
     }
 
     const nextInv = [...inventoryRef.current];
@@ -5385,6 +5467,7 @@ export function GameInstance({
     effectiveCampPos,
     selectedItemTypes,
     saveHistory,
+    walkNinjaGardenNonBlocking,
     updateGardenAdaptationAt,
     scheduleTimeout,
     triggerNinjaGardenPortalVictory

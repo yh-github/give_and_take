@@ -14,7 +14,9 @@ import {
   FLOOR_PICKUP_SPOTS,
   GARDEN_BRAZIERS,
   GARDEN_PROPS,
+  GARDEN_RETAINING_WALLS,
   GARDEN_SCREENS,
+  GARDEN_STAIR_RECTS,
   HIDING_SPOTS,
   LOW_COVER_PROPS,
   PORTAL_STONE_IDS,
@@ -24,13 +26,18 @@ import {
   THEMATIC_BARTER_IDS,
   WATER_BUFFALO_HERD,
   entities as GARDEN_ENTITIES,
-  getNinjaGardenObstacleSegments
+  getNinjaGardenMovementPolygons,
+  getNinjaGardenMovementSegments,
+  getNinjaGardenObstacleSegments,
+  isPointInGardenWallOrPond,
+  isWalkableGardenGround
 } from '../src/levels/ninja_garden/data.ts';
 import {
   NINJA_PROXIMITY_HIDE_RADIUS,
   clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
+  computeGardenWalkPath,
   computeGardenWindDelaySec,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
@@ -458,5 +465,44 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     expect(eastDelay).toBeGreaterThan(-GARDEN_WIND_CYCLE_SEC);
     expect(Math.abs(eastDelay)).toBeGreaterThan(Math.abs(midDelay));
     expect(Math.abs(midDelay)).toBeGreaterThan(Math.abs(westDelay));
+
+    // 6. Retaining walls, stairs & Koi Pond movement obstacles:
+    expect(level.mechanics.hasWalls).toBe(true);
+    expect(getNinjaGardenMovementSegments(GARDEN_SCREENS).length).toBeGreaterThan(
+      getNinjaGardenObstacleSegments(GARDEN_SCREENS).length
+    );
+    expect(getNinjaGardenMovementPolygons(GARDEN_SCREENS)).toHaveLength(1);
+    expect(GARDEN_RETAINING_WALLS).toHaveLength(4);
+    expect(GARDEN_STAIR_RECTS).toHaveLength(2);
+
+    // No shrine, floor pickup, buffalo, or brazier overlaps retaining walls, staircases, or Koi Pond water
+    for (const s of SANCTUARY_SPECS) {
+      expect(isWalkableGardenGround(s, { allowStairs: false }), `${s.id} must sit on flat terrace ground`).toBe(true);
+    }
+    for (const p of FLOOR_PICKUP_SPOTS) {
+      expect(isWalkableGardenGround(p, { allowStairs: false }), `${p.id} must sit on flat terrace ground`).toBe(true);
+    }
+    for (const b of WATER_BUFFALO_HERD) {
+      expect(isPointInGardenWallOrPond(b), `${b.id} must be off walls/pond`).toBe(false);
+    }
+    for (const br of GARDEN_BRAZIERS) {
+      expect(isPointInGardenWallOrPond(br), `${br.id} must be off walls/pond`).toBe(false);
+    }
+
+    // Caught ninja meditation cushions NEVER land on walls, stairs, boulders, or pond water
+    const allNinjas = normPuzzle.puzzleEntities.filter(e => e.id.startsWith('ninja_'));
+    for (const n of allNinjas) {
+      const seat = { x: n.meditateX, y: n.meditateY };
+      expect(isWalkableGardenGround(seat, { allowStairs: false, checkProps: true })).toBe(true);
+    }
+
+    // Hero pathing routes from Terrace 1 to Terrace 2 through the Lower Staircase (x in [37.5, 62.5])
+    const crossPath = computeGardenWalkPath({ x: 20, y: 78 }, { x: 20, y: 50 }, GARDEN_SCREENS);
+    expect(crossPath.length).toBeGreaterThanOrEqual(2);
+    expect(crossPath.some(wp => wp.x >= 36 && wp.x <= 64 && wp.y >= 54 && wp.y <= 70)).toBe(true);
+
+    // Dark step clamp never terminates inside a retaining wall or pond
+    const clampedFromT1 = clampGardenDarkStep({ x: 20, y: 50 }, { x: 20, y: 78 }, [], null, 0, 3, false, GARDEN_SCREENS);
+    expect(isPointInGardenWallOrPond(clampedFromT1.point)).toBe(false);
   });
 });
