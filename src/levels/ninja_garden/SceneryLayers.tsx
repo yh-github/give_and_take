@@ -465,20 +465,75 @@ export const KoiPondLayer = React.memo(function KoiPondLayer({
   koiRestored: boolean;
   restorationProgress: number;
 }) {
+  const showLife = koiRestored || restorationProgress > 0.35;
   return (
     <div
       data-testid="ninja-koi-pond"
       className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-      style={{ left: '28.5%', top: '40.6%', width: '34cqw', height: '15.5cqw', zIndex: 5 }}
+      style={{ left: '28.5%', top: '40.5%', width: '32cqw', height: '14cqw', zIndex: 5 }}
     >
       <div
-        className="w-full h-full rounded-full transition-opacity duration-700"
+        className="relative w-full h-full rounded-full transition-opacity duration-700 overflow-hidden"
         style={{
           background: koiRestored
-            ? 'radial-gradient(circle, rgba(34,211,238,0.34) 0%, rgba(8,145,178,0.14) 60%, transparent 78%)'
-            : `radial-gradient(circle, rgba(34,211,238,${(restorationProgress * 0.2).toFixed(2)}) 0%, transparent 72%)`
+            ? 'radial-gradient(circle, rgba(34,211,238,0.36) 0%, rgba(8,145,178,0.16) 58%, transparent 76%)'
+            : `radial-gradient(circle, rgba(34,211,238,${(restorationProgress * 0.22).toFixed(2)}) 0%, transparent 72%)`
         }}
-      />
+      >
+        {showLife && (
+          <svg viewBox="0 0 160 70" className="w-full h-full opacity-80" aria-hidden="true">
+            <ellipse
+              cx="66"
+              cy="34"
+              rx="22"
+              ry="9"
+              fill="none"
+              stroke="rgba(165, 243, 252, 0.35)"
+              strokeWidth="1"
+            />
+            <ellipse
+              cx="104"
+              cy="40"
+              rx="16"
+              ry="7"
+              fill="none"
+              stroke="rgba(165, 243, 252, 0.28)"
+              strokeWidth="0.9"
+            />
+            {koiRestored && (
+              <>
+                <g className="animate-garden-koi-orbit" style={{ transformOrigin: '80px 35px' }}>
+                  <ellipse cx="64" cy="34" rx="5.5" ry="2.2" fill="#fb923c" opacity="0.82" />
+                  <ellipse cx="60" cy="34" rx="2.5" ry="1.4" fill="#fef3c7" opacity="0.75" />
+                </g>
+                <g
+                  className="animate-garden-koi-orbit"
+                  style={{ transformOrigin: '80px 35px', animationDelay: '-9s' }}
+                >
+                  <ellipse cx="92" cy="38" rx="4.8" ry="1.9" fill="#f8fafc" opacity="0.78" />
+                  <ellipse cx="90" cy="38" rx="2.0" ry="1.2" fill="#ef4444" opacity="0.75" />
+                </g>
+              </>
+            )}
+          </svg>
+        )}
+        {koiRestored && (
+          <>
+            <img
+              src="./sprites/pond_lily.png"
+              alt=""
+              className="absolute left-[22%] top-[24%] w-[4.4cqw] h-[3.4cqw] object-contain opacity-90 drop-shadow-sm"
+              draggable={false}
+            />
+            <img
+              src="./sprites/pond_lily.png"
+              alt=""
+              className="absolute right-[24%] bottom-[22%] w-[3.8cqw] h-[2.9cqw] object-contain opacity-85 drop-shadow-sm"
+              draggable={false}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 });

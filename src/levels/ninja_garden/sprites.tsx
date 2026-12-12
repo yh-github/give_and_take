@@ -4,14 +4,15 @@ import { resolveSpriteAsset } from '../../components/sprites/registry.ts';
 import type { PortalSectionSpec } from '../../types/index.ts';
 import type { GardenPropSpec, WindFoliageSpec } from './data.ts';
 import { computeGardenWindDelaySec, type ReflectionLightTint } from './logic.ts';
+import type { EyePerspectiveProfile } from './pose.ts';
 
 export function NinjaGardenCampIcon() {
   return (
-    <div className="relative flex flex-col items-center pointer-events-none select-none">
+    <div className="relative flex flex-col items-center pointer-events-none select-none -translate-y-[26%]">
       <img
         src="./sprites/tea_pavilion.png"
         alt="Tea Pavilion Camp"
-        className="w-[12.2cqw] h-[10.8cqw] object-contain select-none drop-shadow-lg"
+        className="w-[15.4cqw] h-[13.6cqw] object-contain select-none drop-shadow-lg"
         draggable={false}
       />
     </div>
@@ -211,17 +212,31 @@ export function ZenCairnSVG({
   );
 }
 
+const NINJA_CLAN_ACCENTS = [
+  '#fbbf24',
+  '#2dd4bf',
+  '#fb7185',
+  '#a78bfa',
+  '#38bdf8',
+  '#4ade80',
+  '#f97316'
+] as const;
+
 /**
  * Calm Meditating Ninja Trader sitting cross-legged on a woven mat with a warm ember light
  * (and a serene cyan enso ring once their trade is complete).
  */
 export function MeditatingNinjaSVG({
   isDefeated,
-  hasPendingTrade
+  hasPendingTrade,
+  ninjaIndex = 0
 }: {
   isDefeated: boolean;
   hasPendingTrade: boolean;
+  ninjaIndex?: number;
 }) {
+  const accentHex = NINJA_CLAN_ACCENTS[ninjaIndex % NINJA_CLAN_ACCENTS.length];
+  const facing = ninjaIndex % 2 === 1 ? -1 : 1;
   return (
     <div
       data-testid="ninja-meditating-trader"
@@ -246,13 +261,14 @@ export function MeditatingNinjaSVG({
         src="./sprites/ninja_meditating.png"
         alt="Meditating Ninja"
         className="w-full h-full object-contain select-none drop-shadow-lg"
+        style={{ transform: facing === -1 ? 'scaleX(-1)' : undefined }}
         draggable={false}
       />
       <div
         className="absolute right-[4%] bottom-[13%] w-[1.2cqw] h-[1.2cqw] rounded-full pointer-events-none"
         style={{
-          backgroundColor: hasPendingTrade ? '#fbbf24' : '#67e8f9',
-          boxShadow: hasPendingTrade ? '0 0 8px #fbbf24' : '0 0 7px #67e8f9'
+          backgroundColor: hasPendingTrade ? accentHex : '#67e8f9',
+          boxShadow: hasPendingTrade ? `0 0 8px ${accentHex}` : '0 0 7px #67e8f9'
         }}
       />
     </div>
@@ -438,32 +454,98 @@ export function WaterBuffaloSVG({
 }
 
 /**
- * Shared eye-slit glint used identically by hidden ninjas, water buffalo, and critters.
+ * Shared reflective eye-shine used by hidden ninjas, water buffalo, and critters,
+ * supporting front, 3/4, and side-profile perspectives with soft tapetum glow + catchlight.
  */
 export function SharedEyeSlitsSVG({
   opacity,
-  tint = null
+  tint = null,
+  profile = 'front',
+  widthCqw = 2.6,
+  angleDeg = 0
 }: {
   opacity: number;
   tint?: ReflectionLightTint | null;
+  profile?: EyePerspectiveProfile;
+  widthCqw?: number;
+  angleDeg?: number;
 }) {
   if (opacity <= 0.02) return null;
-  const fillHex = tint === 'amber' ? '#fef08a' : tint === 'moon' || tint === 'lightning' ? '#e0f2fe' : '#ffffff';
+  const coreHex = tint === 'amber' ? '#fef9c3' : tint === 'moon' || tint === 'lightning' ? '#f0f9ff' : '#ffffff';
+  const auraRgba = tint === 'amber'
+    ? 'rgba(251, 191, 36, 0.72)'
+    : 'rgba(125, 211, 252, 0.68)';
   const glowCss = tint === 'amber'
-    ? 'drop-shadow(0 0 6px rgba(251, 191, 36, 0.95))'
-    : 'drop-shadow(0 0 5px rgba(224, 242, 254, 0.95))';
+    ? 'drop-shadow(0 0 4px rgba(251, 191, 36, 0.92))'
+    : 'drop-shadow(0 0 4px rgba(186, 230, 253, 0.92))';
+  const heightCqw = Number((widthCqw * (profile === 'side_single' ? 0.56 : 0.38)).toFixed(2));
+
+  if (profile === 'side_single') {
+    return (
+      <svg
+        viewBox="0 0 16 10"
+        className="pointer-events-none overflow-visible"
+        style={{
+          width: `${widthCqw}cqw`,
+          height: `${heightCqw}cqw`,
+          opacity,
+          transform: angleDeg ? `rotate(${angleDeg}deg)` : undefined,
+          filter: glowCss
+        }}
+        aria-hidden="true"
+      >
+        <ellipse cx="8" cy="5" rx="6.2" ry="3.2" fill={auraRgba} opacity="0.55" />
+        <path d="M3.2 5.2 Q8 2.2 12.8 5.0 Q8 7.4 3.2 5.2 Z" fill={coreHex} />
+        <circle cx="9.2" cy="4.5" r="0.9" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  if (profile === 'three_quarter') {
+    return (
+      <svg
+        viewBox="0 0 28 11"
+        className="pointer-events-none overflow-visible"
+        style={{
+          width: `${widthCqw}cqw`,
+          height: `${heightCqw}cqw`,
+          opacity,
+          transform: angleDeg ? `rotate(${angleDeg}deg)` : undefined,
+          filter: glowCss
+        }}
+        aria-hidden="true"
+      >
+        {/* Near (left) eye: fuller almond */}
+        <ellipse cx="7.4" cy="5.8" rx="5.2" ry="2.8" fill={auraRgba} opacity="0.5" />
+        <path d="M2.8 5.8 Q7.4 2.8 11.8 5.8 Q7.4 8.2 2.8 5.8 Z" fill={coreHex} />
+        <circle cx="8.4" cy="5.1" r="0.85" fill="#ffffff" />
+        {/* Far (right) eye: slightly foreshortened */}
+        <ellipse cx="21.4" cy="5.2" rx="4.2" ry="2.5" fill={auraRgba} opacity="0.5" />
+        <path d="M17.6 5.2 Q21.4 2.5 25.0 5.2 Q21.4 7.5 17.6 5.2 Z" fill={coreHex} />
+        <circle cx="22.1" cy="4.6" r="0.75" fill="#ffffff" />
+      </svg>
+    );
+  }
+
   return (
     <svg
-      viewBox="0 0 28 10"
-      className="w-[3.4cqw] h-[1.2cqw] pointer-events-none"
+      viewBox="0 0 28 11"
+      className="pointer-events-none overflow-visible"
       style={{
+        width: `${widthCqw}cqw`,
+        height: `${heightCqw}cqw`,
         opacity,
+        transform: angleDeg ? `rotate(${angleDeg}deg)` : undefined,
         filter: glowCss
       }}
       aria-hidden="true"
     >
-      <path d="M2 5 Q6.5 1 11.5 5 Q6.5 8.5 2 5 Z" fill={fillHex} />
-      <path d="M16.5 5 Q21.5 1 26 5 Q21.5 8.5 16.5 5 Z" fill={fillHex} />
+      <ellipse cx="6.8" cy="5.5" rx="4.9" ry="2.7" fill={auraRgba} opacity="0.5" />
+      <path d="M2.4 5.5 Q6.8 2.5 11.2 5.5 Q6.8 8.1 2.4 5.5 Z" fill={coreHex} />
+      <circle cx="7.8" cy="4.8" r="0.85" fill="#ffffff" />
+      <ellipse cx="21.2" cy="5.5" rx="4.9" ry="2.7" fill={auraRgba} opacity="0.5" />
+      <path d="M16.8 5.5 Q21.2 2.5 25.6 5.5 Q21.2 8.1 16.8 5.5 Z" fill={coreHex} />
+      <circle cx="22.2" cy="4.8" r="0.85" fill="#ffffff" />
     </svg>
   );
 }
@@ -558,16 +640,25 @@ export function LowCoverPropSVG({
   if (kind === 'reeds') {
     const waveDelaySec = computeGardenWindDelaySec(x, y);
     return (
-      <div
-        className="animate-garden-wind-sway"
-        style={{ animationDelay: `${waveDelaySec}s` }}
-      >
+      <div className="relative w-[12.2cqw] h-[11.2cqw]">
         <img
           src="./sprites/pond_reeds.png"
-          alt="Pond Reeds"
-          className="w-[12.2cqw] h-[11.2cqw] object-contain select-none"
+          alt=""
+          className="absolute inset-0 w-full h-full object-contain select-none"
+          style={{ clipPath: 'inset(84% 0 0 0)' }}
           draggable={false}
         />
+        <div
+          className="absolute inset-0 animate-garden-wind-sway"
+          style={{ animationDelay: `${waveDelaySec}s`, clipPath: 'inset(0 0 14% 0)' }}
+        >
+          <img
+            src="./sprites/pond_reeds.png"
+            alt="Pond Reeds"
+            className="w-full h-full object-contain select-none"
+            draggable={false}
+          />
+        </div>
       </div>
     );
   }
@@ -581,20 +672,63 @@ export function LowCoverPropSVG({
   );
 }
 
+const WIND_FOLIAGE_ASSETS: Record<
+  WindFoliageSpec['kind'],
+  { src: string; alt: string; boxCls: string; isBush?: boolean; baseSplitPct?: number }
+> = {
+  pampas: { src: './sprites/pampas_tuft.png', alt: 'Pampas Grass', boxCls: 'w-[9.2cqw] h-[10.2cqw]', baseSplitPct: 84 },
+  bamboo: { src: './sprites/foliage_bamboo.png', alt: 'Bamboo Cluster', boxCls: 'w-[10.8cqw] h-[15.2cqw]', baseSplitPct: 86 },
+  fern: { src: './sprites/foliage_fern.png', alt: 'Woodland Fern', boxCls: 'w-[10.0cqw] h-[9.4cqw]', baseSplitPct: 84 },
+  bush: { src: './sprites/foliage_bush.png', alt: 'Garden Shrub', boxCls: 'w-[10.8cqw] h-[8.6cqw]', isBush: true }
+};
+
 export function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
   const scale = foliage.scale ?? 1;
-  const swayClass = foliage.gusty ? 'animate-garden-gust-rustle' : 'animate-garden-wind-sway';
+  const asset = WIND_FOLIAGE_ASSETS[foliage.kind] || WIND_FOLIAGE_ASSETS.pampas;
   const waveDelaySec = computeGardenWindDelaySec(foliage.x, foliage.y);
+  // Per-plant slight organic phase stagger so nearby plants feel alive rather than robotic
+  const organicDelaySec = Number((waveDelaySec - (foliage.phaseSec % 1.4)).toFixed(2));
 
+  if (asset.isBush) {
+    return (
+      <div style={{ transform: `scale(${scale})` }}>
+        <div className="animate-garden-bush-rustle" style={{ animationDelay: `${organicDelaySec}s` }}>
+          <img
+            src={asset.src}
+            alt={asset.alt}
+            className={`${asset.boxCls} object-contain select-none`}
+            draggable={false}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const swayClass = foliage.gusty ? 'animate-garden-gust-rustle' : 'animate-garden-wind-sway';
+  const split = asset.baseSplitPct ?? 84;
   return (
     <div style={{ transform: `scale(${scale})` }}>
-      <div className={swayClass} style={{ animationDelay: `${waveDelaySec}s` }}>
+      <div className={`relative ${asset.boxCls}`}>
+        {/* Static anchored ground mound/stones */}
         <img
-          src="./sprites/pampas_tuft.png"
-          alt="Pampas Grass"
-          className="w-[9.2cqw] h-[10.2cqw] object-contain select-none"
+          src={asset.src}
+          alt=""
+          className="absolute inset-0 w-full h-full object-contain select-none"
+          style={{ clipPath: `inset(${split}% 0 0 0)` }}
           draggable={false}
         />
+        {/* Swaying upper stems/plumes flexing from ground line */}
+        <div
+          className={`absolute inset-0 ${swayClass}`}
+          style={{ animationDelay: `${organicDelaySec}s`, clipPath: `inset(0 0 ${100 - split - 2}% 0)` }}
+        >
+          <img
+            src={asset.src}
+            alt={asset.alt}
+            className="w-full h-full object-contain select-none"
+            draggable={false}
+          />
+        </div>
       </div>
     </div>
   );
@@ -612,11 +746,8 @@ export function PropImage({
   if (prop.kind === 'sakura') {
     const bloomOpacity = mysticalAwakening ? 1 : Math.max(0, Math.min(1, restorationProgress * 1.15));
     const swayDelaySec = computeGardenWindDelaySec(prop.x, prop.y);
-    return (
-      <div
-        className="relative animate-garden-tree-sway"
-        style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw`, animationDelay: `${swayDelaySec}s` }}
-      >
+    const renderTreeImages = () => (
+      <>
         <img
           src="./sprites/sakura_dormant.png"
           alt="Dormant Sakura"
@@ -636,6 +767,25 @@ export function PropImage({
             draggable={false}
           />
         )}
+      </>
+    );
+
+    return (
+      <div
+        className="relative"
+        style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw` }}
+      >
+        {/* Anchored lower trunk & roots stay rooted on the ground */}
+        <div className="absolute inset-0" style={{ clipPath: 'inset(56% 0 0 0)' }}>
+          {renderTreeImages()}
+        </div>
+        {/* Upper branches & blossom canopy flex organically in the wind */}
+        <div
+          className="absolute inset-0 animate-garden-tree-sway"
+          style={{ animationDelay: `${swayDelaySec}s`, clipPath: 'inset(0 0 40% 0)' }}
+        >
+          {renderTreeImages()}
+        </div>
       </div>
     );
   }

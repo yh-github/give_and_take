@@ -861,6 +861,7 @@ export const GameEntity = memo(function GameEntity({
                     <MeditatingNinjaSVG
                       isDefeated={isDefeated}
                       hasPendingTrade={Boolean(ent.requires && ent.requires.length > 0 && !isDefeated)}
+                      ninjaIndex={Math.max(0, (Number.parseInt(ent.id.replace('ninja_', ''), 10) || 1) - 1)}
                     />
                   ) : level.id === 'ninja_garden' && ent.id.startsWith('pickup_') ? (
                     <FloorPickupSVG

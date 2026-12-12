@@ -69,7 +69,7 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
   lightningIntensity?: number;
 }) {
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
-  const shadowOpacity = Number((0.78 - lStrength * 0.66).toFixed(2));
+  const shadowOpacity = Number((0.64 - lStrength * 0.54).toFixed(2));
   return (
     <div
       data-testid="ninja-ground-shadows-layer"
@@ -78,6 +78,9 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
     >
       <svg viewBox={`0 0 100 ${GARDEN_WORLD_H}`} preserveAspectRatio="none" className="w-full h-full pointer-events-none">
         <defs>
+          <filter id="ng-moon-soft" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur stdDeviation="0.55" />
+          </filter>
           {brazierPolygons.map(poly => (
             <radialGradient
               key={`ggrad-${poly.id}`}
@@ -108,7 +111,11 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
           <mask id="ng-ground-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
             <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
             {moonlightPointsStr && (
-              <polygon points={moonlightPointsStr} fill={lightningActive ? '#000000' : '#141414'} />
+              <polygon
+                points={moonlightPointsStr}
+                fill={lightningActive ? '#000000' : '#181a24'}
+                filter="url(#ng-moon-soft)"
+              />
             )}
             {sweepPointsStr && (
               <polygon points={sweepPointsStr} fill="url(#ng-g-sweep-grad)" />
