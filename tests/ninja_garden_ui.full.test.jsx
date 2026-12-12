@@ -426,6 +426,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       vi.advanceTimersByTime(100);
     });
     expect(screen.getByTestId('zen-cairn-complete')).toBeTruthy();
+    expect(screen.getByTestId('moon-gate-swirl-vortex')).toBeTruthy();
 
     // At ~1.15s: garden awakens in mystical light & all Tōrō lanterns ignite
     await act(async () => {

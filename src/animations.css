@@ -917,12 +917,50 @@
 }
 
 @keyframes gardenPortalSwirl {
-  0% { transform: rotate(0deg) scale(0.96); opacity: 0.76; }
+  0% { transform: rotate(0deg) scale(0.96); opacity: 0.78; }
   50% { transform: rotate(180deg) scale(1.04); opacity: 0.96; }
-  100% { transform: rotate(360deg) scale(0.96); opacity: 0.76; }
+  100% { transform: rotate(360deg) scale(0.96); opacity: 0.78; }
 }
 .animate-garden-portal-swirl {
   animation: gardenPortalSwirl 8s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 24s;
+  }
+}
+
+@keyframes gardenPortalVortexCW {
+  0% { transform: rotate(0deg) scale(0.97); }
+  50% { transform: rotate(180deg) scale(1.03); }
+  100% { transform: rotate(360deg) scale(0.97); }
+}
+.animate-garden-portal-vortex-cw {
+  animation: gardenPortalVortexCW 5.2s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 24s;
+  }
+}
+
+@keyframes gardenPortalVortexCCW {
+  0% { transform: rotate(0deg) scale(1.02); }
+  50% { transform: rotate(-180deg) scale(0.95); }
+  100% { transform: rotate(-360deg) scale(1.02); }
+}
+.animate-garden-portal-vortex-ccw {
+  animation: gardenPortalVortexCCW 7.4s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 28s;
+  }
+}
+
+@keyframes gardenPortalCorePulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.68; }
+  50% { transform: scale(1.14); opacity: 0.98; }
+}
+.animate-garden-portal-core {
+  animation: gardenPortalCorePulse 2.4s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 6s;
+  }
 }
 
 /* Prevailing East -> West diagonal drift aligned identically with rain slant */

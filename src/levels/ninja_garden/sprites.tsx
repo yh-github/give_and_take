@@ -110,12 +110,14 @@ export function ZenCairnSVG({
       {isComplete && (
         <div
           className={`absolute rounded-full pointer-events-none animate-garden-portal-swirl ${
-            mysticalAwakening ? 'inset-[-32%]' : 'inset-[-14%]'
+            mysticalAwakening ? 'inset-[-32%]' : 'inset-[-16%]'
           }`}
           style={{
             background: mysticalAwakening
-              ? 'radial-gradient(circle, rgba(103,232,249,0.88) 0%, rgba(45,212,191,0.48) 46%, rgba(253,224,71,0.22) 68%, transparent 80%)'
-              : 'radial-gradient(circle, rgba(34,211,238,0.52) 0%, rgba(99,102,241,0.24) 52%, transparent 74%)'
+              ? 'conic-gradient(from 0deg, rgba(103,232,249,0.75), rgba(45,212,191,0.18), rgba(253,224,71,0.45), rgba(56,189,248,0.18), rgba(103,232,249,0.75)), radial-gradient(circle, rgba(103,232,249,0.92) 0%, rgba(45,212,191,0.52) 48%, transparent 78%)'
+              : 'conic-gradient(from 0deg, rgba(34,211,238,0.55), rgba(99,102,241,0.12), rgba(56,189,248,0.42), rgba(99,102,241,0.12), rgba(34,211,238,0.55)), radial-gradient(circle, rgba(34,211,238,0.56) 0%, rgba(99,102,241,0.24) 52%, transparent 74%)',
+            WebkitMaskImage: 'radial-gradient(circle, black 34%, transparent 76%)',
+            maskImage: 'radial-gradient(circle, black 34%, transparent 76%)'
           }}
         />
       )}
@@ -132,6 +134,97 @@ export function ZenCairnSVG({
         }`}
         draggable={false}
       />
+
+      {isComplete && (
+        <div
+          data-testid="moon-gate-swirl-vortex"
+          aria-hidden="true"
+          className="absolute -translate-x-1/2 -translate-y-1/2 w-[54%] h-[53%] rounded-full overflow-hidden pointer-events-none mix-blend-screen"
+          style={{
+            left: '49.8%',
+            top: '46.9%',
+            zIndex: 18,
+            WebkitMaskImage: 'radial-gradient(circle, rgba(0,0,0,1) 42%, rgba(0,0,0,0.65) 62%, transparent 74%)',
+            maskImage: 'radial-gradient(circle, rgba(0,0,0,1) 42%, rgba(0,0,0,0.65) 62%, transparent 74%)'
+          }}
+        >
+          {/* Layer 1: rotating conic spirit mist */}
+          <div
+            className="absolute inset-[-12%] animate-garden-portal-vortex-ccw"
+            style={{
+              background: mysticalAwakening
+                ? 'conic-gradient(from 30deg, rgba(165,243,252,0.68), transparent 22%, rgba(253,224,71,0.42) 48%, transparent 74%, rgba(165,243,252,0.68))'
+                : 'conic-gradient(from 30deg, rgba(103,232,249,0.58), transparent 22%, rgba(129,140,248,0.42) 48%, transparent 74%, rgba(103,232,249,0.58))'
+            }}
+          />
+
+          {/* Layer 2: soft Gaussian-feathered clockwise spiral energy tendrils */}
+          <svg
+            viewBox="0 0 100 100"
+            className="absolute inset-0 w-full h-full animate-garden-portal-vortex-cw"
+            fill="none"
+          >
+            <defs>
+              <filter id="ng-portal-wisp-blur" x="-25%" y="-25%" width="150%" height="150%">
+                <feGaussianBlur stdDeviation="2.5" />
+              </filter>
+              <linearGradient id="ng-portal-arm-a" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#ecfeff" stopOpacity="0.82" />
+                <stop offset="55%" stopColor="#67e8f9" stopOpacity="0.48" />
+                <stop offset="100%" stopColor="#6366f1" stopOpacity="0" />
+              </linearGradient>
+              <linearGradient id="ng-portal-arm-b" x1="100%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#cffafe" stopOpacity="0.76" />
+                <stop offset="60%" stopColor="#22d3ee" stopOpacity="0.44" />
+                <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <g filter="url(#ng-portal-wisp-blur)">
+              <path
+                d="M50,50 C54,40 66,38 72,48 C78,60 66,78 48,78 C28,78 18,58 24,38 C29,22 45,14 62,16"
+                stroke="url(#ng-portal-arm-a)"
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M50,50 C46,60 34,62 28,52 C22,40 34,22 52,22 C72,22 82,42 76,62 C71,78 55,86 38,84"
+                stroke="url(#ng-portal-arm-b)"
+                strokeWidth="3.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M50,50 C60,52 64,62 56,69 C46,76 31,69 30,54"
+                stroke="rgba(224,242,254,0.62)"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </g>
+          </svg>
+
+          {/* Layer 3: counter-rotating starlight motes */}
+          <svg
+            viewBox="0 0 100 100"
+            className="absolute inset-0 w-full h-full animate-garden-portal-vortex-ccw"
+          >
+            <circle cx="32" cy="36" r="1.7" fill="#ecfeff" opacity="0.85" />
+            <circle cx="69" cy="33" r="1.4" fill="#67e8f9" opacity="0.78" />
+            <circle cx="67" cy="68" r="1.8" fill="#a5f3fc" opacity="0.85" />
+            <circle cx="34" cy="66" r="1.3" fill="#bae6fd" opacity="0.72" />
+            <circle cx="50" cy="23" r="1.2" fill="#e0f2fe" opacity="0.75" />
+            <circle cx="51" cy="77" r="1.2" fill="#7dd3fc" opacity="0.75" />
+          </svg>
+
+          {/* Layer 4: pulsing portal singularity core */}
+          <div
+            className="absolute inset-[28%] rounded-full animate-garden-portal-core"
+            style={{
+              background: mysticalAwakening
+                ? 'radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(165,243,252,0.72) 40%, transparent 74%)'
+                : 'radial-gradient(circle, rgba(236,254,255,0.82) 0%, rgba(103,232,249,0.52) 44%, transparent 74%)'
+            }}
+          />
+        </div>
+      )}
 
       {inspectedSection && !isComplete && (
         <div
