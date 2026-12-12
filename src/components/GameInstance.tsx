@@ -41,6 +41,7 @@ import {
 } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
 import {
+  clampCaveWaypointsToLightRadius,
   computeNavigationPath,
   computeWaypoints,
   findSegmentedRockBreachTarget,
@@ -4217,14 +4218,18 @@ export function GameInstance({
         }
       }
 
+      let hasCaveReveal = true;
       if (level.mechanics.isCaveType && polyPoints) {
         const testPt = { x: targetX, y: targetY * yScale };
-        const inLight =
+        const inCurrentLight =
           isPointInVisibilityPolygon(testPt, polyPoints) ||
           extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
-        if (!inLight) {
-          isValidClick = false;
-        }
+        const inExploredFog =
+          caveDarknessMode === 'fog' &&
+          exploredPolygonPointsList.some((pts) => (
+            pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts)
+          ));
+        hasCaveReveal = caveDarknessMode === 'revealed' || inCurrentLight || inExploredFog;
       }
 
       if (level.id === 'shipwreck_v2' && isInsideShipwreckV2Hull(targetX, targetY)) {
@@ -4266,7 +4271,7 @@ export function GameInstance({
           : null;
 
       let directPeekBreach = null;
-      if (!isValidClick && level.mechanics.isCaveType && puzzle) {
+      if ((!isValidClick || (level.mechanics.isCaveType && !hasCaveReveal)) && level.mechanics.isCaveType && puzzle) {
         const candidateBreach = resolveBreachClick();
         if (
           candidateBreach &&
@@ -4281,10 +4286,12 @@ export function GameInstance({
       const indicatorId = Date.now();
       const indicatorX = directPeekBreach ? directPeekBreach.peepPoint.x : effectiveTargetX;
       const indicatorY = directPeekBreach ? directPeekBreach.peepPoint.y : effectiveTargetY;
-      setClickIndicator({ x: indicatorX, y: indicatorY, isValid: isValidClick, id: indicatorId });
-      scheduleTimeout(() => {
-        setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
-      }, 750);
+      const showClickIndicator = (x: number, y: number, isValid: boolean) => {
+        setClickIndicator({ x, y, isValid, id: indicatorId });
+        scheduleTimeout(() => {
+          setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
+        }, 750);
+      };
       if (darkStepClamped) {
         setNinjaDarkStepCue({ x: effectiveTargetX, y: effectiveTargetY, id: indicatorId });
         scheduleTimeout(() => {
@@ -4292,9 +4299,13 @@ export function GameInstance({
         }, 950);
       }
 
-      if (!isValidClick) return;
+      if (!isValidClick) {
+        showClickIndicator(indicatorX, indicatorY, false);
+        return;
+      }
 
       if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current && isShipwreckAirPocketPos(level.id, effectiveTargetX, effectiveTargetY)) {
+        showClickIndicator(indicatorX, indicatorY, false);
         triggerAirPocketBlocked();
         return;
       }
@@ -4311,12 +4322,33 @@ export function GameInstance({
       const targetZone = inferTargetZone(level, effectiveTargetX, effectiveTargetY, currentZone);
 
       const startP = pathHistory[pathHistory.length - 1];
-      const newPath = directPeekBreach
+      let newPath = directPeekBreach
         ? directPeekBreach.path
         : navigateTo(effectiveTargetX, effectiveTargetY, targetZone, 3, false);
 
+      if (
+        newPath &&
+        newPath.length > 0 &&
+        level.mechanics.isCaveType &&
+        polyPoints &&
+        !hasCaveReveal &&
+        !directPeekBreach
+      ) {
+        const stepLimit = Math.max(18, activeTorchRadius * 0.9);
+        const clampedStep = clampCaveWaypointsToLightRadius(startP, newPath, stepLimit, yScale);
+        newPath = clampedStep.waypoints;
+        if (newPath.length > 0) {
+          const clampedEnd = newPath[newPath.length - 1];
+          effectiveTargetX = clampedEnd.x;
+          effectiveTargetY = clampedEnd.y;
+        }
+      }
+
       if (!newPath || newPath.length === 0) {
-        if (directPeekBreach) return; // Already centered in the peek spot
+        if (directPeekBreach) {
+          showClickIndicator(indicatorX, indicatorY, true);
+          return; // Already centered in the peek spot
+        }
         const blockedBreach = resolveBreachClick();
         if (blockedBreach) {
           setClickIndicator(
@@ -4325,6 +4357,9 @@ export function GameInstance({
               : null
           );
           if (blockedBreach.path.length > 0) {
+            scheduleTimeout(() => {
+              setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
+            }, 750);
             saveHistory();
             const completed = await walkWaypointsStepByStep(blockedBreach.path, startP, wasFullBeforeMove);
             if (!completed) return;
@@ -4336,10 +4371,17 @@ export function GameInstance({
           return;
         }
         if (level.mechanics.hasWalls || level.mechanics.isCaveType) {
-          setClickIndicator({ x: targetX, y: targetY, isValid: false, id: indicatorId });
+          showClickIndicator(targetX, targetY, false);
         }
         return;
       }
+
+      const finalDest = newPath[newPath.length - 1];
+      showClickIndicator(
+        directPeekBreach ? directPeekBreach.peepPoint.x : finalDest.x,
+        directPeekBreach ? directPeekBreach.peepPoint.y : finalDest.y,
+        true
+      );
 
       saveHistory();
 

@@ -9,6 +9,11 @@ import {
   computeVisibleEntitiesSet
 } from '../src/logic/visibility.js';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
+import {
+  clampCaveWaypointsToLightRadius,
+  computeNavigationPath
+} from '../src/logic/navigation.js';
+import { DEEP_CAVE_HERO_RADIUS } from '../src/constants.js';
 import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
 import {
   UNDERGROUND_PRESETS,
@@ -271,5 +276,131 @@ describe('Visibility & Raycasting Regression Suite', () => {
     const poly = getVisibilityPolygon({ x: 50, y: 30 }, segs, 45, 2.5);
     expect(isPointInVisibilityPolygon({ x: 50, y: outerTop + 0.5 }, poly)).toBe(true);
     expect(isPointInVisibilityPolygon({ x: 50, y: outerBot + 5 }, poly)).toBe(false);
+  });
+
+  it('escapes tight cave corridor pockets via reduced-clearance fallback and nudges wall-lip clicks without crossing rock barriers', () => {
+    // Narrow 4.8-unit L-bend neck (x=47.6..52.4) forces A* (blocked line-of-sight by pillar).
+    // Primary radius=3.0 cannot pass a 4.8u neck (< 2*3.0), while tight fallback (1.65) navigates cleanly.
+    const leftWall = [
+      { x: 0, y: 0 },
+      { x: 15, y: 0 },
+      { x: 15, y: 120 },
+      { x: 0, y: 120 }
+    ];
+    const centerPillar = [
+      { x: 15, y: 30 },
+      { x: 47.6, y: 30 },
+      { x: 47.6, y: 55 },
+      { x: 15, y: 55 }
+    ];
+    const rightWall = [
+      { x: 52.4, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 120 },
+      { x: 52.4, y: 120 }
+    ];
+    const geometry = {
+      worldWidth: 100,
+      worldHeight: 120,
+      wallPolylines: [
+        { points: leftWall, closed: true },
+        { points: centerPillar, closed: true, isPillar: true },
+        { points: rightWall, closed: true }
+      ],
+      obstaclePolygons: [leftWall, centerPillar, rightWall]
+    };
+    const rockBarrier = {
+      id: 'rock_gate',
+      isGatekeeper: true,
+      gateType: 'rock',
+      isSegmentedRock: true,
+      orientation: 'horizontal',
+      segmentCount: 3,
+      brokenSegments: [],
+      x: 34,
+      y: 95,
+      zone: 1,
+      collarBounds: { orientation: 'horizontal', xLeft: 15, xRight: 52.4, yTop: 93, yBottom: 97 }
+    };
+    const segs = getProceduralObstacleSegments([rockBarrier], geometry, []);
+
+    const primaryBlocked = findGlobalPath(
+      { x: 25, y: 20 },
+      { x: 50, y: 70 },
+      segs,
+      { width: 100, height: 120 },
+      geometry.obstaclePolygons,
+      2.5,
+      { radius: DEEP_CAVE_HERO_RADIUS, cornerClearance: 1.5 }
+    );
+    expect(primaryBlocked).toEqual([]);
+
+    const tightPath = computeNavigationPath({
+      lastPos: { x: 25, y: 20, zone: 1 },
+      targetX: 50,
+      targetY: 70,
+      targetZone: 1,
+      isCaveType: true,
+      useIsotropic: true,
+      worldWidth: 100,
+      worldHeight: 120,
+      yScale: 1,
+      obstacleSegments: segs,
+      obstaclePolygons: geometry.obstaclePolygons
+    });
+    expect(tightPath.length).toBeGreaterThan(0);
+    expect(tightPath[tightPath.length - 1].y).toBeCloseTo(70, 1);
+
+    // Slight finger tap 2.4u inside right wall polygon nudges safely back into corridor (x <= 52.4)
+    const wallLipNudge = computeNavigationPath({
+      lastPos: { x: 50, y: 70, zone: 1 },
+      targetX: 54.8,
+      targetY: 72,
+      targetZone: 1,
+      isCaveType: true,
+      useIsotropic: true,
+      worldWidth: 100,
+      worldHeight: 120,
+      yScale: 1,
+      obstacleSegments: segs,
+      obstaclePolygons: geometry.obstaclePolygons
+    });
+    expect(wallLipNudge.length).toBeGreaterThan(0);
+    expect(wallLipNudge[wallLipNudge.length - 1].x).toBeLessThanOrEqual(52.4);
+
+    // Tapping a wall lip across the undefeated rock barrier must STILL be rejected
+    const acrossBarrierBlocked = computeNavigationPath({
+      lastPos: { x: 50, y: 70, zone: 1 },
+      targetX: 54.0,
+      targetY: 108,
+      targetZone: 1,
+      isCaveType: true,
+      useIsotropic: true,
+      worldWidth: 100,
+      worldHeight: 120,
+      yScale: 1,
+      obstacleSegments: segs,
+      obstaclePolygons: geometry.obstaclePolygons
+    });
+    expect(acrossBarrierBlocked).toEqual([]);
+  });
+
+  it('clamps multi-waypoint cave paths to torch step budget while preserving earlier corner waypoints', () => {
+    const startPos = { x: 20, y: 20 };
+    const wps = [
+      { x: 40, y: 20, depth: 3, zone: 1 }, // +20u
+      { x: 40, y: 80, depth: 3, zone: 1 }  // +60u
+    ];
+    const clamped = clampCaveWaypointsToLightRadius(startPos, wps, 45, 1);
+    expect(clamped.clamped).toBe(true);
+    expect(clamped.waypoints).toHaveLength(2);
+    expect(clamped.waypoints[0]).toEqual({ x: 40, y: 20, depth: 3, zone: 1 });
+    expect(clamped.waypoints[1].x).toBe(40);
+    expect(clamped.waypoints[1].y).toBeCloseTo(45, 5); // 20 + 25 = 45
+
+    // Scaled y-axis (underground yScale=2.5) measures scaled visibility distance accurately
+    const scaled = clampCaveWaypointsToLightRadius(startPos, [{ x: 20, y: 40, depth: 3, zone: 1 }], 25, 2.5);
+    expect(scaled.clamped).toBe(true);
+    expect(scaled.waypoints[0].y).toBeCloseTo(30, 5); // dy=10 -> dy*2.5=25
   });
 });

@@ -876,5 +876,126 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
       fireEvent.click(undoBtn);
       expect(brazierBtn.getAttribute('data-lit')).toBe('false');
     });
+
+    it('lets the player walk along dark and shadowed corridors in Expert darkness mode up to the torch step budget while still blocking undefeated barriers', async () => {
+      vi.useFakeTimers();
+      try {
+        const dividerPillar = [
+          { x: 40, y: 45 },
+          { x: 60, y: 45 },
+          { x: 60, y: 65 },
+          { x: 40, y: 65 }
+        ];
+        const darkCorridorPuzzle = {
+          levelId: 'deep_cave',
+          goalEntityId: 'vault_treasure',
+          startItems: ['crystal'],
+          solution: [],
+          geometry: {
+            worldWidth: 100,
+            worldHeight: 192,
+            campPos: { x: 25, y: 20 },
+            torchRadius: 40,
+            wallPolylines: [
+              { points: [{ x: 5, y: 5 }, { x: 95, y: 5 }, { x: 95, y: 187 }, { x: 5, y: 187 }], closed: true },
+              { points: dividerPillar, closed: true, isPillar: true }
+            ],
+            obstaclePolygons: [dividerPillar],
+            braziers: []
+          },
+          puzzleEntities: [
+            {
+              id: 'rock_gate_bottom',
+              isGatekeeper: true,
+              gateType: 'rock',
+              isSegmentedRock: true,
+              orientation: 'horizontal',
+              segmentCount: 3,
+              brokenSegments: [],
+              x: 50,
+              y: 120,
+              zone: 1,
+              unlocksZones: [2],
+              requires: ['pickaxe'],
+              reqType: 'AND',
+              collarBounds: { orientation: 'horizontal', xLeft: 5, xRight: 95, yTop: 117, yBottom: 123 }
+            },
+            {
+              id: 'vault_treasure',
+              isGoal: true,
+              requires: ['crystal'],
+              reqType: 'AND',
+              reward: null,
+              zone: 2,
+              x: 50,
+              y: 165
+            }
+          ]
+        };
+
+        render(
+          <GameInstance
+            level={LEVEL_REGISTRY.deep_cave}
+            targetSteps={DEEP_CAVE_PRESETS.expert.targetSteps}
+            numDiggers={0}
+            deepCaveSettings={DEEP_CAVE_PRESETS.expert}
+            savedState={{
+              levelId: 'deep_cave',
+              targetSteps: DEEP_CAVE_PRESETS.expert.targetSteps,
+              numDiggers: 0,
+              settings: { ...DEEP_CAVE_PRESETS.expert },
+              generatorVersion: DEEP_CAVE_GENERATOR_VERSION,
+              inventory: ['crystal'],
+              unlockedZones: [1],
+              defeated: [],
+              pathHistory: [{ x: 25, y: 20, zone: 1 }],
+              puzzle: darkCorridorPuzzle
+            }}
+            onGenerateNew={vi.fn()}
+            onLoadState={vi.fn()}
+            lang="en"
+            setLang={vi.fn()}
+          />
+        );
+
+        const heroEl = screen.getByTestId('hero-bob-wrapper').parentElement;
+        const innerMap = heroEl.parentElement;
+        vi.spyOn(innerMap, 'getBoundingClientRect').mockReturnValue({
+          left: 0,
+          top: 0,
+          width: 400,
+          height: 768,
+          right: 400,
+          bottom: 768
+        });
+
+        const initialTopPct = parseFloat(heroEl.style.top);
+
+        // 1. Click dark corridor floor well beyond torchRadius=40 (x=25%, y=100/192=52.08%)
+        await act(async () => {
+          fireEvent.click(innerMap, { clientX: 100, clientY: 400 });
+        });
+        await act(async () => {
+          vi.advanceTimersByTime(1500);
+        });
+
+        const movedTopPct = parseFloat(heroEl.style.top);
+        const movedWorldY = (movedTopPct / 100) * 192;
+        expect(movedTopPct).toBeGreaterThan(initialTopPct + 8);
+        // Must stop within torch step budget (~0.9 * 40..48 = <= ~45 units from y=20)
+        expect(movedWorldY).toBeLessThanOrEqual(70);
+
+        // 2. Clicking across undefeated rock_gate_bottom (y=155 -> ~80.7% of 192) must remain blocked
+        await act(async () => {
+          fireEvent.click(innerMap, { clientX: 200, clientY: 620 });
+        });
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+        expect(parseFloat(heroEl.style.top)).toBeCloseTo(movedTopPct, 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

@@ -196,6 +196,125 @@ export function resolveCaveNavigationConfig(
   return { res, pathOpts, pathBounds: { width: worldWidth, height: worldHeight } };
 }
 
+function getTightCavePathConfig(
+  useIsotropic: boolean,
+  worldHeight: number,
+  res: number,
+  pathOpts: PathfindingOptions
+): { tightRes: number; tightOpts: PathfindingOptions } {
+  const isCompact2DWorld = !useIsotropic && worldHeight <= 120;
+  const tightRes = useIsotropic ? Math.min(res, 2.0) : res;
+  const tightOpts: PathfindingOptions = {
+    ...pathOpts,
+    radius: useIsotropic ? Math.min(pathOpts.radius ?? DEEP_CAVE_HERO_RADIUS, 1.65) : (isCompact2DWorld ? 1.0 : 1.35),
+    cornerClearance: useIsotropic ? Math.min(pathOpts.cornerClearance ?? 1.5, 0.85) : (isCompact2DWorld ? 0.5 : 0.7)
+  };
+  return { tightRes, tightOpts };
+}
+
+function findPathWithTightFallback(
+  startPt: Point2D,
+  goalPt: Point2D,
+  obstacleSegments: readonly ObstacleSegment[],
+  pathBounds: { width: number; height: number },
+  obstaclePolygons: readonly (readonly Point2D[])[],
+  res: number,
+  pathOpts: PathfindingOptions,
+  tightRes: number,
+  tightOpts: PathfindingOptions
+): Point2D[] {
+  const primary = findGlobalPath(startPt, goalPt, obstacleSegments, pathBounds, obstaclePolygons, res, pathOpts);
+  if (primary.length > 0) return primary;
+  return findGlobalPath(startPt, goalPt, obstacleSegments, pathBounds, obstaclePolygons, tightRes, tightOpts);
+}
+
+function nudgeGoalOffWallLip(
+  startPt: Point2D,
+  goalPt: Point2D,
+  obstacleSegments: readonly ObstacleSegment[],
+  pathBounds: { width: number; height: number },
+  obstaclePolygons: readonly (readonly Point2D[])[],
+  res: number,
+  pathOpts: PathfindingOptions,
+  tightRes: number,
+  tightOpts: PathfindingOptions
+): Point2D[] {
+  if (obstaclePolygons.length === 0) return [];
+  const dx = startPt.x - goalPt.x;
+  const dy = startPt.y - goalPt.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 2.2) return [];
+
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const goalInPoly = obstaclePolygons.some(poly => isPointInPolygon(goalPt, poly));
+  const blockingSegs = goalInPoly ? obstacleSegments.filter(s => s.isRock) : obstacleSegments;
+  const stepDistances = goalInPoly ? [2.0, 3.8, 6.0] : [2.0];
+
+  for (const d of stepDistances) {
+    if (d >= dist - 0.5) continue;
+    const cand: Point2D = { x: goalPt.x + ux * d, y: goalPt.y + uy * d };
+    if (obstaclePolygons.some(poly => isPointInPolygon(cand, poly))) continue;
+    if (blockingSegs.length > 0 && checkCollision(cand, goalPt, blockingSegs)) continue;
+    const nudgedPath = findPathWithTightFallback(
+      startPt,
+      cand,
+      obstacleSegments,
+      pathBounds,
+      obstaclePolygons,
+      res,
+      pathOpts,
+      tightRes,
+      tightOpts
+    );
+    if (nudgedPath.length > 0) return nudgedPath;
+  }
+
+  return [];
+}
+
+/**
+ * Clamp a sequence of world-space waypoints to a maximum cumulative distance
+ * measured in visibility-scaled space `(x, y * yScale)`.
+ */
+export function clampCaveWaypointsToLightRadius(
+  startPos: Point2D,
+  waypoints: readonly Waypoint[],
+  maxScaledDist: number,
+  yScale: number
+): { waypoints: Waypoint[]; clamped: boolean } {
+  if (waypoints.length === 0 || maxScaledDist <= 0) {
+    return { waypoints: [], clamped: waypoints.length > 0 };
+  }
+
+  const out: Waypoint[] = [];
+  let prev: Point2D = { x: startPos.x, y: startPos.y };
+  let remaining = maxScaledDist;
+
+  for (const wp of waypoints) {
+    const dx = wp.x - prev.x;
+    const dyScaled = (wp.y - prev.y) * yScale;
+    const segLen = Math.hypot(dx, dyScaled);
+    if (segLen <= remaining + 1e-6) {
+      out.push(wp);
+      remaining = Math.max(0, remaining - segLen);
+      prev = { x: wp.x, y: wp.y };
+    } else {
+      const ratio = segLen > 1e-6 ? remaining / segLen : 0;
+      if (ratio > 1e-4) {
+        out.push({
+          ...wp,
+          x: prev.x + dx * ratio,
+          y: prev.y + (wp.y - prev.y) * ratio
+        });
+      }
+      return { waypoints: out, clamped: true };
+    }
+  }
+
+  return { waypoints: out, clamped: false };
+}
+
 export interface SegmentedRockBreachTarget {
   rock: PuzzleEntity;
   segmentIndex: number;
@@ -435,6 +554,7 @@ export const computeNavigationPath = ({
 
   if (isCaveType && lastPos) {
     const { res, pathOpts, pathBounds } = resolveCaveNavigationConfig(useIsotropic, worldWidth, worldHeight);
+    const { tightRes, tightOpts } = getTightCavePathConfig(useIsotropic, worldHeight, res, pathOpts);
     const startPt: Point2D = { x: lastPos.x, y: lastPos.y * yScale };
     let finalTargetX = targetX;
     let finalTargetY = targetY;
@@ -509,6 +629,30 @@ export const computeNavigationPath = ({
         );
       }
 
+      if (rawPath.length === 0) {
+        rawPath = findGlobalPath(
+          startPt,
+          { x: finalTargetX, y: finalTargetY * yScale },
+          obstacleSegments,
+          pathBounds,
+          obstaclePolygons,
+          tightRes,
+          tightOpts
+        );
+      }
+
+      if (rawPath.length === 0 && altTargetX !== null && altTargetY !== null) {
+        rawPath = findGlobalPath(
+          startPt,
+          { x: altTargetX, y: altTargetY * yScale },
+          obstacleSegments,
+          pathBounds,
+          obstaclePolygons,
+          tightRes,
+          tightOpts
+        );
+      }
+
       if (rawPath.length > 0) {
         return mapPathToWaypoints(rawPath, yScale, depth, targetZone);
       }
@@ -534,27 +678,32 @@ export const computeNavigationPath = ({
       }
     }
 
-    let rawPath = findGlobalPath(
+    const goalPt: Point2D = { x: finalTargetX, y: finalTargetY * yScale };
+    let rawPath = findPathWithTightFallback(
       startPt,
-      { x: finalTargetX, y: finalTargetY * yScale },
+      goalPt,
       obstacleSegments,
       pathBounds,
       obstaclePolygons,
       res,
-      pathOpts
+      pathOpts,
+      tightRes,
+      tightOpts
     );
 
     // If the naive straight-line backoff landed inside a wall/obstacle, path directly
     // to the entity and back off along the final unobstructed approach segment instead.
     if (rawPath.length === 0 && appliedStopOffset > 0) {
-      const directPath = findGlobalPath(
+      const directPath = findPathWithTightFallback(
         startPt,
         { x: targetX, y: targetY * yScale },
         obstacleSegments,
         pathBounds,
         obstaclePolygons,
         res,
-        pathOpts
+        pathOpts,
+        tightRes,
+        tightOpts
       );
       if (directPath.length > 0) {
         const lastIdx = directPath.length - 1;
@@ -577,6 +726,20 @@ export const computeNavigationPath = ({
         }
         rawPath = directPath;
       }
+    }
+
+    if (rawPath.length === 0 && !isInteract) {
+      rawPath = nudgeGoalOffWallLip(
+        startPt,
+        goalPt,
+        obstacleSegments,
+        pathBounds,
+        obstaclePolygons,
+        res,
+        pathOpts,
+        tightRes,
+        tightOpts
+      );
     }
 
     return mapPathToWaypoints(rawPath, yScale, depth, targetZone);
