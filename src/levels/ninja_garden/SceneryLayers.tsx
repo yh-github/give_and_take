@@ -50,9 +50,9 @@ export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLay
   windIntensity?: number;
   mysticalAwakening?: boolean;
 }) {
-  const windAmp = Number((0.68 + Math.max(0, Math.min(1.2, windIntensity)) * 0.48).toFixed(2));
+  const windAmp = Number((0.78 + Math.max(0, Math.min(1.2, windIntensity)) * 0.44).toFixed(2));
   return (
-    <div className="contents" style={{ ['--wind-amp' as string]: String(windAmp) }}>
+    <div className="absolute inset-0 pointer-events-none" style={{ ['--wind-amp' as string]: String(windAmp) }}>
       {GARDEN_PROPS.map(prop => (
         <div
           key={prop.id}
@@ -303,19 +303,30 @@ export const TempleGongLayer = React.memo(function TempleGongLayer({
   return (
     <>
       <div
-        className="absolute transform -translate-x-1/2 -translate-y-[74%] pointer-events-none"
+        className="absolute pointer-events-none"
         style={{
           left: `${TEMPLE_GONG_POS.x}%`,
           top: `${TEMPLE_GONG_POS.y}%`,
+          transform: 'translate3d(-50%, -74%, 0)',
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden',
           zIndex: gardenYToZ(TEMPLE_GONG_POS.y)
         }}
       >
+        <div
+          aria-hidden="true"
+          className="absolute left-[14%] right-[14%] -bottom-[3%] h-[18%] rounded-full bg-slate-950/55 blur-[2px] pointer-events-none"
+        />
         <img
           src="./sprites/temple_gong.png"
           alt="Temple Gong"
-          className={`w-[12.6cqw] h-[12.6cqw] object-contain select-none drop-shadow-lg ${
+          className={`relative w-[12.6cqw] h-[12.6cqw] object-contain select-none ${
             bellRippleActive ? 'animate-garden-gong-swing' : ''
           }`}
+          style={{
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden'
+          }}
           draggable={false}
         />
       </div>
@@ -344,12 +355,16 @@ export const TempleGongLayer = React.memo(function TempleGongLayer({
           e.stopPropagation();
           onRingGong?.(e);
         }}
-        className={`absolute transform -translate-x-1/2 -translate-y-[74%] w-[12.6cqw] h-[12.6cqw] bg-transparent border-0 p-0 focus:outline-none ${
+        className={`absolute w-[12.6cqw] h-[12.6cqw] bg-transparent border-0 p-0 focus:outline-none ${
           bellCoolingDown ? 'cursor-not-allowed' : 'cursor-pointer'
         }`}
         style={{
           left: `${TEMPLE_GONG_POS.x}%`,
           top: `${TEMPLE_GONG_POS.y}%`,
+          transform: 'translate3d(-50%, -74%, 0)',
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden',
+          WebkitTapHighlightColor: 'transparent',
           zIndex: 188
         }}
       />

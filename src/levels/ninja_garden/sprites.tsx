@@ -741,16 +741,15 @@ export function LowCoverPropSVG({
           style={{ clipPath: 'inset(84% 0 0 0)' }}
           draggable={false}
         />
-        <div
-          className="absolute inset-0 animate-garden-wind-sway"
-          style={{ animationDelay: `${waveDelaySec}s`, clipPath: 'inset(0 0 14% 0)' }}
-        >
-          <img
-            src="./sprites/pond_reeds.png"
-            alt="Pond Reeds"
-            className="w-full h-full object-contain select-none"
-            draggable={false}
-          />
+        <div className="absolute inset-0" style={{ clipPath: 'inset(-35% -35% 14% -35%)' }}>
+          <div className="w-full h-full animate-garden-wind-sway" style={{ animationDelay: `${waveDelaySec}s` }}>
+            <img
+              src="./sprites/pond_reeds.png"
+              alt="Pond Reeds"
+              className="w-full h-full object-contain select-none"
+              draggable={false}
+            />
+          </div>
         </div>
       </div>
     );
@@ -811,16 +810,15 @@ export function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
           draggable={false}
         />
         {/* Swaying upper stems/plumes flexing from ground line */}
-        <div
-          className={`absolute inset-0 ${swayClass}`}
-          style={{ animationDelay: `${organicDelaySec}s`, clipPath: `inset(0 0 ${100 - split - 2}% 0)` }}
-        >
-          <img
-            src={asset.src}
-            alt={asset.alt}
-            className="w-full h-full object-contain select-none"
-            draggable={false}
-          />
+        <div className="absolute inset-0" style={{ clipPath: `inset(-35% -35% ${100 - split - 2}% -35%)` }}>
+          <div className={`w-full h-full ${swayClass}`} style={{ animationDelay: `${organicDelaySec}s` }}>
+            <img
+              src={asset.src}
+              alt={asset.alt}
+              className="w-full h-full object-contain select-none"
+              draggable={false}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -873,11 +871,10 @@ export function PropImage({
           {renderTreeImages()}
         </div>
         {/* Upper branches & blossom canopy flex organically in the wind */}
-        <div
-          className="absolute inset-0 animate-garden-tree-sway"
-          style={{ animationDelay: `${swayDelaySec}s`, clipPath: 'inset(0 0 40% 0)' }}
-        >
-          {renderTreeImages()}
+        <div className="absolute inset-0" style={{ clipPath: 'inset(-28% -28% 40% -28%)' }}>
+          <div className="w-full h-full animate-garden-tree-sway" style={{ animationDelay: `${swayDelaySec}s` }}>
+            {renderTreeImages()}
+          </div>
         </div>
       </div>
     );

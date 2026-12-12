@@ -802,61 +802,54 @@
 /* === Ninja Stone Garden: Synchronized East -> West Prevailing Wind Wave === */
 @keyframes gardenWindSway {
   0%, 100% {
-    transform: rotate(calc(-1.8deg * var(--wind-amp, 1))) skewX(calc(-0.8deg * var(--wind-amp, 1)));
+    transform: rotate(calc(3.4deg * var(--wind-amp, 1))) skewX(calc(-1.8deg * var(--wind-amp, 1)));
   }
-  26% {
-    transform: rotate(calc(-2.8deg * var(--wind-amp, 1))) skewX(calc(-1.4deg * var(--wind-amp, 1)));
-  }
-  48% {
-    transform: rotate(calc(-7.5deg * var(--wind-amp, 1))) skewX(calc(-4.2deg * var(--wind-amp, 1)));
+  28% {
+    transform: rotate(calc(-4.2deg * var(--wind-amp, 1))) skewX(calc(2.4deg * var(--wind-amp, 1)));
   }
   56% {
-    transform: rotate(calc(-5.2deg * var(--wind-amp, 1))) skewX(calc(-2.6deg * var(--wind-amp, 1)));
+    transform: rotate(calc(-9.2deg * var(--wind-amp, 1))) skewX(calc(4.8deg * var(--wind-amp, 1)));
   }
-  64% {
-    transform: rotate(calc(-8.4deg * var(--wind-amp, 1))) skewX(calc(-4.6deg * var(--wind-amp, 1)));
-  }
-  80% {
-    transform: rotate(calc(0.9deg * var(--wind-amp, 1))) skewX(calc(0.4deg * var(--wind-amp, 1)));
+  78% {
+    transform: rotate(calc(-2.4deg * var(--wind-amp, 1))) skewX(calc(1.2deg * var(--wind-amp, 1)));
   }
 }
 .animate-garden-wind-sway {
   transform-origin: 50% 86%;
-  animation: gardenWindSway 12s ease-in-out infinite;
+  will-change: transform;
+  animation: gardenWindSway 4.4s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
-    animation-duration: 36s;
+    animation-duration: 10s;
   }
 }
 
 @keyframes gardenTreeSway {
-  0%, 100% { transform: rotate(calc(-0.6deg * var(--wind-amp, 1))) skewX(calc(-0.5deg * var(--wind-amp, 1))); }
-  26% { transform: rotate(calc(-1.1deg * var(--wind-amp, 1))) skewX(calc(-1.0deg * var(--wind-amp, 1))); }
-  48% { transform: rotate(calc(-2.8deg * var(--wind-amp, 1))) skewX(calc(-2.4deg * var(--wind-amp, 1))); }
-  56% { transform: rotate(calc(-1.9deg * var(--wind-amp, 1))) skewX(calc(-1.5deg * var(--wind-amp, 1))); }
-  64% { transform: rotate(calc(-3.2deg * var(--wind-amp, 1))) skewX(calc(-2.8deg * var(--wind-amp, 1))); }
-  82% { transform: rotate(calc(0.5deg * var(--wind-amp, 1))) skewX(calc(0.4deg * var(--wind-amp, 1))); }
+  0%, 100% { transform: rotate(calc(1.8deg * var(--wind-amp, 1))) skewX(calc(-1.0deg * var(--wind-amp, 1))); }
+  32% { transform: rotate(calc(-2.4deg * var(--wind-amp, 1))) skewX(calc(1.4deg * var(--wind-amp, 1))); }
+  62% { transform: rotate(calc(-4.6deg * var(--wind-amp, 1))) skewX(calc(2.6deg * var(--wind-amp, 1))); }
+  84% { transform: rotate(calc(-1.2deg * var(--wind-amp, 1))) skewX(calc(0.6deg * var(--wind-amp, 1))); }
 }
 .animate-garden-tree-sway {
   transform-origin: 50% 58%;
-  animation: gardenTreeSway 12s ease-in-out infinite;
+  will-change: transform;
+  animation: gardenTreeSway 5.4s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
-    animation-duration: 36s;
+    animation-duration: 12s;
   }
 }
 
 @keyframes gardenBushRustle {
-  0%, 100% { transform: scale(1, 1) skewX(0deg); }
-  28% { transform: scale(1.01, 0.99) skewX(calc(-1.2deg * var(--wind-amp, 1))); }
-  48% { transform: scale(1.03, 0.97) skewX(calc(-3.8deg * var(--wind-amp, 1))); }
-  55% { transform: scale(0.99, 1.01) skewX(calc(-1.6deg * var(--wind-amp, 1))); }
-  63% { transform: scale(1.035, 0.965) skewX(calc(-4.4deg * var(--wind-amp, 1))); }
-  74% { transform: scale(0.99, 1.01) skewX(calc(0.9deg * var(--wind-amp, 1))); }
+  0%, 100% { transform: scale(1, 1) skewX(calc(-2.2deg * var(--wind-amp, 1))); }
+  32% { transform: scale(1.03, 0.97) skewX(calc(3.4deg * var(--wind-amp, 1))); }
+  62% { transform: scale(1.045, 0.96) skewX(calc(5.2deg * var(--wind-amp, 1))); }
+  84% { transform: scale(0.99, 1.01) skewX(calc(-1.4deg * var(--wind-amp, 1))); }
 }
 .animate-garden-bush-rustle {
   transform-origin: 50% 90%;
-  animation: gardenBushRustle 12s ease-in-out infinite;
+  will-change: transform;
+  animation: gardenBushRustle 3.8s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
-    animation-duration: 36s;
+    animation-duration: 10s;
   }
 }
 
@@ -876,32 +869,24 @@
 
 @keyframes gardenGustRustle {
   0%, 100% {
-    transform: rotate(calc(-2.2deg * var(--wind-amp, 1))) skewX(calc(-1.2deg * var(--wind-amp, 1)));
+    transform: rotate(calc(4.4deg * var(--wind-amp, 1))) skewX(calc(-2.4deg * var(--wind-amp, 1)));
   }
   26% {
-    transform: rotate(calc(-3.4deg * var(--wind-amp, 1))) skewX(calc(-1.8deg * var(--wind-amp, 1)));
+    transform: rotate(calc(-5.6deg * var(--wind-amp, 1))) skewX(calc(3.2deg * var(--wind-amp, 1)));
   }
-  47% {
-    transform: rotate(calc(-10.5deg * var(--wind-amp, 1))) skewX(calc(-5.5deg * var(--wind-amp, 1)));
+  52% {
+    transform: rotate(calc(-12.8deg * var(--wind-amp, 1))) skewX(calc(6.4deg * var(--wind-amp, 1)));
   }
-  54% {
-    transform: rotate(calc(-7.2deg * var(--wind-amp, 1))) skewX(calc(-3.6deg * var(--wind-amp, 1)));
-  }
-  62% {
-    transform: rotate(calc(-11.4deg * var(--wind-amp, 1))) skewX(calc(-6.0deg * var(--wind-amp, 1)));
-  }
-  70% {
-    transform: rotate(calc(-6.4deg * var(--wind-amp, 1))) skewX(calc(-3.2deg * var(--wind-amp, 1)));
-  }
-  82% {
-    transform: rotate(calc(1.2deg * var(--wind-amp, 1))) skewX(calc(0.6deg * var(--wind-amp, 1)));
+  74% {
+    transform: rotate(calc(-6.2deg * var(--wind-amp, 1))) skewX(calc(3.2deg * var(--wind-amp, 1)));
   }
 }
 .animate-garden-gust-rustle {
   transform-origin: 50% 86%;
-  animation: gardenGustRustle 12s ease-in-out infinite;
+  will-change: transform;
+  animation: gardenGustRustle 4.1s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
-    animation-duration: 36s;
+    animation-duration: 10s;
   }
 }
 
@@ -910,9 +895,11 @@
   100% { transform: translate3d(-30px, 160px, 0); }
 }
 .animate-garden-rain-tile {
-  animation: gardenRainTile 0.55s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
+  animation: gardenRainTile 0.72s linear infinite;
   @media (prefers-reduced-motion: reduce) {
-    animation-duration: 1.6s;
+    animation-duration: 1.8s;
   }
 }
 

@@ -1747,11 +1747,21 @@ export function GameInstance({
 
     const advance = (idx: number) => {
       if (walkSessionRef.current !== sessionId || idx >= waypoints.length) return;
-      const dur = durations[idx] || 320;
+      const dur = durations[idx] || 460;
+      const hasMore = idx + 1 < waypoints.length;
+      if (waypoints.length > 1) {
+        setIsMidMultiWaypoint(hasMore);
+      } else {
+        setIsMidMultiWaypoint(false);
+      }
       setMoveDurationMs(dur);
       setPathHistory(prev => [...prev, waypoints[idx]]);
-      if (idx + 1 < waypoints.length) {
+      if (hasMore) {
         scheduleTimeout(() => advance(idx + 1), dur);
+      } else {
+        scheduleTimeout(() => {
+          if (walkSessionRef.current === sessionId) setIsMidMultiWaypoint(false);
+        }, dur);
       }
     };
     advance(0);
@@ -5672,7 +5682,13 @@ export function GameInstance({
     return `${vpX.toFixed(1)}% ${vpY.toFixed(1)}%`;
   };
 
-  const playerTransition = (attachedEntityId || isDrowningAscending) ? 'transition-none' : isMidMultiWaypoint ? 'ease-linear' : 'ease-out';
+  const playerTransition = (attachedEntityId || isDrowningAscending)
+    ? 'transition-none'
+    : isMidMultiWaypoint
+      ? 'ease-linear'
+      : level.id === 'ninja_garden'
+        ? 'ease-in-out'
+        : 'ease-out';
   const playerTransitionDuration = (attachedEntityId || isDrowningAscending) ? '0ms' : `${moveDurationMs}ms`;
 
   let playerVisualX = drowningFloatPos ? drowningFloatPos.x : displayPlayerPos.x;

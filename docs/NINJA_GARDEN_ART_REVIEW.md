@@ -70,9 +70,9 @@ Plant life consists of **4 Sakura trees** (`GARDEN_PROPS`), **3 Pond Reed clumps
 All wind CSS keyframes live in [animations.css](file:///home/yoavh/code/antigravity/give_and_take/src/animations.css) (`--wind-amp` scaled by `settings.windIntensity` from `0.4` on Easy to `1.0` on Expert):
 
 1. **Root-Anchored Split Layering (No Cardboard Seesawing):**
-   - **Tall/Bladed Plants (`pampas`, `bamboo`, `fern`, `reeds`):** Split via `clip-path` into a **static base mound** (`inset(84%..86% 0 0 0)`) and **swaying upper stems/fronds** (`inset(0 0 12%..14% 0)`) pivoting at `transform-origin: 50% 86%` (`animate-garden-wind-sway` / `animate-garden-gust-rustle`).
-   - **Sakura Trees (`sakura`):** Lower trunk & roots stay grounded (`inset(56% 0 0 0)`), while the upper branch & blossom crown (`inset(0 0 40% 0)`) flexes gently (`animate-garden-tree-sway`, `transform-origin: 50% 58%`).
-   - **Garden Shrubs (`bush`):** Low-amplitude compression/shear rustle (`animate-garden-bush-rustle`) anchored at `50% 90%`.
+   - **Tall/Bladed Plants (`pampas`, `bamboo`, `fern`, `reeds`):** Split via `clip-path` on outer static wrappers into a **static base mound** (`inset(84%..86% 0 0 0)`) and an unclipped inner **swaying upper stems/fronds** layer (`animate-garden-wind-sway` `4.4s` / `animate-garden-gust-rustle` `4.1s`, pivoting at `transform-origin: 50% 86%` with reinforcing rotation + shear).
+   - **Sakura Trees (`sakura`):** Lower trunk & roots stay grounded (`inset(56% 0 0 0)`), while the upper branch & blossom crown flexes smoothly inside an outer `inset(-28% -28% 40% -28%)` crop (`animate-garden-tree-sway` `5.4s`, `transform-origin: 50% 58%`).
+   - **Garden Shrubs (`bush`):** Responsive shear/compression rustle (`animate-garden-bush-rustle` `3.8s`) anchored at `50% 90%`.
 2. **Coherent Wind Wave + Organic Stagger:**
    - `computeGardenWindDelaySec(x, y)` drives a unified East → West gust wave across all terraces, with slight per-plant `phaseSec` stagger in `WindFoliageSVG` so neighboring plants rustle organically rather than in lockstep.
 3. **Atmospheric Distraction Layer (`DriftingLeavesLayer`):**

@@ -398,7 +398,7 @@ export function computeGardenWalkDurationMs(
   screens: number = GARDEN_SCREENS
 ): number {
   const scaledDist = Math.hypot(to.x - from.x, (to.y - from.y) * screens);
-  return Math.min(1800, Math.max(320, Math.round(scaledDist * 18)));
+  return Math.min(1800, Math.max(480, Math.round(scaledDist * 32)));
 }
 
 /**
@@ -440,13 +440,13 @@ export function computeGardenWaypointDurations(
   const raw = waypoints.map((wp, idx) => {
     const prev = idx === 0 ? start : waypoints[idx - 1];
     const dist = Math.hypot(wp.x - prev.x, (wp.y - prev.y) * screens);
-    return Math.max(120, Math.round(dist * 12));
+    return Math.max(240, Math.round(dist * 32));
   });
   const total = raw.reduce((a, b) => a + b, 0);
-  const maxTotal = 950;
+  const maxTotal = 1750;
   if (total <= maxTotal) return raw;
   const scale = maxTotal / total;
-  return raw.map(d => Math.max(110, Math.round(d * scale)));
+  return raw.map(d => Math.max(180, Math.round(d * scale)));
 }
 
 function truncatePathToScaledDistance(
