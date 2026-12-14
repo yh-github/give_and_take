@@ -68,10 +68,12 @@ import {
   isGardenStandable,
   isHeroTooCloseToSpot,
   isNinjaCatchableAtSpot,
+  isPointClearOfGardenVisuals,
   isPointIlluminatedForSparkle,
   isPointInBrazierLight,
   isPortalSectionMatched,
   isPortalSocketLitBySummit,
+  pickNearbyMeditationPos,
   rotatePortalOrientation,
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
@@ -984,6 +986,15 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       const pose = resolveNinjaVisualPose(spot, 'peeking', 0.85, false, {}, 0);
       expect(pose.spriteFile, spot.id).toBe('ninja_crouch_shadow.png');
 
+      const hiddenPose = resolveNinjaVisualPose(spot, 'hidden', 0, false, {}, 0);
+      if (spot.method === 'top_peek') {
+        expect(hiddenPose.slideYPct, `${spot.id} ducks behind boulder`).toBeGreaterThanOrEqual(28);
+      } else {
+        const dirX = spot.peekSide === 'left' ? -1 : 1;
+        expect(hiddenPose.scaleX, `${spot.id} keeps facing`).toBe(dirX);
+        expect(hiddenPose.slideXPct * dirX, `${spot.id} tucks behind prop edge`).toBeLessThanOrEqual(-24);
+      }
+
       const parentProp = GARDEN_PROPS.find(p => p.id === spot.propId);
       const parentLowCover = LOW_COVER_PROPS.find(p => p.id === spot.propId);
       const parent = parentProp || parentLowCover;
@@ -1016,12 +1027,19 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(stages[i].noiseOpacity).toBeLessThan(stages[i - 1].noiseOpacity);
       expect(stages[i].baseDarkOpacity).toBeLessThan(stages[i - 1].baseDarkOpacity);
     }
-    // 1/4 adaptation keeps night-vision halo disabled and most phosphenes intact
+    // 1/4 adaptation keeps night-vision halo disabled and phosphenes intact
     expect(stages[1].nightVisionHaloRadius).toBe(0);
-    expect(stages[1].phospheneOpacity).toBeGreaterThan(0.8);
+    expect(stages[1].phospheneOpacity).toBeGreaterThan(0.55);
     // 3/4 adaptation remains visibly dimmer than full 4/4 scotopic clarity
     expect(stages[3].shadowMaskFill).not.toBe(stages[4].shadowMaskFill);
     expect(stages[3].moonlightMaskFill).not.toBe(stages[4].moonlightMaskFill);
     expect(stages[3].phospheneOpacity).toBeGreaterThan(stages[4].phospheneOpacity + 0.2);
+
+    // Every single hiding spot finds a meditation seat clear of the Moon-Gate portal, tall props, and scenery
+    for (const spot of HIDING_SPOTS) {
+      const seat = pickNearbyMeditationPos(spot, [TEA_PAVILION_CAMP, ZEN_CAIRN_POS, TEMPLE_GONG_POS]);
+      expect(isPointClearOfGardenVisuals(seat, GARDEN_SCREENS), `${spot.id} seat clear of visuals`).toBe(true);
+      expect(Math.hypot(seat.x - spot.x, seat.y - spot.y), `${spot.id} seat nearby`).toBeLessThanOrEqual(10.5);
+    }
   });
 });

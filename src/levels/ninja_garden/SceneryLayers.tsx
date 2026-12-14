@@ -105,6 +105,7 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
   spookedSpotId,
   spookReason,
   mysticalAwakening = false,
+  onMoveToBrazier,
   onToggleBrazier
 }: {
   litBraziers: readonly string[];
@@ -112,11 +113,13 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
   mysticalAwakening?: boolean;
+  onMoveToBrazier?: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
   onToggleBrazier: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
 }) {
   const [holdState, setHoldState] = useState<{ id: string; progress: number; isLit: boolean } | null>(null);
   const [quickTapHintId, setQuickTapHintId] = useState<string | null>(null);
   const holdRef = useRef<{ brazier: GardenBrazierSpec; timerId: number; startedAt: number; completed: boolean } | null>(null);
+  const skipNextClickIdRef = useRef<string | null>(null);
 
   const clearActiveHold = () => {
     if (holdRef.current) {
@@ -153,6 +156,7 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
       const progress = Math.min(1, elapsed / LANTERN_HOLD_TOGGLE_MS);
       if (progress >= 1 && !ref.completed) {
         ref.completed = true;
+        skipNextClickIdRef.current = brazier.id;
         window.clearInterval(ref.timerId);
         holdRef.current = null;
         setHoldState(null);
@@ -165,13 +169,15 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
     holdRef.current = { brazier, timerId, startedAt, completed: false };
   };
 
-  const endHold = (brazierId: string, e: PointerEvent<HTMLButtonElement>) => {
+  const endHold = (brazier: GardenBrazierSpec, e: PointerEvent<HTMLButtonElement>, isRelease: boolean) => {
     e.stopPropagation();
     const ref = holdRef.current;
-    if (ref && ref.brazier.id === brazierId && !ref.completed) {
-      setQuickTapHintId(brazierId);
+    if (isRelease && ref && ref.brazier.id === brazier.id && !ref.completed) {
+      skipNextClickIdRef.current = brazier.id;
+      onMoveToBrazier?.(brazier, e as unknown as MouseEvent);
+      setQuickTapHintId(brazier.id);
       window.setTimeout(() => {
-        setQuickTapHintId(prev => (prev === brazierId ? null : prev));
+        setQuickTapHintId(prev => (prev === brazier.id ? null : prev));
       }, 650);
     }
     clearActiveHold();
@@ -233,14 +239,20 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
               data-holding={activeHold ? 'true' : 'false'}
               aria-label={brazier.name}
               onPointerDown={(e) => startHold(brazier, isLit, e)}
-              onPointerUp={(e) => endHold(brazier.id, e)}
-              onPointerLeave={(e) => endHold(brazier.id, e)}
-              onPointerCancel={(e) => endHold(brazier.id, e)}
+              onPointerUp={(e) => endHold(brazier, e, true)}
+              onPointerLeave={(e) => endHold(brazier, e, false)}
+              onPointerCancel={(e) => endHold(brazier, e, false)}
               onClick={(e) => {
                 e.stopPropagation();
-                // Allow keyboard Enter/Space (`detail === 0`) while keeping pointer clicks hold-gated (`10C`)
+                if (skipNextClickIdRef.current === brazier.id) {
+                  skipNextClickIdRef.current = null;
+                  return;
+                }
+                // Keyboard Enter/Space (`detail === 0`) toggles; pointer clicks move Hero without switching (`10C`)
                 if (e.detail === 0) {
                   onToggleBrazier(brazier, e);
+                } else {
+                  onMoveToBrazier?.(brazier, e);
                 }
               }}
               className="absolute transform -translate-x-1/2 -translate-y-[74%] w-[10.8cqw] h-[12.2cqw] cursor-pointer bg-transparent border-0 p-0 focus:outline-none touch-none"

@@ -107,7 +107,7 @@ Separate the system into three clean layers so **anchoring math never depends on
    - Used by all three call sites in `components.tsx` (buffaloes, ninjas, critters) — replacing direct `<SharedEyeSlitsSVG>` calls.
    - Looks up `EYE_ANCHORS[spriteFile]`; if missing or `enabled === false`, returns `null`.
    - Computes `projectContainRect(spec.nativeWidth, spec.nativeHeight, boxWidthCqw, boxHeightCqw)`.
-   - Renders one `<svg viewBox="0 0 ${nativeWidth} ${nativeHeight}" className="absolute pointer-events-none overflow-visible" style={{ left: `${leftPct}%`, top: `${topPct}%`, width: `${widthPct}%`, height: `${heightPct}%` }}>` and delegates the inner SVG nodes to `EYE_STYLE_RENDERERS[eyeStyle](projectedEyes, spec, state)`.
+   - Renders one `<svg viewBox="0 0 ${nativeWidth} ${nativeHeight}" className="absolute pointer-events-none overflow-visible" style={ { left: `${leftPct}%`, top: `${topPct}%`, width: `${widthPct}%`, height: `${heightPct}%` } }>` and delegates the inner SVG nodes to `EYE_STYLE_RENDERERS[eyeStyle](projectedEyes, spec, state)`.
 3. **Clean up `pose.ts`, `sprites.tsx`, and `components.tsx`**:
    - Strip `eyeLeftPct`, `eyeTopPct`, `eyeAngleDeg`, `eyeWidthCqw`, `eyeProfile` out of `NinjaVisualPose` in `pose.ts` (expose `spriteFile` + numeric `spriteSizeCqw` alongside `spriteSize`).
    - Unify critter frame box sizes via a shared `CRITTER_FRAME_SPECS` map used by both `CritterSpriteSVG` and `NinjaGardenOverlay` (fixing the `frog_leap` box mismatch).

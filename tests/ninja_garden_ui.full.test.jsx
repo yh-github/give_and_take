@@ -85,18 +85,31 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(screen.getByTestId('moon-gate-exit-badge').textContent).toContain('Exit');
     expect(screen.getByTestId('zen-cairn-progressive').querySelectorAll('[data-testid^="portal-section-"]').length).toBe(2);
 
-    // Quick click on a Tōrō lantern does NOT accidentally toggle (`Option 10C`), while holding >= 420ms DOES toggle
+    // Quick click on a Tōrō lantern moves the Hero there WITHOUT switching it, while holding >= 420ms DOES toggle on arrival
+    const heroTokenBeforeBrazier = screen.getByTestId('hero-bob-wrapper').parentElement;
+    const brazierMoveStartLeft = heroTokenBeforeBrazier.style.left;
+    const brazierMoveStartTop = heroTokenBeforeBrazier.style.top;
     const eastGateToro = screen.getByTestId('garden-brazier-toro_gate_east');
     expect(eastGateToro.getAttribute('data-lit')).toBe('false');
     await act(async () => {
       fireEvent.pointerDown(eastGateToro, { button: 0, pointerType: 'mouse' });
       vi.advanceTimersByTime(100);
       fireEvent.pointerUp(eastGateToro, { button: 0, pointerType: 'mouse' });
-      vi.advanceTimersByTime(40);
+      vi.advanceTimersByTime(1600);
     });
     expect(eastGateToro.getAttribute('data-lit')).toBe('false');
-    await holdToggleLantern(eastGateToro, { expectDeferWhileWalking: true });
+    expect(
+      heroTokenBeforeBrazier.style.left !== brazierMoveStartLeft ||
+      heroTokenBeforeBrazier.style.top !== brazierMoveStartTop
+    ).toBe(true);
+    await holdToggleLantern(eastGateToro, { expectDeferWhileWalking: false });
     expect(eastGateToro.getAttribute('data-lit')).toBe('true');
+
+    // Also verify hold-while-far defers toggle until walk arrival on another lantern
+    const westPondToro = screen.getByTestId('garden-brazier-toro_pond_west');
+    expect(westPondToro.getAttribute('data-lit')).toBe('false');
+    await holdToggleLantern(westPondToro, { expectDeferWhileWalking: true });
+    expect(westPondToro.getAttribute('data-lit')).toBe('true');
 
     // Clicking a critter commits & moves the hero up to it, startling only on arrival
     const heroToken = screen.getByTestId('hero-bob-wrapper').parentElement;

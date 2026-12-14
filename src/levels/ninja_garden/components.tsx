@@ -167,6 +167,7 @@ export interface NinjaGardenOverlayProps {
   onCatchNinja: (ninja: PuzzleEntity, spot: HidingSpotSpec, e: MouseEvent) => void;
   onAcceptSurrender: (e: MouseEvent) => void;
   onClickCritter: (critter: NinjaCritterState, e: MouseEvent) => void;
+  onMoveToBrazier?: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
   onToggleBrazier: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
   onRingGong?: (e: MouseEvent) => void;
 }
@@ -207,6 +208,7 @@ export function NinjaGardenOverlay({
   onCatchNinja,
   onAcceptSurrender,
   onClickCritter,
+  onMoveToBrazier,
   onToggleBrazier,
   onRingGong
 }: NinjaGardenOverlayProps) {
@@ -375,6 +377,7 @@ export function NinjaGardenOverlay({
         spookedSpotId={spookedSpotId}
         spookReason={spookReason}
         mysticalAwakening={mysticalAwakening}
+        onMoveToBrazier={onMoveToBrazier}
         onToggleBrazier={onToggleBrazier}
       />
 
@@ -546,13 +549,16 @@ export function NinjaGardenOverlay({
         const isSpotClickable = isVisiblyExposed || peekPhase.state === 'ducked';
 
         const combinedNinjaFilter = pose.imgFilter;
+        const ninjaMotionTransition = isVisiblyExposed
+          ? 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease-out'
+          : 'transform 300ms cubic-bezier(0.4, 0, 0.2, 1), opacity 110ms ease-in 210ms';
 
         return (
           <React.Fragment key={ninja.id}>
             <div
               data-testid={`hidden-ninja-visual-${ninja.id}`}
               data-ninja-state={peekPhase.state}
-              className={`absolute pointer-events-none transition-[transform,opacity] duration-200 ease-out ${
+              className={`absolute pointer-events-none ${
                 isHinted ? 'ring-2 ring-amber-400 rounded-full animate-pulse' : ''
               }`}
               style={{
@@ -562,6 +568,7 @@ export function NinjaGardenOverlay({
                 height: pose.spriteSize,
                 opacity: pose.bodyOpacity,
                 transform: boxTransform,
+                transition: ninjaMotionTransition,
                 zIndex: zIdx
               }}
             >
@@ -575,13 +582,14 @@ export function NinjaGardenOverlay({
             </div>
 
             <div
-              className="absolute pointer-events-none transition-[transform,opacity] duration-200 ease-out"
+              className="absolute pointer-events-none"
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
                 width: pose.spriteSize,
                 height: pose.spriteSize,
                 transform: overlayBoxTransform,
+                transition: ninjaMotionTransition,
                 zIndex: 204
               }}
             >

@@ -580,6 +580,7 @@ export function GameInstance({
   const activeDigTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const managedTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const walkSessionRef = useRef(0);
+  const ninjaWalkTargetRef = useRef<{ pt: Point2D; arrivalAt: number; sessionId: number } | null>(null);
 
   const scheduleTimeout = useCallback((fn: () => void, delayMs: number) => {
     const id = setTimeout(() => {
@@ -602,6 +603,7 @@ export function GameInstance({
       drowningRafRef.current = 0;
     }
     walkSessionRef.current += 1;
+    ninjaWalkTargetRef.current = null;
     setIsMidMultiWaypoint(false);
     setIsNinjaHeroWalking(false);
   }, []);
@@ -1802,15 +1804,34 @@ export function GameInstance({
     const waypoints: Waypoint[] = nav;
     const finalPt = waypoints[waypoints.length - 1];
     const distToFinal = Math.hypot(finalPt.x - startPos.x, (finalPt.y - startPos.y) * GARDEN_SCREENS);
+    const activeWalk = ninjaWalkTargetRef.current;
     if (distToFinal <= 3.0) {
+      const remainingMs =
+        activeWalk &&
+        activeWalk.sessionId === walkSessionRef.current &&
+        Math.hypot(activeWalk.pt.x - finalPt.x, (activeWalk.pt.y - finalPt.y) * GARDEN_SCREENS) <= 3.5
+          ? activeWalk.arrivalAt - Date.now()
+          : 0;
+      if (remainingMs > 40) {
+        const sid = activeWalk!.sessionId;
+        scheduleTimeout(() => {
+          if (walkSessionRef.current === sid) {
+            onArrive?.(finalPt);
+          }
+        }, remainingMs);
+        return activeWalk!.pt;
+      }
       walkSessionRef.current += 1;
+      ninjaWalkTargetRef.current = null;
       setIsMidMultiWaypoint(false);
       setIsMultiWaypointWalk(false);
       onArrive?.(startPos);
       return { x: startPos.x, y: startPos.y, depth: 3, zone };
     }
     const durations = computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS);
+    const totalDuration = durations.reduce((sum, d) => sum + (d || 360), 0);
     const sessionId = ++walkSessionRef.current;
+    ninjaWalkTargetRef.current = { pt: finalPt, arrivalAt: Date.now() + totalDuration, sessionId };
     setIsMultiWaypointWalk(waypoints.length > 1);
     setIsNinjaHeroWalking(true);
 
@@ -1830,6 +1851,7 @@ export function GameInstance({
       } else {
         scheduleTimeout(() => {
           if (walkSessionRef.current === sessionId) {
+            ninjaWalkTargetRef.current = null;
             setIsMidMultiWaypoint(false);
             setIsMultiWaypointWalk(false);
             setIsNinjaHeroWalking(false);
@@ -4018,6 +4040,16 @@ export function GameInstance({
     }, SWEEP_DURATION_MS);
   };
 
+  const handleMoveToGardenBrazier = (brazier: GardenBrazierSpec, _e: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
+    saveHistory();
+    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone, (arrivedPt) => {
+      const currentBraziers = stateRefs.current.litBraziers;
+      updateGardenAdaptationAt(arrivedPt, currentBraziers, lastPos, currentBraziers);
+    });
+  };
+
   const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
@@ -5803,6 +5835,7 @@ export function GameInstance({
     onCatchNinja: handleCatchGardenNinja,
     onAcceptSurrender: handleAcceptNinjaOffer,
     onClickCritter: handleClickGardenCritter,
+    onMoveToBrazier: handleMoveToGardenBrazier,
     onToggleBrazier: handleToggleGardenBrazier,
     onRingGong: handleRingGardenGong
   });
@@ -5810,12 +5843,14 @@ export function GameInstance({
     onCatchNinja: handleCatchGardenNinja,
     onAcceptSurrender: handleAcceptNinjaOffer,
     onClickCritter: handleClickGardenCritter,
+    onMoveToBrazier: handleMoveToGardenBrazier,
     onToggleBrazier: handleToggleGardenBrazier,
     onRingGong: handleRingGardenGong
   };
   const stableCatchNinja = useCallback((n: PuzzleEntity, s: HidingSpotSpec, e: MouseEvent) => ninjaHandlersRef.current.onCatchNinja(n, s, e), []);
   const stableAcceptSurrender = useCallback((e: MouseEvent) => ninjaHandlersRef.current.onAcceptSurrender(e), []);
   const stableClickCritter = useCallback((c: NinjaCritterState, e: MouseEvent) => ninjaHandlersRef.current.onClickCritter(c, e), []);
+  const stableMoveToBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onMoveToBrazier(b, e), []);
   const stableToggleBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onToggleBrazier(b, e), []);
   const stableRingGong = useCallback(() => ninjaHandlersRef.current.onRingGong(), []);
   const ninjaHeroTransitionEasing = isMidMultiWaypoint
@@ -5862,6 +5897,7 @@ export function GameInstance({
       onCatchNinja: stableCatchNinja,
       onAcceptSurrender: stableAcceptSurrender,
       onClickCritter: stableClickCritter,
+      onMoveToBrazier: stableMoveToBrazier,
       onToggleBrazier: stableToggleBrazier,
       onRingGong: stableRingGong
     };
@@ -5902,6 +5938,7 @@ export function GameInstance({
     stableCatchNinja,
     stableAcceptSurrender,
     stableClickCritter,
+    stableMoveToBrazier,
     stableToggleBrazier,
     stableRingGong
   ]);

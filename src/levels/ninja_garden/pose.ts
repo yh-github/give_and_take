@@ -64,6 +64,31 @@ function buildGroundShadowFilter(ctx?: NinjaPoseLightContext): string {
   return `brightness(0.06) saturate(0.22) contrast(1.28) drop-shadow(0 1px 4px rgba(2,6,23,0.92))${warmRim}`;
 }
 
+function getHiddenCoverTransform(spot: HidingSpotSpec): {
+  slideXPct: number;
+  slideYPct: number;
+  scaleX: number;
+  spriteFile: string;
+} {
+  const dirX = spot.peekSide === 'left' ? -1 : 1;
+  if (spot.method === 'top_peek') {
+    return { slideXPct: 0, slideYPct: 34, scaleX: 1, spriteFile: 'ninja_crouch_shadow.png' };
+  }
+  if (spot.method === 'edge_peek') {
+    return { slideXPct: -dirX * 34, slideYPct: 0, scaleX: dirX, spriteFile: 'ninja_crouch_shadow.png' };
+  }
+  if (spot.method === 'pond_reed') {
+    return { slideXPct: 0, slideYPct: 28, scaleX: dirX, spriteFile: 'ninja_crouch_shadow.png' };
+  }
+  if (spot.method === 'canopy_perch') {
+    return { slideXPct: -dirX * 16, slideYPct: -24, scaleX: dirX, spriteFile: 'ninja_canopy_perch.png' };
+  }
+  if (spot.method === 'buffalo_herd') {
+    return { slideXPct: -dirX * 14, slideYPct: 22, scaleX: dirX, spriteFile: 'ninja_crouch_shadow.png' };
+  }
+  return { slideXPct: 0, slideYPct: 14, scaleX: dirX, spriteFile: 'ninja_crouch_shadow.png' };
+}
+
 /**
  * Computes sprite variant, peek offset, shadow/light interaction filter, and container sizing.
  */
@@ -103,25 +128,34 @@ export function resolveNinjaVisualPose(
     };
   }
 
+  const scaleVar = 0.96 + (ninjaIndex % 3) * 0.03;
+
   if (peekState === 'ducked' || peekState === 'hidden') {
-    const spriteFile = 'ninja_crouch_shadow.png';
+    const hiddenPose = getHiddenCoverTransform(spot);
+    const hiddenBaseSize =
+      spot.method === 'top_peek' || spot.method === 'edge_peek'
+        ? 9.8
+        : spot.method === 'canopy_perch' || spot.method === 'ground_shadow'
+          ? 8.8
+          : 8.6;
+    const spriteSizeCqw = Number((hiddenBaseSize * scaleVar).toFixed(2));
     return {
-      spriteSrc: `./sprites/${spriteFile}`,
-      spriteFile,
+      spriteSrc: `./sprites/${hiddenPose.spriteFile}`,
+      spriteFile: hiddenPose.spriteFile,
       bodyOpacity: 0,
-      imgFilter: 'none',
+      imgFilter: spot.kind === 'shadow' ? buildGroundShadowFilter(lightCtx) : buildCoverShadowFilter(lightCtx, 0.95),
       rotationDeg: 0,
-      slideXPct: 0,
-      slideYPct: 0,
-      spriteSizeCqw: 9.4,
-      spriteSize: '9.4cqw'
+      scaleX: hiddenPose.scaleX,
+      slideXPct: hiddenPose.slideXPct,
+      slideYPct: hiddenPose.slideYPct,
+      spriteSizeCqw,
+      spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
   }
 
-  const slideOut = 0.35 + 0.65 * peekProgress;
+  const t = Math.max(0, Math.min(1, peekProgress));
   // Subtle organic breathing/head-tilt micro-motion while peeking
-  const microTilt = Math.round((peekProgress - 0.5) * 3.5);
-  const scaleVar = 0.96 + (ninjaIndex % 3) * 0.03;
+  const microTilt = Math.round((t - 0.5) * 3.5);
 
   if (spot.method === 'edge_peek') {
     const dirX = spot.peekSide === 'left' ? -1 : 1;
@@ -133,7 +167,7 @@ export function resolveNinjaVisualPose(
       imgFilter: buildCoverShadowFilter(lightCtx, 1.0),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
-      slideXPct: Number((dirX * (-16 + 22 * slideOut)).toFixed(2)),
+      slideXPct: Number((dirX * (-28 + 34 * t)).toFixed(2)),
       slideYPct: 0,
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
@@ -149,7 +183,7 @@ export function resolveNinjaVisualPose(
       imgFilter: buildCoverShadowFilter(lightCtx, 0.98),
       rotationDeg: microTilt,
       slideXPct: 0,
-      slideYPct: Number((14 - 24 * slideOut).toFixed(2)),
+      slideYPct: Number((26 - 36 * t).toFixed(2)),
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
@@ -165,8 +199,8 @@ export function resolveNinjaVisualPose(
       imgFilter: buildCoverShadowFilter(lightCtx, 0.88),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
-      slideXPct: dirX * (6 * slideOut),
-      slideYPct: -10 * slideOut,
+      slideXPct: Number((dirX * (6 * t)).toFixed(2)),
+      slideYPct: Number((22 - 32 * t).toFixed(2)),
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
@@ -182,8 +216,8 @@ export function resolveNinjaVisualPose(
       imgFilter: buildCoverShadowFilter(lightCtx, 0.82),
       rotationDeg: dirX * (8 + microTilt),
       scaleX: dirX,
-      slideXPct: dirX * (10 * slideOut),
-      slideYPct: 4 * slideOut,
+      slideXPct: Number((dirX * (-12 + 22 * t)).toFixed(2)),
+      slideYPct: Number((-18 + 22 * t).toFixed(2)),
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
@@ -199,8 +233,8 @@ export function resolveNinjaVisualPose(
       imgFilter: buildCoverShadowFilter(lightCtx, 0.85),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
-      slideXPct: dirX * (8 * slideOut),
-      slideYPct: -6 * slideOut,
+      slideXPct: Number((dirX * (-10 + 18 * t)).toFixed(2)),
+      slideYPct: Number((16 - 22 * t).toFixed(2)),
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
@@ -217,7 +251,7 @@ export function resolveNinjaVisualPose(
     rotationDeg: dirX * (microTilt - 2),
     scaleX: dirX,
     slideXPct: 0,
-    slideYPct: -3 * slideOut,
+    slideYPct: Number((10 - 13 * t).toFixed(2)),
     spriteSizeCqw,
     spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
   };

@@ -11,11 +11,20 @@ import type {
 } from '../../types/index.ts';
 import {
   CRITTER_PERCHES,
+  FLOOR_PICKUP_SPOTS,
   GARDEN_BRAZIERS,
+  GARDEN_PROPS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  LOW_COVER_PROPS,
   MOONLIGHT_ORIGIN,
   MOONLIGHT_RADIUS,
+  SANCTUARY_SPECS,
+  TEA_PAVILION_CAMP,
+  TEMPLE_GONG_POS,
+  WATER_BUFFALO_HERD,
+  WIND_FOLIAGE,
+  ZEN_CAIRN_POS,
   getGardenTerraceAtPoint,
   getNinjaGardenMovementPolygons,
   getNinjaGardenMovementSegments,
@@ -318,7 +327,7 @@ export function getNinjaPeekPhase(
   }
   const peekElapsed = elapsedInCycle - hiddenDurationMs;
   const progress = Math.sin((peekElapsed / Math.max(1, peekDurationMs)) * Math.PI);
-  return { state: 'peeking', progress: Math.max(0.15, progress) };
+  return { state: 'peeking', progress: Math.max(0, progress) };
 }
 
 /**
@@ -686,6 +695,62 @@ export function clampGardenDarkStep(
  * Places a caught ninja's meditation mat on flat walkable terrace ground beside their hiding
  * spot (~4.5–9.8 units away), strictly avoiding retaining walls, stairs, boulders, and Koi Pond water.
  */
+/**
+ * Checks whether `pt` is completely clear of the visual rendered footprints of the Moon-Gate
+ * Portal (plus Exit badge), tall garden statues/trees/obelisks, boulders/reeds, shrines,
+ * gong, tea pavilion, Tōrō lanterns, buffalo herd, floor pickups, and wind foliage so caught
+ * ninjas never sit behind or under another visual object.
+ */
+export function isPointClearOfGardenVisuals(
+  pt: Point2D,
+  screens: number = GARDEN_SCREENS
+): boolean {
+  const sy = pt.y * screens;
+
+  // Moon-Gate Portal (20x20cqw centered at (50, 7.4)) + Exit badge right beneath it
+  if (pt.x >= 36.5 && pt.x <= 63.5 && pt.y >= 2.0 && pt.y <= 13.5) {
+    return false;
+  }
+
+  for (const prop of GARDEN_PROPS) {
+    const py = prop.y * screens;
+    if (
+      Math.abs(pt.x - prop.x) < prop.widthCqw * 0.34 + 2.2 &&
+      sy >= py - prop.heightCqw * 0.68 - 1.5 &&
+      sy <= py + prop.heightCqw * 0.18 + 1.5
+    ) {
+      return false;
+    }
+  }
+
+  for (const cover of LOW_COVER_PROPS) {
+    const cy = cover.y * screens;
+    if (Math.abs(pt.x - cover.x) < 6.8 && sy >= cy - 7.0 && sy <= cy + 3.6) {
+      return false;
+    }
+  }
+
+  for (const s of SANCTUARY_SPECS) {
+    if (Math.hypot(pt.x - s.x, sy - s.y * screens) < 8.5) return false;
+  }
+  if (Math.hypot(pt.x - TEMPLE_GONG_POS.x, sy - TEMPLE_GONG_POS.y * screens) < 8.0) return false;
+  if (Math.hypot(pt.x - TEA_PAVILION_CAMP.x, sy - TEA_PAVILION_CAMP.y * screens) < 9.5) return false;
+  for (const b of GARDEN_BRAZIERS) {
+    if (Math.hypot(pt.x - b.x, sy - b.y * screens) < 6.8) return false;
+  }
+  for (const b of WATER_BUFFALO_HERD) {
+    if (Math.hypot(pt.x - b.x, sy - b.y * screens) < 6.8) return false;
+  }
+  for (const p of FLOOR_PICKUP_SPOTS) {
+    if (Math.hypot(pt.x - p.x, sy - p.y * screens) < 5.6) return false;
+  }
+  for (const f of WIND_FOLIAGE) {
+    if (Math.hypot(pt.x - f.x, sy - f.y * screens) < 5.6) return false;
+  }
+
+  return true;
+}
+
 export function pickNearbyMeditationPos(
   spot: HidingSpotSpec,
   occupied: readonly Point2D[]
@@ -716,17 +781,22 @@ export function pickNearbyMeditationPos(
           { x: 0.0, y: 5.4 },
           { x: -5.0, y: 2.4 },
           { x: 7.5, y: 3.0 },
+          { x: 9.6, y: 1.4 },
+          { x: 9.8, y: 0.6 },
+          { x: 10.2, y: 1.2 },
+          { x: 10.0, y: 2.0 },
           { x: -4.5, y: 5.2 },
           { x: 6.0, y: -4.5 },
           { x: -5.5, y: -3.5 }
         ]
       : [
+          { x: -8.2, y: 1.4 },
+          { x: 8.2, y: 1.4 },
+          { x: -7.5, y: -1.0 },
+          { x: 7.5, y: -1.0 },
           { x: 0.0, y: 5.0 },
-          { x: 0.0, y: -5.2 },
           { x: -4.8, y: 3.2 },
           { x: 4.8, y: 3.2 },
-          { x: -4.5, y: -5.0 },
-          { x: 4.5, y: -5.0 },
           { x: -5.8, y: -1.6 },
           { x: 5.8, y: -1.6 },
           { x: 0.0, y: 7.5 },
@@ -745,6 +815,7 @@ export function pickNearbyMeditationPos(
     !isPointInBuffaloWallow(pt) &&
     isGardenStandable(pt, GARDEN_SCREENS) &&
     isWalkableGardenGround(pt, { allowStairs: false, checkProps: true }) &&
+    isPointClearOfGardenVisuals(pt, GARDEN_SCREENS) &&
     !occupied.some(o => Math.hypot(o.x - pt.x, (o.y - pt.y) * GARDEN_SCREENS) < minOccupiedDist);
 
   for (const off of candidateOffsets) {
@@ -752,11 +823,13 @@ export function pickNearbyMeditationPos(
     if (isValidSeat(pt, 6.5)) return pt;
   }
 
-  for (const rad of [5.8, 7.4, 9.0, 10.0]) {
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
-      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.65));
-      if (isValidSeat(pt, 6.0)) return pt;
+  for (const minDist of [6.5, 6.0]) {
+    for (const rad of [5.8, 7.4, 9.0, 9.8, 10.3]) {
+      for (let i = 0; i < 24; i++) {
+        const angle = (i / 24) * Math.PI * 2;
+        const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.65));
+        if (isValidSeat(pt, minDist) && Math.hypot(pt.x - spot.x, pt.y - spot.y) <= 10.45) return pt;
+      }
     }
   }
 
@@ -764,7 +837,7 @@ export function pickNearbyMeditationPos(
     for (let i = 0; i < 16; i++) {
       const angle = (i / 16) * Math.PI * 2;
       const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + (Math.sin(angle) * rad) / GARDEN_SCREENS);
-      if (isValidSeat(pt, 6.0)) return pt;
+      if (isValidSeat(pt, 6.5)) return pt;
     }
   }
 
@@ -779,7 +852,8 @@ export function pickNearbyMeditationPos(
         getGardenTerraceAtPoint(pt) === spot.terrace &&
         !isPointInBuffaloWallow(pt) &&
         isGardenStandable(pt, GARDEN_SCREENS) &&
-        isWalkableGardenGround(pt, { allowStairs: false, checkProps: true })
+        isWalkableGardenGround(pt, { allowStairs: false, checkProps: true }) &&
+        isPointClearOfGardenVisuals(pt, GARDEN_SCREENS)
       ) {
         const minD = occupied.reduce(
           (acc, o) => Math.min(acc, Math.hypot(o.x - pt.x, (o.y - pt.y) * GARDEN_SCREENS)),
