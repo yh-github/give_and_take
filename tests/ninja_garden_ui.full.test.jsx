@@ -5,13 +5,23 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
 
-async function holdToggleLantern(btn) {
+async function holdToggleLantern(btn, options = {}) {
+  const { expectDeferWhileWalking = false } = options;
+  const wasLit = btn.getAttribute('data-lit');
   await act(async () => {
     fireEvent.pointerDown(btn, { button: 0, pointerType: 'mouse' });
     vi.advanceTimersByTime(460);
     fireEvent.pointerUp(btn, { button: 0, pointerType: 'mouse' });
     vi.advanceTimersByTime(40);
   });
+  if (expectDeferWhileWalking) {
+    expect(btn.getAttribute('data-lit')).toBe(wasLit);
+  }
+  for (let i = 0; i < 10 && btn.getAttribute('data-lit') === wasLit; i++) {
+    await act(async () => {
+      vi.advanceTimersByTime(220);
+    });
+  }
 }
 
 describe('Ninja Stone Garden V4 UI Flow', () => {
@@ -85,10 +95,10 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       vi.advanceTimersByTime(40);
     });
     expect(eastGateToro.getAttribute('data-lit')).toBe('false');
-    await holdToggleLantern(eastGateToro);
+    await holdToggleLantern(eastGateToro, { expectDeferWhileWalking: true });
     expect(eastGateToro.getAttribute('data-lit')).toBe('true');
 
-    // Clicking a critter commits & moves the hero up to it
+    // Clicking a critter commits & moves the hero up to it, startling only on arrival
     const heroToken = screen.getByTestId('hero-bob-wrapper').parentElement;
     expect(heroToken).toBeTruthy();
     const heroBeforeLeft = heroToken.style.left;
@@ -97,7 +107,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(firstCritter).toBeTruthy();
     await act(async () => {
       fireEvent.click(firstCritter);
-      vi.advanceTimersByTime(100);
+      vi.advanceTimersByTime(1600);
     });
     expect(
       heroToken.style.left !== heroBeforeLeft || heroToken.style.top !== heroBeforeTop
@@ -233,11 +243,15 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     // Option 7A: even when scotopic, buffalo eyes stay dark when zero lanterns are lit!
     expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
 
-    // Ringing the physical Temple Gong triggers soundwave ripple (`ninja-bell-ripple`) and smoke scatter
+    // Ringing the physical Temple Gong walks to the gong first, then triggers soundwave ripple (`ninja-bell-ripple`) and smoke scatter
     const gongBtn = screen.getByTestId('garden-temple-gong');
     await act(async () => {
       fireEvent.click(gongBtn);
       vi.advanceTimersByTime(100);
+    });
+    expect(screen.queryByTestId('ninja-bell-ripple')).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1600);
     });
     expect(screen.getByTestId('ninja-bell-ripple')).toBeTruthy();
     expect(container.querySelector('[data-testid^="vanish-ghost-"]')).toBeTruthy();
@@ -259,7 +273,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
         if (btn.getAttribute('data-peek-state') === 'peeking') {
           await act(async () => {
             fireEvent.click(btn);
-            vi.advanceTimersByTime(520);
+            vi.advanceTimersByTime(2000);
           });
           expect(screen.getByTestId(`ninja-offer-trade-preview-${ninjaId}`)).toBeTruthy();
           await act(async () => {

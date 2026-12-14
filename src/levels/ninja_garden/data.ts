@@ -13,7 +13,6 @@ export type HidingMethod =
   | 'edge_peek'
   | 'top_peek'
   | 'canopy_perch'
-  | 'statue_mimic'
   | 'pond_reed'
   | 'ground_shadow'
   | 'buffalo_herd';
@@ -179,7 +178,7 @@ export const entities: EntityTemplate[] = [
 
 export const TEA_PAVILION_CAMP: Point2D = { x: 14, y: 90.7 };
 export const ZEN_CAIRN_POS: Point2D = { x: 50, y: 7.4 };
-export const TEMPLE_GONG_POS: Point2D = { x: 64.5, y: 46.5 };
+export const TEMPLE_GONG_POS: Point2D = { x: 60.5, y: 43.0 };
 
 export interface GardenRectBounds {
   id: string;
@@ -247,35 +246,42 @@ export const SANCTUARY_SPECS: readonly SanctuarySpec[] = [
   }
 ];
 
+export const BUFFALO_WALLOW_ELLIPSE = {
+  cx: 75.5,
+  cy: 50.4,
+  rx: 17.5,
+  ry: 4.1
+} as const;
+
 export const WATER_BUFFALO_HERD: readonly WaterBuffaloSpec[] = [
-  { id: 'buffalo_1', x: 65.5, y: 51.8, scaleX: 1, phaseOffsetMs: 0 },
-  { id: 'buffalo_2', x: 75.8, y: 49.6, scaleX: -1, phaseOffsetMs: 750 },
-  { id: 'buffalo_3', x: 85.2, y: 53.0, scaleX: -1, phaseOffsetMs: 1450 },
-  { id: 'buffalo_4', x: 74.2, y: 54.1, scaleX: 1, phaseOffsetMs: 2100 }
+  { id: 'buffalo_1', x: 66.0, y: 49.6, scaleX: 1, phaseOffsetMs: 0 },
+  { id: 'buffalo_2', x: 76.0, y: 48.0, scaleX: -1, phaseOffsetMs: 750 },
+  { id: 'buffalo_3', x: 84.8, y: 50.8, scaleX: -1, phaseOffsetMs: 1450 },
+  { id: 'buffalo_4', x: 74.5, y: 52.3, scaleX: 1, phaseOffsetMs: 2100 }
 ];
 
 export const FLOOR_PICKUP_SPOTS: readonly FloorPickupSpotSpec[] = [
   // Zone 1 — Lower Bamboo Terrace
   { id: 'pick_z1_shiny_sand', zone: 1, x: 58.0, y: 86.6, isShiny: true },
   { id: 'pick_z1_shiny_east', zone: 1, x: 75.5, y: 84.2, isShiny: true },
-  { id: 'pick_z1_shiny_west', zone: 1, x: 35.0, y: 69.6, isShiny: true },
-  { id: 'pick_z1_matte_pond', zone: 1, x: 21.5, y: 78.4, isShiny: false },
-  { id: 'pick_z1_matte_step', zone: 1, x: 48.0, y: 88.3, isShiny: false },
-  { id: 'pick_z1_matte_east', zone: 1, x: 89.0, y: 70.8, isShiny: false },
+  { id: 'pick_z1_shiny_west', zone: 1, x: 33.5, y: 72.6, isShiny: true },
+  { id: 'pick_z1_matte_pond', zone: 1, x: 18.5, y: 74.2, isShiny: false },
+  { id: 'pick_z1_matte_step', zone: 1, x: 52.5, y: 89.8, isShiny: false },
+  { id: 'pick_z1_matte_east', zone: 1, x: 86.0, y: 75.5, isShiny: false },
 
-  // Zone 2 — Koi Pond Bank & Buffalo Meadow
-  { id: 'pick_z2_shiny_w', zone: 2, x: 15.5, y: 49.5, isShiny: true },
+  // Zone 2 — Koi Pond Bank & Buffalo Marsh
+  { id: 'pick_z2_shiny_w', zone: 2, x: 23.5, y: 51.8, isShiny: true },
   { id: 'pick_z2_shiny_mid', zone: 2, x: 64.0, y: 38.1, isShiny: true },
-  { id: 'pick_z2_shiny_herd', zone: 2, x: 85.0, y: 53.6, isShiny: true },
+  { id: 'pick_z2_shiny_herd', zone: 2, x: 57.5, y: 38.8, isShiny: true },
   { id: 'pick_z2_matte_lily', zone: 2, x: 30.5, y: 49.4, isShiny: false },
-  { id: 'pick_z2_matte_reeds', zone: 2, x: 47.5, y: 46.8, isShiny: false },
-  { id: 'pick_z2_matte_grass', zone: 2, x: 56.5, y: 52.8, isShiny: false },
+  { id: 'pick_z2_matte_reeds', zone: 2, x: 43.0, y: 44.8, isShiny: false },
+  { id: 'pick_z2_matte_grass', zone: 2, x: 49.5, y: 54.0, isShiny: false },
 
   // Zone 3 — Moonlit Summit
   { id: 'pick_z3_shiny_w', zone: 3, x: 39.5, y: 12.2, isShiny: true },
   { id: 'pick_z3_shiny_e', zone: 3, x: 65.5, y: 12.2, isShiny: true },
   { id: 'pick_z3_matte_w', zone: 3, x: 18.5, y: 8.9, isShiny: false },
-  { id: 'pick_z3_matte_e', zone: 3, x: 81.5, y: 8.3, isShiny: false }
+  { id: 'pick_z3_matte_e', zone: 3, x: 83.5, y: 9.8, isShiny: false }
 ];
 
 export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
@@ -283,10 +289,10 @@ export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
   { id: 'toro_gate_east', name: 'East Courtyard Tōrō', kind: 'toro', terrace: 1, x: 77, y: 76.6, zone: 1, radius: 34 },
   { id: 'toro_pond_west', name: 'Koi Bank Tōrō', kind: 'toro', terrace: 2, x: 12.5, y: 49.2, zone: 2, radius: 34 },
   { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', kind: 'toro', terrace: 2, x: 52, y: 49.8, zone: 2, radius: 35 },
-  { id: 'toro_gallery_east', name: 'East Terrace Tōrō', kind: 'toro', terrace: 2, x: 81, y: 38.1, zone: 2, radius: 35 },
+  { id: 'toro_gallery_east', name: 'East Terrace Tōrō', kind: 'toro', terrace: 2, x: 80.0, y: 40.2, zone: 2, radius: 35 },
   { id: 'toro_stairs_top', name: 'Upper Landing Tōrō', kind: 'toro', terrace: 2, x: 35, y: 28.2, zone: 2, radius: 34 },
-  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', kind: 'toro', terrace: 3, x: 26, y: 13.6, zone: 3, radius: 34 },
-  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', kind: 'toro', terrace: 3, x: 74, y: 13.6, zone: 3, radius: 34 }
+  { id: 'toro_summit_west', name: 'West Obelisk Tōrō', kind: 'toro', terrace: 3, x: 22.5, y: 13.0, zone: 3, radius: 34 },
+  { id: 'toro_summit_east', name: 'East Obelisk Tōrō', kind: 'toro', terrace: 3, x: 77.5, y: 13.0, zone: 3, radius: 34 }
 ];
 
 export const DEFAULT_LIT_BRAZIERS: readonly string[] = [
@@ -454,7 +460,7 @@ export const GARDEN_PROPS: readonly GardenPropSpec[] = [
 export const LOW_COVER_PROPS: readonly LowCoverPropSpec[] = [
   { id: 'boulder_t3_center', kind: 'boulder', terrace: 3, x: 50, y: 15.6, blocker: { wCqw: 8.2, hCqw: 4.4, offsetYCqw: 0.2 } },
   { id: 'boulder_t2_bridge', kind: 'iwakura', terrace: 2, x: 64, y: 32.3, blocker: { wCqw: 8.2, hCqw: 4.8, offsetYCqw: 0.2 } },
-  { id: 'iwakura_t2_nw', kind: 'iwakura', terrace: 2, x: 10.5, y: 29.5, blocker: { wCqw: 7.0, hCqw: 4.6, offsetYCqw: 0.2 } },
+  { id: 'iwakura_t2_nw', kind: 'iwakura', terrace: 2, x: 10.5, y: 34.4, blocker: { wCqw: 7.0, hCqw: 4.6, offsetYCqw: 0.2 } },
   { id: 'reeds_t2_north', kind: 'reeds', terrace: 2, x: 42, y: 36.2 },
   { id: 'reeds_t2_south', kind: 'reeds', terrace: 2, x: 21, y: 45.2 },
   { id: 'boulder_t1_mid', kind: 'iwakura', terrace: 1, x: 67, y: 69.6, blocker: { wCqw: 8.2, hCqw: 4.8, offsetYCqw: 0.2 } },
@@ -584,6 +590,12 @@ export function isPointInGardenWallOrPond(pt: Point2D): boolean {
   return dx * dx + dy * dy <= 1.0;
 }
 
+export function isPointInBuffaloWallow(pt: Point2D): boolean {
+  const dx = (pt.x - BUFFALO_WALLOW_ELLIPSE.cx) / BUFFALO_WALLOW_ELLIPSE.rx;
+  const dy = (pt.y - BUFFALO_WALLOW_ELLIPSE.cy) / BUFFALO_WALLOW_ELLIPSE.ry;
+  return dx * dx + dy * dy <= 1.0;
+}
+
 export function isWalkableGardenGround(
   pt: Point2D,
   options: { allowStairs?: boolean; checkProps?: boolean; screens?: number } = {}
@@ -630,8 +642,8 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t3_top_boulder', propId: 'boulder_t3_center', terrace: 3, x: 50.0, y: 14.2, zone: 3, kind: 'behind', method: 'top_peek', peekSide: 'center' },
   { id: 'spot_t3_canopy_w', propId: 'sakura_t3_west', terrace: 3, x: 19.6, y: 5.5, zone: 3, kind: 'behind', method: 'canopy_perch', peekSide: 'right' },
   { id: 'spot_t3_canopy_e', propId: 'sakura_t3_east', terrace: 3, x: 80.5, y: 5.5, zone: 3, kind: 'behind', method: 'canopy_perch', peekSide: 'left' },
-  { id: 'spot_t3_mimic_w', propId: 'statue_t3_west', terrace: 3, x: 25.2, y: 16.0, zone: 3, kind: 'behind', method: 'statue_mimic', peekSide: 'center' },
-  { id: 'spot_t3_mimic_e', propId: 'statue_t3_east', terrace: 3, x: 75.8, y: 16.0, zone: 3, kind: 'behind', method: 'statue_mimic', peekSide: 'center' },
+  { id: 'spot_t3_mimic_w', propId: 'statue_t3_west', terrace: 3, x: 26.8, y: 15.6, zone: 3, kind: 'behind', method: 'edge_peek', peekSide: 'left' },
+  { id: 'spot_t3_mimic_e', propId: 'statue_t3_east', terrace: 3, x: 74.2, y: 15.6, zone: 3, kind: 'behind', method: 'edge_peek', peekSide: 'right' },
   { id: 'spot_t3_shadow_nw', propId: 'obelisk_t3_nw', terrace: 3, x: 37.0, y: 11.2, zone: 3, kind: 'shadow', method: 'ground_shadow', peekSide: 'left' },
   { id: 'spot_t3_shadow_ne', propId: 'obelisk_t3_ne', terrace: 3, x: 66.4, y: 11.2, zone: 3, kind: 'shadow', method: 'ground_shadow', peekSide: 'right' },
 
@@ -640,12 +652,12 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t2_ob_c_left', propId: 'obelisk_t2_center', terrace: 2, x: 46.2, y: 38.8, zone: 2, kind: 'behind', method: 'edge_peek', peekSide: 'left' },
   { id: 'spot_t2_top_boulder', propId: 'boulder_t2_bridge', terrace: 2, x: 64.0, y: 30.8, zone: 2, kind: 'behind', method: 'top_peek', peekSide: 'center' },
   { id: 'spot_t2_canopy_e', propId: 'sakura_t2_east', terrace: 2, x: 82.6, y: 39.8, zone: 2, kind: 'behind', method: 'canopy_perch', peekSide: 'left' },
-  { id: 'spot_t2_mimic_pond', propId: 'statue_t2_pond', terrace: 2, x: 43.8, y: 53.0, zone: 2, kind: 'behind', method: 'statue_mimic', peekSide: 'center' },
-  { id: 'spot_t2_mimic_east', propId: 'statue_t2_east', terrace: 2, x: 93.0, y: 28.7, zone: 2, kind: 'behind', method: 'statue_mimic', peekSide: 'center' },
+  { id: 'spot_t2_mimic_pond', propId: 'statue_t2_pond', terrace: 2, x: 42.4, y: 52.9, zone: 2, kind: 'behind', method: 'edge_peek', peekSide: 'right' },
+  { id: 'spot_t2_mimic_east', propId: 'statue_t2_east', terrace: 2, x: 83.6, y: 28.3, zone: 2, kind: 'behind', method: 'edge_peek', peekSide: 'left' },
   { id: 'spot_t2_reed_n', propId: 'reeds_t2_north', terrace: 2, x: 42.0, y: 34.8, zone: 2, kind: 'behind', method: 'pond_reed', peekSide: 'right' },
   { id: 'spot_t2_reed_s', propId: 'reeds_t2_south', terrace: 2, x: 21.0, y: 43.8, zone: 2, kind: 'behind', method: 'pond_reed', peekSide: 'right' },
-  { id: 'spot_t2_buffalo_a', propId: 'buffalo_herd', terrace: 2, x: 70.6, y: 51.6, zone: 2, kind: 'behind', method: 'buffalo_herd', peekSide: 'left' },
-  { id: 'spot_t2_buffalo_b', propId: 'buffalo_herd', terrace: 2, x: 80.5, y: 52.4, zone: 2, kind: 'behind', method: 'buffalo_herd', peekSide: 'right' },
+  { id: 'spot_t2_buffalo_a', propId: 'buffalo_herd', terrace: 2, x: 70.6, y: 49.6, zone: 2, kind: 'behind', method: 'buffalo_herd', peekSide: 'left' },
+  { id: 'spot_t2_buffalo_b', propId: 'buffalo_herd', terrace: 2, x: 80.4, y: 50.6, zone: 2, kind: 'behind', method: 'buffalo_herd', peekSide: 'right' },
   { id: 'spot_t2_shadow_west', propId: 'obelisk_t2_west', terrace: 2, x: 16.2, y: 34.0, zone: 2, kind: 'shadow', method: 'ground_shadow', peekSide: 'left' },
   { id: 'spot_t2_shadow_center', propId: 'obelisk_t2_center', terrace: 2, x: 51.2, y: 43.0, zone: 2, kind: 'shadow', method: 'ground_shadow', peekSide: 'right' },
   { id: 'spot_t2_shadow_bridge', propId: 'boulder_t2_bridge', terrace: 2, x: 65.6, y: 35.3, zone: 2, kind: 'shadow', method: 'ground_shadow', peekSide: 'right' },
@@ -656,7 +668,7 @@ export const HIDING_SPOTS: readonly HidingSpotSpec[] = [
   { id: 'spot_t1_top_boulder_m', propId: 'boulder_t1_mid', terrace: 1, x: 67.0, y: 68.2, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center' },
   { id: 'spot_t1_top_boulder_s', propId: 'boulder_t1_south', terrace: 1, x: 42.0, y: 88.1, zone: 1, kind: 'behind', method: 'top_peek', peekSide: 'center' },
   { id: 'spot_t1_canopy_w', propId: 'sakura_t1_west', terrace: 1, x: 27.6, y: 69.2, zone: 1, kind: 'behind', method: 'canopy_perch', peekSide: 'right' },
-  { id: 'spot_t1_mimic_e', propId: 'statue_t1_east', terrace: 1, x: 89.8, y: 83.6, zone: 1, kind: 'behind', method: 'statue_mimic', peekSide: 'center' },
+  { id: 'spot_t1_mimic_e', propId: 'statue_t1_east', terrace: 1, x: 79.6, y: 83.2, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left' },
   { id: 'spot_t1_jizo_left', propId: 'jizo_t1_south', terrace: 1, x: 68.4, y: 90.4, zone: 1, kind: 'behind', method: 'edge_peek', peekSide: 'left' },
   { id: 'spot_t1_reed_w', propId: 'reeds_t1_west', terrace: 1, x: 18.0, y: 67.8, zone: 1, kind: 'behind', method: 'pond_reed', peekSide: 'right' },
   { id: 'spot_t1_shadow_center', propId: 'obelisk_t1_center', terrace: 1, x: 54.0, y: 83.9, zone: 1, kind: 'shadow', method: 'ground_shadow', peekSide: 'left' },
@@ -674,19 +686,19 @@ export const CRITTER_PERCHES: readonly CritterPerchSpec[] = [
 
 export const WIND_FOLIAGE: readonly WindFoliageSpec[] = [
   { id: 'fol_t3_pampas_w', kind: 'pampas', terrace: 3, x: 14, y: 14.7, scale: 1.05, phaseSec: 0.2, gusty: true },
-  { id: 'fol_t3_fern_nw', kind: 'fern', terrace: 3, x: 24.5, y: 11.4, scale: 0.92, phaseSec: 1.1 },
-  { id: 'fol_t3_bamboo_e', kind: 'bamboo', terrace: 3, x: 91.5, y: 9.2, scale: 1.08, phaseSec: 0.7, gusty: true },
-  { id: 'fol_t3_bush_e', kind: 'bush', terrace: 3, x: 84.5, y: 14.4, scale: 0.96, phaseSec: 1.8 },
+  { id: 'fol_t3_fern_nw', kind: 'fern', terrace: 3, x: 13.0, y: 11.4, scale: 0.92, phaseSec: 1.1 },
+  { id: 'fol_t3_bamboo_e', kind: 'bamboo', terrace: 3, x: 91.5, y: 8.6, scale: 1.08, phaseSec: 0.7, gusty: true },
+  { id: 'fol_t3_bush_e', kind: 'bush', terrace: 3, x: 89.5, y: 11.8, scale: 0.96, phaseSec: 1.8 },
   { id: 'fol_t3_pampas_e', kind: 'pampas', terrace: 3, x: 87, y: 15.9, scale: 0.95, phaseSec: 2.3, gusty: true },
 
-  { id: 'fol_t2_bamboo_w', kind: 'bamboo', terrace: 2, x: 9.0, y: 48.8, scale: 1.12, phaseSec: 1.5, gusty: true },
-  { id: 'fol_t2_fern_pond', kind: 'fern', terrace: 2, x: 46.5, y: 36.2, scale: 0.9, phaseSec: 0.6 },
-  { id: 'fol_t2_bush_e', kind: 'bush', terrace: 2, x: 90.0, y: 35.8, scale: 1.02, phaseSec: 2.1 },
-  { id: 'fol_t2_fern_se', kind: 'fern', terrace: 2, x: 54.0, y: 43.2, scale: 0.92, phaseSec: 1.2 },
-  { id: 'fol_t2_pampas_c', kind: 'pampas', terrace: 2, x: 59.5, y: 52.6, scale: 1.0, phaseSec: 2.8, gusty: true },
+  { id: 'fol_t2_bamboo_w', kind: 'bamboo', terrace: 2, x: 9.5, y: 43.8, scale: 1.12, phaseSec: 1.5, gusty: true },
+  { id: 'fol_t2_fern_pond', kind: 'fern', terrace: 2, x: 49.5, y: 31.8, scale: 0.9, phaseSec: 0.6 },
+  { id: 'fol_t2_bush_e', kind: 'bush', terrace: 2, x: 91.5, y: 38.2, scale: 1.02, phaseSec: 2.1 },
+  { id: 'fol_t2_fern_se', kind: 'fern', terrace: 2, x: 52.5, y: 43.8, scale: 0.92, phaseSec: 1.2 },
+  { id: 'fol_t2_pampas_c', kind: 'pampas', terrace: 2, x: 57.5, y: 53.6, scale: 1.0, phaseSec: 2.8, gusty: true },
 
-  { id: 'fol_t1_pampas_mid', kind: 'pampas', terrace: 1, x: 36, y: 69.5, scale: 0.95, phaseSec: 2.1, gusty: true },
-  { id: 'fol_t1_pampas_e', kind: 'pampas', terrace: 1, x: 89, y: 69.6, scale: 1.05, phaseSec: 0.9, gusty: true },
+  { id: 'fol_t1_pampas_mid', kind: 'pampas', terrace: 1, x: 34.5, y: 67.5, scale: 0.95, phaseSec: 2.1, gusty: true },
+  { id: 'fol_t1_pampas_e', kind: 'pampas', terrace: 1, x: 90.5, y: 68.8, scale: 1.05, phaseSec: 0.9, gusty: true },
   { id: 'fol_t1_fern_sw', kind: 'fern', terrace: 1, x: 25.5, y: 88.8, scale: 0.94, phaseSec: 1.4 },
   { id: 'fol_t1_bush_se', kind: 'bush', terrace: 1, x: 91.0, y: 79.4, scale: 0.98, phaseSec: 2.4, gusty: true },
   { id: 'fol_t1_bamboo_e', kind: 'bamboo', terrace: 1, x: 92.0, y: 91.6, scale: 1.1, phaseSec: 0.4, gusty: true }

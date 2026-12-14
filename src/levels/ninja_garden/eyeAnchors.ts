@@ -76,15 +76,6 @@ export const EYE_ANCHORS: Readonly<Record<string, SpriteEyeAnchorSpec>> = {
       { cx: 0.8018, cy: 0.3876, rx: 0.064, ry: 0.03, tiltDeg: -24, depth: 'far' }
     ]
   },
-  'ninja_statue_mimic.png': {
-    spriteFile: 'ninja_statue_mimic.png',
-    nativeWidth: 333,
-    nativeHeight: 458,
-    eyes: [
-      { cx: 0.3655, cy: 0.3136, rx: 0.098, ry: 0.038, tiltDeg: 13, depth: 'center' },
-      { cx: 0.6319, cy: 0.3143, rx: 0.098, ry: 0.038, tiltDeg: -12, depth: 'center' }
-    ]
-  },
   'ninja_revealed.png': {
     spriteFile: 'ninja_revealed.png',
     nativeWidth: 371,

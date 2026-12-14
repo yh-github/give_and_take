@@ -207,25 +207,6 @@ export function resolveNinjaVisualPose(
     };
   }
 
-  if (spot.method === 'statue_mimic') {
-    const mimicBrightness = lightCtx?.lightningActive
-      ? 'brightness(1.0) saturate(0.95)'
-      : lightCtx?.isDarkAdapted || lightCtx?.nearHero || lightCtx?.inMoonlight
-        ? 'brightness(0.76) saturate(0.84) contrast(1.06)'
-        : 'brightness(0.56) saturate(0.72) contrast(1.05)';
-    return {
-      spriteSrc: './sprites/ninja_statue_mimic.png',
-      spriteFile: 'ninja_statue_mimic.png',
-      bodyOpacity: 0.97,
-      imgFilter: mimicBrightness,
-      rotationDeg: Math.round((peekProgress - 0.5) * 3),
-      slideXPct: 0,
-      slideYPct: 0,
-      spriteSizeCqw: 11.0,
-      spriteSize: '11.0cqw'
-    };
-  }
-
   // Ground shadow stealth ninja: crouched dark silhouette blending into cast shadow pools
   const dirX = spot.peekSide === 'left' ? -1 : 1;
   const spriteSizeCqw = Number((8.8 * scaleVar).toFixed(2));

@@ -13,15 +13,19 @@ import type {
 import {
   DEFAULT_LIT_BRAZIERS,
   FLOOR_PICKUP_SPOTS,
+  GARDEN_BRAZIERS,
   GARDEN_PROPS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  LOW_COVER_PROPS,
   PORTAL_STONE_IDS,
   SANCTUARY_SPECS,
   SHINY_ITEM_IDS,
   TEA_PAVILION_CAMP,
   TEMPLE_GONG_POS,
   THEMATIC_BARTER_IDS,
+  WATER_BUFFALO_HERD,
+  WIND_FOLIAGE,
   ZEN_CAIRN_POS,
   getNinjaGardenObstacleSegments,
   type FloorPickupSpotSpec,
@@ -508,7 +512,7 @@ export function generateNinjaGardenPuzzle(
     const { portalStones, pickups, traderPlans } = buildProceduralRecipe(settings, rng);
 
     const otherMethods = shuffle<HidingMethod>(
-      ['buffalo_herd', 'edge_peek', 'top_peek', 'canopy_perch', 'statue_mimic', 'pond_reed'],
+      ['buffalo_herd', 'edge_peek', 'top_peek', 'canopy_perch', 'pond_reed'],
       rng
     );
     const desiredMethodQueue: HidingMethod[] = ['ground_shadow', ...otherMethods];
@@ -518,7 +522,12 @@ export function generateNinjaGardenPuzzle(
       ZEN_CAIRN_POS,
       TEMPLE_GONG_POS,
       ...SANCTUARY_SPECS.map(s => ({ x: s.x, y: s.y })),
-      ...GARDEN_PROPS.map(p => ({ x: p.x, y: p.y }))
+      ...GARDEN_PROPS.map(p => ({ x: p.x, y: p.y })),
+      ...LOW_COVER_PROPS.map(p => ({ x: p.x, y: p.y })),
+      ...GARDEN_BRAZIERS.map(b => ({ x: b.x, y: b.y })),
+      ...WATER_BUFFALO_HERD.map(b => ({ x: b.x, y: b.y })),
+      ...WIND_FOLIAGE.map(f => ({ x: f.x, y: f.y })),
+      ...FLOOR_PICKUP_SPOTS.map(p => ({ x: p.x, y: p.y }))
     ];
 
     const selectSpotForTerrace = (terrace: NinjaTerraceId, preferShadow: boolean): HidingSpotSpec | null => {

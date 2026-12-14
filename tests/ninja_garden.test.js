@@ -32,10 +32,13 @@ import {
   TEMPLE_GONG_POS,
   THEMATIC_BARTER_IDS,
   WATER_BUFFALO_HERD,
+  WIND_FOLIAGE,
+  ZEN_CAIRN_POS,
   entities as GARDEN_ENTITIES,
   getNinjaGardenMovementPolygons,
   getNinjaGardenMovementSegments,
   getNinjaGardenObstacleSegments,
+  isPointInBuffaloWallow,
   isPointInGardenWallOrPond,
   isWalkableGardenGround
 } from '../src/levels/ninja_garden/data.ts';
@@ -441,12 +444,12 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
   it('resolves ninja visual poses, shared progression metrics, and extreme custom knob matrices cleanly', () => {
     const level = LEVEL_REGISTRY.ninja_garden;
 
-    // 1. resolveNinjaVisualPose covers all 7 hiding methods + hidden + exposed_light
+    // 1. resolveNinjaVisualPose covers all 6 grounded hiding methods + hidden + exposed_light (no statue_mimic)
+    expect(HIDING_SPOTS.some(s => s.method === 'statue_mimic')).toBe(false);
     const methods = [
       'edge_peek',
       'top_peek',
       'canopy_perch',
-      'statue_mimic',
       'pond_reed',
       'ground_shadow',
       'buffalo_herd'
@@ -649,7 +652,6 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       'ninja_peek_over.png': { w: 9.0, h: 9.0 },
       'ninja_crouch_shadow.png': { w: 8.8, h: 8.8 },
       'ninja_canopy_perch.png': { w: 8.8, h: 8.8 },
-      'ninja_statue_mimic.png': { w: 11.0, h: 11.0 },
       'ninja_revealed.png': { w: 10.6, h: 10.6 },
       'water_buffalo.png': { w: 12.2, h: 9.2 },
       'frog_idle.png': { w: 7.6, h: 6.4 },
@@ -914,6 +916,64 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     }
     for (const oldId of ['moon_shard', 'amber_drop', 'river_pebble', 'stone_seal', 'jade_magatama']) {
       expect(fs.existsSync(path.join(spritesDir, 'unused', `${oldId}.png`))).toBe(true);
+    }
+  });
+
+  it('prevents overlapping static garden elements and keeps ninja meditation seats clear across presets', () => {
+    const items = [
+      ...GARDEN_PROPS.map(p => ({ id: p.id, x: p.x, y: p.y, r: Math.max(p.blocker.wCqw, p.blocker.hCqw) * 0.5 })),
+      ...LOW_COVER_PROPS.map(p => ({ id: p.id, x: p.x, y: p.y, r: p.blocker ? Math.max(p.blocker.wCqw, p.blocker.hCqw) * 0.5 : 3.5 })),
+      ...GARDEN_BRAZIERS.map(b => ({ id: b.id, x: b.x, y: b.y, r: 4.0 })),
+      ...SANCTUARY_SPECS.map(s => ({ id: s.id, x: s.x, y: s.y, r: 5.0 })),
+      ...WATER_BUFFALO_HERD.map(b => ({ id: b.id, x: b.x, y: b.y, r: 4.5 })),
+      ...FLOOR_PICKUP_SPOTS.map(p => ({ id: p.id, x: p.x, y: p.y, r: 3.0 })),
+      ...WIND_FOLIAGE.map(f => ({ id: f.id, x: f.x, y: f.y, r: 3.2 })),
+      { id: 'temple_gong', x: TEMPLE_GONG_POS.x, y: TEMPLE_GONG_POS.y, r: 4.8 },
+      { id: 'tea_pavilion', x: TEA_PAVILION_CAMP.x, y: TEA_PAVILION_CAMP.y, r: 5.5 },
+      { id: 'zen_cairn', x: ZEN_CAIRN_POS.x, y: ZEN_CAIRN_POS.y, r: 6.5 }
+    ];
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const a = items[i];
+        const b = items[j];
+        const d = Math.hypot(a.x - b.x, (a.y - b.y) * GARDEN_SCREENS);
+        expect(d, `${a.id} vs ${b.id}`).toBeGreaterThanOrEqual(a.r + b.r);
+      }
+    }
+
+    const level = LEVEL_REGISTRY.ninja_garden;
+    const staticObstacles = [
+      TEA_PAVILION_CAMP,
+      ZEN_CAIRN_POS,
+      TEMPLE_GONG_POS,
+      ...SANCTUARY_SPECS,
+      ...GARDEN_PROPS,
+      ...LOW_COVER_PROPS,
+      ...GARDEN_BRAZIERS,
+      ...WATER_BUFFALO_HERD,
+      ...FLOOR_PICKUP_SPOTS,
+      ...WIND_FOLIAGE
+    ];
+
+    for (const [presetName, preset] of Object.entries(NINJA_GARDEN_PRESETS)) {
+      const puz = generateLevelPuzzle(level, preset.targetSteps, 1, `seat-clear-${presetName}`, preset);
+      expect(puz, presetName).toBeTruthy();
+      const ninjas = puz.puzzleEntities.filter(e => e.id.startsWith('ninja_'));
+      for (let i = 0; i < ninjas.length; i++) {
+        const seat = { x: ninjas[i].meditateX, y: ninjas[i].meditateY };
+        expect(isPointInBuffaloWallow(seat), `${presetName}:${ninjas[i].id} wallow`).toBe(false);
+        expect(isPointInGardenWallOrPond(seat), `${presetName}:${ninjas[i].id} pond`).toBe(false);
+        expect(isWalkableGardenGround(seat, { allowStairs: false, checkProps: true }), `${presetName}:${ninjas[i].id} walkable`).toBe(true);
+        for (const obs of staticObstacles) {
+          const dObs = Math.hypot(seat.x - obs.x, (seat.y - obs.y) * GARDEN_SCREENS);
+          expect(dObs, `${presetName}:${ninjas[i].id} vs obs`).toBeGreaterThanOrEqual(5.0);
+        }
+        for (let j = i + 1; j < ninjas.length; j++) {
+          const other = { x: ninjas[j].meditateX, y: ninjas[j].meditateY };
+          const dN = Math.hypot(seat.x - other.x, (seat.y - other.y) * GARDEN_SCREENS);
+          expect(dN, `${presetName}:${ninjas[i].id} vs ${ninjas[j].id}`).toBeGreaterThanOrEqual(6.5);
+        }
+      }
     }
   });
 });

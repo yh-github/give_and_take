@@ -19,6 +19,7 @@ import {
   getGardenTerraceAtPoint,
   getNinjaGardenMovementPolygons,
   getNinjaGardenMovementSegments,
+  isPointInBuffaloWallow,
   isWalkableGardenGround,
   type CritterPerchSpec,
   type HidingMethod,
@@ -696,6 +697,8 @@ export function pickNearbyMeditationPos(
         { x: -5.0, y: 2.2 },
         { x: -4.2, y: 4.6 },
         { x: -6.0, y: -1.4 },
+        { x: -4.5, y: -5.0 },
+        { x: 0.0, y: -5.2 },
         { x: 0.0, y: 5.4 },
         { x: 5.0, y: 2.4 },
         { x: -7.5, y: 3.0 },
@@ -708,6 +711,8 @@ export function pickNearbyMeditationPos(
           { x: 5.0, y: 2.2 },
           { x: 4.2, y: 4.6 },
           { x: 6.0, y: -1.4 },
+          { x: 4.5, y: -5.0 },
+          { x: 0.0, y: -5.2 },
           { x: 0.0, y: 5.4 },
           { x: -5.0, y: 2.4 },
           { x: 7.5, y: 3.0 },
@@ -717,8 +722,11 @@ export function pickNearbyMeditationPos(
         ]
       : [
           { x: 0.0, y: 5.0 },
+          { x: 0.0, y: -5.2 },
           { x: -4.8, y: 3.2 },
           { x: 4.8, y: 3.2 },
+          { x: -4.5, y: -5.0 },
+          { x: 4.5, y: -5.0 },
           { x: -5.8, y: -1.6 },
           { x: 5.8, y: -1.6 },
           { x: 0.0, y: 7.5 },
@@ -734,36 +742,57 @@ export function pickNearbyMeditationPos(
 
   const isValidSeat = (pt: Point2D, minOccupiedDist: number): boolean =>
     getGardenTerraceAtPoint(pt) === spot.terrace &&
+    !isPointInBuffaloWallow(pt) &&
+    isGardenStandable(pt, GARDEN_SCREENS) &&
     isWalkableGardenGround(pt, { allowStairs: false, checkProps: true }) &&
-    !occupied.some(o => Math.hypot(o.x - pt.x, o.y - pt.y) < minOccupiedDist);
+    !occupied.some(o => Math.hypot(o.x - pt.x, (o.y - pt.y) * GARDEN_SCREENS) < minOccupiedDist);
 
   for (const off of candidateOffsets) {
     const pt = clampPt(spot.x + off.x, spot.y + off.y);
-    if (isValidSeat(pt, 5.4)) return pt;
+    if (isValidSeat(pt, 6.5)) return pt;
   }
 
-  for (const rad of [5.5, 7.2, 8.8, 9.8]) {
-    for (let i = 0; i < 12; i++) {
-      const angle = (i / 12) * Math.PI * 2;
-      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.72));
-      if (isValidSeat(pt, 4.4)) return pt;
+  for (const rad of [5.8, 7.4, 9.0, 10.0]) {
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.65));
+      if (isValidSeat(pt, 6.0)) return pt;
     }
   }
 
-  // Last-resort valid terrace seat relaxing occupied margin cleanly
-  for (const rad of [5.0, 7.5, 9.5]) {
-    for (let i = 0; i < 12; i++) {
-      const angle = (i / 12) * Math.PI * 2;
-      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + Math.sin(angle) * (rad * 0.72));
+  for (const rad of [11.5, 13.5, 17, 22]) {
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + (Math.sin(angle) * rad) / GARDEN_SCREENS);
+      if (isValidSeat(pt, 6.0)) return pt;
+    }
+  }
+
+  // Fallback keeping best available margin from scene objects on the terrace
+  let bestPt: Point2D | null = null;
+  let bestMinDist = -1;
+  for (const rad of [6, 9, 13, 18, 24, 30]) {
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      const pt = clampPt(spot.x + Math.cos(angle) * rad, spot.y + (Math.sin(angle) * rad) / GARDEN_SCREENS);
       if (
         getGardenTerraceAtPoint(pt) === spot.terrace &&
+        !isPointInBuffaloWallow(pt) &&
+        isGardenStandable(pt, GARDEN_SCREENS) &&
         isWalkableGardenGround(pt, { allowStairs: false, checkProps: true })
       ) {
-        return pt;
+        const minD = occupied.reduce(
+          (acc, o) => Math.min(acc, Math.hypot(o.x - pt.x, (o.y - pt.y) * GARDEN_SCREENS)),
+          Infinity
+        );
+        if (minD > bestMinDist) {
+          bestMinDist = minD;
+          bestPt = pt;
+        }
       }
     }
   }
-  return clampPt(spot.x, spot.y);
+  return bestPt ?? clampPt(spot.x, spot.y);
 }
 
 /**

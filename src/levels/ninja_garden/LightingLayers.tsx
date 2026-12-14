@@ -11,7 +11,7 @@ function getPrebakedVisualSnowUrl(): string {
   if (cachedGrainDataUrl) return cachedGrainDataUrl;
   if (typeof document !== 'undefined') {
     try {
-      const size = 128;
+      const size = 160;
       const canvas = document.createElement('canvas');
       canvas.width = size;
       canvas.height = size;
@@ -23,28 +23,47 @@ function getPrebakedVisualSnowUrl(): string {
           return seed / 4294967296;
         };
         const tones: readonly [number, number, number, number][] = [
-          [52, 62, 98, 0.16],
-          [38, 48, 78, 0.14],
-          [74, 68, 112, 0.10]
+          [108, 122, 224, 0.36],
+          [74, 92, 186, 0.30],
+          [45, 188, 184, 0.24],
+          [146, 118, 232, 0.28]
         ];
-        for (let p = 0; p < 22; p++) {
+        for (let p = 0; p < 28; p++) {
           const cx = nextRand() * size;
           const cy = nextRand() * size;
-          const r = 24 + nextRand() * 34;
+          const r = 22 + nextRand() * 34;
           const [cr, cg, cb, alpha] = tones[p % tones.length];
           for (const ox of [-size, 0, size]) {
             for (const oy of [-size, 0, size]) {
               const gx = cx + ox;
               const gy = cy + oy;
               if (gx + r < 0 || gx - r > size || gy + r < 0 || gy - r > size) continue;
-              const grad = ctx.createRadialGradient(gx, gy, r * 0.1, gx, gy, r);
+              const grad = ctx.createRadialGradient(gx, gy, r * 0.08, gx, gy, r);
               grad.addColorStop(0, `rgba(${cr},${cg},${cb},${alpha})`);
-              grad.addColorStop(0.55, `rgba(${cr},${cg},${cb},${(alpha * 0.45).toFixed(3)})`);
+              grad.addColorStop(0.5, `rgba(${cr},${cg},${cb},${(alpha * 0.48).toFixed(3)})`);
               grad.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
               ctx.fillStyle = grad;
               ctx.beginPath();
               ctx.arc(gx, gy, r, 0, Math.PI * 2);
               ctx.fill();
+            }
+          }
+        }
+        // Subtle curved organic eigengrau wisps
+        ctx.lineCap = 'round';
+        for (let w = 0; w < 8; w++) {
+          const sx = nextRand() * size;
+          const sy = nextRand() * size;
+          const rad = 16 + nextRand() * 20;
+          const a0 = nextRand() * Math.PI * 2;
+          const a1 = a0 + 0.9 + nextRand() * 1.1;
+          ctx.strokeStyle = w % 2 === 0 ? 'rgba(138, 152, 240, 0.14)' : 'rgba(94, 212, 206, 0.12)';
+          ctx.lineWidth = 4 + nextRand() * 4;
+          for (const ox of [-size, 0, size]) {
+            for (const oy of [-size, 0, size]) {
+              ctx.beginPath();
+              ctx.arc(sx + ox, sy + oy, rad, a0, a1);
+              ctx.stroke();
             }
           }
         }
@@ -58,10 +77,13 @@ function getPrebakedVisualSnowUrl(): string {
   cachedGrainDataUrl =
     'data:image/svg+xml;utf8,' +
     encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">' +
-        '<defs><radialGradient id="g"><stop offset="0%" stop-color="#384366" stop-opacity="0.16"/><stop offset="100%" stop-color="#384366" stop-opacity="0"/></radialGradient></defs>' +
-        '<circle cx="20" cy="22" r="24" fill="url(#g)"/>' +
-        '<circle cx="48" cy="46" r="22" fill="url(#g)"/>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56">' +
+        '<defs>' +
+          '<radialGradient id="g1"><stop offset="0%" stop-color="#6c7ae0" stop-opacity="0.34"/><stop offset="100%" stop-color="#6c7ae0" stop-opacity="0"/></radialGradient>' +
+          '<radialGradient id="g2"><stop offset="0%" stop-color="#2dbcb8" stop-opacity="0.24"/><stop offset="100%" stop-color="#2dbcb8" stop-opacity="0"/></radialGradient>' +
+        '</defs>' +
+        '<circle cx="18" cy="20" r="22" fill="url(#g1)"/>' +
+        '<circle cx="42" cy="40" r="20" fill="url(#g2)"/>' +
       '</svg>'
     );
   return cachedGrainDataUrl;
@@ -221,20 +243,20 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   const phospheneOpacity = mysticalAwakening
     ? 0
     : lStrength > 0.25
-      ? 0.02
+      ? 0.03
       : heroInLight
-        ? 0.08
-        : Number(Math.max(0.06, (1 - adaptRatio) * 0.44).toFixed(2));
+        ? 0.28
+        : Number(Math.max(0.06, (1 - adaptRatio) * 0.94).toFixed(2));
   const noiseOpacity = mysticalAwakening
     ? 0
     : lStrength > 0.25
-      ? 0.02
+      ? 0.04
       : heroInLight
-        ? 0.10
-        : Number(Math.max(0.06, 0.24 - adaptRatio * 0.16).toFixed(2));
+        ? 0.42
+        : Number(Math.max(0.10, (1 - adaptRatio) * 0.88).toFixed(2));
   const baseDarkOpacity = heroInLight
-    ? 0.89
-    : Math.max(0.56, 0.95 - adaptRatio * 0.36 - restorationProgress * 0.05);
+    ? 0.93
+    : Math.max(0.54, 0.96 - adaptRatio * 0.40 - restorationProgress * 0.04);
   const veilFillOpacity = mysticalAwakening
     ? 0.12
     : Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
@@ -246,25 +268,33 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
       className="w-full h-full pointer-events-none"
     >
       <defs>
-        <pattern id="ng-noise-tile" width="64" height="64" patternUnits="userSpaceOnUse">
-          <image href={snowTileUrl} width="64" height="64" preserveAspectRatio="none" />
+        <pattern id="ng-noise-tile" width="56" height="56" patternUnits="userSpaceOnUse">
+          <image href={snowTileUrl} width="56" height="56" preserveAspectRatio="none" />
         </pattern>
 
         <radialGradient id="ng-phosphene-indigo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.20" />
-          <stop offset="48%" stopColor="#4338ca" stopOpacity="0.11" />
+          <stop offset="0%" stopColor="#818cf8" stopOpacity="0.54" />
+          <stop offset="46%" stopColor="#4f46e5" stopOpacity="0.30" />
           <stop offset="100%" stopColor="#1e1b4b" stopOpacity="0" />
         </radialGradient>
 
         <radialGradient id="ng-phosphene-violet" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#7c3aed" stopOpacity="0.16" />
-          <stop offset="52%" stopColor="#312e81" stopOpacity="0.09" />
+          <stop offset="0%" stopColor="#a78bfa" stopOpacity="0.46" />
+          <stop offset="50%" stopColor="#4338ca" stopOpacity="0.24" />
           <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
         </radialGradient>
 
-        <radialGradient id="ng-phosphene-mist" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.12" />
-          <stop offset="48%" stopColor="#38bdf8" stopOpacity="0.08" />
+        <radialGradient id="ng-phosphene-ring" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#1e1b4b" stopOpacity="0.06" />
+          <stop offset="44%" stopColor="#2dd4bf" stopOpacity="0.34" />
+          <stop offset="68%" stopColor="#a5b4fc" stopOpacity="0.44" />
+          <stop offset="86%" stopColor="#38bdf8" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+        </radialGradient>
+
+        <radialGradient id="ng-phosphene-teal" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#5eead4" stopOpacity="0.42" />
+          <stop offset="52%" stopColor="#38bdf8" stopOpacity="0.22" />
           <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
         </radialGradient>
 
@@ -339,11 +369,11 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         )}
 
         <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
-          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={adaptRatio > 0.5 ? '#c2c2cc' : '#ececf2'} />
+          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={adaptRatio >= 0.75 ? '#b6b6c2' : adaptRatio > 0 ? '#dadce6' : '#f6f6fa'} />
           {moonlightPointsStr && (
             <polygon
               points={moonlightPointsStr}
-              fill={adaptRatio >= 1 ? '#222230' : adaptRatio > 0 ? '#50505c' : '#80808c'}
+              fill={adaptRatio >= 1 ? '#20202e' : adaptRatio > 0 ? '#545464' : '#8c8c9c'}
             />
           )}
           {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
@@ -359,7 +389,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
               data-testid="ninja-close-proximity-halo"
               cx={0}
               cy={0}
-              r={16 + adaptRatio * 14}
+              r={13 + adaptRatio * 17}
               fill="url(#ng-close-proximity-halo)"
             />
             {adaptRatio > 0.15 && (
@@ -403,12 +433,16 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         />
 
         <g data-testid="ninja-phosphene-layer" opacity={phospheneOpacity}>
-          <ellipse cx="24" cy="36" rx="46" ry="54" fill="url(#ng-phosphene-indigo)" />
-          <ellipse cx="78" cy="74" rx="52" ry="62" fill="url(#ng-phosphene-violet)" />
-          <ellipse cx="30" cy="118" rx="48" ry="50" fill="url(#ng-phosphene-mist)" />
-          <ellipse cx="76" cy="158" rx="54" ry="66" fill="url(#ng-phosphene-indigo)" />
-          <ellipse cx="22" cy="196" rx="42" ry="48" fill="url(#ng-phosphene-violet)" />
-          <ellipse cx="64" cy="24" rx="38" ry="42" fill="url(#ng-phosphene-mist)" />
+          <ellipse cx="18" cy="24" rx="28" ry="34" fill="url(#ng-phosphene-indigo)" />
+          <ellipse cx="76" cy="30" rx="26" ry="30" fill="url(#ng-phosphene-ring)" />
+          <ellipse cx="42" cy="58" rx="34" ry="38" fill="url(#ng-phosphene-violet)" />
+          <ellipse cx="80" cy="82" rx="36" ry="44" fill="url(#ng-phosphene-indigo)" />
+          <ellipse cx="22" cy="96" rx="24" ry="32" fill="url(#ng-phosphene-teal)" />
+          <ellipse cx="58" cy="118" rx="32" ry="36" fill="url(#ng-phosphene-ring)" />
+          <ellipse cx="24" cy="146" rx="38" ry="44" fill="url(#ng-phosphene-violet)" />
+          <ellipse cx="78" cy="160" rx="34" ry="42" fill="url(#ng-phosphene-indigo)" />
+          <ellipse cx="48" cy="184" rx="28" ry="34" fill="url(#ng-phosphene-teal)" />
+          <ellipse cx="74" cy="202" rx="24" ry="28" fill="url(#ng-phosphene-ring)" />
         </g>
 
         <g id="ng-nocturnal-noise" opacity={noiseOpacity}>
