@@ -563,7 +563,9 @@ export function WorldViewport({
         ? 'transition-transform ease-in-out'
         : isMidMultiWaypoint
           ? 'transition-transform ease-linear'
-          : 'transition-transform ease-out';
+          : level.id === 'ninja_garden'
+            ? `transition-transform ${playerTransition}`
+            : 'transition-transform ease-out';
 
   const useIsotropic = Boolean(level.mechanics.useIsotropicCoords && puzzle?.geometry);
   const worldWidth = (useIsotropic && puzzle?.geometry?.worldWidth)
@@ -727,7 +729,10 @@ export function WorldViewport({
                 ? `${DROWNING_RETURN_DELAY_MS}ms`
                 : isSwimmingToSurface
                   ? (playerTransitionDuration || '1600ms')
-                  : (isAnimatingLoot && playerTransitionDuration && (useIsotropic || level.id === 'shipwreck'))
+                  : (
+                      (level.id === 'ninja_garden' && playerTransitionDuration) ||
+                      (isAnimatingLoot && playerTransitionDuration && (useIsotropic || level.id === 'shipwreck'))
+                    )
                     ? playerTransitionDuration
                     : isHeavyUnderwater
                       ? '1100ms'

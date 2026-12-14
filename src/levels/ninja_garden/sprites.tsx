@@ -536,13 +536,22 @@ export function WaterBuffaloSVG({
       ? 'brightness(0.76) saturate(0.68)'
       : `brightness(0.26) saturate(0.28) blur(${blurPx}px)`;
   return (
-    <img
-      src="./sprites/water_buffalo.png"
-      alt="Resting Water Buffalo"
-      className="w-[12.2cqw] h-[9.2cqw] object-contain select-none drop-shadow-md"
-      style={{ filter, transform: `scaleX(${scaleX})` }}
-      draggable={false}
-    />
+    <div className="relative w-[12.2cqw] h-[9.2cqw] flex items-center justify-center">
+      <div
+        className="absolute left-1/2 bottom-[7%] -translate-x-1/2 w-[84%] h-[24%] rounded-full pointer-events-none"
+        style={{
+          background: 'radial-gradient(ellipse at center, rgba(6,18,28,0.68) 0%, rgba(14,38,52,0.34) 55%, rgba(14,38,52,0) 78%)',
+          borderBottom: '1px solid rgba(165,243,252,0.20)'
+        }}
+      />
+      <img
+        src="./sprites/water_buffalo.png"
+        alt="Resting Water Buffalo"
+        className="relative w-full h-full object-contain select-none drop-shadow-md"
+        style={{ filter, transform: `scaleX(${scaleX})` }}
+        draggable={false}
+      />
+    </div>
   );
 }
 

@@ -33,6 +33,7 @@ import {
 import type { NinjaGardenSettings } from './presets.ts';
 import { resolveNinjaVisualPose } from './pose.ts';
 import {
+  BuffaloWallowLayer,
   DriftingLeavesLayer,
   KoiPondLayer,
   LANTERN_HOLD_TOGGLE_MS,
@@ -121,6 +122,8 @@ export interface NinjaGardenOverlayProps {
   defeated: readonly string[];
   foundNinjaIds: readonly string[];
   heroPos: Point2D;
+  heroTransitionDurationMs?: number;
+  heroTransitionEasing?: string;
   litBraziers: readonly string[];
   adaptationMoves: number;
   settings: NinjaGardenSettings;
@@ -158,6 +161,8 @@ export function NinjaGardenOverlay({
   defeated,
   foundNinjaIds,
   heroPos,
+  heroTransitionDurationMs = 0,
+  heroTransitionEasing = 'ease-out',
   litBraziers,
   adaptationMoves,
   settings,
@@ -330,6 +335,7 @@ export function NinjaGardenOverlay({
   return (
     <>
       <KoiPondLayer koiRestored={koiRestored} restorationProgress={restorationProgress} />
+      <BuffaloWallowLayer restorationProgress={restorationProgress} />
 
       <GroundShadowLayer
         moonlightPointsStr={moonlightPointsStr}
@@ -1028,6 +1034,8 @@ export function NinjaGardenOverlay({
           restorationProgress={restorationProgress}
           heroInLight={heroInLight}
           heroPos={heroPos}
+          heroTransitionDurationMs={heroTransitionDurationMs}
+          heroTransitionEasing={heroTransitionEasing}
           lightningActive={lightningActive}
           lightningIntensity={effectiveLightningIntensity}
           mysticalAwakening={mysticalAwakening}

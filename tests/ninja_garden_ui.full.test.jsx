@@ -53,6 +53,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(screen.getByTestId('ninja-rain-layer')).toBeTruthy();
     expect(container.querySelector('#ng-nocturnal-noise')).toBeTruthy();
     expect(screen.getByTestId('ninja-phosphene-layer')).toBeTruthy();
+    expect(screen.getByTestId('ninja-buffalo-wallow')).toBeTruthy();
     expect(screen.getByTestId('garden-buffalo-buffalo_1')).toBeTruthy();
     expect(screen.getByTestId('garden-temple-gong')).toBeTruthy();
     expect(screen.getByTestId('ninja-close-proximity-halo')).toBeTruthy();
@@ -273,7 +274,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     for (const el of Array.from(container.querySelectorAll('[data-testid^="entity-pickup_"]'))) {
       await act(async () => {
         fireEvent.click(el);
-        vi.advanceTimersByTime(1900);
+        vi.advanceTimersByTime(2400);
       });
     }
 
@@ -296,7 +297,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
         }
         await act(async () => {
           fireEvent.click(el);
-          vi.advanceTimersByTime(1900);
+          vi.advanceTimersByTime(2400);
         });
         const reqIds = Array.from(el.querySelectorAll('[data-sprite-id]'))
           .map(n => n.getAttribute('data-sprite-id'))
@@ -329,7 +330,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
           const beforeRestored = el.querySelector('[data-restored="true"], [data-trade-done="true"]');
           await act(async () => {
             fireEvent.click(el);
-            vi.advanceTimersByTime(1900);
+            vi.advanceTimersByTime(2400);
           });
           const afterRestored = el.querySelector('[data-restored="true"], [data-trade-done="true"]');
           if (!beforeRestored && afterRestored) {

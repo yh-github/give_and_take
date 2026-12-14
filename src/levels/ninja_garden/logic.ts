@@ -398,12 +398,70 @@ export function computeGardenWalkDurationMs(
   screens: number = GARDEN_SCREENS
 ): number {
   const scaledDist = Math.hypot(to.x - from.x, (to.y - from.y) * screens);
-  return Math.min(1800, Math.max(480, Math.round(scaledDist * 32)));
+  return Math.min(1350, Math.max(320, Math.round(scaledDist * 22)));
 }
 
 /**
  * Computes an obstacle-respecting path through stairs and around retaining walls & the Koi Pond.
  */
+const GARDEN_STAND_CLEARANCE = 2.4;
+
+function distPointToSegment(p: Point2D, a: Point2D, b: Point2D): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq > 1e-9 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq)) : 0;
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+/**
+ * True when the hero can comfortably stand at `pt`: on walkable garden ground, outside every
+ * statue/boulder/lantern blocker, and with enough clearance from movement segments that the
+ * A* router (radius 2.2) can leave the spot again.
+ */
+export function isGardenStandable(pt: Point2D, screens: number = GARDEN_SCREENS): boolean {
+  if (!isWalkableGardenGround(pt, { allowStairs: true, checkProps: true, screens })) return false;
+  const sp = { x: pt.x, y: pt.y * screens };
+  const segs = getNinjaGardenMovementSegments(screens);
+  return segs.every(s => distPointToSegment(sp, s.a, s.b) >= GARDEN_STAND_CLEARANCE);
+}
+
+/**
+ * Finds the nearest standable garden point around `target` (searching outward in scaled
+ * space). Among equally-near candidates, prefers the one closest to `preferFrom` so the
+ * hero stops on the near side of a statue instead of behind it.
+ */
+export function findNearestGardenStandPoint(
+  target: Point2D,
+  screens: number = GARDEN_SCREENS,
+  preferFrom?: Point2D | null,
+  maxRadius = 18
+): Point2D | null {
+  if (isGardenStandable(target, screens)) return { x: target.x, y: target.y };
+  for (let r = 0.75; r <= maxRadius; r += 0.75) {
+    let best: Point2D | null = null;
+    let bestScore = Infinity;
+    const steps = Math.max(12, Math.round(r * 6));
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      const cand = {
+        x: Number((target.x + Math.cos(a) * r).toFixed(2)),
+        y: Number((target.y + (Math.sin(a) * r) / screens).toFixed(2))
+      };
+      if (!isGardenStandable(cand, screens)) continue;
+      const score = preferFrom
+        ? Math.hypot(cand.x - preferFrom.x, (cand.y - preferFrom.y) * screens)
+        : 0;
+      if (score < bestScore) {
+        bestScore = score;
+        best = cand;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 export function computeGardenWalkPath(
   from: Point2D,
   to: Point2D,
@@ -411,22 +469,48 @@ export function computeGardenWalkPath(
 ): Point2D[] {
   const segs = getNinjaGardenMovementSegments(screens);
   const polys = getNinjaGardenMovementPolygons(screens);
-  const raw = findGlobalPath(
-    { x: from.x, y: from.y * screens },
-    { x: to.x, y: to.y * screens },
+  const route = (start: Point2D, goal: Point2D) => findGlobalPath(
+    { x: start.x, y: start.y * screens },
+    { x: goal.x, y: goal.y * screens },
     segs,
     { width: 100, height: 100 * screens },
     polys,
     2.5,
     { radius: 2.2, maxIters: 25000, cornerClearance: 1.4 }
   );
-  if (raw.length === 0) return [];
-  return raw.map(p => ({ x: Number(p.x.toFixed(2)), y: Number((p.y / screens).toFixed(2)) }));
+  const toWorld = (pts: readonly Point2D[]) =>
+    pts.map(p => ({ x: Number(p.x.toFixed(2)), y: Number((p.y / screens).toFixed(2)) }));
+
+  let raw = route(from, to);
+  if (raw.length > 0) return toWorld(raw);
+
+  // Hero wedged inside/against a statue or lantern blocker: step out to the nearest
+  // standable point first, then route from there.
+  let escape: Point2D | null = null;
+  if (!isGardenStandable(from, screens)) {
+    escape = findNearestGardenStandPoint(from, screens, to, 10);
+    if (escape) {
+      raw = route(escape, to);
+      if (raw.length > 0) return [escape, ...toWorld(raw)];
+    }
+  }
+
+  // Goal sits inside a blocker / too close to one: stop at the nearest standable point.
+  if (!isGardenStandable(to, screens)) {
+    const start = escape ?? from;
+    const goal = findNearestGardenStandPoint(to, screens, start);
+    if (goal) {
+      raw = route(start, goal);
+      if (raw.length > 0) return escape ? [escape, ...toWorld(raw)] : toWorld(raw);
+    }
+  }
+
+  return escape ? [escape] : [];
 }
 
 /**
- * Computes per-waypoint step durations for multi-segment garden paths while keeping
- * total traversal responsive (capped <= 1250ms for multi-hop stair walks).
+ * Computes per-waypoint step durations for multi-segment garden paths at a uniform
+ * speed so rounding tight corners stays fluid without corner hitches.
  */
 export function computeGardenWaypointDurations(
   start: Point2D,
@@ -440,13 +524,13 @@ export function computeGardenWaypointDurations(
   const raw = waypoints.map((wp, idx) => {
     const prev = idx === 0 ? start : waypoints[idx - 1];
     const dist = Math.hypot(wp.x - prev.x, (wp.y - prev.y) * screens);
-    return Math.max(240, Math.round(dist * 32));
+    return Math.max(90, Math.round(dist * 22));
   });
   const total = raw.reduce((a, b) => a + b, 0);
-  const maxTotal = 1750;
+  const maxTotal = 1450;
   if (total <= maxTotal) return raw;
   const scale = maxTotal / total;
-  return raw.map(d => Math.max(180, Math.round(d * scale)));
+  return raw.map(d => Math.max(70, Math.round(d * scale)));
 }
 
 function truncatePathToScaledDistance(
@@ -553,8 +637,12 @@ export function clampGardenDarkStep(
   const routed = computeGardenWalkPath(heroPos, target, screens);
   if (routed.length > 0) {
     const stepped = truncatePathToScaledDistance(heroPos, routed, stepScaled, screens);
-    if (isWalkableGardenGround(stepped, { allowStairs: true, checkProps: false, screens })) {
+    if (isGardenStandable(stepped, screens)) {
       return { point: stepped, clamped: true };
+    }
+    const standNearby = findNearestGardenStandPoint(stepped, screens, heroPos, 8);
+    if (standNearby) {
+      return { point: standNearby, clamped: true };
     }
   }
 
@@ -565,14 +653,14 @@ export function clampGardenDarkStep(
     return { point: target, clamped: false };
   }
 
-  // Fallback walk-back along ray until outside walls/pond
+  // Fallback walk-back along ray until outside walls/pond/blockers
   for (const frac of [1, 0.8, 0.6, 0.4, 0.25]) {
     const t = (stepScaled * frac) / dist;
     const candidate = {
       x: Number(Math.max(6.5, Math.min(93.5, heroPos.x + dx * t)).toFixed(2)),
       y: Number(Math.max(4.5, Math.min(96, heroPos.y + (dyScaled * t) / screens)).toFixed(2))
     };
-    if (isWalkableGardenGround(candidate, { allowStairs: true, checkProps: false, screens })) {
+    if (isGardenStandable(candidate, screens)) {
       return { point: candidate, clamped: true };
     }
   }

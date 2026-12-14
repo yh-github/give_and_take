@@ -185,10 +185,12 @@ import {
   computeNinjaGardenProgress,
   computeSweepLightPolygon,
   createInitialCritters,
+  findNearestGardenStandPoint,
   fleeNinjasFromLight,
   getNinjaPeekPhase,
   hopCritters,
   isGardenPointClickable,
+  isGardenStandable,
   isHeroTooCloseToSpot,
   isNinjaCatchableAtSpot,
   isPointInBrazierLight,
@@ -370,6 +372,7 @@ export function GameInstance({
   const [waterSplashes, setWaterSplashes] = useState<WaterSplashState[]>([]);
   const [moveDurationMs, setMoveDurationMs] = useState(300);
   const [isMidMultiWaypoint, setIsMidMultiWaypoint] = useState(false);
+  const [isMultiWaypointWalk, setIsMultiWaypointWalk] = useState(false);
 
   const resolvedDeepCaveSettings: DeepCaveSettings = useMemo(() => {
     if (level.id !== 'deep_cave') return DEFAULT_DEEP_CAVE_SETTINGS;
@@ -1608,7 +1611,7 @@ export function GameInstance({
   ): Waypoint[] => {
     if (!puzzle) return [];
     const lastPos = pathHistory[pathHistory.length - 1];
-    return computeNavigationPath({
+    const primary = computeNavigationPath({
       lastPos,
       targetX,
       targetY,
@@ -1626,7 +1629,12 @@ export function GameInstance({
       obstaclePolygons,
       caveWallVertices: CAVE_WALL_VERTICES
     });
-  }, [puzzle, pathHistory, level.mechanics.isCaveType, level.mechanics.hasWalls, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
+    if (primary.length > 0 || level.id !== 'ninja_garden' || !lastPos) return primary;
+    // Garden rescue: escape a statue/lantern blocker the hero is wedged in, and/or stop at
+    // the nearest standable point when the target itself sits inside a blocker.
+    const rescue = computeGardenWalkPath(lastPos, { x: targetX, y: targetY }, GARDEN_SCREENS);
+    return rescue.map(p => ({ x: p.x, y: p.y, depth: targetDepth || 3, zone: targetZone }));
+  }, [puzzle, pathHistory, level.id, level.mechanics.isCaveType, level.mechanics.hasWalls, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
 
   const triggerAirLossBubbles = useCallback((x: number, y: number, isHeavy = false, countOverride?: number) => {
     if (!isDivingLevel(level) || isTransformedRef.current) return;
@@ -1676,6 +1684,7 @@ export function GameInstance({
     setIsAnimatingLoot(true);
     let lastP: Point2D = startPos;
     const sessionId = ++walkSessionRef.current;
+    setIsMultiWaypointWalk(waypoints.length > 1);
     const gardenDurations = level.id === 'ninja_garden'
       ? computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS)
       : null;
@@ -1684,6 +1693,7 @@ export function GameInstance({
       const runStep = (idx: number) => {
         if (walkSessionRef.current !== sessionId) {
           setIsMidMultiWaypoint(false);
+          setIsMultiWaypointWalk(false);
           resolve(false);
           return;
         }
@@ -1716,6 +1726,7 @@ export function GameInstance({
         scheduleTimeout(() => {
           if (walkSessionRef.current !== sessionId) {
             setIsMidMultiWaypoint(false);
+            setIsMultiWaypointWalk(false);
             resolve(false);
             return;
           }
@@ -1723,6 +1734,7 @@ export function GameInstance({
             runStep(idx + 1);
           } else {
             setIsMidMultiWaypoint(false);
+            setIsMultiWaypointWalk(false);
             if (onArriveSync) onArriveSync();
             resolve(true);
           }
@@ -1739,16 +1751,23 @@ export function GameInstance({
    * interactions can smoothly re-route from the current step without locking UI.
    */
   const walkNinjaGardenNonBlocking = useCallback((startPos: Point2D, targetPos: Point2D, zone = 1) => {
-    const nav = navigateTo(targetPos.x, targetPos.y, zone, 3, false);
-    const waypoints: Waypoint[] = nav.length > 0
-      ? nav
-      : [{ x: targetPos.x, y: targetPos.y, depth: 3, zone }];
+    // Never stand inside a statue/lantern blocker: retarget to the nearest standable spot.
+    const standPt = isGardenStandable(targetPos, GARDEN_SCREENS)
+      ? targetPos
+      : (findNearestGardenStandPoint(targetPos, GARDEN_SCREENS, startPos) ?? targetPos);
+    const nav = navigateTo(standPt.x, standPt.y, zone, 3, false);
+    if (nav.length === 0) {
+      // No safe route: stay put rather than teleporting into a blocker.
+      return { x: startPos.x, y: startPos.y, depth: 3, zone };
+    }
+    const waypoints: Waypoint[] = nav;
     const durations = computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS);
     const sessionId = ++walkSessionRef.current;
+    setIsMultiWaypointWalk(waypoints.length > 1);
 
     const advance = (idx: number) => {
       if (walkSessionRef.current !== sessionId || idx >= waypoints.length) return;
-      const dur = durations[idx] || 460;
+      const dur = durations[idx] || 360;
       const hasMore = idx + 1 < waypoints.length;
       if (waypoints.length > 1) {
         setIsMidMultiWaypoint(hasMore);
@@ -1761,7 +1780,10 @@ export function GameInstance({
         scheduleTimeout(() => advance(idx + 1), dur);
       } else {
         scheduleTimeout(() => {
-          if (walkSessionRef.current === sessionId) setIsMidMultiWaypoint(false);
+          if (walkSessionRef.current === sessionId) {
+            setIsMidMultiWaypoint(false);
+            setIsMultiWaypointWalk(false);
+          }
         }, dur);
       }
     };
@@ -5544,6 +5566,12 @@ export function GameInstance({
   const stableClickCritter = useCallback((c: NinjaCritterState, e: MouseEvent) => ninjaHandlersRef.current.onClickCritter(c, e), []);
   const stableToggleBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onToggleBrazier(b, e), []);
   const stableRingGong = useCallback(() => ninjaHandlersRef.current.onRingGong(), []);
+  const ninjaHeroTransitionEasing = isMidMultiWaypoint
+    ? 'linear'
+    : isMultiWaypointWalk
+      ? 'ease-out'
+      : 'ease-in-out';
+
   const memoizedNinjaGardenProps = useMemo(() => {
     if (level.id !== 'ninja_garden' || !puzzle) return null;
     return {
@@ -5551,6 +5579,8 @@ export function GameInstance({
       defeated,
       foundNinjaIds: ninjaFoundIds,
       heroPos: ninjaSweepOrigin,
+      heroTransitionDurationMs: moveDurationMs,
+      heroTransitionEasing: ninjaHeroTransitionEasing,
       litBraziers,
       adaptationMoves: ninjaAdaptationMoves,
       settings: resolvedNinjaGardenSettings,
@@ -5588,6 +5618,8 @@ export function GameInstance({
     defeated,
     ninjaFoundIds,
     ninjaSweepOrigin,
+    moveDurationMs,
+    ninjaHeroTransitionEasing,
     litBraziers,
     ninjaAdaptationMoves,
     resolvedNinjaGardenSettings,
@@ -5729,7 +5761,7 @@ export function GameInstance({
     : isMidMultiWaypoint
       ? 'ease-linear'
       : level.id === 'ninja_garden'
-        ? 'ease-in-out'
+        ? (isMultiWaypointWalk ? 'ease-out' : 'ease-in-out')
         : 'ease-out';
   const playerTransitionDuration = (attachedEntityId || isDrowningAscending) ? '0ms' : `${moveDurationMs}ms`;
 

@@ -552,3 +552,97 @@ export const KoiPondLayer = React.memo(function KoiPondLayer({
     </div>
   );
 });
+
+/**
+ * Shallow mossy marsh wallow grounding the East Terrace Water Buffalo herd (`WATER_BUFFALO_HERD`)
+ * so they rest in shallow water and mud instead of dry raked stone.
+ */
+export const BuffaloWallowLayer = React.memo(function BuffaloWallowLayer({
+  restorationProgress
+}: {
+  restorationProgress: number;
+}) {
+  const rippleOpacity = (0.32 + restorationProgress * 0.28).toFixed(2);
+  return (
+    <div
+      data-testid="ninja-buffalo-wallow"
+      className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+      style={{ left: '75.5%', top: '52.0%', width: '36cqw', height: '16.5cqw', zIndex: 5 }}
+    >
+      <svg viewBox="0 0 180 82" className="w-full h-full overflow-visible" aria-hidden="true">
+        <defs>
+          <radialGradient id="ng-wallow-mud" cx="50%" cy="52%" r="52%">
+            <stop offset="0%" stopColor="#1b2620" stopOpacity="0.92" />
+            <stop offset="68%" stopColor="#202a21" stopOpacity="0.78" />
+            <stop offset="88%" stopColor="#262d24" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#1e241d" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="ng-wallow-water" cx="48%" cy="48%" r="54%">
+            <stop offset="0%" stopColor="#16303f" stopOpacity="0.92" />
+            <stop offset="62%" stopColor="#0f2331" stopOpacity="0.88" />
+            <stop offset="88%" stopColor="#11222d" stopOpacity="0.46" />
+            <stop offset="100%" stopColor="#0d1b24" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id="ng-wallow-sheen" cx="45%" cy="42%" r="48%">
+            <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.20" />
+            <stop offset="60%" stopColor="#38bdf8" stopOpacity="0.07" />
+            <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        {/* Outer feathered mud & wet moss bank */}
+        <path
+          d="M 10 42 C 14 18, 48 6, 92 7 C 134 8, 168 19, 171 42 C 174 63, 142 77, 94 76 C 46 75, 6 63, 10 42 Z"
+          fill="url(#ng-wallow-mud)"
+        />
+        {/* Inner shallow pond water */}
+        <path
+          d="M 19 42 C 23 23, 53 13, 92 14 C 130 15, 160 25, 161 43 C 162 60, 134 69, 93 69 C 51 69, 15 59, 19 42 Z"
+          fill="url(#ng-wallow-water)"
+        />
+        {/* Soft moonlit surface sheen */}
+        <ellipse cx="86" cy="40" rx="54" ry="20" fill="url(#ng-wallow-sheen)" />
+
+        {/* Shore pebbles & moss clumps along upper-right bank */}
+        <g fill="#2b3630" stroke="#141c18" strokeWidth="0.6" opacity="0.85">
+          <ellipse cx="26" cy="24" rx="5.2" ry="2.6" />
+          <ellipse cx="64" cy="12" rx="4.4" ry="2.2" />
+          <ellipse cx="144" cy="22" rx="5.8" ry="2.8" />
+          <ellipse cx="159" cy="48" rx="4.6" ry="2.4" />
+          <ellipse cx="44" cy="65" rx="4.2" ry="2.1" />
+        </g>
+
+        {/* Subtle shallow-water ripples around each seated buffalo */}
+        <g fill="none" stroke="rgba(165, 243, 252, 0.42)" opacity={rippleOpacity}>
+          <ellipse cx="40" cy="45" rx="18" ry="6.2" strokeWidth="0.9" />
+          <ellipse cx="91" cy="24" rx="17" ry="5.8" strokeWidth="0.85" />
+          <ellipse cx="138" cy="54" rx="18" ry="6.0" strokeWidth="0.9" />
+          <ellipse cx="84" cy="63" rx="18" ry="6.2" strokeWidth="0.9" />
+        </g>
+      </svg>
+
+      {/* Swaying marsh reeds along outer wallow rim */}
+      <img
+        src="./sprites/pond_reeds.png"
+        alt=""
+        className="absolute left-[4%] top-[8%] w-[4.4cqw] h-[4.4cqw] object-contain opacity-75 animate-garden-sway pointer-events-none select-none"
+        style={{ transformOrigin: 'bottom center' }}
+        draggable={false}
+      />
+      <img
+        src="./sprites/pond_reeds.png"
+        alt=""
+        className="absolute right-[3%] top-[12%] w-[4.6cqw] h-[4.6cqw] object-contain opacity-80 animate-garden-sway pointer-events-none select-none"
+        style={{ transformOrigin: 'bottom center', animationDelay: '-1.4s' }}
+        draggable={false}
+      />
+      <img
+        src="./sprites/pond_reeds.png"
+        alt=""
+        className="absolute right-[10%] bottom-[2%] w-[3.9cqw] h-[3.9cqw] object-contain opacity-75 animate-garden-sway pointer-events-none select-none"
+        style={{ transformOrigin: 'bottom center', animationDelay: '-2.6s' }}
+        draggable={false}
+      />
+    </div>
+  );
+});

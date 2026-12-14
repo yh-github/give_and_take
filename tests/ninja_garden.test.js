@@ -45,12 +45,14 @@ import {
   computeSweepLightPolygon,
   GARDEN_WIND_CYCLE_SEC,
   createInitialCritters,
+  findNearestGardenStandPoint,
   fleeNinjasFromLight,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
   getPointReflectionState,
   hopCritters,
   isGardenPointClickable,
+  isGardenStandable,
   isHeroTooCloseToSpot,
   isNinjaCatchableAtSpot,
   isPointIlluminatedForSparkle,
@@ -501,8 +503,36 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     expect(crossPath.length).toBeGreaterThanOrEqual(2);
     expect(crossPath.some(wp => wp.x >= 36 && wp.x <= 64 && wp.y >= 54 && wp.y <= 70)).toBe(true);
 
-    // Dark step clamp never terminates inside a retaining wall or pond
+    // Dark step clamp never terminates inside a retaining wall, pond, or prop blocker
     const clampedFromT1 = clampGardenDarkStep({ x: 20, y: 50 }, { x: 20, y: 78 }, [], null, 0, 3, false, GARDEN_SCREENS);
     expect(isPointInGardenWallOrPond(clampedFromT1.point)).toBe(false);
+    expect(isGardenStandable(clampedFromT1.point, GARDEN_SCREENS)).toBe(true);
+    const clampedIntoStatue = clampGardenDarkStep({ x: 84, y: 84 }, { x: 20, y: 84 }, [], null, 0, 3, false, GARDEN_SCREENS);
+    expect(isGardenStandable(clampedIntoStatue.point, GARDEN_SCREENS)).toBe(true);
+  });
+
+  it('never strands the hero inside a statue blocker and rescues saves already wedged inside one', () => {
+    // Regression (stuck save): catching a ninja behind statue_t1_east placed the hero at
+    // (83.3, 83.6) INSIDE the statue blocker, after which every click failed to route.
+    const wedged = { x: 83.3, y: 83.6 };
+    expect(isGardenStandable(wedged, GARDEN_SCREENS)).toBe(false);
+    for (const target of [{ x: 48.5, y: 82.3 }, { x: 24.3, y: 79.4 }, { x: 70, y: 88 }]) {
+      const path = computeGardenWalkPath(wedged, target, GARDEN_SCREENS);
+      expect(path.length).toBeGreaterThan(0);
+      expect(isGardenStandable(path[0], GARDEN_SCREENS)).toBe(true);
+      const end = path[path.length - 1];
+      expect(Math.hypot(end.x - target.x, (end.y - target.y) * GARDEN_SCREENS)).toBeLessThan(1);
+    }
+
+    // Every hiding-spot catch approach point resolves to a standable, reachable spot
+    const start = { x: 50, y: 82 };
+    for (const spot of HIDING_SPOTS) {
+      const approach = { x: Math.max(8, Math.min(92, spot.x + (spot.x > 50 ? -6.5 : 6.5))), y: spot.y };
+      const stand = findNearestGardenStandPoint(approach, GARDEN_SCREENS, start);
+      expect(stand, spot.id).not.toBeNull();
+      expect(isGardenStandable(stand, GARDEN_SCREENS)).toBe(true);
+      const path = computeGardenWalkPath(start, stand, GARDEN_SCREENS);
+      expect(path.length, spot.id).toBeGreaterThan(0);
+    }
   });
 });
