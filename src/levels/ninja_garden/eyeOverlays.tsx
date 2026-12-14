@@ -10,6 +10,30 @@ import {
 
 export type EyeStyleId = 'glint' | 'googly';
 
+export const NINJA_EYE_STYLE_STORAGE_KEY = 'give_and_take_ninja_eye_style';
+
+export function readSavedNinjaEyeStyle(): EyeStyleId {
+  try {
+    if (typeof localStorage === 'undefined') return 'glint';
+    return localStorage.getItem(NINJA_EYE_STYLE_STORAGE_KEY) === 'googly' ? 'googly' : 'glint';
+  } catch {
+    return 'glint';
+  }
+}
+
+export function writeSavedNinjaEyeStyle(style: EyeStyleId): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(NINJA_EYE_STYLE_STORAGE_KEY, style);
+  } catch {
+    // Ignore storage errors (private mode / sandboxed environments)
+  }
+}
+
+export function toggleNinjaEyeStyle(current: EyeStyleId): EyeStyleId {
+  return current === 'glint' ? 'googly' : 'glint';
+}
+
 export interface EyeVisibilityState {
   glintStrength: number;
   bodyOpacity: number;

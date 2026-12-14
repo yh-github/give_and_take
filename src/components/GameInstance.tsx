@@ -156,6 +156,10 @@ import {
 import {
   NinjaGardenHud,
   gardenYToZ,
+  readSavedNinjaEyeStyle,
+  toggleNinjaEyeStyle,
+  writeSavedNinjaEyeStyle,
+  type EyeStyleId,
   type NinjaSurrenderOfferState,
   type NinjaWalkOffState
 } from '../levels/ninja_garden/components.tsx';
@@ -490,6 +494,14 @@ export function GameInstance({
   const [ninjaBellRippleAt, setNinjaBellRippleAt] = useState<number | null>(null);
   const [ninjaBellCoolingDown, setNinjaBellCoolingDown] = useState(false);
   const [ninjaDarkStepCue, setNinjaDarkStepCue] = useState<{ x: number; y: number; id: number } | null>(null);
+  const [ninjaEyeStyle, setNinjaEyeStyle] = useState<EyeStyleId>(() => readSavedNinjaEyeStyle());
+  const handleToggleNinjaEyeStyle = useCallback(() => {
+    setNinjaEyeStyle((prev) => {
+      const next = toggleNinjaEyeStyle(prev);
+      writeSavedNinjaEyeStyle(next);
+      return next;
+    });
+  }, []);
   const ninjaAdaptRef = useRef(ninjaAdaptationMoves); ninjaAdaptRef.current = ninjaAdaptationMoves;
   const ninjaSlotsRef = useRef(ninjaHidingSlots); ninjaSlotsRef.current = ninjaHidingSlots;
   const ninjaFoundRef = useRef(ninjaFoundIds); ninjaFoundRef.current = ninjaFoundIds;
@@ -5606,6 +5618,7 @@ export function GameInstance({
       moonlightPoly: ninjaMoonlightPoly,
       brazierPolygons: ninjaBrazierPolys,
       sweepPolygon: ninjaSweepPoly,
+      eyeStyle: ninjaEyeStyle,
       onCatchNinja: stableCatchNinja,
       onAcceptSurrender: stableAcceptSurrender,
       onClickCritter: stableClickCritter,
@@ -5645,6 +5658,7 @@ export function GameInstance({
     ninjaMoonlightPoly,
     ninjaBrazierPolys,
     ninjaSweepPoly,
+    ninjaEyeStyle,
     stableCatchNinja,
     stableAcceptSurrender,
     stableClickCritter,
@@ -6179,7 +6193,9 @@ export function GameInstance({
                 sweepActive={ninjaSweepActive}
                 sweepCoolingDown={ninjaSweepCoolingDown}
                 debugMode={debugMode}
+                eyeStyle={ninjaEyeStyle}
                 onTriggerSweep={handleTriggerGardenSweep}
+                onToggleEyeStyle={handleToggleNinjaEyeStyle}
                 dict={dict}
               />
             );

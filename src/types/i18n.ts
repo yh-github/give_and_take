@@ -146,6 +146,8 @@ export interface TranslationDictionary {
   gardenBellTooltip?: string;
   gardenProgressTooltip?: string;
   gardenAcceptBow?: string;
+  gardenEyeStyleGlint?: string;
+  gardenEyeStyleGoogly?: string;
   gameTitle: string;
   gameSubtitle: string;
   campaignMode: string;

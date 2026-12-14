@@ -76,8 +76,12 @@ import {
 } from '../src/levels/ninja_garden/eyeAnchors.ts';
 import {
   EYE_STYLE_RENDERERS,
+  NINJA_EYE_STYLE_STORAGE_KEY,
   SpriteEyeOverlay,
-  computeGooglyEyeLayout
+  computeGooglyEyeLayout,
+  readSavedNinjaEyeStyle,
+  toggleNinjaEyeStyle,
+  writeSavedNinjaEyeStyle
 } from '../src/levels/ninja_garden/eyeOverlays.tsx';
 import { CRITTER_FRAME_SPECS, resolveCritterFrameKey } from '../src/levels/ninja_garden/sprites.tsx';
 
@@ -798,5 +802,30 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       })
     );
     expect(customHtml).toContain('data-custom-test="2"');
+
+    // 4. Live playtest eye-style toggle & localStorage preference helpers
+    expect(toggleNinjaEyeStyle('glint')).toBe('googly');
+    expect(toggleNinjaEyeStyle('googly')).toBe('glint');
+
+    const prevStorage = globalThis.localStorage;
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v))
+    };
+    try {
+      expect(readSavedNinjaEyeStyle()).toBe('glint');
+      writeSavedNinjaEyeStyle('googly');
+      expect(store.get(NINJA_EYE_STYLE_STORAGE_KEY)).toBe('googly');
+      expect(readSavedNinjaEyeStyle()).toBe('googly');
+      store.set(NINJA_EYE_STYLE_STORAGE_KEY, 'invalid-value');
+      expect(readSavedNinjaEyeStyle()).toBe('glint');
+    } finally {
+      if (prevStorage === undefined) {
+        delete globalThis.localStorage;
+      } else {
+        globalThis.localStorage = prevStorage;
+      }
+    }
   });
 });

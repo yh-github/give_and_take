@@ -19,6 +19,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     cleanup();
     vi.clearAllTimers();
     vi.useRealTimers();
+    localStorage.clear();
   });
 
   it('plays end-to-end: hold-to-toggle lanterns, zero dashed circle, close halo, physical gong, animated walk, manual sectioned portal, and victory cutscene', async () => {
@@ -131,6 +132,31 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(sawLightFleeSmoke).toBe(true);
     expect(screen.getByTestId('garden-buffalo-buffalo_1').getAttribute('data-lit')).toBe('true');
     expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
+
+    // Live eye-style toggle switches immediately between 'glint' and 'googly' without restarting the level
+    const heroPosBeforeToggle = `${heroToken.style.left},${heroToken.style.top}`;
+    const eyeToggleBtn = screen.getByTestId('ninja-eye-style-toggle');
+    expect(eyeToggleBtn.getAttribute('data-eye-style')).toBe('glint');
+    expect(eyeToggleBtn.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => {
+      fireEvent.click(eyeToggleBtn);
+    });
+    expect(eyeToggleBtn.getAttribute('data-eye-style')).toBe('googly');
+    expect(eyeToggleBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('give_and_take_ninja_eye_style')).toBe('googly');
+    const buffaloEyeSvg = screen
+      .getByTestId('garden-buffalo-eyes-buffalo_1')
+      .querySelector('[data-testid="sprite-eye-overlay"]');
+    expect(buffaloEyeSvg?.getAttribute('data-eye-style')).toBe('googly');
+    expect(`${heroToken.style.left},${heroToken.style.top}`).toBe(heroPosBeforeToggle);
+
+    await act(async () => {
+      fireEvent.click(eyeToggleBtn);
+    });
+    expect(eyeToggleBtn.getAttribute('data-eye-style')).toBe('glint');
+    expect(localStorage.getItem('give_and_take_ninja_eye_style')).toBe('glint');
+    expect(`${heroToken.style.left},${heroToken.style.top}`).toBe(heroPosBeforeToggle);
+
     await act(async () => {
       vi.advanceTimersByTime(1400);
     });

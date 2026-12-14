@@ -33,7 +33,13 @@ import {
 import type { NinjaGardenSettings } from './presets.ts';
 import { resolveNinjaVisualPose } from './pose.ts';
 import { computeWorldLookDir } from './eyeAnchors.ts';
-import { SpriteEyeOverlay, type EyeStyleId } from './eyeOverlays.tsx';
+import {
+  SpriteEyeOverlay,
+  readSavedNinjaEyeStyle,
+  toggleNinjaEyeStyle,
+  writeSavedNinjaEyeStyle,
+  type EyeStyleId
+} from './eyeOverlays.tsx';
 import {
   BuffaloWallowLayer,
   DriftingLeavesLayer,
@@ -74,6 +80,9 @@ export {
   SpriteEyeOverlay,
   ZenCairnSVG,
   gardenYToZ,
+  readSavedNinjaEyeStyle,
+  toggleNinjaEyeStyle,
+  writeSavedNinjaEyeStyle,
   type EyeStyleId,
   type NinjaGardenHudProps
 };
