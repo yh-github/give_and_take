@@ -693,52 +693,37 @@ export function generateNinjaGardenPuzzle(
       });
     });
 
-    // 3. Summit Moon-Gate Portal with `portalStones.length` rotated/chiral stone sections
-    const allowFlip =
-      settings.presetId === 'hard' ||
-      settings.presetId === 'expert' ||
-      (settings.presetId === 'custom' && portalStones.length >= 4);
+    // 3. Summit Moon-Gate Portal with `portalStones.length` rotated stone sections
     const nonZeroRots: PortalStoneRotation[] = [90, 180, 270];
     const allRots: PortalStoneRotation[] = [0, 90, 180, 270];
-
-    let flips: boolean[];
-    if (!allowFlip) {
-      flips = portalStones.map(() => false);
-    } else {
-      const baseFlips: boolean[] = [true, true, false];
-      while (baseFlips.length < portalStones.length) {
-        baseFlips.push(rng() < 0.5);
-      }
-      flips = shuffle(baseFlips.slice(0, portalStones.length), rng);
-    }
+    const minNonZeroCount =
+      settings.presetId === 'easy'
+        ? portalStones.length
+        : settings.presetId === 'normal'
+          ? Math.min(2, portalStones.length)
+          : Math.max(1, portalStones.length - 1);
 
     const easyRotPool = shuffle(nonZeroRots, rng);
     let nonZeroCount = 0;
-    let nonIdentityCount = 0;
 
     const portalSections: PortalSectionSpec[] = portalStones.map((requiredItem, index) => {
-      const targetFlipped = flips[index];
       let targetRotation: PortalStoneRotation;
-      if (!allowFlip && settings.presetId === 'easy') {
+      if (settings.presetId === 'easy') {
         targetRotation = easyRotPool[index % easyRotPool.length];
       } else {
         targetRotation = allRots[Math.floor(rng() * allRots.length)];
         const remaining = portalStones.length - index - 1;
-        if (!allowFlip && targetRotation === 0 && nonZeroCount + remaining < Math.min(2, portalStones.length)) {
-          targetRotation = nonZeroRots[Math.floor(rng() * nonZeroRots.length)];
-        }
-        if (allowFlip && targetRotation === 0 && !targetFlipped && nonIdentityCount + remaining < portalStones.length - 1) {
+        if (targetRotation === 0 && nonZeroCount + remaining < minNonZeroCount) {
           targetRotation = nonZeroRots[Math.floor(rng() * nonZeroRots.length)];
         }
       }
       if (targetRotation !== 0) nonZeroCount += 1;
-      if (targetRotation !== 0 || targetFlipped) nonIdentityCount += 1;
       return {
         index,
         requiredItem,
         targetRotation,
-        targetFlipped,
-        allowFlip
+        targetFlipped: false,
+        allowFlip: false
       };
     });
 

@@ -467,6 +467,20 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(screen.getByTestId('portal-rotate-btn')).toBeTruthy();
     expect(screen.queryByTestId('portal-flip-btn')).toBeNull();
 
+    // Clicking the preview image closes the popup without rotating the stone, and clicking the socket re-opens it
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('portal-close-btn'));
+      vi.advanceTimersByTime(50);
+    });
+    expect(screen.queryByTestId('portal-section-inspect-0')).toBeNull();
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-rotation')).toBe('0');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('portal-section-0'));
+      vi.advanceTimersByTime(50);
+    });
+    expect(screen.getByTestId('portal-section-inspect-0')).toBeTruthy();
+
     // Clicking `portal-remove-btn` pops `req1` back into inventory
     await act(async () => {
       fireEvent.click(screen.getByTestId('portal-remove-btn'));

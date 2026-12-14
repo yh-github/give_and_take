@@ -105,7 +105,6 @@ export function ZenCairnSVG({
   mysticalAwakening = false,
   onClickSection,
   onRotateSection,
-  onFlipSection,
   onRemoveSection,
   onCloseInspect
 }: {
@@ -123,7 +122,6 @@ export function ZenCairnSVG({
   mysticalAwakening?: boolean;
   onClickSection?: (sectionIndex: number, e: MouseEvent) => void;
   onRotateSection?: (sectionIndex: number, e: MouseEvent) => void;
-  onFlipSection?: (sectionIndex: number, e: MouseEvent) => void;
   onRemoveSection?: (sectionIndex: number, e: MouseEvent) => void;
   onCloseInspect?: () => void;
 }) {
@@ -292,30 +290,31 @@ export function ZenCairnSVG({
               inspectedLit.lit ? 'bg-stone-500 border-amber-300' : 'bg-slate-800 border-slate-500'
             }`}
           />
-          <div
-            role={inspectedPlaced ? 'button' : undefined}
-            tabIndex={inspectedPlaced ? 0 : undefined}
-            aria-label={inspectedPlaced ? 'Rotate Stone' : 'Carved Stone Socket'}
+          <button
+            type="button"
+            data-testid="portal-close-btn"
+            aria-label="Close Socket View"
+            title="Close (Esc)"
             onClick={(e) => {
               e.stopPropagation();
-              if (inspectedPlaced) {
-                onRotateSection?.(inspectedSection.index, e);
-              } else {
-                onCloseInspect?.();
-              }
+              onCloseInspect?.();
             }}
-            className={`relative w-[16cqw] h-[16cqw] min-w-[116px] min-h-[116px] rounded-2xl border-2 flex items-center justify-center p-2 transition-colors ${
-              inspectedPlaced ? 'cursor-pointer' : 'cursor-default'
-            } ${
+            className={`relative w-[16cqw] h-[16cqw] min-w-[116px] min-h-[116px] rounded-2xl border-2 flex items-center justify-center p-2 transition-colors cursor-pointer ${
               inspectedLit.lit
                 ? 'bg-gradient-to-br from-amber-950/90 via-stone-600/95 to-stone-800/95 border-amber-300 shadow-[0_8px_22px_rgba(0,0,0,0.9),inset_0_2px_9px_rgba(0,0,0,0.6)]'
                 : 'bg-slate-800/95 border-slate-500/80 shadow-[0_8px_22px_rgba(0,0,0,0.92),inset_0_3px_10px_rgba(0,0,0,0.75)]'
             }`}
           >
+            <span
+              aria-hidden="true"
+              className="absolute top-1 right-1.5 text-[11px] font-bold leading-none text-stone-200/70 pointer-events-none"
+            >
+              ✕
+            </span>
             {!inspectedLit.lit && (
               <span
                 data-testid="portal-inspect-dim-hint"
-                className="absolute top-1 right-1.5 text-[11px] leading-none opacity-75 pointer-events-none"
+                className="absolute bottom-1 left-1.5 text-[11px] leading-none opacity-75 pointer-events-none"
                 title="Light the nearby summit Tōrō lantern for clear raking relief"
               >
                 🏮
@@ -333,7 +332,7 @@ export function ZenCairnSVG({
               className="w-[12cqw] h-[12cqw] min-w-[84px] min-h-[84px]"
               transform={getPortalOrientationTransform({
                 rotation: inspectedSection.targetRotation ?? 0,
-                flipped: Boolean(inspectedSection.targetFlipped)
+                flipped: false
               })}
               lit={inspectedLit.lit}
             />
@@ -357,7 +356,7 @@ export function ZenCairnSVG({
                 />
               </div>
             )}
-          </div>
+          </button>
 
           {inspectedPlaced && (
             <div className="flex items-center gap-1.5 bg-slate-950/92 border border-stone-600/90 rounded-full px-2 py-1 shadow-xl">
@@ -374,21 +373,6 @@ export function ZenCairnSVG({
               >
                 ↻
               </button>
-              {inspectedSection.allowFlip && (
-                <button
-                  type="button"
-                  data-testid="portal-flip-btn"
-                  aria-label="Flip Stone"
-                  title="Flip Horizontally (F)"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onFlipSection?.(inspectedSection.index, e);
-                  }}
-                  className="min-w-[40px] min-h-[40px] rounded-full bg-stone-800 hover:bg-stone-700 active:scale-95 border border-cyan-300/70 text-cyan-100 text-lg font-black flex items-center justify-center cursor-pointer transition-transform"
-                >
-                  ⇄
-                </button>
-              )}
               <button
                 type="button"
                 data-testid="portal-remove-btn"

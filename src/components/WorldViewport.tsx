@@ -178,7 +178,6 @@ export interface WorldViewportProps {
   portalSputterIndices?: readonly number[];
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
-  onPortalSectionFlip?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRemove?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalCloseInspect?: () => void;
   isPortalSucking?: boolean;
@@ -553,7 +552,6 @@ export function WorldViewport({
   portalSputterIndices = [],
   onPortalSectionClick,
   onPortalSectionRotate,
-  onPortalSectionFlip,
   onPortalSectionRemove,
   onPortalCloseInspect,
   isPortalSucking = false,
@@ -1135,7 +1133,6 @@ export function WorldViewport({
           )}
           onPortalSectionClick={onPortalSectionClick}
           onPortalSectionRotate={onPortalSectionRotate}
-          onPortalSectionFlip={onPortalSectionFlip}
           onPortalSectionRemove={onPortalSectionRemove}
           onPortalCloseInspect={onPortalCloseInspect}
         />

@@ -192,7 +192,6 @@ import {
   createInitialCritters,
   findNearestGardenStandPoint,
   fleeNinjasFromLight,
-  flipPortalOrientation,
   getNinjaPeekPhase,
   hopCritters,
   isGardenPointClickable,
@@ -2867,7 +2866,7 @@ export function GameInstance({
             ...prev,
             [demoPortalIdx]: {
               rotation: targetSec?.targetRotation ?? 0,
-              flipped: Boolean(targetSec?.targetFlipped)
+              flipped: false
             }
           }));
         }
@@ -5693,23 +5692,6 @@ export function GameInstance({
     syncNinjaPortalProgress(entity, currentPlaced, nextOrient);
   }, [level.id, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, syncNinjaPortalProgress]);
 
-  const handleFlipPortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
-    if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
-    const sec = (entity.portalSections || []).find(s => s.index === sectionIndex);
-    if (!sec?.allowFlip) return;
-    const currentPlaced = ninjaPortalPlacedRef.current;
-    if (!currentPlaced[sectionIndex]) return;
-    const currentOrient = ninjaPortalOrientationsRef.current;
-    const nextOrient: Record<number, PortalStoneOrientation> = {
-      ...currentOrient,
-      [sectionIndex]: flipPortalOrientation(currentOrient[sectionIndex] ?? DEFAULT_PORTAL_ORIENTATION)
-    };
-    ninjaPortalOrientationsRef.current = nextOrient;
-    setNinjaPortalOrientations(nextOrient);
-    syncNinjaPortalProgress(entity, currentPlaced, nextOrient);
-  }, [level.id, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, syncNinjaPortalProgress]);
-
   const handleRemovePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
     if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
@@ -5797,8 +5779,6 @@ export function GameInstance({
     }
     const portalEnt = puzzle.puzzleEntities.find(e => e.id === 'zen_cairn' || isSectionedPortal(e));
     if (!portalEnt) return;
-    const sec = (portalEnt.portalSections || []).find(s => s.index === inspectedPortalSection);
-    if (!sec) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setInspectedPortalSection(null);
@@ -5808,9 +5788,6 @@ export function GameInstance({
       if (e.key === 'r' || e.key === 'R' || e.key === 'ArrowRight') {
         e.preventDefault();
         handleRotatePortalSection(portalEnt, inspectedPortalSection);
-      } else if ((e.key === 'f' || e.key === 'F') && sec.allowFlip) {
-        e.preventDefault();
-        handleFlipPortalSection(portalEnt, inspectedPortalSection);
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
         handleRemovePortalSection(portalEnt, inspectedPortalSection);
@@ -5827,7 +5804,6 @@ export function GameInstance({
     isAnimatingLoot,
     isCutsceneActive,
     handleRotatePortalSection,
-    handleFlipPortalSection,
     handleRemovePortalSection
   ]);
 
@@ -6417,7 +6393,6 @@ export function GameInstance({
               portalSputterIndices={portalSputterIndices}
               onPortalSectionClick={handlePortalSectionClick}
               onPortalSectionRotate={handleRotatePortalSection}
-              onPortalSectionFlip={handleFlipPortalSection}
               onPortalSectionRemove={handleRemovePortalSection}
               onPortalCloseInspect={handleClosePortalInspect}
               isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}

@@ -102,7 +102,6 @@ export interface GameEntityProps {
   ninjaMysticalAwakening?: boolean;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
-  onPortalSectionFlip?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRemove?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalCloseInspect?: () => void;
 }
@@ -156,7 +155,6 @@ export const GameEntity = memo(function GameEntity({
   ninjaMysticalAwakening = false,
   onPortalSectionClick,
   onPortalSectionRotate,
-  onPortalSectionFlip,
   onPortalSectionRemove,
   onPortalCloseInspect
 }: GameEntityProps) {
@@ -868,7 +866,6 @@ export const GameEntity = memo(function GameEntity({
                       mysticalAwakening={ninjaMysticalAwakening}
                       onClickSection={(sectionIdx, e) => onPortalSectionClick?.(ent, sectionIdx, e)}
                       onRotateSection={(sectionIdx, e) => onPortalSectionRotate?.(ent, sectionIdx, e)}
-                      onFlipSection={(sectionIdx, e) => onPortalSectionFlip?.(ent, sectionIdx, e)}
                       onRemoveSection={(sectionIdx, e) => onPortalSectionRemove?.(ent, sectionIdx, e)}
                       onCloseInspect={onPortalCloseInspect}
                     />

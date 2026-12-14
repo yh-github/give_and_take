@@ -1142,34 +1142,20 @@ export const DEFAULT_PORTAL_ORIENTATION: PortalStoneOrientation = {
 };
 
 /**
- * Rotates a Moon-Gate stone 90° clockwise on screen under CSS `rotate(Rdeg) scaleX(F)`.
+ * Rotates a Moon-Gate stone 90° clockwise on screen under CSS `rotate(Rdeg)`.
  */
 export function rotatePortalOrientation(
   o: PortalStoneOrientation = DEFAULT_PORTAL_ORIENTATION
 ): PortalStoneOrientation {
   return {
     rotation: (((o.rotation || 0) + 90) % 360) as PortalStoneRotation,
-    flipped: Boolean(o.flipped)
-  };
-}
-
-/**
- * Flips a Moon-Gate stone horizontally left-to-right in screen space under CSS
- * `rotate(Rdeg) scaleX(F)` (using dihedral conjugate `rotation -> (360 - R) % 360`).
- */
-export function flipPortalOrientation(
-  o: PortalStoneOrientation = DEFAULT_PORTAL_ORIENTATION
-): PortalStoneOrientation {
-  return {
-    rotation: ((360 - (o.rotation || 0)) % 360) as PortalStoneRotation,
-    flipped: !o.flipped
+    flipped: false
   };
 }
 
 export function getPortalOrientationTransform(o?: PortalStoneOrientation | null): string {
   const rot = o?.rotation ?? 0;
-  const scaleX = o?.flipped ? -1 : 1;
-  return `rotate(${rot}deg) scaleX(${scaleX})`;
+  return `rotate(${rot}deg)`;
 }
 
 export function isPortalSectionMatched(
