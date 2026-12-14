@@ -1,3 +1,9 @@
+import {
+  findSillyFreeItemPairs,
+  pickNonSillySpot,
+  repairSillyFreeItemPlacements,
+  shouldEnforceAntiSilliness
+} from '../../logic/antiSilliness.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
@@ -27,6 +33,7 @@ import {
   WATER_BUFFALO_HERD,
   WIND_FOLIAGE,
   ZEN_CAIRN_POS,
+  getGardenTerraceAtPoint,
   getNinjaGardenObstacleSegments,
   type FloorPickupSpotSpec,
   type HidingMethod,
@@ -503,6 +510,7 @@ export function generateNinjaGardenPuzzle(
   explicitSettings: Record<string, any> | null = null
 ): PuzzleData | null {
   const settings = resolveNinjaGardenSettings(Number(targetSteps) || 5, explicitSettings);
+  const enforceNonSilliness = shouldEnforceAntiSilliness(level, targetSteps, explicitSettings);
 
   const defaultSegments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
   const defaultLitPolys = computeBrazierLightPolygons(DEFAULT_LIT_BRAZIERS, defaultSegments, GARDEN_SCREENS);
@@ -616,21 +624,54 @@ export function generateNinjaGardenPuzzle(
       }
     }
 
-    // 2. Place Shiny & Matte Floor Collectibles cleanly on each terrace
+    // 2. Place Shiny & Matte Floor Collectibles cleanly on each terrace (never next to whoever needs them)
     const usedPickupIds = new Set<string>();
+    const spotById = new Map(HIDING_SPOTS.map(s => [s.id, s]));
+    const extraPositionsByEntityId = new Map<string, Point2D[]>();
+    for (const ent of puzzleEntities) {
+      if (typeof ent.hidingSpotId === 'string') {
+        const hs = spotById.get(ent.hidingSpotId);
+        if (hs) {
+          extraPositionsByEntityId.set(ent.id, [{ x: hs.x, y: hs.y }]);
+        }
+      }
+    }
+
     pickups.forEach((plan, idx) => {
-      const sameZoneMatchingShiny = shuffle(
-        FLOOR_PICKUP_SPOTS.filter(
-          (s: FloorPickupSpotSpec) =>
-            s.zone === plan.zone && s.isShiny === plan.isShiny && !usedPickupIds.has(s.id)
-        ),
-        rng
+      const matchingShinyPool = FLOOR_PICKUP_SPOTS.filter(
+        (s: FloorPickupSpotSpec) => s.isShiny === plan.isShiny && !usedPickupIds.has(s.id)
       );
-      const fallbackZone = shuffle(
-        FLOOR_PICKUP_SPOTS.filter(s => s.zone === plan.zone && !usedPickupIds.has(s.id)),
-        rng
-      );
-      const pickSpot = sameZoneMatchingShiny[0] || fallbackZone[0];
+      const anyRemainingPool = FLOOR_PICKUP_SPOTS.filter(s => !usedPickupIds.has(s.id));
+
+      let pickSpot: FloorPickupSpotSpec | undefined;
+      if (enforceNonSilliness) {
+        const consumerPoints: Array<Point2D & { zone?: number }> = [];
+        for (const ent of puzzleEntities) {
+          if (!ent.requires?.includes(plan.itemId)) continue;
+          consumerPoints.push({ x: ent.x, y: ent.y, zone: getGardenTerraceAtPoint(ent) });
+          const extras = extraPositionsByEntityId.get(ent.id);
+          if (extras) {
+            for (const ex of extras) {
+              consumerPoints.push({ x: ex.x, y: ex.y, zone: getGardenTerraceAtPoint(ex) });
+            }
+          }
+        }
+        if ((portalStones as readonly string[]).includes(plan.itemId)) {
+          consumerPoints.push({ x: ZEN_CAIRN_POS.x, y: ZEN_CAIRN_POS.y, zone: 3 });
+        }
+        const pool = matchingShinyPool.length > 0 ? matchingShinyPool : anyRemainingPool;
+        pickSpot = pickNonSillySpot(pool, consumerPoints, level, rng, { preferredZone: plan.zone });
+      } else {
+        const sameZoneMatchingShiny = shuffle(
+          matchingShinyPool.filter((s: FloorPickupSpotSpec) => s.zone === plan.zone),
+          rng
+        );
+        const fallbackZone = shuffle(
+          anyRemainingPool.filter(s => s.zone === plan.zone),
+          rng
+        );
+        pickSpot = sameZoneMatchingShiny[0] || fallbackZone[0];
+      }
       if (!pickSpot) return;
       usedPickupIds.add(pickSpot.id);
 
@@ -719,6 +760,16 @@ export function generateNinjaGardenPuzzle(
     });
 
     const sanitized = sanitizePuzzleEntities(puzzleEntities, level.items);
+    if (enforceNonSilliness) {
+      const sillyOpts = { extraPositionsByEntityId };
+      if (findSillyFreeItemPairs(sanitized, level, sillyOpts).length > 0) {
+        repairSillyFreeItemPlacements(sanitized, level, sillyOpts);
+      }
+      if (attempt < 8 && findSillyFreeItemPairs(sanitized, level, sillyOpts).length > 0) {
+        continue;
+      }
+    }
+
     const solution = solvePuzzle([], sanitized, 'zen_cairn', level);
     if (!solution) continue;
 

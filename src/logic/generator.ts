@@ -3,6 +3,11 @@ import {
   NON_STANDARD_START_ITEMS,
   SOLVER_TIME_LIMIT_MS
 } from '../constants.ts';
+import {
+  findSillyFreeItemPairs,
+  repairSillyFreeItemPlacements,
+  shouldEnforceAntiSilliness
+} from './antiSilliness.ts';
 import { createRNG, shuffle } from './rng.ts';
 import type { RNG, SeedInput } from './rng.ts';
 import {
@@ -483,16 +488,54 @@ export function generateLevelPuzzle(
   seed: SeedInput = null,
   explicitSettings: Record<string, any> | null = null
 ): PuzzleData | null {
+  const enforceAntiSilliness = shouldEnforceAntiSilliness(level, targetSteps, explicitSettings);
+
   if (level.generatePuzzle) {
-    const customPuzzle = level.generatePuzzle(level, targetSteps, numDiggers, seed, explicitSettings);
-    if (customPuzzle && customPuzzle.puzzleEntities) {
-      const sanitized: PuzzleEntityArray = sanitizePuzzleEntities(customPuzzle.puzzleEntities, level.items);
-      if (customPuzzle.boatOfferedItem) sanitized.boatOfferedItem = customPuzzle.boatOfferedItem;
-      if (customPuzzle.boatOfferedItems) sanitized.boatOfferedItems = customPuzzle.boatOfferedItems;
-      if (customPuzzle.boatTradeMap) sanitized.boatTradeMap = customPuzzle.boatTradeMap;
-      customPuzzle.puzzleEntities = sanitized;
+    const sanitizeCustom = (p: PuzzleData | null): PuzzleData | null => {
+      if (p && p.puzzleEntities) {
+        const sanitized: PuzzleEntityArray = sanitizePuzzleEntities(p.puzzleEntities, level.items);
+        if (p.boatOfferedItem) sanitized.boatOfferedItem = p.boatOfferedItem;
+        if (p.boatOfferedItems) sanitized.boatOfferedItems = p.boatOfferedItems;
+        if (p.boatTradeMap) sanitized.boatTradeMap = p.boatTradeMap;
+        p.puzzleEntities = sanitized;
+      }
+      return p;
+    };
+
+    let bestCustom = sanitizeCustom(level.generatePuzzle(level, targetSteps, numDiggers, seed, explicitSettings));
+    if (!enforceAntiSilliness || !bestCustom?.puzzleEntities) {
+      return bestCustom;
     }
-    return customPuzzle;
+
+    const getSillyCount = (p: PuzzleData | null): number => {
+      if (!p?.puzzleEntities) return 0;
+      const pairs = findSillyFreeItemPairs(p.puzzleEntities, level);
+      if (pairs.length > 0) {
+        repairSillyFreeItemPlacements(p.puzzleEntities, level);
+        return findSillyFreeItemPairs(p.puzzleEntities, level).length;
+      }
+      return 0;
+    };
+
+    let bestSilly = getSillyCount(bestCustom);
+    if (bestSilly === 0) return bestCustom;
+
+    const retryStart = Date.now();
+    for (let retry = 1; retry <= 12; retry++) {
+      if (Date.now() - retryStart > 220) break;
+      const retrySeed = `${String(seed ?? 'auto')}_ns_${retry}`;
+      const candidate = sanitizeCustom(
+        level.generatePuzzle(level, targetSteps, numDiggers, retrySeed, explicitSettings)
+      );
+      if (!candidate?.puzzleEntities) continue;
+      const candidateSilly = getSillyCount(candidate);
+      if (candidateSilly < bestSilly) {
+        bestSilly = candidateSilly;
+        bestCustom = candidate;
+      }
+      if (bestSilly === 0) break;
+    }
+    return bestCustom;
   }
 
   const rng = createRNG(seed);
@@ -559,6 +602,9 @@ export function generateLevelPuzzle(
       });
 
       const sanitizedPuzzle = sanitizePuzzleEntities(puzzleEntities, level.items);
+      const sillyCount = enforceAntiSilliness
+        ? findSillyFreeItemPairs(sanitizedPuzzle, level).length
+        : 0;
       const candidate: PuzzleData = {
         startItems,
         puzzleEntities: sanitizedPuzzle,
@@ -567,13 +613,15 @@ export function generateLevelPuzzle(
         steps: solutionSteps
       };
 
-      if (solutionSteps >= targetSteps && solutionSteps <= targetSteps + 1) {
+      if (solutionSteps >= targetSteps && solutionSteps <= targetSteps + 1 && sillyCount === 0) {
         return candidate;
       }
 
-      const score = solutionSteps >= targetSteps
-        ? (solutionSteps - targetSteps)
-        : (targetSteps - solutionSteps) * 10;
+      const score =
+        (solutionSteps >= targetSteps
+          ? (solutionSteps - targetSteps)
+          : (targetSteps - solutionSteps) * 10) +
+        sillyCount * 100;
 
       if (score < bestScore) {
         bestScore = score;

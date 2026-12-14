@@ -104,8 +104,7 @@ export function resolveNinjaVisualPose(
   }
 
   if (peekState === 'ducked' || peekState === 'hidden') {
-    const isShadowSpot = spot.kind === 'shadow';
-    const spriteFile = isShadowSpot ? 'ninja_crouch_shadow.png' : 'ninja_peek_over.png';
+    const spriteFile = 'ninja_crouch_shadow.png';
     return {
       spriteSrc: `./sprites/${spriteFile}`,
       spriteFile,
@@ -126,15 +125,15 @@ export function resolveNinjaVisualPose(
 
   if (spot.method === 'edge_peek') {
     const dirX = spot.peekSide === 'left' ? -1 : 1;
-    const spriteSizeCqw = Number((10.2 * scaleVar).toFixed(2));
+    const spriteSizeCqw = Number((9.8 * scaleVar).toFixed(2));
     return {
-      spriteSrc: './sprites/ninja_edge_peek.png',
-      spriteFile: 'ninja_edge_peek.png',
+      spriteSrc: './sprites/ninja_crouch_shadow.png',
+      spriteFile: 'ninja_crouch_shadow.png',
       bodyOpacity: 0.96,
       imgFilter: buildCoverShadowFilter(lightCtx, 1.0),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
-      slideXPct: dirX * (20 * slideOut),
+      slideXPct: Number((dirX * (-16 + 22 * slideOut)).toFixed(2)),
       slideYPct: 0,
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
@@ -142,15 +141,15 @@ export function resolveNinjaVisualPose(
   }
 
   if (spot.method === 'top_peek') {
-    const spriteSizeCqw = Number((9.0 * scaleVar).toFixed(2));
+    const spriteSizeCqw = Number((9.8 * scaleVar).toFixed(2));
     return {
-      spriteSrc: './sprites/ninja_peek_over.png',
-      spriteFile: 'ninja_peek_over.png',
+      spriteSrc: './sprites/ninja_crouch_shadow.png',
+      spriteFile: 'ninja_crouch_shadow.png',
       bodyOpacity: 0.96,
       imgFilter: buildCoverShadowFilter(lightCtx, 0.98),
       rotationDeg: microTilt,
       slideXPct: 0,
-      slideYPct: -24 * slideOut,
+      slideYPct: Number((14 - 24 * slideOut).toFixed(2)),
       spriteSizeCqw,
       spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };

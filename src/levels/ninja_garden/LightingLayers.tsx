@@ -207,6 +207,92 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
   );
 });
 
+export interface DarkAdaptationVisuals {
+  effectiveAdapt: number;
+  phospheneOpacity: number;
+  noiseOpacity: number;
+  baseDarkOpacity: number;
+  veilFillOpacity: number;
+  shadowMaskFill: string;
+  moonlightMaskFill: string;
+  closeHaloRadius: number;
+  nightVisionHaloRadius: number;
+  nightVisionHaloOpacity: number;
+}
+
+/**
+ * Computes progressive biological dark-adaptation parameters using a convex
+ * curve so partial adaptation (`1/4`..`3/4`) keeps meaningful darkness, snow,
+ * and phosphenes until full `4/4` scotopic adaptation completes.
+ */
+export function computeDarkAdaptationVisuals({
+  adaptRatio,
+  heroInLight,
+  restorationProgress,
+  lightningIntensity = 0,
+  mysticalAwakening = false
+}: {
+  adaptRatio: number;
+  heroInLight: boolean;
+  restorationProgress: number;
+  lightningIntensity?: number;
+  mysticalAwakening?: boolean;
+}): DarkAdaptationVisuals {
+  const clamped = Math.max(0, Math.min(1, adaptRatio));
+  const effectiveAdapt = Math.pow(clamped, 1.85);
+  const lStrength = lightningIntensity;
+  const phospheneOpacity = mysticalAwakening
+    ? 0
+    : lStrength > 0.25
+      ? 0.03
+      : heroInLight
+        ? 0.28
+        : Number(Math.max(0.06, (1 - effectiveAdapt) * 0.94).toFixed(2));
+  const noiseOpacity = mysticalAwakening
+    ? 0
+    : lStrength > 0.25
+      ? 0.04
+      : heroInLight
+        ? 0.42
+        : Number(Math.max(0.10, (1 - effectiveAdapt) * 0.88).toFixed(2));
+  const baseDarkOpacity = heroInLight
+    ? 0.94
+    : Math.max(0.56, 0.97 - effectiveAdapt * 0.39 - restorationProgress * 0.04);
+  const veilFillOpacity = mysticalAwakening
+    ? 0.12
+    : Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
+  const shadowMaskFill = clamped >= 1
+    ? '#b8b8c4'
+    : clamped >= 0.75
+      ? '#d6d8e2'
+      : clamped >= 0.5
+        ? '#e6e8f0'
+        : '#f6f6fa';
+  const moonlightMaskFill = clamped >= 1
+    ? '#222230'
+    : clamped >= 0.75
+      ? '#484858'
+      : clamped >= 0.5
+        ? '#666678'
+        : '#8e8e9e';
+  const closeHaloRadius = Number((13 + effectiveAdapt * 15).toFixed(2));
+  const nightVisionHaloRadius = clamped >= 0.5 ? Number((18 + effectiveAdapt * 26).toFixed(2)) : 0;
+  const nightVisionHaloOpacity = clamped >= 0.5 ? Number(Math.min(1, effectiveAdapt * 1.05).toFixed(2)) : 0;
+
+  return {
+    effectiveAdapt,
+    phospheneOpacity,
+    noiseOpacity,
+    baseDarkOpacity,
+    veilFillOpacity,
+    shadowMaskFill,
+    moonlightMaskFill,
+    closeHaloRadius,
+    nightVisionHaloRadius,
+    nightVisionHaloOpacity
+  };
+}
+
 /**
  * Plane 2: Atmospheric Eigengrau (#121318), Static Visual Snow Texture,
  * Phosphene Veil, Scotopic Clarity & Warm Tōrō Light Cones.
@@ -240,26 +326,22 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
 }) {
   const snowTileUrl = getPrebakedVisualSnowUrl();
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
-  const phospheneOpacity = mysticalAwakening
-    ? 0
-    : lStrength > 0.25
-      ? 0.03
-      : heroInLight
-        ? 0.28
-        : Number(Math.max(0.06, (1 - adaptRatio) * 0.94).toFixed(2));
-  const noiseOpacity = mysticalAwakening
-    ? 0
-    : lStrength > 0.25
-      ? 0.04
-      : heroInLight
-        ? 0.42
-        : Number(Math.max(0.10, (1 - adaptRatio) * 0.88).toFixed(2));
-  const baseDarkOpacity = heroInLight
-    ? 0.93
-    : Math.max(0.54, 0.96 - adaptRatio * 0.40 - restorationProgress * 0.04);
-  const veilFillOpacity = mysticalAwakening
-    ? 0.12
-    : Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
+  const {
+    phospheneOpacity,
+    noiseOpacity,
+    veilFillOpacity,
+    shadowMaskFill,
+    moonlightMaskFill,
+    closeHaloRadius,
+    nightVisionHaloRadius,
+    nightVisionHaloOpacity
+  } = computeDarkAdaptationVisuals({
+    adaptRatio,
+    heroInLight,
+    restorationProgress,
+    lightningIntensity: lStrength,
+    mysticalAwakening
+  });
 
   return (
     <svg
@@ -369,11 +451,11 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         )}
 
         <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
-          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={adaptRatio >= 0.75 ? '#b6b6c2' : adaptRatio > 0 ? '#dadce6' : '#f6f6fa'} />
+          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={shadowMaskFill} />
           {moonlightPointsStr && (
             <polygon
               points={moonlightPointsStr}
-              fill={adaptRatio >= 1 ? '#20202e' : adaptRatio > 0 ? '#545464' : '#8c8c9c'}
+              fill={moonlightMaskFill}
             />
           )}
           {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
@@ -389,14 +471,16 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
               data-testid="ninja-close-proximity-halo"
               cx={0}
               cy={0}
-              r={13 + adaptRatio * 17}
+              r={closeHaloRadius}
               fill="url(#ng-close-proximity-halo)"
             />
-            {adaptRatio > 0.15 && (
+            {nightVisionHaloRadius > 0 && (
               <circle
+                data-testid="ninja-night-vision-halo"
                 cx={0}
                 cy={0}
-                r={24 + adaptRatio * 22}
+                r={nightVisionHaloRadius}
+                opacity={nightVisionHaloOpacity}
                 fill="url(#ng-night-vision-halo)"
               />
             )}
@@ -428,7 +512,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
               ? 'fill-opacity 40ms linear'
               : mysticalAwakening
                 ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
-                : 'fill-opacity 900ms ease-out'
+                : 'fill-opacity 1300ms ease-out'
           }}
         />
 

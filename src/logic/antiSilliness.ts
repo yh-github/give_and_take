@@ -1,0 +1,261 @@
+import { shuffle } from './rng.ts';
+import type { RNG } from './rng.ts';
+import type { LevelDefinition, Point2D, PuzzleEntity } from '../types/index.ts';
+
+export interface SillyFreeItemPair {
+  pickupId: string;
+  consumerId: string;
+  itemId: string;
+  distance: number;
+}
+
+const TUTORIAL_OR_FIRST_LEVEL_IDS = new Set(['home_island', 'river_crossing']);
+const NON_COLLECTIBLE_PRESETS = new Set(['cave_exit', 'treasure', 'empty_crate', 'bubble_vent']);
+const NON_EASY_PRESET_IDS = new Set(['normal', 'hard', 'expert', 'custom']);
+
+/**
+ * Determines whether the global anti-silliness constraint applies to a level generation run.
+ * Exempts tutorial/first levels (`home_island`, `river_crossing`), single-screen levels,
+ * and Easy difficulty configurations.
+ */
+export function shouldEnforceAntiSilliness(
+  level: LevelDefinition,
+  targetSteps?: unknown,
+  explicitSettings?: Record<string, any> | null
+): boolean {
+  if (!level) return false;
+  if (TUTORIAL_OR_FIRST_LEVEL_IDS.has(level.id)) return false;
+
+  const screensY = level.mechanics?.screens ?? 1;
+  const screensX = level.mechanics?.screensX ?? 1;
+  const isSingleScreen = screensY <= 1 && screensX <= 1 && !level.mechanics?.useIsotropicCoords;
+  if (isSingleScreen) return false;
+
+  const presetId = typeof explicitSettings?.presetId === 'string'
+    ? explicitSettings.presetId.toLowerCase()
+    : '';
+  const diffStr = typeof explicitSettings?.difficulty === 'string'
+    ? explicitSettings.difficulty.toLowerCase()
+    : '';
+
+  if (presetId === 'easy' || diffStr === 'easy') return false;
+  if (!NON_EASY_PRESET_IDS.has(presetId) && typeof targetSteps === 'number' && Number.isFinite(targetSteps) && targetSteps <= 4) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Computes scaled world-space distance between two entity coordinates for a level.
+ */
+export function computeScaledEntityDistance(
+  a: Point2D,
+  b: Point2D,
+  level: Pick<LevelDefinition, 'mechanics'>
+): number {
+  if (level.mechanics?.useIsotropicCoords) {
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+  const scaleX = level.mechanics?.screensX ?? 1;
+  const scaleY = level.mechanics?.screens ?? 1;
+  return Math.hypot((a.x - b.x) * scaleX, (a.y - b.y) * scaleY);
+}
+
+/**
+ * Minimum scaled distance between a free collectible item and any entity that consumes it.
+ */
+export function getMinFreeItemSeparation(level: Pick<LevelDefinition, 'mechanics'>): number {
+  return level.mechanics?.useIsotropicCoords ? 36 : 34;
+}
+
+/**
+ * Returns true if an entity provides a free/preset collectible without requiring an input item.
+ */
+export function isFreeCollectibleEntity(ent: PuzzleEntity): boolean {
+  if (!ent.reward) return false;
+  if (ent.requires && ent.requires.length > 0) return false;
+  if (ent.isGatekeeper || ent.isGoal || ent.isExit) return false;
+  if (typeof ent.isPreset === 'string' && NON_COLLECTIBLE_PRESETS.has(ent.isPreset)) return false;
+  return true;
+}
+
+/**
+ * Returns true if an entity (trader, shrine, or sectioned Moon-Gate portal) requires `itemId`.
+ */
+export function entityConsumesItem(ent: PuzzleEntity, itemId: string): boolean {
+  if (Array.isArray(ent.requires) && ent.requires.includes(itemId)) return true;
+  if (Array.isArray(ent.portalSections) && ent.portalSections.some(s => s.requiredItem === itemId)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Detects any free collectible entity placed too close to a consumer that needs its reward.
+ */
+export function findSillyFreeItemPairs(
+  entities: readonly PuzzleEntity[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  options?: {
+    minDistance?: number;
+    extraPositionsByEntityId?: ReadonlyMap<string, readonly Point2D[]>;
+  }
+): SillyFreeItemPair[] {
+  const minDistance = options?.minDistance ?? getMinFreeItemSeparation(level);
+  const extraMap = options?.extraPositionsByEntityId;
+  const pairs: SillyFreeItemPair[] = [];
+
+  for (const pickup of entities) {
+    if (!isFreeCollectibleEntity(pickup) || !pickup.reward) continue;
+    const itemId = pickup.reward;
+
+    for (const consumer of entities) {
+      if (consumer.id === pickup.id || !entityConsumesItem(consumer, itemId)) continue;
+
+      let dist = computeScaledEntityDistance(pickup, consumer, level);
+      const extras = extraMap?.get(consumer.id);
+      if (extras) {
+        for (const extraPt of extras) {
+          dist = Math.min(dist, computeScaledEntityDistance(pickup, extraPt, level));
+        }
+      }
+
+      if (dist < minDistance) {
+        pairs.push({
+          pickupId: pickup.id,
+          consumerId: consumer.id,
+          itemId,
+          distance: Number(dist.toFixed(2))
+        });
+      }
+    }
+  }
+
+  return pairs;
+}
+
+/**
+ * Scores candidate spots against known consumers of `itemId`, preferring spots in another
+ * zone/terrace and separated by at least `minDistance`, falling back to max separation.
+ */
+export function pickNonSillySpot<T extends Point2D & { zone?: number }>(
+  candidates: readonly T[],
+  consumerPoints: readonly (Point2D & { zone?: number })[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  rng: RNG,
+  options?: { minDistance?: number; preferredZone?: number }
+): T | undefined {
+  if (candidates.length === 0) return undefined;
+  const shuffled = shuffle([...candidates], rng);
+  if (consumerPoints.length === 0) {
+    if (options?.preferredZone !== undefined) {
+      const preferred = shuffled.find(c => c.zone === options.preferredZone);
+      if (preferred) return preferred;
+    }
+    return shuffled[0];
+  }
+
+  const minDistance = options?.minDistance ?? getMinFreeItemSeparation(level);
+  const scored = shuffled.map((candidate) => {
+    const minDist = Math.min(
+      ...consumerPoints.map(cp => computeScaledEntityDistance(candidate, cp, level))
+    );
+    const sharesZone = consumerPoints.some(
+      cp => cp.zone !== undefined && candidate.zone !== undefined && cp.zone === candidate.zone
+    );
+    return { candidate, minDist, sharesZone };
+  });
+
+  const tier1 = scored.filter(s => s.minDist >= minDistance && !s.sharesZone);
+  if (tier1.length > 0) {
+    const pref = options?.preferredZone !== undefined
+      ? tier1.find(s => s.candidate.zone === options.preferredZone)
+      : undefined;
+    return (pref || tier1[0]).candidate;
+  }
+
+  const tier2 = scored.filter(s => s.minDist >= minDistance);
+  if (tier2.length > 0) {
+    const pref = options?.preferredZone !== undefined
+      ? tier2.find(s => s.candidate.zone === options.preferredZone)
+      : undefined;
+    return (pref || tier2[0]).candidate;
+  }
+
+  scored.sort((a, b) => b.minDist - a.minDist);
+  return scored[0].candidate;
+}
+
+function getPickupCompatibilityKey(ent: PuzzleEntity): string {
+  const presetClass = ent.isPreset === 'floor_pickup'
+    ? 'floor_pickup'
+    : typeof ent.isPreset === 'string'
+      ? ent.isPreset
+      : String(Boolean(ent.isPreset));
+  const shinyFlag = Boolean((ent as Record<string, unknown>).isShiny);
+  const container = String(ent.containerType ?? '');
+  return `${ent.zone}|${shinyFlag}|${container}|${presetClass}`;
+}
+
+/**
+ * Attempts safe coordinate swaps between compatible free-collectible entities
+ * (same zone, `isShiny`, `containerType`, and `isPreset` class) to eliminate silly proximity pairs
+ * without altering solver reachability or wall clearance. Returns true when pairs decreased.
+ */
+export function repairSillyFreeItemPlacements(
+  entities: PuzzleEntity[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  options?: {
+    minDistance?: number;
+    extraPositionsByEntityId?: ReadonlyMap<string, readonly Point2D[]>;
+  }
+): boolean {
+  let currentPairs = findSillyFreeItemPairs(entities, level, options);
+  if (currentPairs.length === 0) return false;
+
+  const initialCount = currentPairs.length;
+  const pickups = entities.filter(isFreeCollectibleEntity);
+  if (pickups.length < 2) return false;
+
+  let improved = true;
+  while (improved && currentPairs.length > 0) {
+    improved = false;
+    const sillyIds = new Set(currentPairs.map(p => p.pickupId));
+
+    for (let i = 0; i < pickups.length; i++) {
+      const a = pickups[i];
+      if (!sillyIds.has(a.id)) continue;
+      const keyA = getPickupCompatibilityKey(a);
+
+      for (let j = 0; j < pickups.length; j++) {
+        if (i === j) continue;
+        const b = pickups[j];
+        if (getPickupCompatibilityKey(b) !== keyA) continue;
+
+        const ax = a.x;
+        const ay = a.y;
+        a.x = b.x;
+        a.y = b.y;
+        b.x = ax;
+        b.y = ay;
+
+        const nextPairs = findSillyFreeItemPairs(entities, level, options);
+        if (nextPairs.length < currentPairs.length) {
+          currentPairs = nextPairs;
+          improved = true;
+          break;
+        }
+
+        // Revert if it did not improve
+        b.x = a.x;
+        b.y = a.y;
+        a.x = ax;
+        a.y = ay;
+      }
+      if (improved) break;
+    }
+  }
+
+  return currentPairs.length < initialCount;
+}

@@ -673,13 +673,14 @@ export function FloorPickupSVG({
             ? 'drop-shadow(0 0 6px rgba(165,243,252,0.8))'
             : '';
 
+  const effectiveAdapt = Math.pow(Math.max(0, Math.min(1, adaptRatio)), 1.85);
   const opacity = isDirectLit
     ? 1
     : isNearHero
       ? Math.max(0.9, isShiny && isIlluminated ? 1 : 0.9)
       : isShiny
         ? (isIlluminated ? Math.max(0.84, Math.min(1, reflectionIntensity + 0.14)) : 0.28)
-        : Math.max(0.26, 0.26 + adaptRatio * 0.68);
+        : Math.max(0.24, 0.24 + effectiveAdapt * 0.68);
 
   const filter = isDirectLit
     ? 'brightness(1.1) saturate(1.06) drop-shadow(0 2px 6px rgba(251,191,36,0.38))'
@@ -689,7 +690,7 @@ export function FloorPickupSVG({
         ? (effectiveTint
             ? `brightness(1.12) ${subtleRim}`
             : 'brightness(0.38) saturate(0.28) blur(0.6px)')
-        : `brightness(${(0.34 + adaptRatio * 0.56).toFixed(2)}) saturate(${(0.24 + adaptRatio * 0.18).toFixed(2)}) blur(${Math.max(0.25, 0.95 - adaptRatio * 0.7).toFixed(2)}px)`;
+        : `brightness(${(0.32 + effectiveAdapt * 0.56).toFixed(2)}) saturate(${(0.24 + effectiveAdapt * 0.18).toFixed(2)}) blur(${Math.max(0.25, 0.95 - effectiveAdapt * 0.7).toFixed(2)}px)`;
 
   return (
     <div
@@ -731,7 +732,8 @@ export function WaterBuffaloSVG({
   adaptRatio?: number;
   isNearHero?: boolean;
 }) {
-  const blurPx = isLit || isNearHero ? 0 : Number((1.35 - adaptRatio * 0.85).toFixed(2));
+  const effectiveAdapt = Math.pow(Math.max(0, Math.min(1, adaptRatio)), 1.85);
+  const blurPx = isLit || isNearHero ? 0 : Number((1.35 - effectiveAdapt * 0.85).toFixed(2));
   const filter = isLit
     ? 'brightness(1.05) saturate(1.05) drop-shadow(0 2px 5px rgba(251,191,36,0.3))'
     : isNearHero

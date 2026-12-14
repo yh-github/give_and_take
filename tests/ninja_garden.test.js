@@ -76,6 +76,7 @@ import {
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
+import { computeDarkAdaptationVisuals } from '../src/levels/ninja_garden/LightingLayers.tsx';
 import { resolveNinjaVisualPose } from '../src/levels/ninja_garden/pose.ts';
 import { NINJA_GARDEN_PRESETS, normalizeNinjaGardenSettings } from '../src/levels/ninja_garden/presets.ts';
 import {
@@ -975,5 +976,52 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
         }
       }
     }
+  });
+
+  it('uses full-body crouched sprites for edge_peek/top_peek tucked behind cover and slows biological dark adaptation', () => {
+    for (const spot of HIDING_SPOTS) {
+      if (spot.method !== 'top_peek' && spot.method !== 'edge_peek') continue;
+      const pose = resolveNinjaVisualPose(spot, 'peeking', 0.85, false, {}, 0);
+      expect(pose.spriteFile, spot.id).toBe('ninja_crouch_shadow.png');
+
+      const parentProp = GARDEN_PROPS.find(p => p.id === spot.propId);
+      const parentLowCover = LOW_COVER_PROPS.find(p => p.id === spot.propId);
+      const parent = parentProp || parentLowCover;
+      expect(parent, `${spot.id} parent`).toBeTruthy();
+
+      if (spot.method === 'top_peek' && parentLowCover?.blocker) {
+        const yTop = parentLowCover.y * GARDEN_SCREENS + (parentLowCover.blocker.offsetYCqw ?? 0) - parentLowCover.blocker.hCqw / 2;
+        expect(spot.y * GARDEN_SCREENS, `${spot.id} north of boulder blocker`).toBeLessThan(yTop);
+        expect(parentLowCover.y - spot.y, `${spot.id} close behind boulder`).toBeLessThanOrEqual(1.3);
+      }
+
+      if (spot.method === 'edge_peek' && parentProp?.blocker) {
+        const dx = Math.abs(spot.x - parentProp.x);
+        expect(dx, `${spot.id} outside prop horizontal blocker`).toBeGreaterThan(parentProp.blocker.wCqw / 2);
+        expect(dx, `${spot.id} tucked close to prop edge`).toBeLessThanOrEqual(4.5);
+      }
+    }
+
+    const stages = [0, 0.25, 0.5, 0.75, 1].map(r =>
+      computeDarkAdaptationVisuals({
+        adaptRatio: r,
+        heroInLight: false,
+        restorationProgress: 0,
+        lightningIntensity: 0,
+        mysticalAwakening: false
+      })
+    );
+    for (let i = 1; i < stages.length; i++) {
+      expect(stages[i].phospheneOpacity).toBeLessThan(stages[i - 1].phospheneOpacity);
+      expect(stages[i].noiseOpacity).toBeLessThan(stages[i - 1].noiseOpacity);
+      expect(stages[i].baseDarkOpacity).toBeLessThan(stages[i - 1].baseDarkOpacity);
+    }
+    // 1/4 adaptation keeps night-vision halo disabled and most phosphenes intact
+    expect(stages[1].nightVisionHaloRadius).toBe(0);
+    expect(stages[1].phospheneOpacity).toBeGreaterThan(0.8);
+    // 3/4 adaptation remains visibly dimmer than full 4/4 scotopic clarity
+    expect(stages[3].shadowMaskFill).not.toBe(stages[4].shadowMaskFill);
+    expect(stages[3].moonlightMaskFill).not.toBe(stages[4].moonlightMaskFill);
+    expect(stages[3].phospheneOpacity).toBeGreaterThan(stages[4].phospheneOpacity + 0.2);
   });
 });

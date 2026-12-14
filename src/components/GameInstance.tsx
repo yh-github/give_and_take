@@ -383,6 +383,7 @@ export function GameInstance({
   const [moveDurationMs, setMoveDurationMs] = useState(300);
   const [isMidMultiWaypoint, setIsMidMultiWaypoint] = useState(false);
   const [isMultiWaypointWalk, setIsMultiWaypointWalk] = useState(false);
+  const [isNinjaHeroWalking, setIsNinjaHeroWalking] = useState(false);
 
   const resolvedDeepCaveSettings: DeepCaveSettings = useMemo(() => {
     if (level.id !== 'deep_cave') return DEFAULT_DEEP_CAVE_SETTINGS;
@@ -602,6 +603,7 @@ export function GameInstance({
     }
     walkSessionRef.current += 1;
     setIsMidMultiWaypoint(false);
+    setIsNinjaHeroWalking(false);
   }, []);
 
   useEffect(() => {
@@ -1709,6 +1711,7 @@ export function GameInstance({
     let lastP: Point2D = startPos;
     const sessionId = ++walkSessionRef.current;
     setIsMultiWaypointWalk(waypoints.length > 1);
+    if (level.id === 'ninja_garden') setIsNinjaHeroWalking(true);
     const gardenDurations = level.id === 'ninja_garden'
       ? computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS)
       : null;
@@ -1718,6 +1721,7 @@ export function GameInstance({
         if (walkSessionRef.current !== sessionId) {
           setIsMidMultiWaypoint(false);
           setIsMultiWaypointWalk(false);
+          setIsNinjaHeroWalking(false);
           resolve(false);
           return;
         }
@@ -1751,6 +1755,7 @@ export function GameInstance({
           if (walkSessionRef.current !== sessionId) {
             setIsMidMultiWaypoint(false);
             setIsMultiWaypointWalk(false);
+            setIsNinjaHeroWalking(false);
             resolve(false);
             return;
           }
@@ -1759,6 +1764,7 @@ export function GameInstance({
           } else {
             setIsMidMultiWaypoint(false);
             setIsMultiWaypointWalk(false);
+            setIsNinjaHeroWalking(false);
             if (onArriveSync) onArriveSync();
             resolve(true);
           }
@@ -1806,6 +1812,7 @@ export function GameInstance({
     const durations = computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS);
     const sessionId = ++walkSessionRef.current;
     setIsMultiWaypointWalk(waypoints.length > 1);
+    setIsNinjaHeroWalking(true);
 
     const advance = (idx: number) => {
       if (walkSessionRef.current !== sessionId || idx >= waypoints.length) return;
@@ -1825,6 +1832,7 @@ export function GameInstance({
           if (walkSessionRef.current === sessionId) {
             setIsMidMultiWaypoint(false);
             setIsMultiWaypointWalk(false);
+            setIsNinjaHeroWalking(false);
             onArrive?.(waypoints[waypoints.length - 1]);
           }
         }, dur);
@@ -3924,14 +3932,15 @@ export function GameInstance({
   useEffect(() => {
     if (level.id !== 'ninja_garden') return;
     if (ninjaAdaptationMoves >= resolvedNinjaGardenSettings.adaptMoves) return;
+    if (isNinjaHeroWalking || isAnimatingLoot) return;
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
     const curPos = pathHistory[pathHistory.length - 1];
     if (curPos && isPointInBrazierLight(curPos, ninjaBrazierPolys, GARDEN_SCREENS)) return;
     const timer = window.setTimeout(() => {
       setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
-    }, 3800);
+    }, 6500);
     return () => window.clearTimeout(timer);
-  }, [level.id, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, pathHistory, ninjaBrazierPolys]);
+  }, [level.id, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, isNinjaHeroWalking, isAnimatingLoot, pathHistory, ninjaBrazierPolys]);
 
   // Occasional autonomous nocturnal critter movement (natural garden life & subtle misdirection)
   useEffect(() => {
