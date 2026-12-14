@@ -64,8 +64,10 @@ import {
 } from './sprites.tsx';
 import {
   AtmosphericVeilSvg,
+  DriftingPhospheneLayer,
   GARDEN_WORLD_H,
-  GroundShadowLayer
+  GroundShadowLayer,
+  ScotopicDesaturateLayer
 } from './LightingLayers.tsx';
 import { NinjaGardenHud, type NinjaGardenHudProps } from './Hud.tsx';
 
@@ -1064,6 +1066,20 @@ export function NinjaGardenOverlay({
         </div>
       )}
 
+      <ScotopicDesaturateLayer
+        adaptRatio={adaptRatio}
+        restorationProgress={restorationProgress}
+        heroInLight={heroInLight}
+        heroPos={heroPos}
+        heroTransitionDurationMs={heroTransitionDurationMs}
+        heroTransitionEasing={heroTransitionEasing}
+        lightningActive={lightningActive}
+        lightningIntensity={effectiveLightningIntensity}
+        mysticalAwakening={mysticalAwakening}
+        sweepPointsStr={sweepPointsStr}
+        brazierPolygons={brazierPolygons}
+      />
+
       <div
         data-testid="ninja-raycast-shadow-layer"
         data-adapt-level={adaptRatio.toFixed(2)}
@@ -1086,6 +1102,15 @@ export function NinjaGardenOverlay({
           moonlightPointsStr={moonlightPointsStr}
           sweepPointsStr={sweepPointsStr}
           brazierPolygons={brazierPolygons}
+        />
+
+        <DriftingPhospheneLayer
+          adaptRatio={adaptRatio}
+          restorationProgress={restorationProgress}
+          heroInLight={heroInLight}
+          lightningActive={lightningActive}
+          lightningIntensity={effectiveLightningIntensity}
+          mysticalAwakening={mysticalAwakening}
         />
 
         {mysticalAwakening && (

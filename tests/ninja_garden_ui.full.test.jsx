@@ -63,6 +63,9 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(screen.getByTestId('ninja-garden-painted-backdrop')).toBeTruthy();
     expect(screen.getByTestId('ninja-rain-layer')).toBeTruthy();
     expect(container.querySelector('#ng-nocturnal-noise')).toBeTruthy();
+    const scotopicSvg = screen.getByTestId('ninja-scotopic-desaturate');
+    expect(scotopicSvg).toBeTruthy();
+    expect(scotopicSvg.querySelectorAll('mask clipPath').length).toBe(0);
     expect(screen.getByTestId('ninja-phosphene-layer')).toBeTruthy();
     expect(screen.getByTestId('ninja-buffalo-wallow')).toBeTruthy();
     expect(screen.getByTestId('garden-buffalo-buffalo_1')).toBeTruthy();

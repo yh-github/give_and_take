@@ -195,6 +195,7 @@ export interface DarkAdaptationVisuals {
   noiseOpacity: number;
   baseDarkOpacity: number;
   veilFillOpacity: number;
+  scotopicDesaturateOpacity: number;
   shadowMaskFill: string;
   moonlightMaskFill: string;
   closeHaloRadius: number;
@@ -205,7 +206,8 @@ export interface DarkAdaptationVisuals {
 /**
  * Computes progressive biological dark-adaptation parameters using a convex
  * curve so partial adaptation (`1/4`..`3/4`) keeps meaningful darkness, snow,
- * and phosphenes until full `4/4` scotopic adaptation completes.
+ * and phosphenes, while full `4/4` scotopic adaptation stays grayscale and
+ * locally range-bounded rather than lighting up the whole garden like day.
  */
 export function computeDarkAdaptationVisuals({
   adaptRatio,
@@ -228,8 +230,8 @@ export function computeDarkAdaptationVisuals({
     : lStrength > 0.25
       ? 0.03
       : heroInLight
-        ? 0.16
-        : Number(Math.max(0.05, (1 - effectiveAdapt) * 0.72).toFixed(2));
+        ? 0.22
+        : Number(Math.max(0.14, 0.78 - effectiveAdapt * 0.64).toFixed(2));
   const noiseOpacity = mysticalAwakening
     ? 0
     : lStrength > 0.25
@@ -238,28 +240,35 @@ export function computeDarkAdaptationVisuals({
         ? 0.28
         : Number(Math.max(0.08, (1 - effectiveAdapt) * 0.64).toFixed(2));
   const baseDarkOpacity = heroInLight
-    ? 0.94
-    : Math.max(0.56, 0.97 - effectiveAdapt * 0.39 - restorationProgress * 0.04);
+    ? 0.95
+    : Math.max(0.76, 0.97 - effectiveAdapt * 0.19 - restorationProgress * 0.02);
   const veilFillOpacity = mysticalAwakening
     ? 0.12
     : Number(Math.max(0.08, baseDarkOpacity * (1 - lStrength * 0.9)).toFixed(2));
+  const scotopicDesaturateOpacity = mysticalAwakening
+    ? 0
+    : lStrength > 0.25
+      ? 0.15
+      : heroInLight
+        ? 0.58
+        : Number((0.72 + effectiveAdapt * 0.24).toFixed(2));
   const shadowMaskFill = clamped >= 1
-    ? '#b6b8c4'
+    ? '#d2d4dc'
     : clamped >= 0.75
-      ? '#d4d6e2'
+      ? '#e2e4ec'
       : clamped >= 0.5
-        ? '#e6e8f0'
+        ? '#eceef4'
         : '#f8f8fc';
   const moonlightMaskFill = clamped >= 1
-    ? '#20202e'
+    ? '#585866'
     : clamped >= 0.75
-      ? '#484858'
+      ? '#727282'
       : clamped >= 0.5
-        ? '#666678'
-        : '#8e8e9e';
-  const closeHaloRadius = Number((13 + effectiveAdapt * 15).toFixed(2));
-  const nightVisionHaloRadius = clamped >= 0.5 ? Number((18 + effectiveAdapt * 26).toFixed(2)) : 0;
-  const nightVisionHaloOpacity = clamped >= 0.5 ? Number(Math.min(1, effectiveAdapt * 1.05).toFixed(2)) : 0;
+        ? '#888898'
+        : '#a0a0b0';
+  const closeHaloRadius = Number((12 + effectiveAdapt * 10).toFixed(2));
+  const nightVisionHaloRadius = clamped >= 0.5 ? Number((20 + effectiveAdapt * 24).toFixed(2)) : 0;
+  const nightVisionHaloOpacity = clamped >= 0.5 ? Number(Math.min(0.95, 0.22 + effectiveAdapt * 0.73).toFixed(2)) : 0;
 
   return {
     effectiveAdapt,
@@ -267,6 +276,7 @@ export function computeDarkAdaptationVisuals({
     noiseOpacity,
     baseDarkOpacity,
     veilFillOpacity,
+    scotopicDesaturateOpacity,
     shadowMaskFill,
     moonlightMaskFill,
     closeHaloRadius,
@@ -274,6 +284,229 @@ export function computeDarkAdaptationVisuals({
     nightVisionHaloOpacity
   };
 }
+
+/**
+ * Mobile-safe Scotopic Grayscale Rod-Vision (`mixBlendMode: 'saturation'`, `zIndex: 184`).
+ * Drains color outside lit Tōrō lantern cones, Quick Light Sweep, and Hero's close circle
+ * while leaving shiny reflections (`zIndex: 192`) and eye glints (`zIndex: 204`) vivid above.
+ * Uses direct polygon gradient fills (zero `<clipPath>` inside `<mask>`) to avoid mobile flicker.
+ */
+export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLayer({
+  adaptRatio,
+  restorationProgress,
+  heroInLight,
+  heroPos,
+  heroTransitionDurationMs = 0,
+  heroTransitionEasing = 'ease-out',
+  lightningActive,
+  lightningIntensity = lightningActive ? 1 : 0,
+  mysticalAwakening = false,
+  sweepPointsStr,
+  brazierPolygons
+}: {
+  adaptRatio: number;
+  restorationProgress: number;
+  heroInLight: boolean;
+  heroPos: Point2D;
+  heroTransitionDurationMs?: number;
+  heroTransitionEasing?: string;
+  lightningActive: boolean;
+  lightningIntensity?: number;
+  mysticalAwakening?: boolean;
+  sweepPointsStr: string;
+  brazierPolygons: readonly BrazierLightPolygon[];
+}) {
+  const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
+  const { scotopicDesaturateOpacity } = computeDarkAdaptationVisuals({
+    adaptRatio,
+    heroInLight,
+    restorationProgress,
+    lightningIntensity: lStrength,
+    mysticalAwakening
+  });
+
+  if (scotopicDesaturateOpacity <= 0.01) {
+    return null;
+  }
+
+  return (
+    <svg
+      data-testid="ninja-scotopic-desaturate"
+      viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
+      preserveAspectRatio="none"
+      className="absolute inset-0 w-full h-full pointer-events-none"
+      style={{ zIndex: 184, mixBlendMode: 'saturation' }}
+    >
+      <defs>
+        <radialGradient id="ng-sc-hero-cutout" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+          <stop offset="60%" stopColor="#000000" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+        </radialGradient>
+
+        {brazierPolygons.map(poly => (
+          <radialGradient
+            key={`scgrad-${poly.id}`}
+            id={`ng-sc-brazier-grad-${poly.id}`}
+            cx={poly.x}
+            cy={poly.y * GARDEN_SCREENS}
+            r={poly.radius}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+            <stop offset="70%" stopColor="#000000" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+          </radialGradient>
+        ))}
+
+        {sweepPointsStr && (
+          <radialGradient
+            id="ng-sc-sweep-grad"
+            cx={heroPos.x}
+            cy={heroPos.y * GARDEN_SCREENS}
+            r={SWEEP_RADIUS}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+            <stop offset="70%" stopColor="#000000" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+          </radialGradient>
+        )}
+
+        <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
+          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
+          <g
+            style={{
+              transform: `translate(${heroPos.x.toFixed(2)}px, ${(heroPos.y * GARDEN_SCREENS).toFixed(2)}px)`,
+              transition: heroTransitionDurationMs > 0
+                ? `transform ${heroTransitionDurationMs}ms ${heroTransitionEasing}`
+                : undefined
+            }}
+          >
+            <circle cx={0} cy={0} r={12} fill="url(#ng-sc-hero-cutout)" />
+          </g>
+          {sweepPointsStr && (
+            <polygon points={sweepPointsStr} fill="url(#ng-sc-sweep-grad)" />
+          )}
+          {brazierPolygons.map(poly => (
+            <polygon
+              key={`sc-poly-${poly.id}`}
+              points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+              fill={`url(#ng-sc-brazier-grad-${poly.id})`}
+            />
+          ))}
+        </mask>
+      </defs>
+
+      <rect
+        x="0"
+        y="0"
+        width="100"
+        height={GARDEN_WORLD_H}
+        fill="#808080"
+        fillOpacity={scotopicDesaturateOpacity}
+        mask="url(#ng-scotopic-mask)"
+        style={{
+          transition: lightningActive ? 'fill-opacity 40ms linear' : 'fill-opacity 900ms ease-out'
+        }}
+      />
+    </svg>
+  );
+});
+
+const PHOSPHENE_DRIFT_TILE_A =
+  'url("data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="380" height="440" viewBox="0 0 380 440">' +
+      '<defs>' +
+        '<radialGradient id="pa1"><stop offset="0%" stop-color="#4f46e5" stop-opacity="0.14"/><stop offset="60%" stop-color="#3730a3" stop-opacity="0.06"/><stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/></radialGradient>' +
+        '<radialGradient id="pa2"><stop offset="0%" stop-color="#0f172a" stop-opacity="0"/><stop offset="52%" stop-color="#14b8a6" stop-opacity="0.09"/><stop offset="76%" stop-color="#6366f1" stop-opacity="0.12"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
+        '<radialGradient id="pa3"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.11"/><stop offset="55%" stop-color="#312e81" stop-opacity="0.05"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
+      '</defs>' +
+      '<ellipse cx="92" cy="84" rx="76" ry="54" transform="rotate(-18 92 84)" fill="url(#pa1)"/>' +
+      '<ellipse cx="295" cy="176" rx="58" ry="82" transform="rotate(24 295 176)" fill="url(#pa2)"/>' +
+      '<ellipse cx="145" cy="336" rx="88" ry="56" transform="rotate(11 145 336)" fill="url(#pa3)"/>' +
+      '<path d="M220 295 Q275 262 328 318" fill="none" stroke="rgba(129,140,248,0.09)" stroke-width="16" stroke-linecap="round"/>' +
+    '</svg>'
+  ) +
+  '")';
+
+const PHOSPHENE_DRIFT_TILE_B =
+  'url("data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="490" viewBox="0 0 420 490">' +
+      '<defs>' +
+        '<radialGradient id="pb1"><stop offset="0%" stop-color="#0f172a" stop-opacity="0"/><stop offset="54%" stop-color="#38bdf8" stop-opacity="0.08"/><stop offset="76%" stop-color="#818cf8" stop-opacity="0.11"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
+        '<radialGradient id="pb2"><stop offset="0%" stop-color="#4338ca" stop-opacity="0.13"/><stop offset="60%" stop-color="#1e1b4b" stop-opacity="0.05"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
+      '</defs>' +
+      '<ellipse cx="286" cy="108" rx="84" ry="52" transform="rotate(14 286 108)" fill="url(#pb1)"/>' +
+      '<ellipse cx="112" cy="242" rx="68" ry="90" transform="rotate(-22 112 242)" fill="url(#pb2)"/>' +
+      '<ellipse cx="304" cy="396" rx="74" ry="58" transform="rotate(-10 304 396)" fill="url(#pb2)"/>' +
+      '<path d="M52 104 Q118 68 176 116" fill="none" stroke="rgba(45,212,191,0.08)" stroke-width="14" stroke-linecap="round"/>' +
+    '</svg>'
+  ) +
+  '")';
+
+/**
+ * GPU-composited counter-drifting phosphene rings & muted eigengrau wisps (`zIndex: 185`).
+ * Runs outside SVG `<mask>` so peripheral motion acts as a gentle distractor without mobile flicker.
+ */
+export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer({
+  adaptRatio,
+  restorationProgress,
+  heroInLight,
+  lightningActive,
+  lightningIntensity = lightningActive ? 1 : 0,
+  mysticalAwakening = false
+}: {
+  adaptRatio: number;
+  restorationProgress: number;
+  heroInLight: boolean;
+  lightningActive: boolean;
+  lightningIntensity?: number;
+  mysticalAwakening?: boolean;
+}) {
+  const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
+  const { phospheneOpacity } = computeDarkAdaptationVisuals({
+    adaptRatio,
+    heroInLight,
+    restorationProgress,
+    lightningIntensity: lStrength,
+    mysticalAwakening
+  });
+
+  return (
+    <div
+      data-testid="ninja-phosphene-layer"
+      data-opacity={phospheneOpacity.toFixed(2)}
+      className="absolute inset-0 pointer-events-none overflow-hidden"
+      style={{
+        zIndex: 185,
+        opacity: phospheneOpacity,
+        transition: lightningActive ? 'opacity 60ms linear' : 'opacity 1100ms ease-out'
+      }}
+    >
+      <div
+        className="absolute inset-[-12%] animate-garden-phosphene-a pointer-events-none"
+        style={{
+          backgroundImage: PHOSPHENE_DRIFT_TILE_A,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '380px 440px',
+          mixBlendMode: 'screen'
+        }}
+      />
+      <div
+        className="absolute inset-[-12%] animate-garden-phosphene-b pointer-events-none"
+        style={{
+          backgroundImage: PHOSPHENE_DRIFT_TILE_B,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '420px 490px',
+          mixBlendMode: 'screen'
+        }}
+      />
+    </div>
+  );
+});
 
 /**
  * Plane 2: Atmospheric Eigengrau (#121318), Static Visual Snow Texture,
@@ -309,7 +542,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   const snowTileUrl = getPrebakedVisualSnowUrl();
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
   const {
-    phospheneOpacity,
     noiseOpacity,
     veilFillOpacity,
     shadowMaskFill,
@@ -336,25 +568,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
           <image href={snowTileUrl} width="38" height="38" preserveAspectRatio="none" />
         </pattern>
 
-        <radialGradient id="ng-phosphene-indigo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.24" />
-          <stop offset="45%" stopColor="#3730a3" stopOpacity="0.13" />
-          <stop offset="100%" stopColor="#1e1b4b" stopOpacity="0" />
-        </radialGradient>
-
-        <radialGradient id="ng-phosphene-ring" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#0f172a" stopOpacity="0" />
-          <stop offset="48%" stopColor="#14b8a6" stopOpacity="0.14" />
-          <stop offset="68%" stopColor="#6366f1" stopOpacity="0.19" />
-          <stop offset="86%" stopColor="#38bdf8" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
-        </radialGradient>
-
-        <pattern id="ng-phosphene-pattern-a" width="48" height="48" patternUnits="userSpaceOnUse">
-          <circle cx="16" cy="18" r="14" fill="url(#ng-phosphene-indigo)" />
-          <circle cx="35" cy="35" r="11" fill="url(#ng-phosphene-ring)" />
-        </pattern>
-
         <radialGradient id="ng-mystical-awakening" cx="50%" cy="10%" r="85%">
           <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.42" />
           <stop offset="38%" stopColor="#2dd4bf" stopOpacity="0.24" />
@@ -369,8 +582,8 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         </radialGradient>
 
         <radialGradient id="ng-night-vision-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.92" />
-          <stop offset="55%" stopColor="#000000" stopOpacity="0.62" />
+          <stop offset="0%" stopColor="#000000" stopOpacity="0.86" />
+          <stop offset="55%" stopColor="#000000" stopOpacity="0.50" />
           <stop offset="100%" stopColor="#000000" stopOpacity="0" />
         </radialGradient>
 
@@ -490,16 +703,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
                 : 'fill-opacity 1300ms ease-out'
           }}
         />
-
-        <g data-testid="ninja-phosphene-layer" opacity={phospheneOpacity}>
-          <rect
-            x="0"
-            y="0"
-            width="100"
-            height={GARDEN_WORLD_H}
-            fill="url(#ng-phosphene-pattern-a)"
-          />
-        </g>
 
         <g id="ng-nocturnal-noise" opacity={noiseOpacity}>
           <rect

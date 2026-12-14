@@ -1015,6 +1015,27 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     expect(stages[3].moonlightMaskFill).not.toBe(stages[4].moonlightMaskFill);
     expect(stages[3].phospheneOpacity).toBeGreaterThan(stages[4].phospheneOpacity + 0.2);
 
+    // 4/4 dark-adapted stays strongly desaturated (shades of gray), keeps distant regions dim, and preserves subtle phosphene drift
+    expect(stages[4].scotopicDesaturateOpacity).toBeGreaterThanOrEqual(0.9);
+    expect(stages[4].baseDarkOpacity).toBeGreaterThanOrEqual(0.74);
+    expect(stages[4].phospheneOpacity).toBeGreaterThanOrEqual(0.1);
+    const lightningVisuals = computeDarkAdaptationVisuals({
+      adaptRatio: 1,
+      heroInLight: false,
+      restorationProgress: 0,
+      lightningIntensity: 1,
+      mysticalAwakening: false
+    });
+    expect(lightningVisuals.scotopicDesaturateOpacity).toBeLessThanOrEqual(0.2);
+    const awakenedVisuals = computeDarkAdaptationVisuals({
+      adaptRatio: 1,
+      heroInLight: false,
+      restorationProgress: 1,
+      lightningIntensity: 0,
+      mysticalAwakening: true
+    });
+    expect(awakenedVisuals.scotopicDesaturateOpacity).toBe(0);
+
     // Every single hiding spot finds a meditation seat clear of the Moon-Gate portal, tall props, and scenery
     for (const spot of HIDING_SPOTS) {
       const seat = pickNearbyMeditationPos(spot, [TEA_PAVILION_CAMP, ZEN_CAIRN_POS, TEMPLE_GONG_POS]);

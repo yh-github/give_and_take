@@ -202,10 +202,8 @@ export const GameEntity = memo(function GameEntity({
   const isClearedFloorObstacle = (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated);
   const isGardenHighlight =
     level.id === 'ninja_garden' &&
-    (ent.id.startsWith('ninja_') ||
-      ent.id.startsWith('shrine_') ||
-      ent.id === 'zen_cairn' ||
-      (ent.id.startsWith('pickup_') && Boolean(ninjaIlluminatedIds?.has(ent.id) || ninjaDirectLit)));
+    ent.id.startsWith('pickup_') &&
+    Boolean(ent.isShiny && (ninjaIlluminatedIds?.has(ent.id) || ninjaDirectLit));
   const entZ = isClearedFloorObstacle
     ? 40
     : isSelected
