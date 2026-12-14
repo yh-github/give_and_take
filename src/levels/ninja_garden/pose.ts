@@ -2,7 +2,6 @@ import type { HidingSpotSpec } from './data.ts';
 import type { ReflectionLightTint } from './logic.ts';
 
 export type NinjaPeekState = 'ducked' | 'hidden' | 'peeking' | 'exposed_light';
-export type EyePerspectiveProfile = 'front' | 'three_quarter' | 'side_single';
 
 export interface NinjaPoseLightContext {
   inMoonlight?: boolean;
@@ -15,18 +14,15 @@ export interface NinjaPoseLightContext {
 
 export interface NinjaVisualPose {
   spriteSrc: string;
+  spriteFile: string;
   bodyOpacity: number;
   imgFilter: string;
   rotationDeg: number;
   scaleX?: number;
   slideXPct: number;
   slideYPct: number;
+  spriteSizeCqw: number;
   spriteSize: string;
-  eyeLeftPct: number;
-  eyeTopPct: number;
-  eyeAngleDeg: number;
-  eyeWidthCqw: number;
-  eyeProfile: EyePerspectiveProfile;
 }
 
 function buildCoverShadowFilter(ctx?: NinjaPoseLightContext, baseScale = 1): string {
@@ -69,7 +65,7 @@ function buildGroundShadowFilter(ctx?: NinjaPoseLightContext): string {
 }
 
 /**
- * Computes sprite variant, peek offset, shadow/light interaction filter, and pixel-aligned eye-slit anchor.
+ * Computes sprite variant, peek offset, shadow/light interaction filter, and container sizing.
  */
 export function resolveNinjaVisualPose(
   spot: HidingSpotSpec,
@@ -82,52 +78,44 @@ export function resolveNinjaVisualPose(
   if (isRevealing) {
     return {
       spriteSrc: './sprites/ninja_revealed.png',
+      spriteFile: 'ninja_revealed.png',
       bodyOpacity: 1,
       imgFilter: 'drop-shadow(0 0 12px rgba(251,191,36,0.7))',
       rotationDeg: 0,
       slideXPct: 0,
       slideYPct: -8,
-      spriteSize: '10.6cqw',
-      eyeLeftPct: 62,
-      eyeTopPct: 40,
-      eyeAngleDeg: 0,
-      eyeWidthCqw: 2.6,
-      eyeProfile: 'three_quarter'
+      spriteSizeCqw: 10.6,
+      spriteSize: '10.6cqw'
     };
   }
 
   if (peekState === 'exposed_light') {
     return {
       spriteSrc: './sprites/ninja_revealed.png',
+      spriteFile: 'ninja_revealed.png',
       bodyOpacity: 1,
       imgFilter: 'brightness(1.08) drop-shadow(0 0 10px rgba(251,191,36,0.8))',
       rotationDeg: 0,
       slideXPct: 0,
       slideYPct: -4,
-      spriteSize: '10.2cqw',
-      eyeLeftPct: 62,
-      eyeTopPct: 40,
-      eyeAngleDeg: 0,
-      eyeWidthCqw: 2.6,
-      eyeProfile: 'three_quarter'
+      spriteSizeCqw: 10.2,
+      spriteSize: '10.2cqw'
     };
   }
 
   if (peekState === 'ducked' || peekState === 'hidden') {
     const isShadowSpot = spot.kind === 'shadow';
+    const spriteFile = isShadowSpot ? 'ninja_crouch_shadow.png' : 'ninja_peek_over.png';
     return {
-      spriteSrc: isShadowSpot ? './sprites/ninja_crouch_shadow.png' : './sprites/ninja_peek_over.png',
+      spriteSrc: `./sprites/${spriteFile}`,
+      spriteFile,
       bodyOpacity: 0,
       imgFilter: 'none',
       rotationDeg: 0,
       slideXPct: 0,
       slideYPct: 0,
-      spriteSize: '9.4cqw',
-      eyeLeftPct: isShadowSpot ? 62.7 : 49.9,
-      eyeTopPct: isShadowSpot ? 37.3 : 58.5,
-      eyeAngleDeg: isShadowSpot ? -2 : 0,
-      eyeWidthCqw: isShadowSpot ? 2.1 : 3.0,
-      eyeProfile: isShadowSpot ? 'three_quarter' : 'front'
+      spriteSizeCqw: 9.4,
+      spriteSize: '9.4cqw'
     };
   }
 
@@ -138,94 +126,84 @@ export function resolveNinjaVisualPose(
 
   if (spot.method === 'edge_peek') {
     const dirX = spot.peekSide === 'left' ? -1 : 1;
+    const spriteSizeCqw = Number((10.2 * scaleVar).toFixed(2));
     return {
       spriteSrc: './sprites/ninja_edge_peek.png',
+      spriteFile: 'ninja_edge_peek.png',
       bodyOpacity: 0.96,
       imgFilter: buildCoverShadowFilter(lightCtx, 1.0),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
       slideXPct: dirX * (20 * slideOut),
       slideYPct: 0,
-      spriteSize: `${(10.2 * scaleVar).toFixed(2)}cqw`,
-      eyeLeftPct: 75.9,
-      eyeTopPct: 37.2,
-      eyeAngleDeg: -8,
-      eyeWidthCqw: 2.15,
-      eyeProfile: 'three_quarter'
+      spriteSizeCqw,
+      spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
   }
 
   if (spot.method === 'top_peek') {
+    const spriteSizeCqw = Number((9.0 * scaleVar).toFixed(2));
     return {
       spriteSrc: './sprites/ninja_peek_over.png',
+      spriteFile: 'ninja_peek_over.png',
       bodyOpacity: 0.96,
       imgFilter: buildCoverShadowFilter(lightCtx, 0.98),
       rotationDeg: microTilt,
       slideXPct: 0,
       slideYPct: -24 * slideOut,
-      spriteSize: `${(9.0 * scaleVar).toFixed(2)}cqw`,
-      eyeLeftPct: 49.9,
-      eyeTopPct: 58.5,
-      eyeAngleDeg: 0,
-      eyeWidthCqw: 2.85,
-      eyeProfile: 'front'
+      spriteSizeCqw,
+      spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
   }
 
   if (spot.method === 'pond_reed') {
     const dirX = spot.peekSide === 'left' ? -1 : 1;
+    const spriteSizeCqw = Number((8.6 * scaleVar).toFixed(2));
     return {
       spriteSrc: './sprites/ninja_crouch_shadow.png',
+      spriteFile: 'ninja_crouch_shadow.png',
       bodyOpacity: 0.94,
       imgFilter: buildCoverShadowFilter(lightCtx, 0.88),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
       slideXPct: dirX * (6 * slideOut),
       slideYPct: -10 * slideOut,
-      spriteSize: `${(8.6 * scaleVar).toFixed(2)}cqw`,
-      eyeLeftPct: 62.7,
-      eyeTopPct: 37.3,
-      eyeAngleDeg: -2,
-      eyeWidthCqw: 2.05,
-      eyeProfile: 'three_quarter'
+      spriteSizeCqw,
+      spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
   }
 
   if (spot.method === 'canopy_perch') {
     const dirX = spot.peekSide === 'left' ? -1 : 1;
+    const spriteSizeCqw = Number((8.8 * scaleVar).toFixed(2));
     return {
       spriteSrc: './sprites/ninja_canopy_perch.png',
+      spriteFile: 'ninja_canopy_perch.png',
       bodyOpacity: 0.94,
       imgFilter: buildCoverShadowFilter(lightCtx, 0.82),
       rotationDeg: dirX * (8 + microTilt),
       scaleX: dirX,
       slideXPct: dirX * (10 * slideOut),
       slideYPct: 4 * slideOut,
-      spriteSize: `${(8.8 * scaleVar).toFixed(2)}cqw`,
-      eyeLeftPct: 65.0,
-      eyeTopPct: 37.5,
-      eyeAngleDeg: -2,
-      eyeWidthCqw: 2.1,
-      eyeProfile: 'three_quarter'
+      spriteSizeCqw,
+      spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
   }
 
   if (spot.method === 'buffalo_herd') {
     const dirX = spot.peekSide === 'left' ? -1 : 1;
+    const spriteSizeCqw = Number((8.6 * scaleVar).toFixed(2));
     return {
       spriteSrc: './sprites/ninja_crouch_shadow.png',
+      spriteFile: 'ninja_crouch_shadow.png',
       bodyOpacity: 0.94,
       imgFilter: buildCoverShadowFilter(lightCtx, 0.85),
       rotationDeg: dirX * microTilt,
       scaleX: dirX,
       slideXPct: dirX * (8 * slideOut),
       slideYPct: -6 * slideOut,
-      spriteSize: `${(8.6 * scaleVar).toFixed(2)}cqw`,
-      eyeLeftPct: 62.7,
-      eyeTopPct: 37.3,
-      eyeAngleDeg: -2,
-      eyeWidthCqw: 2.0,
-      eyeProfile: 'three_quarter'
+      spriteSizeCqw,
+      spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
     };
   }
 
@@ -237,35 +215,30 @@ export function resolveNinjaVisualPose(
         : 'brightness(0.56) saturate(0.72) contrast(1.05)';
     return {
       spriteSrc: './sprites/ninja_statue_mimic.png',
+      spriteFile: 'ninja_statue_mimic.png',
       bodyOpacity: 0.97,
       imgFilter: mimicBrightness,
       rotationDeg: Math.round((peekProgress - 0.5) * 3),
       slideXPct: 0,
       slideYPct: 0,
-      spriteSize: '11.0cqw',
-      eyeLeftPct: 49.8,
-      eyeTopPct: 31.9,
-      eyeAngleDeg: 0,
-      eyeWidthCqw: 2.25,
-      eyeProfile: 'front'
+      spriteSizeCqw: 11.0,
+      spriteSize: '11.0cqw'
     };
   }
 
   // Ground shadow stealth ninja: crouched dark silhouette blending into cast shadow pools
   const dirX = spot.peekSide === 'left' ? -1 : 1;
+  const spriteSizeCqw = Number((8.8 * scaleVar).toFixed(2));
   return {
     spriteSrc: './sprites/ninja_crouch_shadow.png',
+    spriteFile: 'ninja_crouch_shadow.png',
     bodyOpacity: lightCtx?.isDarkAdapted || lightCtx?.lightningActive ? 0.92 : 0.84,
     imgFilter: buildGroundShadowFilter(lightCtx),
     rotationDeg: dirX * (microTilt - 2),
     scaleX: dirX,
     slideXPct: 0,
     slideYPct: -3 * slideOut,
-    spriteSize: `${(8.8 * scaleVar).toFixed(2)}cqw`,
-    eyeLeftPct: 62.7,
-    eyeTopPct: 37.3,
-    eyeAngleDeg: -2,
-    eyeWidthCqw: 2.05,
-    eyeProfile: 'three_quarter'
+    spriteSizeCqw,
+    spriteSize: `${spriteSizeCqw.toFixed(2)}cqw`
   };
 }

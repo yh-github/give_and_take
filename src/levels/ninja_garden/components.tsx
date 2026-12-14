@@ -32,6 +32,8 @@ import {
 } from './logic.ts';
 import type { NinjaGardenSettings } from './presets.ts';
 import { resolveNinjaVisualPose } from './pose.ts';
+import { computeWorldLookDir } from './eyeAnchors.ts';
+import { SpriteEyeOverlay, type EyeStyleId } from './eyeOverlays.tsx';
 import {
   BuffaloWallowLayer,
   DriftingLeavesLayer,
@@ -44,14 +46,15 @@ import {
   gardenYToZ
 } from './SceneryLayers.tsx';
 import {
+  CRITTER_FRAME_SPECS,
   CritterSpriteSVG,
   FloorPickupSVG,
   GardenSanctuarySVG,
   MeditatingNinjaSVG,
   NinjaGardenCampIcon,
-  SharedEyeSlitsSVG,
   WaterBuffaloSVG,
-  ZenCairnSVG
+  ZenCairnSVG,
+  resolveCritterFrameKey
 } from './sprites.tsx';
 import {
   AtmosphericVeilSvg,
@@ -68,8 +71,10 @@ export {
   MeditatingNinjaSVG,
   NinjaGardenCampIcon,
   NinjaGardenHud,
+  SpriteEyeOverlay,
   ZenCairnSVG,
   gardenYToZ,
+  type EyeStyleId,
   type NinjaGardenHudProps
 };
 
@@ -149,6 +154,7 @@ export interface NinjaGardenOverlayProps {
   moonlightPoly?: readonly Point2D[];
   brazierPolygons?: readonly BrazierLightPolygon[];
   sweepPolygon?: readonly Point2D[] | null;
+  eyeStyle?: EyeStyleId;
   onCatchNinja: (ninja: PuzzleEntity, spot: HidingSpotSpec, e: MouseEvent) => void;
   onAcceptSurrender: (e: MouseEvent) => void;
   onClickCritter: (critter: NinjaCritterState, e: MouseEvent) => void;
@@ -188,6 +194,7 @@ export function NinjaGardenOverlay({
   moonlightPoly: providedMoonlightPoly,
   brazierPolygons: providedBrazierPolys,
   sweepPolygon: providedSweepPoly,
+  eyeStyle = 'glint',
   onCatchNinja,
   onAcceptSurrender,
   onClickCritter,
@@ -401,21 +408,26 @@ export function NinjaGardenOverlay({
                 top: `${buf.y}%`,
                 width: '12.2cqw',
                 height: '9.2cqw',
-                transform: `translate(-50%, -50%) scaleX(${buf.scaleX})`,
+                transform: 'translate(-50%, -50%)',
                 zIndex: 204
               }}
             >
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ left: '68.5%', top: '37.2%' }}
-              >
-                <SharedEyeSlitsSVG
-                  opacity={eyeOpacity}
-                  tint={refl.tint}
-                  profile="side_single"
-                  widthCqw={1.55}
-                />
-              </div>
+              <SpriteEyeOverlay
+                spriteFile="water_buffalo.png"
+                boxWidthCqw={12.2}
+                boxHeightCqw={9.2}
+                flipX={buf.scaleX < 0}
+                eyeStyle={eyeStyle}
+                state={{
+                  glintStrength: eyeOpacity,
+                  bodyOpacity: 1,
+                  isLit,
+                  isBlinking: blinkOn,
+                  tint: refl.tint,
+                  lookDir: computeWorldLookDir(buf, heroPos, GARDEN_SCREENS),
+                  phaseMs: effectiveTime + buf.phaseOffsetMs
+                }}
+              />
             </div>
           </React.Fragment>
         );
@@ -517,6 +529,10 @@ export function NinjaGardenOverlay({
 
         const boxTransform =
           `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg) scaleX(${pose.scaleX ?? 1})`;
+        const overlayBoxTransform =
+          `translate(-50%, -68%) translate(${pose.slideXPct}%, ${pose.slideYPct}%) rotate(${pose.rotationDeg}deg)`;
+        const ninjaFlipX = (pose.scaleX ?? 1) < 0;
+        const ninjaInDirectLight = inBrazierLight || inSweepLight || lightningActive;
         const isVisiblyExposed = peekPhase.state === 'peeking';
         const isSpotClickable = isVisiblyExposed || peekPhase.state === 'ducked';
 
@@ -550,32 +566,36 @@ export function NinjaGardenOverlay({
             </div>
 
             <div
-              className="absolute pointer-events-none"
+              className="absolute pointer-events-none transition-[transform,opacity] duration-200 ease-out"
               style={{
                 left: `${spot.x}%`,
                 top: `${spot.y}%`,
                 width: pose.spriteSize,
                 height: pose.spriteSize,
-                transform: boxTransform,
+                transform: overlayBoxTransform,
                 zIndex: 204
               }}
             >
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ left: `${pose.eyeLeftPct}%`, top: `${pose.eyeTopPct}%` }}
-              >
-                <SharedEyeSlitsSVG
-                  opacity={glintStrength}
-                  tint={eyeRefl.tint}
-                  profile={pose.eyeProfile}
-                  widthCqw={pose.eyeWidthCqw}
-                  angleDeg={pose.eyeAngleDeg}
-                />
-              </div>
+              <SpriteEyeOverlay
+                spriteFile={pose.spriteFile}
+                boxWidthCqw={pose.spriteSizeCqw}
+                boxHeightCqw={pose.spriteSizeCqw}
+                flipX={ninjaFlipX}
+                eyeStyle={eyeStyle}
+                state={{
+                  glintStrength,
+                  bodyOpacity: pose.bodyOpacity,
+                  isLit: ninjaInDirectLight,
+                  isBlinking: inBlinkWindow,
+                  tint: eyeRefl.tint,
+                  lookDir: computeWorldLookDir(spot, heroPos, GARDEN_SCREENS),
+                  phaseMs: effectiveTime + idx * 670
+                }}
+              />
               {isSpooked && spookReason === 'adapting' && (
                 <div
                   className="absolute -top-6 left-1/2 bg-slate-950/95 border border-amber-400 text-amber-100 rounded-full px-2 py-0.5 text-sm font-bold whitespace-nowrap shadow-lg"
-                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg) scaleX(${pose.scaleX ?? 1})` }}
+                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg)` }}
                 >
                   🌒
                 </div>
@@ -584,7 +604,7 @@ export function NinjaGardenOverlay({
                 <div
                   data-testid="ninja-spook-bright"
                   className="absolute -top-6 left-1/2 bg-amber-950/95 border border-amber-300 text-amber-100 rounded-full px-2 py-0.5 text-sm font-bold whitespace-nowrap shadow-lg"
-                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg) scaleX(${pose.scaleX ?? 1})` }}
+                  style={{ transform: `translateX(-50%) rotate(${-pose.rotationDeg}deg)` }}
                 >
                   🔥
                 </div>
@@ -852,10 +872,11 @@ export function NinjaGardenOverlay({
               : (heroInLight || isDarkAdapted) && critterRefl.lit
                 ? Math.max(0.76, critterRefl.intensity)
                 : 0;
-        const critterBoxW = critter.kind === 'owl' ? (isMoving ? '10.4cqw' : '7.2cqw') : '7.6cqw';
-        const critterBoxH = critter.kind === 'owl' ? (isMoving ? '9.2cqw' : '8.4cqw') : '6.4cqw';
-        const critterEyeLeft = critter.kind === 'owl' ? '74.2%' : '66.2%';
-        const critterEyeTop = critter.kind === 'owl' ? '18.1%' : '18.1%';
+        const frameTick = Math.floor(animNow / 140);
+        const frameKey = resolveCritterFrameKey(critter.kind, isMoving, hopArcNormalized, frameTick);
+        const frameSpec = CRITTER_FRAME_SPECS[frameKey];
+        const critterBoxW = `${frameSpec.widthCqw}cqw`;
+        const critterBoxH = `${frameSpec.heightCqw}cqw`;
 
         return (
           <React.Fragment key={critter.id}>
@@ -871,7 +892,7 @@ export function NinjaGardenOverlay({
                 left: `${drawX}%`,
                 top: `${drawY}%`,
                 zIndex: gardenYToZ(drawY) + (isMoving ? 4 : 0),
-                transform: `translate(-50%, -50%) scaleX(${facing}) scale(${hopScale}) rotate(${hopTilt}deg)`
+                transform: `translate(-50%, -50%) rotate(${hopTilt}deg) scale(${hopScale}) scaleX(${facing})`
               }}
             >
               {showStartlePop && (
@@ -888,7 +909,7 @@ export function NinjaGardenOverlay({
                 isNearHero={isNearHero}
                 isMoving={isMoving}
                 hopArcHeight={hopArcNormalized}
-                frameTick={Math.floor(animNow / 140)}
+                frameTick={frameTick}
               />
             </div>
 
@@ -899,21 +920,27 @@ export function NinjaGardenOverlay({
                 top: `${drawY}%`,
                 width: critterBoxW,
                 height: critterBoxH,
-                transform: `translate(-50%, -50%) scaleX(${facing}) scale(${hopScale}) rotate(${hopTilt}deg)`,
+                transform: `translate(-50%, -50%) rotate(${hopTilt}deg) scale(${hopScale})`,
                 zIndex: 204
               }}
             >
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ left: critterEyeLeft, top: critterEyeTop }}
-              >
-                <SharedEyeSlitsSVG
-                  opacity={eyeOpacity}
-                  tint={critterRefl.tint}
-                  profile={critter.kind === 'owl' ? 'three_quarter' : 'side_single'}
-                  widthCqw={critter.kind === 'owl' ? 1.45 : 1.3}
-                />
-              </div>
+              <SpriteEyeOverlay
+                spriteFile={`${frameKey}.png`}
+                boxWidthCqw={frameSpec.widthCqw}
+                boxHeightCqw={frameSpec.heightCqw}
+                flipX={facing < 0}
+                eyeStyle={eyeStyle}
+                state={{
+                  glintStrength: eyeOpacity,
+                  bodyOpacity: 1,
+                  isLit,
+                  isBlinking: blinkOn,
+                  isMoving,
+                  tint: critterRefl.tint,
+                  lookDir: computeWorldLookDir({ x: drawX, y: drawY }, heroPos, GARDEN_SCREENS),
+                  phaseMs: effectiveTime + 450 * (idx + 1)
+                }}
+              />
             </div>
           </React.Fragment>
         );

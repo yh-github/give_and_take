@@ -1,3 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import STRINGS from '../src/strings.ts';
@@ -62,6 +67,19 @@ import {
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
 import { resolveNinjaVisualPose } from '../src/levels/ninja_garden/pose.ts';
 import { NINJA_GARDEN_PRESETS, normalizeNinjaGardenSettings } from '../src/levels/ninja_garden/presets.ts';
+import {
+  EYE_ANCHORS,
+  computeWorldLookDir,
+  extractSpriteFileName,
+  projectContainRect,
+  resolveProjectedEyes
+} from '../src/levels/ninja_garden/eyeAnchors.ts';
+import {
+  EYE_STYLE_RENDERERS,
+  SpriteEyeOverlay,
+  computeGooglyEyeLayout
+} from '../src/levels/ninja_garden/eyeOverlays.tsx';
+import { CRITTER_FRAME_SPECS, resolveCritterFrameKey } from '../src/levels/ninja_garden/sprites.tsx';
 
 describe('Ninja Stone Garden Logic & Raycast Generator', () => {
   it('generates solvable procedural all-stone + thematic barter chains across all 4 presets', () => {
@@ -534,5 +552,251 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       const path = computeGardenWalkPath(start, stand, GARDEN_SCREENS);
       expect(path.length, spot.id).toBeGreaterThan(0);
     }
+  });
+
+  it('locks PNG dimensions and verifies every eye socket lands on painted dark eye pixels within bounds', () => {
+    function decodePngRGBA(filePath) {
+      const buf = fs.readFileSync(filePath);
+      expect(buf.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+      const w = buf.readUInt32BE(16);
+      const h = buf.readUInt32BE(20);
+      const bitDepth = buf[24];
+      const colorType = buf[25];
+      expect(bitDepth).toBe(8);
+      expect([2, 6]).toContain(colorType);
+      const bpp = colorType === 6 ? 4 : 3;
+
+      const idat = [];
+      for (let off = 8; off < buf.length; ) {
+        const len = buf.readUInt32BE(off);
+        const type = buf.toString('ascii', off + 4, off + 8);
+        if (type === 'IDAT') idat.push(buf.subarray(off + 8, off + 8 + len));
+        off += 12 + len;
+      }
+      const raw = zlib.inflateSync(Buffer.concat(idat));
+      const stride = w * bpp;
+      const pixels = Buffer.alloc(w * h * 4);
+      const prev = Buffer.alloc(stride);
+      const cur = Buffer.alloc(stride);
+      const paeth = (a, b, c) => {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+      };
+      let rOff = 0;
+      for (let y = 0; y < h; y++) {
+        const filter = raw[rOff++];
+        for (let i = 0; i < stride; i++) {
+          const x = raw[rOff++];
+          const a = i >= bpp ? cur[i - bpp] : 0;
+          const b = prev[i];
+          const c = i >= bpp ? prev[i - bpp] : 0;
+          cur[i] =
+            filter === 1 ? (x + a) & 255 :
+            filter === 2 ? (x + b) & 255 :
+            filter === 3 ? (x + ((a + b) >> 1)) & 255 :
+            filter === 4 ? (x + paeth(a, b, c)) & 255 : x;
+        }
+        for (let x = 0; x < w; x++) {
+          const p = (y * w + x) * 4;
+          const s = x * bpp;
+          pixels[p] = cur[s];
+          pixels[p + 1] = cur[s + 1];
+          pixels[p + 2] = cur[s + 2];
+          pixels[p + 3] = bpp === 4 ? cur[s + 3] : 255;
+        }
+        cur.copy(prev);
+      }
+      return { w, h, pixels };
+    }
+
+    const SPRITE_BOXES = {
+      'ninja_edge_peek.png': { w: 10.2, h: 10.2 },
+      'ninja_peek_over.png': { w: 9.0, h: 9.0 },
+      'ninja_crouch_shadow.png': { w: 8.8, h: 8.8 },
+      'ninja_canopy_perch.png': { w: 8.8, h: 8.8 },
+      'ninja_statue_mimic.png': { w: 11.0, h: 11.0 },
+      'ninja_revealed.png': { w: 10.6, h: 10.6 },
+      'water_buffalo.png': { w: 12.2, h: 9.2 },
+      'frog_idle.png': { w: 7.6, h: 6.4 },
+      'owl_perch.png': { w: 7.2, h: 8.4 }
+    };
+
+    for (const [fileName, spec] of Object.entries(EYE_ANCHORS)) {
+      const fullPath = path.resolve(process.cwd(), 'public/sprites', fileName);
+      expect(fs.existsSync(fullPath), fileName).toBe(true);
+      const { w, h, pixels } = decodePngRGBA(fullPath);
+      expect(w, `${fileName} width`).toBe(spec.nativeWidth);
+      expect(h, `${fileName} height`).toBe(spec.nativeHeight);
+      expect(spec.eyes.length, `${fileName} eyes`).toBeGreaterThan(0);
+
+      const box = SPRITE_BOXES[fileName];
+      const contain = projectContainRect(w, h, box.w, box.h);
+
+      for (const eye of spec.eyes) {
+        const px = Math.round(eye.cx * w);
+        const py = Math.round(eye.cy * h);
+        let minLum = 255;
+        let minAlpha = 255;
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const sx = Math.max(0, Math.min(w - 1, px + dx));
+            const sy = Math.max(0, Math.min(h - 1, py + dy));
+            const idx = (sy * w + sx) * 4;
+            minAlpha = Math.min(minAlpha, pixels[idx + 3]);
+            const lum = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+            minLum = Math.min(minLum, lum);
+          }
+        }
+        expect(minAlpha, `${fileName} opaque eye socket`).toBeGreaterThanOrEqual(200);
+        expect(minLum, `${fileName} dark painted eye pixels`).toBeLessThanOrEqual(50);
+
+        for (const flipX of [false, true]) {
+          const xNorm = flipX ? 1 - eye.cx : eye.cx;
+          const boxX = contain.leftPct + xNorm * contain.widthPct;
+          const boxY = contain.topPct + eye.cy * contain.heightPct;
+          expect(boxX, `${fileName} flip=${flipX} x`).toBeGreaterThanOrEqual(5);
+          expect(boxX, `${fileName} flip=${flipX} x`).toBeLessThanOrEqual(95);
+          expect(boxY, `${fileName} flip=${flipX} y`).toBeGreaterThanOrEqual(5);
+          expect(boxY, `${fileName} flip=${flipX} y`).toBeLessThanOrEqual(95);
+        }
+      }
+    }
+  });
+
+  it('maintains object-contain projection invariance, 2D rotate*scaleX matrix equivalence, and critter/pose consistency', () => {
+    // 1. Scale invariance across square and rectangular boxes
+    const sqSmall = projectContainRect(325, 480, 8.6, 8.6);
+    const sqLarge = projectContainRect(325, 480, 10.6, 10.6);
+    expect(sqSmall.leftPct).toBeCloseTo(sqLarge.leftPct, 6);
+    expect(sqSmall.widthPct).toBeCloseTo(sqLarge.widthPct, 6);
+
+    // 417/313 (1.332) > 12.2/9.2 (1.326) -> fills width with vertical letterboxing
+    const wide = projectContainRect(417, 313, 12.2, 9.2);
+    expect(wide.leftPct).toBeCloseTo(0, 6);
+    expect(wide.topPct).toBeGreaterThan(0);
+    expect(wide.widthPct).toBeCloseTo(100, 6);
+
+    // 417/313 (1.332) < 14/9.2 (1.522) -> fills height with horizontal letterboxing
+    const extraWideBox = projectContainRect(417, 313, 14, 9.2);
+    expect(extraWideBox.leftPct).toBeGreaterThan(0);
+    expect(extraWideBox.topPct).toBeCloseTo(0, 6);
+    expect(extraWideBox.heightPct).toBeCloseTo(100, 6);
+
+    const tall = projectContainRect(180, 257, 7.2, 8.4);
+    expect(tall.leftPct).toBeGreaterThan(0);
+    expect(tall.topPct).toBeCloseTo(0, 6);
+
+    // 2. Exact 2D matrix equivalence: rotate(theta) on SVG-mirrored eyes === rotate(theta) * scaleX(-1) on unflipped eyes
+    const edgeSpec = EYE_ANCHORS['ninja_edge_peek.png'];
+    const unflipped = resolveProjectedEyes(edgeSpec, false);
+    const flipped = resolveProjectedEyes(edgeSpec, true);
+    const cxMid = edgeSpec.nativeWidth / 2;
+    const cyMid = edgeSpec.nativeHeight / 2;
+    const thetaRad = (-8 * Math.PI) / 180;
+    const cosT = Math.cos(thetaRad);
+    const sinT = Math.sin(thetaRad);
+
+    for (let i = 0; i < unflipped.length; i++) {
+      // M_sprite = rotate(theta) * scaleX(-1) around center
+      const lx = -(unflipped[i].cx - cxMid);
+      const ly = unflipped[i].cy - cyMid;
+      const sx1 = lx * cosT - ly * sinT;
+      const sy1 = lx * sinT + ly * cosT;
+
+      // M_overlay = rotate(theta) on SVG-mirrored coords
+      const ox = flipped[i].cx - cxMid;
+      const oy = flipped[i].cy - cyMid;
+      const sx2 = ox * cosT - oy * sinT;
+      const sy2 = ox * sinT + oy * cosT;
+
+      expect(sx2).toBeCloseTo(sx1, 6);
+      expect(sy2).toBeCloseTo(sy1, 6);
+    }
+
+    // 3. Critter frame specs & ninja pose anchors are complete
+    for (const frameKey of ['owl_perch', 'owl_flap_up', 'owl_flap_mid', 'owl_glide', 'frog_idle', 'frog_leap', 'frog_land']) {
+      expect(CRITTER_FRAME_SPECS[frameKey].widthCqw).toBeGreaterThan(0);
+      expect(CRITTER_FRAME_SPECS[frameKey].heightCqw).toBeGreaterThan(0);
+    }
+    expect(resolveCritterFrameKey('frog', true, 0.8, 0)).toBe('frog_leap');
+    expect(CRITTER_FRAME_SPECS.frog_leap.widthCqw).toBeGreaterThan(CRITTER_FRAME_SPECS.frog_idle.widthCqw);
+
+    for (const spot of HIDING_SPOTS) {
+      const pose = resolveNinjaVisualPose(spot, 'peeking', 0.6, false, {}, 1);
+      expect(EYE_ANCHORS[pose.spriteFile], spot.id).toBeTruthy();
+      expect(extractSpriteFileName(pose.spriteSrc)).toBe(pose.spriteFile);
+      expect(pose.spriteSizeCqw).toBeGreaterThan(0);
+    }
+  });
+
+  it('supports pluggable eye renderers, non-overlapping googly eyes, upright gaze, and stealth fairness', () => {
+    expect(Object.keys(EYE_STYLE_RENDERERS)).toEqual(expect.arrayContaining(['glint', 'googly']));
+
+    // 1. Googly radii never overlap on any 2-eye sprite & gaze remains upright under flipX
+    const worldLook = computeWorldLookDir({ x: 30, y: 50 }, { x: 80, y: 50 }, GARDEN_SCREENS);
+    expect(worldLook.dx).toBeCloseTo(1, 5);
+    expect(worldLook.dy).toBeCloseTo(0, 5);
+
+    for (const [fileName, spec] of Object.entries(EYE_ANCHORS)) {
+      for (const flipX of [false, true]) {
+        const projected = resolveProjectedEyes(spec, flipX);
+        const layout = computeGooglyEyeLayout(projected, worldLook, 0);
+        expect(layout).toHaveLength(spec.eyes.length);
+        for (const g of layout) {
+          expect(g.pupilCx - g.cx, `${fileName} flip=${flipX} upright +x gaze`).toBeGreaterThan(0);
+        }
+        if (layout.length >= 2) {
+          const dist = Math.hypot(layout[1].cx - layout[0].cx, layout[1].cy - layout[0].cy);
+          expect(layout[0].scleraR + layout[1].scleraR, `${fileName} no sclera overlap`).toBeLessThan(dist);
+        }
+      }
+    }
+
+    // 2. Stealth fairness: unlit darkness with glintStrength=0 renders nothing for BOTH glint and googly
+    for (const style of ['glint', 'googly']) {
+      const hiddenHtml = renderToStaticMarkup(
+        React.createElement(SpriteEyeOverlay, {
+          spriteFile: 'ninja_edge_peek.png',
+          boxWidthCqw: 10.2,
+          boxHeightCqw: 10.2,
+          eyeStyle: style,
+          state: { glintStrength: 0, bodyOpacity: 0.96, isLit: false, isBlinking: false, tint: null }
+        })
+      );
+      expect(hiddenHtml, `${style} must not leak in unlit darkness`).toBe('');
+    }
+
+    // 3. Visible render has pointer-events-none and exact viewBox; custom renderer plugs in cleanly
+    const googlyLitHtml = renderToStaticMarkup(
+      React.createElement(SpriteEyeOverlay, {
+        spriteFile: 'ninja_crouch_shadow.png',
+        boxWidthCqw: 8.8,
+        boxHeightCqw: 8.8,
+        flipX: true,
+        eyeStyle: 'googly',
+        state: { glintStrength: 0, bodyOpacity: 0.94, isLit: true, isBlinking: false, tint: 'amber', lookDir: worldLook }
+      })
+    );
+    expect(googlyLitHtml).toContain('viewBox="0 0 325 480"');
+    expect(googlyLitHtml).toContain('pointer-events-none');
+    expect(googlyLitHtml).toContain('data-flip-x="true"');
+
+    const customHtml = renderToStaticMarkup(
+      React.createElement(SpriteEyeOverlay, {
+        spriteFile: 'owl_perch.png',
+        boxWidthCqw: 7.2,
+        boxHeightCqw: 8.4,
+        eyeStyle: 'glint',
+        state: { glintStrength: 0.8, bodyOpacity: 1, isLit: false, isBlinking: true, tint: 'moon' },
+        customRenderers: {
+          glint: ({ eyes }) =>
+            React.createElement('g', { 'data-custom-test': String(eyes.length) })
+        }
+      })
+    );
+    expect(customHtml).toContain('data-custom-test="2"');
   });
 });

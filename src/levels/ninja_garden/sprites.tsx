@@ -4,7 +4,6 @@ import { resolveSpriteAsset } from '../../components/sprites/registry.ts';
 import type { PortalSectionSpec } from '../../types/index.ts';
 import type { GardenPropSpec, WindFoliageSpec } from './data.ts';
 import { computeGardenWindDelaySec, type ReflectionLightTint } from './logic.ts';
-import type { EyePerspectiveProfile } from './pose.ts';
 
 export function NinjaGardenCampIcon() {
   return (
@@ -555,104 +554,40 @@ export function WaterBuffaloSVG({
   );
 }
 
-/**
- * Shared reflective eye-shine used by hidden ninjas, water buffalo, and critters,
- * supporting front, 3/4, and side-profile perspectives with soft tapetum glow + catchlight.
- */
-export function SharedEyeSlitsSVG({
-  opacity,
-  tint = null,
-  profile = 'front',
-  widthCqw = 2.6,
-  angleDeg = 0
-}: {
-  opacity: number;
-  tint?: ReflectionLightTint | null;
-  profile?: EyePerspectiveProfile;
-  widthCqw?: number;
-  angleDeg?: number;
-}) {
-  if (opacity <= 0.02) return null;
-  const coreHex = tint === 'amber' ? '#fef9c3' : tint === 'moon' || tint === 'lightning' ? '#f0f9ff' : '#ffffff';
-  const auraRgba = tint === 'amber'
-    ? 'rgba(251, 191, 36, 0.72)'
-    : 'rgba(125, 211, 252, 0.68)';
-  const glowCss = tint === 'amber'
-    ? 'drop-shadow(0 0 4px rgba(251, 191, 36, 0.92))'
-    : 'drop-shadow(0 0 4px rgba(186, 230, 253, 0.92))';
-  const heightCqw = Number((widthCqw * (profile === 'side_single' ? 0.56 : 0.38)).toFixed(2));
-
-  if (profile === 'side_single') {
-    return (
-      <svg
-        viewBox="0 0 16 10"
-        className="pointer-events-none overflow-visible"
-        style={{
-          width: `${widthCqw}cqw`,
-          height: `${heightCqw}cqw`,
-          opacity,
-          transform: angleDeg ? `rotate(${angleDeg}deg)` : undefined,
-          filter: glowCss
-        }}
-        aria-hidden="true"
-      >
-        <ellipse cx="8" cy="5" rx="6.2" ry="3.2" fill={auraRgba} opacity="0.55" />
-        <path d="M3.2 5.2 Q8 2.2 12.8 5.0 Q8 7.4 3.2 5.2 Z" fill={coreHex} />
-        <circle cx="9.2" cy="4.5" r="0.9" fill="#ffffff" />
-      </svg>
-    );
-  }
-
-  if (profile === 'three_quarter') {
-    return (
-      <svg
-        viewBox="0 0 28 11"
-        className="pointer-events-none overflow-visible"
-        style={{
-          width: `${widthCqw}cqw`,
-          height: `${heightCqw}cqw`,
-          opacity,
-          transform: angleDeg ? `rotate(${angleDeg}deg)` : undefined,
-          filter: glowCss
-        }}
-        aria-hidden="true"
-      >
-        {/* Near (left) eye: fuller almond */}
-        <ellipse cx="7.4" cy="5.8" rx="5.2" ry="2.8" fill={auraRgba} opacity="0.5" />
-        <path d="M2.8 5.8 Q7.4 2.8 11.8 5.8 Q7.4 8.2 2.8 5.8 Z" fill={coreHex} />
-        <circle cx="8.4" cy="5.1" r="0.85" fill="#ffffff" />
-        {/* Far (right) eye: slightly foreshortened */}
-        <ellipse cx="21.4" cy="5.2" rx="4.2" ry="2.5" fill={auraRgba} opacity="0.5" />
-        <path d="M17.6 5.2 Q21.4 2.5 25.0 5.2 Q21.4 7.5 17.6 5.2 Z" fill={coreHex} />
-        <circle cx="22.1" cy="4.6" r="0.75" fill="#ffffff" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg
-      viewBox="0 0 28 11"
-      className="pointer-events-none overflow-visible"
-      style={{
-        width: `${widthCqw}cqw`,
-        height: `${heightCqw}cqw`,
-        opacity,
-        transform: angleDeg ? `rotate(${angleDeg}deg)` : undefined,
-        filter: glowCss
-      }}
-      aria-hidden="true"
-    >
-      <ellipse cx="6.8" cy="5.5" rx="4.9" ry="2.7" fill={auraRgba} opacity="0.5" />
-      <path d="M2.4 5.5 Q6.8 2.5 11.2 5.5 Q6.8 8.1 2.4 5.5 Z" fill={coreHex} />
-      <circle cx="7.8" cy="4.8" r="0.85" fill="#ffffff" />
-      <ellipse cx="21.2" cy="5.5" rx="4.9" ry="2.7" fill={auraRgba} opacity="0.5" />
-      <path d="M16.8 5.5 Q21.2 2.5 25.6 5.5 Q21.2 8.1 16.8 5.5 Z" fill={coreHex} />
-      <circle cx="22.2" cy="4.8" r="0.85" fill="#ffffff" />
-    </svg>
-  );
-}
-
 const OWL_FLIGHT_FRAMES = ['owl_flap_up', 'owl_flap_mid', 'owl_glide', 'owl_flap_mid'] as const;
+
+export type CritterFrameKey =
+  | 'owl_perch'
+  | 'owl_flap_up'
+  | 'owl_flap_mid'
+  | 'owl_glide'
+  | 'frog_idle'
+  | 'frog_leap'
+  | 'frog_land';
+
+export const CRITTER_FRAME_SPECS: Readonly<
+  Record<CritterFrameKey, { widthCqw: number; heightCqw: number }>
+> = {
+  owl_perch: { widthCqw: 7.2, heightCqw: 8.4 },
+  owl_flap_up: { widthCqw: 10.4, heightCqw: 9.2 },
+  owl_flap_mid: { widthCqw: 10.4, heightCqw: 9.2 },
+  owl_glide: { widthCqw: 10.4, heightCqw: 9.2 },
+  frog_idle: { widthCqw: 7.6, heightCqw: 6.4 },
+  frog_leap: { widthCqw: 9.8, heightCqw: 8.2 },
+  frog_land: { widthCqw: 7.6, heightCqw: 6.4 }
+};
+
+export function resolveCritterFrameKey(
+  kind: 'frog' | 'owl',
+  isMoving = false,
+  hopArcHeight = 0,
+  frameTick = 0
+): CritterFrameKey {
+  if (kind === 'owl') {
+    return isMoving ? OWL_FLIGHT_FRAMES[frameTick % OWL_FLIGHT_FRAMES.length] : 'owl_perch';
+  }
+  return !isMoving ? 'frog_idle' : hopArcHeight > 0.3 ? 'frog_leap' : 'frog_land';
+}
 
 /**
  * Multi-frame sprite-sheet animated nocturnal critters (owl flight / frog leap).
@@ -678,30 +613,19 @@ export function CritterSpriteSVG({
       ? 'brightness(0.78) saturate(0.72)'
       : 'brightness(0.28) saturate(0.28) contrast(1.05)';
 
-  if (kind === 'owl') {
-    const frameKey = isMoving ? OWL_FLIGHT_FRAMES[frameTick % OWL_FLIGHT_FRAMES.length] : 'owl_perch';
-    const sizeCls = isMoving ? 'w-[10.4cqw] h-[9.2cqw]' : 'w-[7.2cqw] h-[8.4cqw]';
-    return (
-      <img
-        src={`./sprites/${frameKey}.png`}
-        alt="Garden Owl"
-        data-critter-frame={frameKey}
-        className={`${sizeCls} object-contain select-none`}
-        style={{ filter: lightFilter }}
-        draggable={false}
-      />
-    );
-  }
-
-  const frogFrame = !isMoving ? 'frog_idle' : hopArcHeight > 0.3 ? 'frog_leap' : 'frog_land';
-  const frogSizeCls = frogFrame === 'frog_leap' ? 'w-[9.8cqw] h-[8.2cqw]' : 'w-[7.6cqw] h-[6.4cqw]';
+  const frameKey = resolveCritterFrameKey(kind, isMoving, hopArcHeight, frameTick);
+  const spec = CRITTER_FRAME_SPECS[frameKey];
   return (
     <img
-      src={`./sprites/${frogFrame}.png`}
-      alt="Garden Frog"
-      data-critter-frame={frogFrame}
-      className={`${frogSizeCls} object-contain select-none`}
-      style={{ filter: lightFilter }}
+      src={`./sprites/${frameKey}.png`}
+      alt={kind === 'owl' ? 'Garden Owl' : 'Garden Frog'}
+      data-critter-frame={frameKey}
+      className="object-contain select-none"
+      style={{
+        width: `${spec.widthCqw}cqw`,
+        height: `${spec.heightCqw}cqw`,
+        filter: lightFilter
+      }}
       draggable={false}
     />
   );
