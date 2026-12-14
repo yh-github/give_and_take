@@ -73,24 +73,54 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     src: './sprites/moon_gate_open_front.png',
     alt: 'Moon-Gate Portal'
   },
+  pyrite_cluster: {
+    kind: 'image',
+    src: './sprites/pyrite_cluster.png',
+    alt: 'Pyrite Cubes'
+  },
+  quartz_cluster: {
+    kind: 'image',
+    src: './sprites/quartz_cluster.png',
+    alt: 'Quartz Cluster'
+  },
+  geode_half: {
+    kind: 'image',
+    src: './sprites/geode_half.png',
+    alt: 'Quartz Geode'
+  },
+  banded_basalt: {
+    kind: 'image',
+    src: './sprites/banded_basalt.png',
+    alt: 'Banded Basalt'
+  },
+  ammonite_fossil: {
+    kind: 'image',
+    src: './sprites/ammonite_fossil.png',
+    alt: 'Ammonite Fossil'
+  },
+  hagstone: {
+    kind: 'image',
+    src: './sprites/hagstone.png',
+    alt: 'Hagstone'
+  },
   moon_shard: {
     kind: 'image',
-    src: './sprites/moon_shard.png',
+    src: './sprites/unused/moon_shard.png',
     alt: 'Moonstone Shard'
   },
   amber_drop: {
     kind: 'image',
-    src: './sprites/amber_drop.png',
+    src: './sprites/unused/amber_drop.png',
     alt: 'Sunstone Tear'
   },
   river_pebble: {
     kind: 'image',
-    src: './sprites/river_pebble.png',
+    src: './sprites/unused/river_pebble.png',
     alt: 'Zen River Pebble'
   },
   jade_magatama: {
     kind: 'image',
-    src: './sprites/jade_magatama.png',
+    src: './sprites/unused/jade_magatama.png',
     alt: 'Carved Magatama'
   },
   pond_lily: {
@@ -110,7 +140,7 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
   },
   stone_seal: {
     kind: 'image',
-    src: './sprites/stone_seal.png',
+    src: './sprites/unused/stone_seal.png',
     alt: 'Carved Stone Seal'
   },
   shinobi_scroll: {

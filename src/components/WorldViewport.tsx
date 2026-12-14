@@ -173,9 +173,14 @@ export interface WorldViewportProps {
   rustlingKelpId?: string | null;
   ninjaGardenProps?: NinjaGardenOverlayProps | null;
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, import('../types/index.ts').PortalStoneOrientation>;
   inspectedPortalSection?: number | null;
   portalSputterIndices?: readonly number[];
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalSectionFlip?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalSectionRemove?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalCloseInspect?: () => void;
   isPortalSucking?: boolean;
   shipwreckChestClicks?: number;
   isChestShaking?: boolean;
@@ -543,9 +548,14 @@ export function WorldViewport({
   rustlingKelpId = null,
   ninjaGardenProps = null,
   ninjaPortalPlaced = {},
+  ninjaPortalOrientations = {},
   inspectedPortalSection = null,
   portalSputterIndices = [],
   onPortalSectionClick,
+  onPortalSectionRotate,
+  onPortalSectionFlip,
+  onPortalSectionRemove,
+  onPortalCloseInspect,
   isPortalSucking = false,
   shipwreckChestClicks = 0,
   isChestShaking = false,
@@ -1112,6 +1122,9 @@ export function WorldViewport({
           ninjaReflectionState={ninjaGardenLightState.reflections[ent.id] || null}
           ninjaAdaptRatio={ninjaGardenLightState.adaptRatio}
           ninjaPortalPlaced={ninjaPortalPlaced}
+          ninjaPortalOrientations={ninjaPortalOrientations}
+          ninjaLitBraziers={ninjaGardenProps?.litBraziers || []}
+          ninjaHidePortalMatch={ninjaGardenProps?.settings?.presetId === 'expert'}
           inspectedPortalSection={inspectedPortalSection}
           portalSputterIndices={portalSputterIndices}
           hasSelectedItem={selectedItemTypes.length > 0}
@@ -1121,6 +1134,10 @@ export function WorldViewport({
             ninjaGardenProps?.portalCutsceneStage === 'flash'
           )}
           onPortalSectionClick={onPortalSectionClick}
+          onPortalSectionRotate={onPortalSectionRotate}
+          onPortalSectionFlip={onPortalSectionFlip}
+          onPortalSectionRemove={onPortalSectionRemove}
+          onPortalCloseInspect={onPortalCloseInspect}
         />
         )
       ))}

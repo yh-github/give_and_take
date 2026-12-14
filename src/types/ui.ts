@@ -1,4 +1,5 @@
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
+import type { PortalStoneOrientation } from './entities.ts';
 import type { Point2D } from './geometry.ts';
 import type { LanguageCode } from './i18n.ts';
 import type { DeepCaveSettings, LevelDefinition } from './level.ts';
@@ -104,6 +105,7 @@ export type GameHistoryEntry = {
   ninjaHidingSlots?: Record<string, string>;
   ninjaFoundIds?: string[];
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
   ninjaCritters?: Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>;
 };
 

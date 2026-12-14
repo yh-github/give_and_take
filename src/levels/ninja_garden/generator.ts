@@ -6,6 +6,7 @@ import type {
   LevelDefinition,
   Point2D,
   PortalSectionSpec,
+  PortalStoneRotation,
   PuzzleData,
   PuzzleEntityArray
 } from '../../types/index.ts';
@@ -486,9 +487,9 @@ function buildProceduralRecipe(
 /**
  * Procedural generator for Ninja Stone Garden (`ninja_garden`):
  * - Spawns `3` (Easy), `5` (Normal), `6` (Hard), or `7` (Expert) hidden ninjas across terraces & hiding methods.
- * - Uses mostly distinct-silhouette stones (`moon_shard`, `emerald`, `amber_drop`, `stone_seal`, `river_pebble`,
- *   `jade_magatama`) plus 1–2 evocative thematic items (`gold_koban`, `shinobi_scroll`, `pond_lily`).
- * - The summit Moon-Gate (`zen_cairn`) has `2..5` shape-matched stone sections verified solvable by `solvePuzzle`.
+ * - Uses pure-geology chiral stones (`pyrite_cluster`, `quartz_cluster`, `geode_half`, `banded_basalt`,
+ *   `ammonite_fossil`, `hagstone`) plus 1–2 evocative thematic items (`gold_koban`, `shinobi_scroll`, `pond_lily`).
+ * - The summit Moon-Gate (`zen_cairn`) has `2..5` rotated/mirrored stone sections verified solvable by `solvePuzzle`.
  */
 export function generateNinjaGardenPuzzle(
   level: LevelDefinition,
@@ -642,11 +643,54 @@ export function generateNinjaGardenPuzzle(
       });
     });
 
-    // 3. Summit Moon-Gate Portal with `portalStones.length` shape-matched stone sections
-    const portalSections: PortalSectionSpec[] = portalStones.map((requiredItem, index) => ({
-      index,
-      requiredItem
-    }));
+    // 3. Summit Moon-Gate Portal with `portalStones.length` rotated/chiral stone sections
+    const allowFlip =
+      settings.presetId === 'hard' ||
+      settings.presetId === 'expert' ||
+      (settings.presetId === 'custom' && portalStones.length >= 4);
+    const nonZeroRots: PortalStoneRotation[] = [90, 180, 270];
+    const allRots: PortalStoneRotation[] = [0, 90, 180, 270];
+
+    let flips: boolean[];
+    if (!allowFlip) {
+      flips = portalStones.map(() => false);
+    } else {
+      const baseFlips: boolean[] = [true, true, false];
+      while (baseFlips.length < portalStones.length) {
+        baseFlips.push(rng() < 0.5);
+      }
+      flips = shuffle(baseFlips.slice(0, portalStones.length), rng);
+    }
+
+    const easyRotPool = shuffle(nonZeroRots, rng);
+    let nonZeroCount = 0;
+    let nonIdentityCount = 0;
+
+    const portalSections: PortalSectionSpec[] = portalStones.map((requiredItem, index) => {
+      const targetFlipped = flips[index];
+      let targetRotation: PortalStoneRotation;
+      if (!allowFlip && settings.presetId === 'easy') {
+        targetRotation = easyRotPool[index % easyRotPool.length];
+      } else {
+        targetRotation = allRots[Math.floor(rng() * allRots.length)];
+        const remaining = portalStones.length - index - 1;
+        if (!allowFlip && targetRotation === 0 && nonZeroCount + remaining < Math.min(2, portalStones.length)) {
+          targetRotation = nonZeroRots[Math.floor(rng() * nonZeroRots.length)];
+        }
+        if (allowFlip && targetRotation === 0 && !targetFlipped && nonIdentityCount + remaining < portalStones.length - 1) {
+          targetRotation = nonZeroRots[Math.floor(rng() * nonZeroRots.length)];
+        }
+      }
+      if (targetRotation !== 0) nonZeroCount += 1;
+      if (targetRotation !== 0 || targetFlipped) nonIdentityCount += 1;
+      return {
+        index,
+        requiredItem,
+        targetRotation,
+        targetFlipped,
+        allowFlip
+      };
+    });
 
     puzzleEntities.push({
       id: 'zen_cairn',

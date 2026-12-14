@@ -1,7 +1,14 @@
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import { findGlobalPath } from '../../logic/pathfinding.ts';
 import { checkCollision, getVisibilityPolygon, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
-import type { ObstacleSegment, Point2D, PuzzleEntity } from '../../types/index.ts';
+import type {
+  ObstacleSegment,
+  Point2D,
+  PortalSectionSpec,
+  PortalStoneOrientation,
+  PortalStoneRotation,
+  PuzzleEntity
+} from '../../types/index.ts';
 import {
   CRITTER_PERCHES,
   GARDEN_BRAZIERS,
@@ -1024,4 +1031,69 @@ export function computeNinjaGardenProgress(
     sakuraProgress,
     koiRestored
   };
+}
+
+export const DEFAULT_PORTAL_ORIENTATION: PortalStoneOrientation = {
+  rotation: 0,
+  flipped: false
+};
+
+/**
+ * Rotates a Moon-Gate stone 90° clockwise on screen under CSS `rotate(Rdeg) scaleX(F)`.
+ */
+export function rotatePortalOrientation(
+  o: PortalStoneOrientation = DEFAULT_PORTAL_ORIENTATION
+): PortalStoneOrientation {
+  return {
+    rotation: (((o.rotation || 0) + 90) % 360) as PortalStoneRotation,
+    flipped: Boolean(o.flipped)
+  };
+}
+
+/**
+ * Flips a Moon-Gate stone horizontally left-to-right in screen space under CSS
+ * `rotate(Rdeg) scaleX(F)` (using dihedral conjugate `rotation -> (360 - R) % 360`).
+ */
+export function flipPortalOrientation(
+  o: PortalStoneOrientation = DEFAULT_PORTAL_ORIENTATION
+): PortalStoneOrientation {
+  return {
+    rotation: ((360 - (o.rotation || 0)) % 360) as PortalStoneRotation,
+    flipped: !o.flipped
+  };
+}
+
+export function getPortalOrientationTransform(o?: PortalStoneOrientation | null): string {
+  const rot = o?.rotation ?? 0;
+  const scaleX = o?.flipped ? -1 : 1;
+  return `rotate(${rot}deg) scaleX(${scaleX})`;
+}
+
+export function isPortalSectionMatched(
+  sec: PortalSectionSpec,
+  placedItem?: string,
+  orientation?: PortalStoneOrientation
+): boolean {
+  if (!placedItem || placedItem !== sec.requiredItem) return false;
+  const rot = orientation?.rotation ?? 0;
+  const flipped = Boolean(orientation?.flipped);
+  return rot === (sec.targetRotation ?? 0) && flipped === Boolean(sec.targetFlipped);
+}
+
+export function isPortalSocketLitBySummit(
+  socketLeftPct: number,
+  litBraziers: readonly string[]
+): { lit: boolean; direction: 'west' | 'east' | 'both' | 'none' } {
+  const westLit = litBraziers.includes('toro_summit_west');
+  const eastLit = litBraziers.includes('toro_summit_east');
+  if (socketLeftPct < 45) {
+    return { lit: westLit, direction: westLit ? 'west' : 'none' };
+  }
+  if (socketLeftPct > 55) {
+    return { lit: eastLit, direction: eastLit ? 'east' : 'none' };
+  }
+  if (westLit && eastLit) return { lit: true, direction: 'both' };
+  if (westLit) return { lit: true, direction: 'west' };
+  if (eastLit) return { lit: true, direction: 'east' };
+  return { lit: false, direction: 'none' };
 }

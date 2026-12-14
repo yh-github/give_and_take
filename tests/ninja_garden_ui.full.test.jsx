@@ -396,8 +396,17 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     });
     expect(screen.getByTestId('portal-section-inspect-0')).toBeTruthy();
     expect(sec0.getAttribute('data-section-state')).toBe('empty');
+    expect(sec0.getAttribute('data-socket-lit')).toBe('false');
+    expect(screen.getByTestId('portal-section-inspect-0').getAttribute('data-socket-lit')).toBe('false');
 
-    // 2. Placing the WRONG stone (`req1` into `sec0`) sits crooked (`data-section-state="wrong"`) and clicking retrieves it!
+    // Lighting the West Summit Tōrō lantern illuminates the left portal socket's raking relief
+    const westSummitToro = screen.getByTestId('garden-brazier-toro_summit_west');
+    await holdToggleLantern(westSummitToro);
+    expect(westSummitToro.getAttribute('data-lit')).toBe('true');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-socket-lit')).toBe('true');
+    expect(screen.getByTestId('portal-section-inspect-0').getAttribute('data-socket-lit')).toBe('true');
+
+    // 2. Placing the WRONG stone (`req1` into `sec0`) stays unseated (`wrong`) and opens rotate/remove popover (no flip on Easy)
     const selectItemFromDock = async (itemId) => {
       const btn = Array.from(dock.querySelectorAll('button')).find(
         b => b.querySelector(`[data-sprite-id="${itemId}"]`)
@@ -409,49 +418,71 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       });
     };
 
+    const rotateUntilMatched = async (sectionTestId) => {
+      for (let r = 0; r < 4; r++) {
+        if (screen.queryByTestId('zen-cairn-complete')) return;
+        const secEl = screen.queryByTestId(sectionTestId);
+        if (secEl?.getAttribute('data-section-state') === 'matched') return;
+        const rotBtn = screen.getByTestId('portal-rotate-btn');
+        await act(async () => {
+          fireEvent.click(rotBtn);
+          vi.advanceTimersByTime(50);
+        });
+      }
+    };
+
     await selectItemFromDock(req1);
     await act(async () => {
-      fireEvent.click(sec0);
+      fireEvent.click(screen.getByTestId('portal-section-0'));
       vi.advanceTimersByTime(1900);
     });
-    expect(sec0.getAttribute('data-section-state')).toBe('wrong');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-section-state')).toBe('wrong');
+    expect(screen.getByTestId('portal-rotate-btn')).toBeTruthy();
+    expect(screen.queryByTestId('portal-flip-btn')).toBeNull();
 
-    // Click wrong socket empty-handed -> pops `req1` back into inventory!
+    // Clicking `portal-remove-btn` pops `req1` back into inventory
     await act(async () => {
-      fireEvent.click(sec0);
+      fireEvent.click(screen.getByTestId('portal-remove-btn'));
       vi.advanceTimersByTime(100);
     });
-    expect(sec0.getAttribute('data-section-state')).toBe('empty');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-section-state')).toBe('empty');
     expect(getOwnedSprites()).toContain(req1);
 
-    // 3. Matching stone can still be retrieved back out before portal completes, then re-placed -> slowed mystical awakening cutscene -> Victory!
+    // 3. Placing the right stone (`req0`) requires rotating to match the carved recess, and can still be retrieved before portal completes
     await selectItemFromDock(req0);
     await act(async () => {
-      fireEvent.click(sec0);
+      fireEvent.click(screen.getByTestId('portal-section-0'));
       vi.advanceTimersByTime(1900);
     });
-    expect(sec0.getAttribute('data-section-state')).toBe('matched');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-rotation')).toBe('0');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-section-state')).toBe('wrong');
 
-    // Empty-handed click on matched socket retrieves `req0` back into inventory!
+    await rotateUntilMatched('portal-section-0');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-section-state')).toBe('matched');
+
+    // Retrieving a matched stone via `portal-remove-btn` returns `req0` cleanly into inventory
     await act(async () => {
-      fireEvent.click(sec0);
+      fireEvent.click(screen.getByTestId('portal-remove-btn'));
       vi.advanceTimersByTime(100);
     });
-    expect(sec0.getAttribute('data-section-state')).toBe('empty');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-section-state')).toBe('empty');
     expect(getOwnedSprites()).toContain(req0);
 
+    // Re-place `req0` & align, then place `req1` & align -> slowed mystical awakening cutscene -> Victory!
     await selectItemFromDock(req0);
     await act(async () => {
-      fireEvent.click(sec0);
+      fireEvent.click(screen.getByTestId('portal-section-0'));
       vi.advanceTimersByTime(100);
     });
-    expect(sec0.getAttribute('data-section-state')).toBe('matched');
+    await rotateUntilMatched('portal-section-0');
+    expect(screen.getByTestId('portal-section-0').getAttribute('data-section-state')).toBe('matched');
 
     await selectItemFromDock(req1);
     await act(async () => {
-      fireEvent.click(sec1);
+      fireEvent.click(screen.getByTestId('portal-section-1'));
       vi.advanceTimersByTime(100);
     });
+    await rotateUntilMatched('portal-section-1');
     expect(screen.getByTestId('zen-cairn-complete')).toBeTruthy();
     expect(screen.getByTestId('moon-gate-swirl-vortex')).toBeTruthy();
 

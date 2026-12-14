@@ -24,8 +24,10 @@ import {
   GARDEN_STAIR_RECTS,
   HIDING_SPOTS,
   LOW_COVER_PROPS,
+  MATTE_STONE_IDS,
   PORTAL_STONE_IDS,
   SANCTUARY_SPECS,
+  SHINY_STONE_IDS,
   TEA_PAVILION_CAMP,
   TEMPLE_GONG_POS,
   THEMATIC_BARTER_IDS,
@@ -49,12 +51,15 @@ import {
   computeNinjaGardenProgress,
   computeSweepLightPolygon,
   GARDEN_WIND_CYCLE_SEC,
+  DEFAULT_PORTAL_ORIENTATION,
   createInitialCritters,
   findNearestGardenStandPoint,
   fleeNinjasFromLight,
+  flipPortalOrientation,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
   getPointReflectionState,
+  getPortalOrientationTransform,
   hopCritters,
   isGardenPointClickable,
   isGardenStandable,
@@ -62,6 +67,9 @@ import {
   isNinjaCatchableAtSpot,
   isPointIlluminatedForSparkle,
   isPointInBrazierLight,
+  isPortalSectionMatched,
+  isPortalSocketLitBySummit,
+  rotatePortalOrientation,
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
@@ -161,11 +169,15 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
         expect(hasReinvestmentTrader).toBe(true);
       }
 
-      // No stone_token, brass_mirror, smoke_pouch, or lantern_monk remnants
+      // Pure-geology stone roster & no legacy/out-of-theme remnants
+      expect(SHINY_STONE_IDS).toEqual(['pyrite_cluster', 'quartz_cluster', 'geode_half']);
+      expect(MATTE_STONE_IDS).toEqual(['banded_basalt', 'ammonite_fossil', 'hagstone']);
       const allIds = puzzle.puzzleEntities.map(e => `${e.id}:${e.reward || ''}`);
-      expect(allIds.join(',')).not.toMatch(/stone_token|brass_mirror|smoke_pouch/);
+      expect(allIds.join(',')).not.toMatch(
+        /stone_token|brass_mirror|smoke_pouch|moon_shard|amber_drop|river_pebble|stone_seal|jade_magatama|emerald/
+      );
 
-      // Sectioned Moon-Gate Portal uses distinct core stones
+      // Sectioned Moon-Gate Portal uses distinct core stones & preset-scaled rotate/flip targets
       expect(goal?.id).toBe('zen_cairn');
       expect(isSectionedPortal(goal)).toBe(true);
       expect(goal?.portalSections).toHaveLength(expectedSections);
@@ -173,6 +185,22 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(new Set(secItems).size).toBe(expectedSections);
       for (const reqItem of secItems) {
         expect(PORTAL_STONE_IDS).toContain(reqItem);
+      }
+
+      const sections = goal?.portalSections || [];
+      if (presetId === 'easy') {
+        expect(sections.every(s => !s.allowFlip && !s.targetFlipped)).toBe(true);
+        expect(sections.every(s => (s.targetRotation ?? 0) !== 0)).toBe(true);
+      } else if (presetId === 'normal') {
+        expect(sections.every(s => !s.allowFlip && !s.targetFlipped)).toBe(true);
+        expect(sections.filter(s => (s.targetRotation ?? 0) !== 0).length).toBeGreaterThanOrEqual(2);
+      } else {
+        expect(sections.every(s => s.allowFlip === true)).toBe(true);
+        expect(sections.filter(s => Boolean(s.targetFlipped)).length).toBeGreaterThanOrEqual(2);
+        expect(sections.filter(s => !s.targetFlipped).length).toBeGreaterThanOrEqual(1);
+        expect(
+          sections.filter(s => (s.targetRotation ?? 0) !== 0 || Boolean(s.targetFlipped)).length
+        ).toBeGreaterThanOrEqual(sections.length - 1);
       }
 
       // Sectioned portal completion helpers
@@ -826,6 +854,66 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       } else {
         globalThis.localStorage = prevStorage;
       }
+    }
+  });
+
+  it('supports D4 rotate/flip orientation math, summit raking light, and 512x512 pure-geology sprites', () => {
+    // 1. Rotation cycles 0 -> 90 -> 180 -> 270 -> 0 preserving flipped
+    let cur = { ...DEFAULT_PORTAL_ORIENTATION };
+    expect(cur).toEqual({ rotation: 0, flipped: false });
+    const seq = [];
+    for (let i = 0; i < 4; i++) {
+      cur = rotatePortalOrientation(cur);
+      seq.push(cur.rotation);
+    }
+    expect(seq).toEqual([90, 180, 270, 0]);
+    expect(cur.flipped).toBe(false);
+
+    // 2. Dihedral horizontal flip invariant: 0->0, 180->180, 90->270, 270->90, involution across all 8 states
+    expect(flipPortalOrientation({ rotation: 0, flipped: false })).toEqual({ rotation: 0, flipped: true });
+    expect(flipPortalOrientation({ rotation: 180, flipped: false })).toEqual({ rotation: 180, flipped: true });
+    expect(flipPortalOrientation({ rotation: 90, flipped: false })).toEqual({ rotation: 270, flipped: true });
+    expect(flipPortalOrientation({ rotation: 270, flipped: false })).toEqual({ rotation: 90, flipped: true });
+
+    for (const rot of [0, 90, 180, 270]) {
+      for (const flipped of [false, true]) {
+        const orig = { rotation: rot, flipped };
+        const twice = flipPortalOrientation(flipPortalOrientation(orig));
+        expect(twice).toEqual(orig);
+      }
+    }
+
+    expect(getPortalOrientationTransform({ rotation: 270, flipped: true })).toBe('rotate(270deg) scaleX(-1)');
+
+    // 3. Section matching enforces requiredItem, targetRotation, and targetFlipped
+    const sec = { index: 0, requiredItem: 'hagstone', targetRotation: 90, targetFlipped: true, allowFlip: true };
+    expect(isPortalSectionMatched(sec, 'hagstone', { rotation: 0, flipped: false })).toBe(false);
+    expect(isPortalSectionMatched(sec, 'hagstone', { rotation: 90, flipped: false })).toBe(false);
+    expect(isPortalSectionMatched(sec, 'banded_basalt', { rotation: 90, flipped: true })).toBe(false);
+    expect(isPortalSectionMatched(sec, 'hagstone', { rotation: 90, flipped: true })).toBe(true);
+
+    // 4. Summit Tōrō raking light mapping for left, center, and right sockets
+    expect(isPortalSocketLitBySummit(19, [])).toEqual({ lit: false, direction: 'none' });
+    expect(isPortalSocketLitBySummit(19, ['toro_summit_west'])).toEqual({ lit: true, direction: 'west' });
+    expect(isPortalSocketLitBySummit(19, ['toro_summit_east'])).toEqual({ lit: false, direction: 'none' });
+    expect(isPortalSocketLitBySummit(81, ['toro_summit_east'])).toEqual({ lit: true, direction: 'east' });
+    expect(isPortalSocketLitBySummit(50, ['toro_summit_west'])).toEqual({ lit: true, direction: 'west' });
+    expect(isPortalSocketLitBySummit(50, ['toro_summit_west', 'toro_summit_east'])).toEqual({
+      lit: true,
+      direction: 'both'
+    });
+
+    // 5. All 6 pure-geology sprites are 512x512 PNGs and the 5 legacy sprites are preserved in unused/
+    const spritesDir = path.resolve(process.cwd(), 'public/sprites');
+    for (const id of PORTAL_STONE_IDS) {
+      const pngPath = path.join(spritesDir, `${id}.png`);
+      expect(fs.existsSync(pngPath), `Missing ${id}.png`).toBe(true);
+      const buf = fs.readFileSync(pngPath);
+      expect(buf.readUInt32BE(16)).toBe(512);
+      expect(buf.readUInt32BE(20)).toBe(512);
+    }
+    for (const oldId of ['moon_shard', 'amber_drop', 'river_pebble', 'stone_seal', 'jade_magatama']) {
+      expect(fs.existsSync(path.join(spritesDir, 'unused', `${oldId}.png`))).toBe(true);
     }
   });
 });

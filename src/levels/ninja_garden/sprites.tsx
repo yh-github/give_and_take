@@ -1,9 +1,16 @@
 import type { MouseEvent } from 'react';
 import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import { resolveSpriteAsset } from '../../components/sprites/registry.ts';
-import type { PortalSectionSpec } from '../../types/index.ts';
-import type { GardenPropSpec, WindFoliageSpec } from './data.ts';
-import { computeGardenWindDelaySec, type ReflectionLightTint } from './logic.ts';
+import type { PortalSectionSpec, PortalStoneOrientation } from '../../types/index.ts';
+import { SHINY_STONE_IDS, type GardenPropSpec, type WindFoliageSpec } from './data.ts';
+import {
+  DEFAULT_PORTAL_ORIENTATION,
+  computeGardenWindDelaySec,
+  getPortalOrientationTransform,
+  isPortalSectionMatched,
+  isPortalSocketLitBySummit,
+  type ReflectionLightTint
+} from './logic.ts';
 
 export function NinjaGardenCampIcon() {
   return (
@@ -43,28 +50,45 @@ const PORTAL_SOCKET_LAYOUTS: Record<number, ReadonlyArray<{ left: string; top: s
   ]
 };
 
-function SilhouetteItemImg({ itemId, className }: { itemId: string; className: string }) {
+function SilhouetteItemImg({
+  itemId,
+  className,
+  transform,
+  lit = true
+}: {
+  itemId: string;
+  className: string;
+  transform?: string;
+  lit?: boolean;
+}) {
   const asset = resolveSpriteAsset(itemId);
   if (asset?.kind === 'image') {
     return (
       <img
         src={asset.src}
         alt=""
-        className={`${className} object-contain select-none pointer-events-none`}
+        className={`${className} object-contain select-none pointer-events-none transition-[filter,opacity] duration-300`}
         style={{
-          filter: 'brightness(0.06) contrast(1.5) drop-shadow(0 1px 0 rgba(255,255,255,0.45))',
-          opacity: 0.96
+          transform,
+          filter: lit
+            ? 'brightness(0.08) contrast(1.45) drop-shadow(0 -1.5px 0 rgba(0,0,0,0.85)) drop-shadow(0 1.2px 0 rgba(251,191,36,0.45))'
+            : 'brightness(0.08) contrast(1.3) blur(0.55px) drop-shadow(0 1px 0 rgba(148,163,184,0.22))',
+          opacity: lit ? 0.95 : 0.56
         }}
         draggable={false}
       />
     );
   }
-  return <SpriteIcon id={itemId} sizeClassName={className} />;
+  return (
+    <div className="pointer-events-none" style={{ transform, opacity: lit ? 0.95 : 0.56 }}>
+      <SpriteIcon id={itemId} sizeClassName={className} />
+    </div>
+  );
 }
 
 /**
  * Straight-on Front-Facing Stone Moon-Gate Portal (`moon_gate_base.png` -> `moon_gate_open_front.png`)
- * with `2..5` shape-matched carved stone indentation sockets around the arch.
+ * with `2..5` rotated/chiral carved stone indentation sockets around the arch.
  */
 export function ZenCairnSVG({
   maxPhases,
@@ -72,33 +96,63 @@ export function ZenCairnSVG({
   isDefeated,
   portalSections = [],
   placedItems = {},
+  placedOrientations = {},
+  litBraziers = [],
+  hideIndividualMatch = false,
   inspectedSectionIndex = null,
   sputteringIndices = [],
   hasSelectedItem = false,
   mysticalAwakening = false,
-  onClickSection
+  onClickSection,
+  onRotateSection,
+  onFlipSection,
+  onRemoveSection,
+  onCloseInspect
 }: {
   maxPhases: number;
   phaseProgress: number;
   isDefeated: boolean;
   portalSections?: readonly PortalSectionSpec[];
   placedItems?: Record<number, string>;
+  placedOrientations?: Record<number, PortalStoneOrientation>;
+  litBraziers?: readonly string[];
+  hideIndividualMatch?: boolean;
   inspectedSectionIndex?: number | null;
   sputteringIndices?: readonly number[];
   hasSelectedItem?: boolean;
   mysticalAwakening?: boolean;
   onClickSection?: (sectionIndex: number, e: MouseEvent) => void;
+  onRotateSection?: (sectionIndex: number, e: MouseEvent) => void;
+  onFlipSection?: (sectionIndex: number, e: MouseEvent) => void;
+  onRemoveSection?: (sectionIndex: number, e: MouseEvent) => void;
+  onCloseInspect?: () => void;
 }) {
   const sections = portalSections.length > 0 ? portalSections : [];
   const totalSections = sections.length > 0 ? sections.length : Math.max(1, maxPhases);
   const matchedCount = sections.length > 0
-    ? sections.filter(sec => isDefeated || placedItems[sec.index] === sec.requiredItem).length
+    ? sections.filter(sec =>
+        isDefeated || isPortalSectionMatched(sec, placedItems[sec.index], placedOrientations[sec.index])
+      ).length
     : Math.max(0, Math.min(totalSections, phaseProgress));
   const isComplete = isDefeated || matchedCount >= totalSections;
   const layout = PORTAL_SOCKET_LAYOUTS[sections.length] || PORTAL_SOCKET_LAYOUTS[3];
-  const inspectedSection = inspectedSectionIndex !== null
-    ? sections.find(s => s.index === inspectedSectionIndex && !placedItems[s.index])
-    : null;
+  const inspectedArrIdx = inspectedSectionIndex !== null
+    ? sections.findIndex(s => s.index === inspectedSectionIndex)
+    : -1;
+  const inspectedSection = inspectedArrIdx >= 0 ? sections[inspectedArrIdx] : null;
+  const inspectedPos = inspectedArrIdx >= 0 ? layout[inspectedArrIdx % layout.length] : null;
+  const inspectedLeftPct = inspectedPos ? Number.parseFloat(inspectedPos.left) : 50;
+  const inspectedLit = isPortalSocketLitBySummit(inspectedLeftPct, litBraziers);
+  const inspectedPlaced = inspectedSection ? placedItems[inspectedSection.index] : undefined;
+  const inspectedOrientation = inspectedSection
+    ? (placedOrientations[inspectedSection.index] ?? DEFAULT_PORTAL_ORIENTATION)
+    : DEFAULT_PORTAL_ORIENTATION;
+  const inspectedMatched = Boolean(
+    inspectedSection && isPortalSectionMatched(inspectedSection, inspectedPlaced, inspectedOrientation)
+  );
+  const inspectedIsShiny = Boolean(
+    inspectedSection && (SHINY_STONE_IDS as readonly string[]).includes(inspectedSection.requiredItem)
+  );
 
   return (
     <div
@@ -228,47 +282,185 @@ export function ZenCairnSVG({
       {inspectedSection && !isComplete && (
         <div
           data-testid={`portal-section-inspect-${inspectedSection.index}`}
+          data-socket-lit={inspectedLit.lit ? 'true' : 'false'}
           onClick={(e) => e.stopPropagation()}
-          className="absolute top-[96%] left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center animate-bounce"
+          onPointerDown={(e) => e.stopPropagation()}
+          className="absolute top-[96%] left-1/2 -translate-x-1/2 z-50 pointer-events-auto flex flex-col items-center gap-1.5"
         >
-          <div className="w-3 h-3 bg-stone-300 border-t-2 border-l-2 border-amber-300 rotate-45 -mb-1.5 z-10" />
-          <div className="w-[16cqw] h-[16cqw] rounded-2xl bg-stone-300/95 border-2 border-amber-300 shadow-[0_8px_22px_rgba(0,0,0,0.9),inset_0_2px_7px_rgba(0,0,0,0.55)] flex items-center justify-center p-1.5">
-            <SilhouetteItemImg itemId={inspectedSection.requiredItem} className="w-[12.2cqw] h-[12.2cqw]" />
+          <div
+            className={`w-3 h-3 border-t-2 border-l-2 rotate-45 -mb-3 z-10 ${
+              inspectedLit.lit ? 'bg-stone-500 border-amber-300' : 'bg-slate-800 border-slate-500'
+            }`}
+          />
+          <div
+            role={inspectedPlaced ? 'button' : undefined}
+            tabIndex={inspectedPlaced ? 0 : undefined}
+            aria-label={inspectedPlaced ? 'Rotate Stone' : 'Carved Stone Socket'}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (inspectedPlaced) {
+                onRotateSection?.(inspectedSection.index, e);
+              } else {
+                onCloseInspect?.();
+              }
+            }}
+            className={`relative w-[16cqw] h-[16cqw] min-w-[116px] min-h-[116px] rounded-2xl border-2 flex items-center justify-center p-2 transition-colors ${
+              inspectedPlaced ? 'cursor-pointer' : 'cursor-default'
+            } ${
+              inspectedLit.lit
+                ? 'bg-gradient-to-br from-amber-950/90 via-stone-600/95 to-stone-800/95 border-amber-300 shadow-[0_8px_22px_rgba(0,0,0,0.9),inset_0_2px_9px_rgba(0,0,0,0.6)]'
+                : 'bg-slate-800/95 border-slate-500/80 shadow-[0_8px_22px_rgba(0,0,0,0.92),inset_0_3px_10px_rgba(0,0,0,0.75)]'
+            }`}
+          >
+            {!inspectedLit.lit && (
+              <span
+                data-testid="portal-inspect-dim-hint"
+                className="absolute top-1 right-1.5 text-[11px] leading-none opacity-75 pointer-events-none"
+                title="Light the nearby summit Tōrō lantern for clear raking relief"
+              >
+                🏮
+              </span>
+            )}
+            {inspectedLit.lit && inspectedIsShiny && (
+              <>
+                <span className="absolute top-1.5 left-2 text-[10px] text-amber-200/85 pointer-events-none">✦</span>
+                <span className="absolute bottom-1.5 right-2 text-[10px] text-amber-200/85 pointer-events-none">✦</span>
+              </>
+            )}
+
+            <SilhouetteItemImg
+              itemId={inspectedSection.requiredItem}
+              className="w-[12cqw] h-[12cqw] min-w-[84px] min-h-[84px]"
+              transform={getPortalOrientationTransform({
+                rotation: inspectedSection.targetRotation ?? 0,
+                flipped: Boolean(inspectedSection.targetFlipped)
+              })}
+              lit={inspectedLit.lit}
+            />
+
+            {inspectedPlaced && (
+              <div
+                className="absolute inset-0 flex items-center justify-center pointer-events-none transition-transform duration-150"
+                style={{
+                  transform: `${getPortalOrientationTransform(inspectedOrientation)}${
+                    !inspectedMatched || hideIndividualMatch ? ' scale(1.03)' : ''
+                  }`,
+                  filter:
+                    inspectedMatched && !hideIndividualMatch
+                      ? 'drop-shadow(0 0 8px rgba(34,211,238,0.92))'
+                      : 'drop-shadow(0 3px 6px rgba(0,0,0,0.68))'
+                }}
+              >
+                <SpriteIcon
+                  id={inspectedPlaced}
+                  sizeClassName="w-[12cqw] h-[12cqw] min-w-[84px] min-h-[84px]"
+                />
+              </div>
+            )}
           </div>
+
+          {inspectedPlaced && (
+            <div className="flex items-center gap-1.5 bg-slate-950/92 border border-stone-600/90 rounded-full px-2 py-1 shadow-xl">
+              <button
+                type="button"
+                data-testid="portal-rotate-btn"
+                aria-label="Rotate Stone"
+                title="Rotate 90° (R)"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRotateSection?.(inspectedSection.index, e);
+                }}
+                className="min-w-[40px] min-h-[40px] rounded-full bg-stone-800 hover:bg-stone-700 active:scale-95 border border-amber-300/70 text-amber-100 text-lg font-black flex items-center justify-center cursor-pointer transition-transform"
+              >
+                ↻
+              </button>
+              {inspectedSection.allowFlip && (
+                <button
+                  type="button"
+                  data-testid="portal-flip-btn"
+                  aria-label="Flip Stone"
+                  title="Flip Horizontally (F)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFlipSection?.(inspectedSection.index, e);
+                  }}
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-stone-800 hover:bg-stone-700 active:scale-95 border border-cyan-300/70 text-cyan-100 text-lg font-black flex items-center justify-center cursor-pointer transition-transform"
+                >
+                  ⇄
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="portal-remove-btn"
+                aria-label="Remove Stone"
+                title="Return to Bag"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveSection?.(inspectedSection.index, e);
+                }}
+                className="min-w-[40px] min-h-[40px] rounded-full bg-stone-800 hover:bg-rose-950 active:scale-95 border border-stone-400/70 text-stone-100 text-base font-black flex items-center justify-center cursor-pointer transition-transform"
+              >
+                ↩
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {sections.map((sec, i) => {
         const pos = layout[i % layout.length];
         const placed = placedItems[sec.index];
-        const isMatched = isComplete || placed === sec.requiredItem;
-        const isWrong = Boolean(placed && placed !== sec.requiredItem && !isComplete);
+        const orientation = placedOrientations[sec.index] ?? DEFAULT_PORTAL_ORIENTATION;
+        const socketLit = isPortalSocketLitBySummit(Number.parseFloat(pos.left), litBraziers);
+        const rawMatched = isComplete || isPortalSectionMatched(sec, placed, orientation);
+        const showMatched = rawMatched && (!hideIndividualMatch || isComplete);
+        const isWrong = Boolean(placed && !rawMatched && !isComplete);
+        const showWrongStyle = isWrong && !hideIndividualMatch;
         const isSputtering = sputteringIndices.includes(sec.index);
-        const isInspected = inspectedSectionIndex === sec.index && !placed && !isComplete;
+        const isInspected = inspectedSectionIndex === sec.index && !isComplete;
+        const sectionStateAttr = showMatched
+          ? 'matched'
+          : placed && !isComplete
+            ? (hideIndividualMatch ? 'placed' : 'wrong')
+            : 'empty';
+        const targetTransform = getPortalOrientationTransform({
+          rotation: sec.targetRotation ?? 0,
+          flipped: Boolean(sec.targetFlipped)
+        });
+        const placedTransform = getPortalOrientationTransform(orientation);
 
         return (
           <button
             key={sec.index}
             type="button"
             data-testid={`portal-section-${sec.index}`}
-            data-section-state={isMatched ? 'matched' : isWrong ? 'wrong' : 'empty'}
+            data-section-state={sectionStateAttr}
             data-required-item={sec.requiredItem}
             data-placed-item={placed || ''}
+            data-rotation={orientation.rotation}
+            data-flipped={orientation.flipped ? 'true' : 'false'}
+            data-socket-lit={socketLit.lit ? 'true' : 'false'}
             aria-label={`Portal Socket ${sec.index + 1}`}
             onClick={(e) => {
               e.stopPropagation();
               onClickSection?.(sec.index, e);
             }}
             className={`absolute -translate-x-1/2 -translate-y-1/2 w-[4.5cqw] h-[4.5cqw] rounded-full flex items-center justify-center p-0.5 transition-transform focus:outline-none ${
-              isMatched
+              showMatched
                 ? `bg-cyan-950/95 border-2 border-cyan-300 shadow-[0_0_12px_rgba(34,211,238,0.9)] ${
                     isComplete ? 'cursor-default' : 'cursor-pointer hover:scale-110'
                   }`
-                : isWrong
-                  ? `bg-stone-800/95 border-2 border-rose-400/90 shadow-[0_0_8px_rgba(244,63,94,0.6)] cursor-pointer hover:scale-110 ${
+                : placed && !isComplete
+                  ? `bg-stone-700/95 border-2 ${
+                      isInspected
+                        ? 'border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.85)] scale-110'
+                        : showWrongStyle
+                          ? 'border-amber-200/75 shadow-[0_2px_8px_rgba(0,0,0,0.65)]'
+                          : 'border-stone-300/80 shadow-[0_2px_8px_rgba(0,0,0,0.65)]'
+                    } cursor-pointer hover:scale-110 ${
                       isSputtering ? 'animate-garden-portal-sputter' : ''
                     }`
-                  : `bg-stone-400/95 border-2 ${
+                  : `${socketLit.lit ? 'bg-stone-400/95' : 'bg-slate-600/85'} border-2 ${
                       isInspected
                         ? 'border-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.85)] scale-110'
                         : hasSelectedItem
@@ -279,22 +471,33 @@ export function ZenCairnSVG({
             style={{ left: pos.left, top: pos.top, zIndex: 24 }}
           >
             {/* Carved stone silhouette indentation underneath */}
-            <SilhouetteItemImg itemId={sec.requiredItem} className="w-[3.1cqw] h-[3.1cqw]" />
+            <SilhouetteItemImg
+              itemId={sec.requiredItem}
+              className="w-[3.1cqw] h-[3.1cqw]"
+              transform={targetTransform}
+              lit={socketLit.lit}
+            />
 
             {/* Matched stone snaps flush inside */}
-            {isMatched && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            {showMatched && (
+              <div
+                className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                style={{ transform: isComplete ? targetTransform : placedTransform }}
+              >
                 <SpriteIcon id={sec.requiredItem} sizeClassName="w-[3.3cqw] h-[3.3cqw] drop-shadow-[0_0_6px_rgba(103,232,249,0.9)]" />
               </div>
             )}
 
-            {/* Mismatched item sits visibly crooked/unseated on top of the carved socket */}
-            {isWrong && placed && (
+            {/* Unseated / unverified placed stone sits slightly raised at its current rotation & flip */}
+            {!showMatched && placed && !isComplete && (
               <div
-                className="absolute inset-0 flex items-center justify-center pointer-events-none"
-                style={{ transform: 'rotate(18deg) translate(8%, -8%) scale(0.95)', filter: 'brightness(0.84) saturate(0.85)' }}
+                className="absolute inset-0 flex items-center justify-center pointer-events-none transition-transform duration-150"
+                style={{
+                  transform: `${placedTransform} scale(0.96)`,
+                  filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.75))'
+                }}
               >
-                <SpriteIcon id={placed} sizeClassName="w-[3.2cqw] h-[3.2cqw] drop-shadow-md" />
+                <SpriteIcon id={placed} sizeClassName="w-[3.2cqw] h-[3.2cqw]" />
               </div>
             )}
           </button>

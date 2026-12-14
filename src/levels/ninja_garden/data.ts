@@ -24,20 +24,12 @@ export const GARDEN_SCREENS = 2.14;
 export const MOONLIGHT_ORIGIN: Point2D = { x: 18, y: -38 };
 export const MOONLIGHT_RADIUS = 460;
 
-export const PORTAL_STONE_IDS = [
-  'moon_shard',
-  'emerald',
-  'amber_drop',
-  'stone_seal',
-  'river_pebble',
-  'jade_magatama'
-] as const;
-
-export const SHINY_STONE_IDS = ['moon_shard', 'emerald', 'amber_drop'] as const;
-export const MATTE_STONE_IDS = ['stone_seal', 'river_pebble', 'jade_magatama'] as const;
+export const SHINY_STONE_IDS = ['pyrite_cluster', 'quartz_cluster', 'geode_half'] as const;
+export const MATTE_STONE_IDS = ['banded_basalt', 'ammonite_fossil', 'hagstone'] as const;
+export const PORTAL_STONE_IDS = [...SHINY_STONE_IDS, ...MATTE_STONE_IDS] as const;
 export const THEMATIC_BARTER_IDS = ['gold_koban', 'shinobi_scroll', 'pond_lily'] as const;
 
-export const SHINY_ITEM_IDS = new Set<string>(['moon_shard', 'emerald', 'amber_drop', 'gold_koban']);
+export const SHINY_ITEM_IDS = new Set<string>([...SHINY_STONE_IDS, 'gold_koban']);
 
 export interface BlockerBoxCqw {
   wCqw: number;
@@ -133,12 +125,12 @@ export interface SanctuarySpec {
 }
 
 export const items: ItemDefinition[] = [
-  { id: 'moon_shard', name: 'Moonstone Shard', emoji: '💎', isShiny: true, isStone: true },
-  { id: 'emerald', name: 'Jade Emerald', emoji: '💚', isShiny: true, isStone: true },
-  { id: 'amber_drop', name: 'Sunstone Tear', emoji: '🔶', isShiny: true, isStone: true },
-  { id: 'stone_seal', name: 'Carved Stone Seal', emoji: '🪨', isShiny: false, isStone: true },
-  { id: 'river_pebble', name: 'Zen River Pebble', emoji: '🪨', isShiny: false, isStone: true },
-  { id: 'jade_magatama', name: 'Carved Magatama', emoji: '🌙', isShiny: false, isStone: true },
+  { id: 'pyrite_cluster', name: 'Pyrite Cubes', emoji: '🟨', isShiny: true, isStone: true },
+  { id: 'quartz_cluster', name: 'Quartz Cluster', emoji: '💎', isShiny: true, isStone: true },
+  { id: 'geode_half', name: 'Quartz Geode', emoji: '🟣', isShiny: true, isStone: true },
+  { id: 'banded_basalt', name: 'Banded Basalt', emoji: '🪨', isShiny: false, isStone: true },
+  { id: 'ammonite_fossil', name: 'Ammonite Fossil', emoji: '🐚', isShiny: false, isStone: true },
+  { id: 'hagstone', name: 'Hagstone', emoji: '🪨', isShiny: false, isStone: true },
   { id: 'gold_koban', name: 'Gold Koban', emoji: '🪙', isShiny: true, isStone: false },
   { id: 'shinobi_scroll', name: 'Shinobi Scroll', emoji: '📜', isShiny: false, isStone: false },
   { id: 'pond_lily', name: 'Moonlit Pond Lily', emoji: '🪷', isShiny: false, isStone: false }
@@ -156,25 +148,25 @@ export const entities: EntityTemplate[] = [
     id: 'shrine_monolith',
     name: 'Stone Kitsune',
     emoji: '🦊',
-    allowedReqs: ['stone_seal', 'river_pebble', 'jade_magatama', 'shinobi_scroll', 'pond_lily']
+    allowedReqs: ['banded_basalt', 'ammonite_fossil', 'hagstone', 'shinobi_scroll', 'pond_lily']
   },
   {
     id: 'shrine_koi_basin',
     name: 'Stone Turtle Spirit',
     emoji: '🐢',
-    allowedReqs: ['pond_lily', 'river_pebble', 'moon_shard', 'emerald']
+    allowedReqs: ['pond_lily', 'banded_basalt', 'pyrite_cluster', 'quartz_cluster']
   },
   {
     id: 'shrine_lantern_altar',
     name: 'Stone Golem Sentinel',
     emoji: '🗿',
-    allowedReqs: ['amber_drop', 'gold_koban', 'stone_seal', 'shinobi_scroll']
+    allowedReqs: ['geode_half', 'gold_koban', 'ammonite_fossil', 'shinobi_scroll']
   },
   {
     id: 'shrine_komainu',
     name: 'Stone Komainu',
     emoji: '🦁',
-    allowedReqs: ['jade_magatama', 'emerald', 'moon_shard', 'amber_drop']
+    allowedReqs: ['hagstone', 'quartz_cluster', 'pyrite_cluster', 'geode_half']
   },
   {
     id: 'zen_cairn',

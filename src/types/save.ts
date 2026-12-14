@@ -1,5 +1,5 @@
 import type { Point2D, ProceduralGeometry } from './geometry.ts';
-import type { PuzzleEntity } from './entities.ts';
+import type { PortalStoneOrientation, PuzzleEntity } from './entities.ts';
 import type { DeepCaveSettings, PuzzleData, SolutionStep } from './level.ts';
 import type { CampaignNodeId, CampaignPresetId, GameMode } from './campaign.ts';
 
@@ -47,6 +47,7 @@ export interface HistoryEntryInput {
   litBraziers?: string[];
   ninjaFoundIds?: string[];
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
   ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
@@ -72,6 +73,7 @@ export interface SerializedHistoryEntry {
   litBraziers?: string[];
   ninjaFoundIds?: string[];
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
   ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
@@ -121,6 +123,7 @@ export interface CreateSavePayloadInput {
   litBraziers?: string[];
   ninjaFoundIds?: string[];
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
   ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
@@ -161,6 +164,7 @@ export interface SavePayload {
   litBraziers?: string[];
   ninjaFoundIds?: string[];
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
   ninjaAdaptationMoves?: number;
   exploredPolygons?: string[];
   exploredEntityIds?: string[];

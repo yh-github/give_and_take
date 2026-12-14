@@ -176,6 +176,7 @@ import {
   type HidingSpotSpec
 } from '../levels/ninja_garden/data.ts';
 import {
+  DEFAULT_PORTAL_ORIENTATION,
   LIGHTNING_TOTAL_DURATION_MS,
   SWEEP_COOLDOWN_MS,
   SWEEP_DURATION_MS,
@@ -191,6 +192,7 @@ import {
   createInitialCritters,
   findNearestGardenStandPoint,
   fleeNinjasFromLight,
+  flipPortalOrientation,
   getNinjaPeekPhase,
   hopCritters,
   isGardenPointClickable,
@@ -198,6 +200,8 @@ import {
   isHeroTooCloseToSpot,
   isNinjaCatchableAtSpot,
   isPointInBrazierLight,
+  isPortalSectionMatched,
+  rotatePortalOrientation,
   scatterHiddenNinjas,
   type NinjaCritterState,
   type NinjaVanishGhost
@@ -228,6 +232,7 @@ import type {
   MenuView,
   PathHistoryPoint,
   Point2D,
+  PortalStoneOrientation,
   PuzzleData,
   PuzzleEntity,
   RoamingBoatState,
@@ -288,6 +293,7 @@ const hydrateHistoryStack = (
     ...(entry.ninjaHidingSlots ? { ninjaHidingSlots: entry.ninjaHidingSlots as Record<string, string> } : {}),
     ...(entry.ninjaFoundIds ? { ninjaFoundIds: entry.ninjaFoundIds as string[] } : {}),
     ...(entry.ninjaPortalPlaced ? { ninjaPortalPlaced: entry.ninjaPortalPlaced as Record<number, string> } : {}),
+    ...(entry.ninjaPortalOrientations ? { ninjaPortalOrientations: entry.ninjaPortalOrientations as Record<number, PortalStoneOrientation> } : {}),
     ...(entry.ninjaCritters ? { ninjaCritters: entry.ninjaCritters as Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }> } : {})
   }));
 
@@ -479,6 +485,9 @@ export function GameInstance({
   const [ninjaHidingSlots, setNinjaHidingSlots] = useState<Record<string, string>>({});
   const [ninjaFoundIds, setNinjaFoundIds] = useState<string[]>(() => savedState?.ninjaFoundIds || []);
   const [ninjaPortalPlaced, setNinjaPortalPlaced] = useState<Record<number, string>>(() => savedState?.ninjaPortalPlaced || {});
+  const [ninjaPortalOrientations, setNinjaPortalOrientations] = useState<Record<number, PortalStoneOrientation>>(
+    () => savedState?.ninjaPortalOrientations || {}
+  );
   const [inspectedPortalSection, setInspectedPortalSection] = useState<number | null>(null);
   const [portalSputterIndices, setPortalSputterIndices] = useState<number[]>([]);
   const [ninjaCritters, setNinjaCritters] = useState<NinjaCritterState[]>([]);
@@ -506,6 +515,7 @@ export function GameInstance({
   const ninjaSlotsRef = useRef(ninjaHidingSlots); ninjaSlotsRef.current = ninjaHidingSlots;
   const ninjaFoundRef = useRef(ninjaFoundIds); ninjaFoundRef.current = ninjaFoundIds;
   const ninjaPortalPlacedRef = useRef(ninjaPortalPlaced); ninjaPortalPlacedRef.current = ninjaPortalPlaced;
+  const ninjaPortalOrientationsRef = useRef(ninjaPortalOrientations); ninjaPortalOrientationsRef.current = ninjaPortalOrientations;
   const ninjaCrittersRef = useRef(ninjaCritters); ninjaCrittersRef.current = ninjaCritters;
   const ninjaHideUntilRef = useRef(ninjaHideUntilMap); ninjaHideUntilRef.current = ninjaHideUntilMap;
   const ninjaSweepActiveRef = useRef(ninjaSweepActive); ninjaSweepActiveRef.current = ninjaSweepActive;
@@ -1105,6 +1115,7 @@ export function GameInstance({
         setNinjaHidingSlots(initSlots);
         setNinjaFoundIds(saved.ninjaFoundIds || []);
         setNinjaPortalPlaced(saved.ninjaPortalPlaced || {});
+        setNinjaPortalOrientations(saved.ninjaPortalOrientations || {});
         setInspectedPortalSection(null);
         setPortalSputterIndices([]);
         setNinjaPortalCutsceneStage('idle');
@@ -1180,6 +1191,7 @@ export function GameInstance({
         setNinjaHidingSlots(initSlots);
         setNinjaFoundIds([]);
         setNinjaPortalPlaced({});
+        setNinjaPortalOrientations({});
         setInspectedPortalSection(null);
         setPortalSputterIndices([]);
         setNinjaPortalCutsceneStage('idle');
@@ -2232,6 +2244,7 @@ export function GameInstance({
       ninjaHidingSlots: { ...ninjaSlotsRef.current },
       ninjaFoundIds: [...ninjaFoundRef.current],
       ninjaPortalPlaced: { ...ninjaPortalPlacedRef.current },
+      ninjaPortalOrientations: { ...ninjaPortalOrientationsRef.current },
       ninjaCritters: ninjaCrittersRef.current.map(c => ({ id: c.id, kind: c.kind, perchId: c.perchId }))
     }]);
   }, []);
@@ -2281,6 +2294,7 @@ export function GameInstance({
       if (prevState.ninjaHidingSlots) setNinjaHidingSlots(prevState.ninjaHidingSlots);
       if (prevState.ninjaFoundIds) setNinjaFoundIds(prevState.ninjaFoundIds);
       if (prevState.ninjaPortalPlaced) setNinjaPortalPlaced(prevState.ninjaPortalPlaced as Record<number, string>);
+      setNinjaPortalOrientations((prevState.ninjaPortalOrientations || {}) as Record<number, PortalStoneOrientation>);
       if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
       setInspectedPortalSection(null);
       setPortalSputterIndices([]);
@@ -2391,6 +2405,7 @@ export function GameInstance({
       setNinjaHidingSlots(initSlots);
       setNinjaFoundIds([]);
       setNinjaPortalPlaced({});
+      setNinjaPortalOrientations({});
       setInspectedPortalSection(null);
       setPortalSputterIndices([]);
       setNinjaPortalCutsceneStage('idle');
@@ -2462,6 +2477,7 @@ export function GameInstance({
       litBraziers,
       ninjaFoundIds: ninjaFoundRef.current,
       ninjaPortalPlaced: ninjaPortalPlacedRef.current,
+      ninjaPortalOrientations: ninjaPortalOrientationsRef.current,
       ninjaAdaptationMoves: ninjaAdaptRef.current,
       exploredPolygons,
       exploredEntityIds,
@@ -2507,6 +2523,7 @@ export function GameInstance({
       envItemState !== 'active' ||
       dolphinState !== 'idle_surface' ||
       Object.keys(ninjaPortalPlaced).length > 0 ||
+      Object.keys(ninjaPortalOrientations).length > 0 ||
       ninjaFoundIds.length > 0 ||
       (puzzle && JSON.stringify(inventory) !== JSON.stringify(puzzle.startItems))
     );
@@ -2518,7 +2535,7 @@ export function GameInstance({
     }
   }, [
     level.id, puzzle, inventory, unlockedZones, defeated, pathHistory, historyStack,
-    campItems, buriedEntities, litBraziers, ninjaFoundIds, ninjaPortalPlaced, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
+    campItems, buriedEntities, litBraziers, ninjaFoundIds, ninjaPortalPlaced, ninjaPortalOrientations, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
     envItemState, dolphinState, dolphinYPos, lightingSettings, debugMode,
     isVictorious, isDemonstrating, isAnimatingLoot, generationFailed, getGameStatePayload,
     savedState
@@ -2793,9 +2810,17 @@ export function GameInstance({
           : nextPhaseToken === entity.id;
 
       if (demoSectionedPortal && demoPortalIdx >= 0) {
-        const placedItemId = step.usedItems?.[0] || entity.portalSections?.find(s => s.index === demoPortalIdx)?.requiredItem;
+        const targetSec = entity.portalSections?.find(s => s.index === demoPortalIdx);
+        const placedItemId = step.usedItems?.[0] || targetSec?.requiredItem;
         if (placedItemId) {
           setNinjaPortalPlaced(prev => ({ ...prev, [demoPortalIdx]: placedItemId }));
+          setNinjaPortalOrientations(prev => ({
+            ...prev,
+            [demoPortalIdx]: {
+              rotation: targetSec?.targetRotation ?? 0,
+              flipped: Boolean(targetSec?.targetFlipped)
+            }
+          }));
         }
       }
 
@@ -4144,7 +4169,7 @@ export function GameInstance({
       stateRefs.current.defeated = nextDefeated;
       setDefeated(nextDefeated);
 
-      const giftItem = caughtEnt?.reward || 'river_pebble';
+      const giftItem = caughtEnt?.reward || 'banded_basalt';
       const giftDef = level.items.find(it => it.id === giftItem);
       const nextInv = [...inventoryRef.current, giftItem];
       inventoryRef.current = nextInv;
@@ -4226,6 +4251,10 @@ export function GameInstance({
       let darkStepClamped = false;
 
       if (level.id === 'ninja_garden') {
+        if (inspectedPortalSection !== null) {
+          setInspectedPortalSection(null);
+          return;
+        }
         const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
         if (
           targetY < 4.5 ||
@@ -4763,9 +4792,18 @@ export function GameInstance({
     if (level.id === 'ninja_garden' && isSectionedPortal(entity)) {
       const sections = entity.portalSections || [];
       if (selectedItemTypes.length === 0) {
-        const firstEmpty = sections.find(s => !ninjaPortalPlacedRef.current[s.index]);
-        if (firstEmpty) {
-          setInspectedPortalSection(prev => (prev === firstEmpty.index ? null : firstEmpty.index));
+        const firstTarget =
+          sections.find(s => !ninjaPortalPlacedRef.current[s.index]) ||
+          sections.find(
+            s =>
+              !isPortalSectionMatched(
+                s,
+                ninjaPortalPlacedRef.current[s.index],
+                ninjaPortalOrientationsRef.current[s.index]
+              )
+          );
+        if (firstTarget) {
+          setInspectedPortalSection(prev => (prev === firstTarget.index ? null : firstTarget.index));
         }
       } else {
         setAlertEntityId(entity.id);
@@ -5422,6 +5460,50 @@ export function GameInstance({
   };
   handleInteractRef.current = handleInteract;
 
+  const syncNinjaPortalProgress = useCallback((
+    entity: PuzzleEntity,
+    nextPlaced: Record<number, string>,
+    nextOrientations: Record<number, PortalStoneOrientation>
+  ) => {
+    const sections = entity.portalSections || [];
+    const matchedTokens = new Set<string>();
+    for (const s of sections) {
+      if (isPortalSectionMatched(s, nextPlaced[s.index], nextOrientations[s.index])) {
+        matchedTokens.add(`${entity.id}#sec${s.index}`);
+      }
+    }
+
+    const prefix = `${entity.id}#sec`;
+    let nextDef = stateRefs.current.defeated.filter(id => !id.startsWith(prefix) && id !== entity.id);
+    for (const tok of matchedTokens) {
+      nextDef.push(tok);
+    }
+
+    const allMatched = sections.length > 0 && sections.every(s => isPortalSectionMatched(s, nextPlaced[s.index], nextOrientations[s.index]));
+    if (allMatched) {
+      nextDef.push(entity.id);
+      stateRefs.current.defeated = nextDef;
+      setDefeated(nextDef);
+      setInspectedPortalSection(null);
+      triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
+      return;
+    }
+
+    stateRefs.current.defeated = nextDef;
+    setDefeated(nextDef);
+
+    const allFilled = sections.length > 0 && sections.every(s => Boolean(nextPlaced[s.index]));
+    if (allFilled) {
+      const mismatched = sections
+        .filter(s => !isPortalSectionMatched(s, nextPlaced[s.index], nextOrientations[s.index]))
+        .map(s => s.index);
+      if (mismatched.length > 0) {
+        setPortalSputterIndices(mismatched);
+        scheduleTimeout(() => setPortalSputterIndices([]), 650);
+      }
+    }
+  }, [scheduleTimeout, triggerNinjaGardenPortalVictory]);
+
   const handlePortalSectionClick = useCallback((entity: PuzzleEntity, sectionIndex: number, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive) return;
@@ -5431,48 +5513,20 @@ export function GameInstance({
     if (!sec) return;
 
     const currentPlacedMap = ninjaPortalPlacedRef.current;
+    const currentOrientMap = ninjaPortalOrientationsRef.current;
     const currentlyPlaced = currentPlacedMap[sectionIndex];
     if (defeated.includes(entity.id)) return;
 
     const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
-    const secToken = `${entity.id}#sec${sectionIndex}`;
 
-    // Empty-handed click on a socket
+    // Empty-handed click on a socket: toggle inspection/adjuster popover
     if (selectedItemTypes.length === 0) {
-      if (currentlyPlaced) {
-        // Retrieve ANY placed stone (wrong OR matching) back into inventory before portal opens
-        const fit = canFitInInventory(inventoryRef.current, [], currentlyPlaced);
-        if (!fit.fits) {
-          triggerInventoryFullAlert(entity.id);
-          return;
-        }
-        saveHistory();
-        if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
-          const arrivedPt = walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1);
-          updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
-        }
-        const nextPlaced = { ...currentPlacedMap };
-        delete nextPlaced[sectionIndex];
-        ninjaPortalPlacedRef.current = nextPlaced;
-        setNinjaPortalPlaced(nextPlaced);
-        const nextInv = [...inventoryRef.current, currentlyPlaced];
-        inventoryRef.current = nextInv;
-        setInventory(nextInv);
-        if (stateRefs.current.defeated.includes(secToken)) {
-          const nextDef = stateRefs.current.defeated.filter(id => id !== secToken);
-          stateRefs.current.defeated = nextDef;
-          setDefeated(nextDef);
-        }
-        setInspectedPortalSection(null);
-      } else {
-        // Toggle magnified silhouette-only indentation inspection bubble
-        setInspectedPortalSection(prev => (prev === sectionIndex ? null : sectionIndex));
-      }
+      setInspectedPortalSection(prev => (prev === sectionIndex ? null : sectionIndex));
       return;
     }
 
-    // Placing or swapping a selected item into this socket (wrong items sit crooked!)
+    // Placing or swapping a selected item into this socket
     const chosenItem = selectedItemTypes.find(id => inventoryRef.current.includes(id));
     if (!chosenItem) {
       setSelectedItemTypes([]);
@@ -5480,6 +5534,7 @@ export function GameInstance({
     }
     if (chosenItem === currentlyPlaced) {
       setSelectedItemTypes([]);
+      setInspectedPortalSection(sectionIndex);
       return;
     }
 
@@ -5505,42 +5560,19 @@ export function GameInstance({
     inventoryRef.current = nextInv;
     setInventory(nextInv);
     setSelectedItemTypes([]);
-    setInspectedPortalSection(null);
 
     const nextPlaced: Record<number, string> = { ...currentPlacedMap, [sectionIndex]: chosenItem };
+    const nextOrientations: Record<number, PortalStoneOrientation> = {
+      ...currentOrientMap,
+      [sectionIndex]: { ...DEFAULT_PORTAL_ORIENTATION }
+    };
     ninjaPortalPlacedRef.current = nextPlaced;
+    ninjaPortalOrientationsRef.current = nextOrientations;
     setNinjaPortalPlaced(nextPlaced);
+    setNinjaPortalOrientations(nextOrientations);
+    setInspectedPortalSection(sectionIndex);
 
-    const isCorrect = chosenItem === sec.requiredItem;
-    let nextDef = stateRefs.current.defeated.filter(id => id !== secToken);
-    if (isCorrect) {
-      nextDef = [...nextDef, secToken];
-    }
-
-    const allMatched = sections.every(s => nextPlaced[s.index] === s.requiredItem);
-    if (allMatched) {
-      if (!nextDef.includes(entity.id)) {
-        nextDef = [...nextDef, entity.id];
-      }
-      stateRefs.current.defeated = nextDef;
-      setDefeated(nextDef);
-      triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
-      return;
-    }
-
-    if (nextDef !== stateRefs.current.defeated) {
-      stateRefs.current.defeated = nextDef;
-      setDefeated(nextDef);
-    }
-
-    const allFilled = sections.every(s => Boolean(nextPlaced[s.index]));
-    if (allFilled) {
-      const mismatched = sections.filter(s => nextPlaced[s.index] !== s.requiredItem).map(s => s.index);
-      if (mismatched.length > 0) {
-        setPortalSputterIndices(mismatched);
-        scheduleTimeout(() => setPortalSputterIndices([]), 650);
-      }
-    }
+    syncNinjaPortalProgress(entity, nextPlaced, nextOrientations);
   }, [
     level.id,
     puzzle,
@@ -5555,8 +5587,143 @@ export function GameInstance({
     saveHistory,
     walkNinjaGardenNonBlocking,
     updateGardenAdaptationAt,
-    scheduleTimeout,
-    triggerNinjaGardenPortalVictory
+    syncNinjaPortalProgress
+  ]);
+
+  const handleRotatePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
+    const currentPlaced = ninjaPortalPlacedRef.current;
+    if (!currentPlaced[sectionIndex]) return;
+    const currentOrient = ninjaPortalOrientationsRef.current;
+    const nextOrient: Record<number, PortalStoneOrientation> = {
+      ...currentOrient,
+      [sectionIndex]: rotatePortalOrientation(currentOrient[sectionIndex] ?? DEFAULT_PORTAL_ORIENTATION)
+    };
+    ninjaPortalOrientationsRef.current = nextOrient;
+    setNinjaPortalOrientations(nextOrient);
+    syncNinjaPortalProgress(entity, currentPlaced, nextOrient);
+  }, [level.id, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, syncNinjaPortalProgress]);
+
+  const handleFlipPortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
+    const sec = (entity.portalSections || []).find(s => s.index === sectionIndex);
+    if (!sec?.allowFlip) return;
+    const currentPlaced = ninjaPortalPlacedRef.current;
+    if (!currentPlaced[sectionIndex]) return;
+    const currentOrient = ninjaPortalOrientationsRef.current;
+    const nextOrient: Record<number, PortalStoneOrientation> = {
+      ...currentOrient,
+      [sectionIndex]: flipPortalOrientation(currentOrient[sectionIndex] ?? DEFAULT_PORTAL_ORIENTATION)
+    };
+    ninjaPortalOrientationsRef.current = nextOrient;
+    setNinjaPortalOrientations(nextOrient);
+    syncNinjaPortalProgress(entity, currentPlaced, nextOrient);
+  }, [level.id, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, syncNinjaPortalProgress]);
+
+  const handleRemovePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
+    if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
+    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
+    const currentPlacedMap = ninjaPortalPlacedRef.current;
+    const currentlyPlaced = currentPlacedMap[sectionIndex];
+    if (!currentlyPlaced) return;
+
+    const fit = canFitInInventory(inventoryRef.current, [], currentlyPlaced);
+    if (!fit.fits) {
+      triggerInventoryFullAlert(entity.id);
+      return;
+    }
+
+    const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
+    const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
+    saveHistory();
+    if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
+      const arrivedPt = walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1);
+      updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+    }
+
+    const nextPlaced = { ...currentPlacedMap };
+    delete nextPlaced[sectionIndex];
+    const nextOrient = { ...ninjaPortalOrientationsRef.current };
+    delete nextOrient[sectionIndex];
+    ninjaPortalPlacedRef.current = nextPlaced;
+    ninjaPortalOrientationsRef.current = nextOrient;
+    setNinjaPortalPlaced(nextPlaced);
+    setNinjaPortalOrientations(nextOrient);
+
+    const nextInv = [...inventoryRef.current, currentlyPlaced];
+    inventoryRef.current = nextInv;
+    setInventory(nextInv);
+    setInspectedPortalSection(null);
+
+    syncNinjaPortalProgress(entity, nextPlaced, nextOrient);
+  }, [
+    level.id,
+    puzzle,
+    isVictorious,
+    isDemonstrating,
+    isAnimatingLoot,
+    isCutsceneActive,
+    defeated,
+    pathHistory,
+    effectiveCampPos,
+    saveHistory,
+    walkNinjaGardenNonBlocking,
+    updateGardenAdaptationAt,
+    syncNinjaPortalProgress
+  ]);
+
+  const handleClosePortalInspect = useCallback(() => {
+    setInspectedPortalSection(null);
+  }, []);
+
+  useEffect(() => {
+    if (
+      level.id !== 'ninja_garden' ||
+      inspectedPortalSection === null ||
+      !puzzle ||
+      isVictorious ||
+      isDemonstrating ||
+      isAnimatingLoot ||
+      isCutsceneActive
+    ) {
+      return;
+    }
+    const portalEnt = puzzle.puzzleEntities.find(e => e.id === 'zen_cairn' || isSectionedPortal(e));
+    if (!portalEnt) return;
+    const sec = (portalEnt.portalSections || []).find(s => s.index === inspectedPortalSection);
+    if (!sec) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setInspectedPortalSection(null);
+        return;
+      }
+      if (!ninjaPortalPlacedRef.current[inspectedPortalSection]) return;
+      if (e.key === 'r' || e.key === 'R' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleRotatePortalSection(portalEnt, inspectedPortalSection);
+      } else if ((e.key === 'f' || e.key === 'F') && sec.allowFlip) {
+        e.preventDefault();
+        handleFlipPortalSection(portalEnt, inspectedPortalSection);
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        handleRemovePortalSection(portalEnt, inspectedPortalSection);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    level.id,
+    inspectedPortalSection,
+    puzzle,
+    isVictorious,
+    isDemonstrating,
+    isAnimatingLoot,
+    isCutsceneActive,
+    handleRotatePortalSection,
+    handleFlipPortalSection,
+    handleRemovePortalSection
   ]);
 
   const ninjaHandlersRef = useRef({
@@ -6135,9 +6302,14 @@ export function GameInstance({
               onStrongroomChestClick={handleStrongroomChestClick}
               ninjaGardenProps={memoizedNinjaGardenProps}
               ninjaPortalPlaced={ninjaPortalPlaced}
+              ninjaPortalOrientations={ninjaPortalOrientations}
               inspectedPortalSection={inspectedPortalSection}
               portalSputterIndices={portalSputterIndices}
               onPortalSectionClick={handlePortalSectionClick}
+              onPortalSectionRotate={handleRotatePortalSection}
+              onPortalSectionFlip={handleFlipPortalSection}
+              onPortalSectionRemove={handleRemovePortalSection}
+              onPortalCloseInspect={handleClosePortalInspect}
               isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
               showTrophy={showTrophy}
               onCellClick={(e) => {
@@ -6179,6 +6351,8 @@ export function GameInstance({
           {level.id === 'ninja_garden' && !isLevelEditor && puzzle && (() => {
             const prog = computeNinjaGardenProgress(puzzle.puzzleEntities, defeated, ninjaFoundIds);
             const heroInLight = isPointInBrazierLight(displayPlayerPos, ninjaBrazierPolys, GARDEN_SCREENS);
+            const isExpertBlind =
+              resolvedNinjaGardenSettings.presetId === 'expert' && !defeated.includes('zen_cairn');
             return (
               <NinjaGardenHud
                 adaptationMoves={ninjaAdaptationMoves}
@@ -6187,7 +6361,7 @@ export function GameInstance({
                 totalNinjas={prog.totalNinjas}
                 restoredShrines={prog.restoredShrineCount}
                 totalShrines={prog.totalShrines}
-                cairnPhases={prog.cairnCompletedPhases}
+                cairnPhases={isExpertBlind ? Object.keys(ninjaPortalPlaced).length : prog.cairnCompletedPhases}
                 maxCairnPhases={prog.totalCairnPhases}
                 heroInLight={heroInLight}
                 sweepActive={ninjaSweepActive}

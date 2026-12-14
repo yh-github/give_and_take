@@ -18,9 +18,19 @@ export interface RockSegmentSpec {
   reward?: string | null;
 }
 
+export type PortalStoneRotation = 0 | 90 | 180 | 270;
+
+export interface PortalStoneOrientation {
+  rotation: PortalStoneRotation;
+  flipped: boolean;
+}
+
 export interface PortalSectionSpec {
   index: number;
   requiredItem: string;
+  targetRotation?: PortalStoneRotation;
+  targetFlipped?: boolean;
+  allowFlip?: boolean;
 }
 
 export interface OrbitConfig {

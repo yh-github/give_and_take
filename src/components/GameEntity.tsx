@@ -17,6 +17,7 @@ import {
   ZenCairnSVG
 } from '../levels/ninja_garden/components.tsx';
 import type { PointReflectionState } from '../levels/ninja_garden/logic.ts';
+import type { PortalStoneOrientation } from '../types/index.ts';
 import {
   ShipwreckWitchSVG,
   CaptainsTreasureSVG
@@ -92,11 +93,18 @@ export interface GameEntityProps {
   ninjaReflectionState?: PointReflectionState | null;
   ninjaAdaptRatio?: number;
   ninjaPortalPlaced?: Record<number, string>;
+  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
+  ninjaLitBraziers?: readonly string[];
+  ninjaHidePortalMatch?: boolean;
   inspectedPortalSection?: number | null;
   portalSputterIndices?: readonly number[];
   hasSelectedItem?: boolean;
   ninjaMysticalAwakening?: boolean;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalSectionFlip?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalSectionRemove?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
+  onPortalCloseInspect?: () => void;
 }
 
 export const GameEntity = memo(function GameEntity({
@@ -139,11 +147,18 @@ export const GameEntity = memo(function GameEntity({
   ninjaReflectionState = null,
   ninjaAdaptRatio = 0,
   ninjaPortalPlaced = {},
+  ninjaPortalOrientations = {},
+  ninjaLitBraziers = [],
+  ninjaHidePortalMatch = false,
   inspectedPortalSection = null,
   portalSputterIndices = [],
   hasSelectedItem = false,
   ninjaMysticalAwakening = false,
-  onPortalSectionClick
+  onPortalSectionClick,
+  onPortalSectionRotate,
+  onPortalSectionFlip,
+  onPortalSectionRemove,
+  onPortalCloseInspect
 }: GameEntityProps) {
   const isDefeated = defeated.includes(ent.id);
   const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
@@ -844,11 +859,18 @@ export const GameEntity = memo(function GameEntity({
                       isDefeated={isDefeated}
                       portalSections={ent.portalSections || []}
                       placedItems={ninjaPortalPlaced}
+                      placedOrientations={ninjaPortalOrientations}
+                      litBraziers={ninjaLitBraziers}
+                      hideIndividualMatch={ninjaHidePortalMatch}
                       inspectedSectionIndex={inspectedPortalSection}
                       sputteringIndices={portalSputterIndices}
                       hasSelectedItem={hasSelectedItem}
                       mysticalAwakening={ninjaMysticalAwakening}
                       onClickSection={(sectionIdx, e) => onPortalSectionClick?.(ent, sectionIdx, e)}
+                      onRotateSection={(sectionIdx, e) => onPortalSectionRotate?.(ent, sectionIdx, e)}
+                      onFlipSection={(sectionIdx, e) => onPortalSectionFlip?.(ent, sectionIdx, e)}
+                      onRemoveSection={(sectionIdx, e) => onPortalSectionRemove?.(ent, sectionIdx, e)}
+                      onCloseInspect={onPortalCloseInspect}
                     />
                   ) : level.id === 'ninja_garden' && ent.id.startsWith('shrine_') ? (
                     <GardenSanctuarySVG
@@ -900,20 +922,28 @@ export const GameEntity = memo(function GameEntity({
             {dict.exit}
           </div>
         )}
-        {level.id === 'ninja_garden' && ent.id === 'zen_cairn' && (
-          <div
-            data-testid="moon-gate-exit-badge"
-            className={`absolute -bottom-5 left-1/2 transform -translate-x-1/2 text-[2.8cqw] sm:text-xs font-bold px-2.5 py-0.5 rounded-full shadow-md whitespace-nowrap z-30 border ${
-              isDefeated || phaseProgress >= maxPhases
-                ? 'bg-cyan-950/95 border-cyan-300 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.65)]'
-                : 'bg-slate-950/90 border-cyan-300/60 text-cyan-100'
-            }`}
-          >
-            {isDefeated || phaseProgress >= maxPhases
-              ? `✨ ${dict.exit} ✨`
-              : `⛩️ ${dict.exit} · ${phaseProgress}/${maxPhases}`}
-          </div>
-        )}
+        {level.id === 'ninja_garden' && ent.id === 'zen_cairn' && (() => {
+          const displayedPortalProgress =
+            isDefeated
+              ? maxPhases
+              : ninjaHidePortalMatch
+                ? Object.keys(ninjaPortalPlaced).length
+                : phaseProgress;
+          return (
+            <div
+              data-testid="moon-gate-exit-badge"
+              className={`absolute -bottom-5 left-1/2 transform -translate-x-1/2 text-[2.8cqw] sm:text-xs font-bold px-2.5 py-0.5 rounded-full shadow-md whitespace-nowrap z-30 border ${
+                isDefeated || (!ninjaHidePortalMatch && displayedPortalProgress >= maxPhases)
+                  ? 'bg-cyan-950/95 border-cyan-300 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.65)]'
+                  : 'bg-slate-950/90 border-cyan-300/60 text-cyan-100'
+              }`}
+            >
+              {isDefeated || (!ninjaHidePortalMatch && displayedPortalProgress >= maxPhases)
+                ? `✨ ${dict.exit} ✨`
+                : `⛩️ ${dict.exit} · ${displayedPortalProgress}/${maxPhases}`}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
