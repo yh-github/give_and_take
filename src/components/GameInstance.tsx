@@ -59,6 +59,7 @@ import {
 import { findGlobalPath } from '../logic/pathfinding.ts';
 import { getCorridorBounds } from '../logic/geometry.ts';
 import {
+  buildFlyingRewardBurst,
   canFitInInventory,
   evaluateEntityTrade,
   computeUnlockedZones,
@@ -376,6 +377,7 @@ export function GameInstance({
   const [wildLightSources, setWildLightSources] = useState<Point2D[]>([]);
   const [campItems, setCampItems] = useState<CampItemState[]>(() => savedState?.campItems || []);
   const [massFlyingTreasures, setMassFlyingTreasures] = useState<FlyingItemState[]>([]);
+  const massLootBurstIdRef = useRef(0);
   const [clickIndicator, setClickIndicator] = useState<ClickIndicatorState | null>(null);
   const [fishReachCue, setFishReachCue] = useState<FishReachCueState | null>(null);
   const [heroBubbleBursts, setHeroBubbleBursts] = useState<HeroBubbleBurst[]>([]);
@@ -1628,6 +1630,42 @@ export function GameInstance({
     }, ACTION_ANIM_MS + 520);
   }, [scheduleTimeout, triggerVictory]);
 
+  const launchFlyingReward = useCallback((
+    input: {
+      itemId?: string;
+      spriteSrc?: string;
+      emoji: string;
+      x: number;
+      y: number;
+      count?: number;
+      zIndex?: number;
+    },
+    durationMs: number,
+    onArrive: () => void
+  ) => {
+    const burstId = ++massLootBurstIdRef.current;
+    const { items, maxDelayMs } = buildFlyingRewardBurst({ ...input, burstId });
+
+    if (items.length <= 1) {
+      setFlyingItem(items[0]);
+      scheduleTimeout(() => {
+        setFlyingItem(null);
+        onArrive();
+      }, durationMs);
+      return;
+    }
+
+    setMassFlyingTreasures(items);
+    scheduleTimeout(() => {
+      onArrive();
+    }, durationMs);
+    scheduleTimeout(() => {
+      if (massLootBurstIdRef.current === burstId) {
+        setMassFlyingTreasures([]);
+      }
+    }, durationMs + maxDelayMs + 40);
+  }, [scheduleTimeout]);
+
   const navigateTo = useCallback((
     targetX: number,
     targetY: number,
@@ -2367,6 +2405,7 @@ export function GameInstance({
       setIsCampChestOpen(false);
     }
     setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
+    massLootBurstIdRef.current += 1;
     setMassFlyingTreasures([]);
     setShipwreckChestClicks(0);
     setIsChestShaking(false);
@@ -2905,10 +2944,29 @@ export function GameInstance({
         const entityX = entity.roamClass ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === demoReward);
         const rCount = demoSegmentedRock ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
-        setFlyingItem({ itemId: rewardDef?.spriteId || demoReward, spriteSrc: rewardDef?.spriteSrc, emoji: rewardDef?.emoji || '', x: entityX, y: entity.y });
-        await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-        if (!demoRef.current) break;
-        setFlyingItem(null);
+        const burstId = ++massLootBurstIdRef.current;
+        const { items: demoBurst, maxDelayMs } = buildFlyingRewardBurst({
+          itemId: rewardDef?.spriteId || demoReward,
+          spriteSrc: rewardDef?.spriteSrc,
+          emoji: rewardDef?.emoji || '',
+          x: entityX,
+          y: entity.y,
+          count: rCount,
+          burstId
+        });
+        if (demoBurst.length <= 1) {
+          setFlyingItem(demoBurst[0]);
+          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
+          if (!demoRef.current) break;
+          setFlyingItem(null);
+        } else {
+          setMassFlyingTreasures(demoBurst);
+          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS + maxDelayMs));
+          if (!demoRef.current) break;
+          if (massLootBurstIdRef.current === burstId) {
+            setMassFlyingTreasures([]);
+          }
+        }
         for (let rc = 0; rc < rCount; rc++) {
           currentInv.push(demoReward);
         }
@@ -5076,33 +5134,45 @@ export function GameInstance({
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
         const rewardEmoji = rewardDef?.emoji || entity.emoji || '';
-        setFlyingItem({ itemId: rewardDef?.spriteId || rewardId, spriteSrc: rewardDef?.spriteSrc, emoji: rewardEmoji, x: entityX, y: targetY, zIndex: 60 });
-        scheduleTimeout(() => {
-          let nextInv = inventoryRef.current;
-          if (dropCrateRewardOnFloor) {
-            spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
-          } else {
-            nextInv = [...inventoryRef.current];
-            for (let rc = 0; rc < rewardCount; rc++) {
-              nextInv.push(rewardId);
+        launchFlyingReward(
+          {
+            itemId: rewardDef?.spriteId || rewardId,
+            spriteSrc: rewardDef?.spriteSrc,
+            emoji: rewardEmoji,
+            x: entityX,
+            y: targetY,
+            count: rewardCount,
+            zIndex: 60
+          },
+          ACTION_ANIM_MS,
+          () => {
+            let nextInv = inventoryRef.current;
+            if (dropCrateRewardOnFloor) {
+              spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
+            } else {
+              nextInv = [...inventoryRef.current];
+              for (let rc = 0; rc < rewardCount; rc++) {
+                nextInv.push(rewardId);
+              }
+              inventoryRef.current = nextInv;
+              setInventory(nextInv);
             }
-            inventoryRef.current = nextInv;
-            setInventory(nextInv);
-          }
-          setFlyingItem(null); setIsAnimatingLoot(false); setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          if (isSearchableContainer) {
-            setOpeningCrateIds(prev => {
-              const copy = { ...prev };
-              delete copy[entity.id];
-              return copy;
+            setIsAnimatingLoot(false);
+            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+            if (isSearchableContainer) {
+              setOpeningCrateIds(prev => {
+                const copy = { ...prev };
+                delete copy[entity.id];
+                return copy;
+              });
+            }
+            handlePostActionAir(targetY, Boolean(entity.isVent), {
+              nextInventory: nextInv,
+              wasFullBeforeMove,
+              dropPos: finalPos
             });
           }
-          handlePostActionAir(targetY, Boolean(entity.isVent), {
-            nextInventory: nextInv,
-            wasFullBeforeMove,
-            dropPos: finalPos
-          });
-        }, ACTION_ANIM_MS);
+        );
       } else if (isSearchableContainer) {
         triggerTransientContainerOpen(550, true);
       } else {
@@ -5424,31 +5494,43 @@ export function GameInstance({
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
         const rewardFitsAfterConsume = canFitInInventory(postConsumeInv, [], rewardId, undefined, rewardCount).fits;
-        setFlyingItem({ itemId: rewardDef?.spriteId || rewardId, spriteSrc: rewardDef?.spriteSrc, emoji: rewardDef?.emoji || '', x: entityX, y: targetY, zIndex: 60 });
-        scheduleTimeout(() => {
-          let nextInv = postConsumeInv;
-          if (rewardFitsAfterConsume) {
-            nextInv = [...inventoryRef.current];
-            for (let rc = 0; rc < rewardCount; rc++) {
-              nextInv.push(rewardId);
+        launchFlyingReward(
+          {
+            itemId: rewardDef?.spriteId || rewardId,
+            spriteSrc: rewardDef?.spriteSrc,
+            emoji: rewardDef?.emoji || '',
+            x: entityX,
+            y: targetY,
+            count: rewardCount,
+            zIndex: 60
+          },
+          postActionDelay,
+          () => {
+            let nextInv = postConsumeInv;
+            if (rewardFitsAfterConsume) {
+              nextInv = [...inventoryRef.current];
+              for (let rc = 0; rc < rewardCount; rc++) {
+                nextInv.push(rewardId);
+              }
+              inventoryRef.current = nextInv;
+              setInventory(nextInv);
+            } else if (isRock) {
+              spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
             }
-            inventoryRef.current = nextInv;
-            setInventory(nextInv);
-          } else if (isRock) {
-            spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
+            setIsAnimatingLoot(false);
+            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
+            if (refillsMaxAir && isDivingLevel(level)) {
+              airRef.current = maxAir;
+              setAir(maxAir);
+            } else {
+              handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+            }
+            if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+              if (level.id === 'underwater') triggerUnderwaterGoalVictory();
+              else triggerVictory();
+            }
           }
-          setFlyingItem(null); setIsAnimatingLoot(false); setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          if (refillsMaxAir && isDivingLevel(level)) {
-            airRef.current = maxAir;
-            setAir(maxAir);
-          } else {
-            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-          }
-          if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
-            if (level.id === 'underwater') triggerUnderwaterGoalVictory();
-            else triggerVictory();
-          }
-        }, postActionDelay);
+        );
       } else {
         if (!isSeaWitchTransform) {
           setIsAnimatingLoot(false);

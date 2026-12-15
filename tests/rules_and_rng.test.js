@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRNG, shuffle, createShuffleBag } from '../src/logic/rng.js';
-import { canFitInInventory, evaluateEntityTrade, computeUnlockedZones, isValidEntityTrade, sanitizePuzzleEntities } from '../src/logic/rules.js';
+import { buildFlyingRewardBurst, MAX_VISUAL_FLYING_ITEMS, canFitInInventory, evaluateEntityTrade, computeUnlockedZones, isValidEntityTrade, sanitizePuzzleEntities } from '../src/logic/rules.js';
 import { generateLevelPuzzle } from '../src/logic/generator.js';
 import { importStateFromString } from '../src/logic/saveState.js';
 import LEVEL_REGISTRY from '../src/levels/index.js';
@@ -266,5 +266,21 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
     // ghost_1 must no longer require mushroom!
     expect(sanitizedGhost.requires.includes('mushroom')).toBe(false);
     expect(isValidEntityTrade(sanitizedGhost)).toBe(true);
+  });
+
+  it('builds staggered multi-item flying loot bursts capped at MAX_VISUAL_FLYING_ITEMS', () => {
+    const single = buildFlyingRewardBurst({ itemId: 'pickaxe', emoji: '⛏️', x: 40, y: 50, count: 1 });
+    expect(single.items).toHaveLength(1);
+    expect(single.maxDelayMs).toBe(0);
+
+    const triple = buildFlyingRewardBurst({ itemId: 'pickaxe', emoji: '⛏️', x: 40, y: 50, count: 3, burstId: 7 });
+    expect(triple.items).toHaveLength(3);
+    expect(triple.items.map(i => i.delay)).toEqual([0, 135, 270]);
+    expect(triple.maxDelayMs).toBe(270);
+    expect(new Set(triple.items.map(i => i.offsetX)).size).toBe(3);
+
+    const huge = buildFlyingRewardBurst({ itemId: 'gold', emoji: '💰', x: 50, y: 50, count: 12, burstId: 9 });
+    expect(huge.items).toHaveLength(MAX_VISUAL_FLYING_ITEMS);
+    expect(huge.maxDelayMs).toBeLessThanOrEqual(380);
   });
 });

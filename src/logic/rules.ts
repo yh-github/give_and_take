@@ -3,6 +3,7 @@ import { minDistToPolyline, normalizeWallPolyline } from './geometry.ts';
 import { uniqueCount } from './navigation.ts';
 import type {
   AbstractPuzzleEntity,
+  FlyingItemState,
   InventoryFitResult,
   ItemDefinition,
   Point2D,
@@ -649,5 +650,67 @@ export function validateEntitySpacing(
   return {
     isValid: violations.length === 0,
     violations
+  };
+}
+
+export const MAX_VISUAL_FLYING_ITEMS = 7;
+
+export interface FlyingRewardBurstInput {
+  itemId?: string;
+  spriteSrc?: string;
+  emoji: string;
+  x: number;
+  y: number;
+  count?: number;
+  zIndex?: number;
+  burstId?: number;
+}
+
+/**
+ * Builds staggered flying-loot entries for multi-item rewards so players immediately
+ * perceive receiving multiple copies (capped visually to avoid clutter).
+ */
+export function buildFlyingRewardBurst(input: FlyingRewardBurstInput): {
+  items: FlyingItemState[];
+  maxDelayMs: number;
+} {
+  const safeCount = Math.max(1, Math.floor(Number(input.count) || 1));
+  const visualCount = Math.min(safeCount, MAX_VISUAL_FLYING_ITEMS);
+  if (visualCount === 1) {
+    return {
+      items: [
+        {
+          itemId: input.itemId,
+          spriteSrc: input.spriteSrc,
+          emoji: input.emoji,
+          x: input.x,
+          y: input.y,
+          zIndex: input.zIndex
+        }
+      ],
+      maxDelayMs: 0
+    };
+  }
+
+  const stepMs = Math.min(135, Math.floor(380 / (visualCount - 1)));
+  const fanOffsetsX = [0, -16, 16, -9, 9, -20, 20];
+  const fanOffsetsY = [0, -5, -3, -8, 2, -6, 4];
+
+  const items: FlyingItemState[] = Array.from({ length: visualCount }, (_, idx) => ({
+    itemId: input.itemId,
+    spriteSrc: input.spriteSrc,
+    emoji: input.emoji,
+    x: input.x,
+    y: input.y,
+    zIndex: (input.zIndex || 90) + idx,
+    delay: idx * stepMs,
+    offsetX: fanOffsetsX[idx % fanOffsetsX.length],
+    offsetY: fanOffsetsY[idx % fanOffsetsY.length],
+    burstId: input.burstId
+  }));
+
+  return {
+    items,
+    maxDelayMs: (visualCount - 1) * stepMs
   };
 }

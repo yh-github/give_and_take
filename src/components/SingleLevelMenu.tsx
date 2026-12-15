@@ -26,6 +26,9 @@ const LEVEL_ICONS: Record<string, string> = {
   ninja_garden: '🥷'
 };
 
+const CLASSIC_LEVEL_ID = 'classic_river';
+export const CLASSIC_EDITION_URL = './classic/index.html';
+
 export interface SingleLevelMenuProps {
   dict: TranslationDictionary;
   lang: LanguageCode;
@@ -33,6 +36,7 @@ export interface SingleLevelMenuProps {
   levelDictionary: LevelRegistry;
   initialSettings: ActiveGameSettings;
   onStartLevel: (settings: ActiveGameSettings) => void;
+  onLaunchClassic?: () => void;
   onBackToMainMenu: () => void;
 }
 
@@ -43,20 +47,40 @@ export function SingleLevelMenu({
   levelDictionary,
   initialSettings,
   onStartLevel,
+  onLaunchClassic,
   onBackToMainMenu
 }: SingleLevelMenuProps) {
   const [settings, setSettings] = useState<ActiveGameSettings>(() =>
     normalizeSettingsForLevel(initialSettings.levelId, initialSettings)
   );
+  const [isClassicSelected, setIsClassicSelected] = useState(false);
   const draftsRef = useRef<Record<string, ActiveGameSettings>>({});
 
   const handleSelectLevel = (newLevelId: string) => {
-    draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
+    if (!isClassicSelected) {
+      draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
+    }
+    setIsClassicSelected(false);
     const nextSettings = draftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId);
     setSettings(nextSettings);
   };
 
+  const handleSelectClassic = () => {
+    if (!isClassicSelected) {
+      draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
+    }
+    setIsClassicSelected(true);
+  };
+
   const handleStart = () => {
+    if (isClassicSelected) {
+      if (onLaunchClassic) {
+        onLaunchClassic();
+      } else if (typeof window !== 'undefined') {
+        window.location.assign(CLASSIC_EDITION_URL);
+      }
+      return;
+    }
     const finalSettings = resolveFinalSettingsForSubmit(settings);
     saveSettingsForLevel(finalSettings);
     onStartLevel(finalSettings);
@@ -117,7 +141,7 @@ export function SingleLevelMenu({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {levels.map((lvl) => {
-                const isSelected = settings.levelId === lvl.id;
+                const isSelected = !isClassicSelected && settings.levelId === lvl.id;
                 const icon = LEVEL_ICONS[lvl.id] || '🗺️';
                 const label = dict.levels[lvl.id] || lvl.name;
                 return (
@@ -139,14 +163,50 @@ export function SingleLevelMenu({
                   </button>
                 );
               })}
+              <button
+                key={CLASSIC_LEVEL_ID}
+                type="button"
+                data-testid={`single-level-card-${CLASSIC_LEVEL_ID}`}
+                onClick={handleSelectClassic}
+                className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer ${
+                  isClassicSelected
+                    ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)] scale-[1.02]'
+                    : 'bg-stone-900/75 border-stone-700/80 text-stone-300 hover:border-stone-500 hover:bg-stone-900'
+                }`}
+              >
+                <span className="text-2xl leading-none">📜</span>
+                <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
+                  {dict.classicLevelName || dict.classicEdition}
+                </span>
+              </button>
             </div>
           </div>
 
-          <LevelDifficultyEditor
-            settings={settings}
-            onChange={setSettings}
-            dict={dict}
-          />
+          {isClassicSelected ? (
+            <div
+              data-testid="classic-level-info"
+              className="bg-stone-900/80 border border-amber-500/40 rounded-2xl p-4 flex flex-col gap-2 text-sm font-sans text-stone-300"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-amber-300 text-base">
+                  📜 {dict.classicLevelName || dict.classicEdition}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-950/90 border border-amber-500/50 text-amber-200 text-[11px] font-bold">
+                  {dict.classicLevelBadge || 'Frozen Archive'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-stone-300/90 leading-relaxed">
+                {dict.classicLevelDesc ||
+                  'Play the frozen original River Crossing build with classic emoji sprites and the dotted movement trail.'}
+              </p>
+            </div>
+          ) : (
+            <LevelDifficultyEditor
+              settings={settings}
+              onChange={setSettings}
+              dict={dict}
+            />
+          )}
 
           <button
             type="button"

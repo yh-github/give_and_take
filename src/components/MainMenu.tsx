@@ -272,13 +272,7 @@ export function MainMenu({
         </div>
 
         {/* Footer */}
-        <div className="w-full pt-2 flex items-center justify-between text-xs font-sans text-stone-400">
-          <a
-            href="./classic/"
-            className="hover:text-amber-300 underline decoration-stone-600 hover:decoration-amber-400 transition-colors"
-          >
-            {dict.classicEdition}
-          </a>
+        <div className="w-full pt-2 flex items-center justify-end text-xs font-sans text-stone-400">
           <span className="font-mono text-stone-500">{APP_VERSION}</span>
         </div>
       </div>

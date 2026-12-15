@@ -1018,13 +1018,23 @@ export function WorldViewport({
       )}
 
       {!isLevelEditor && flyingItem && (
-        <div className="absolute animate-loot-fly drop-shadow-2xl text-6xl pointer-events-none" style={{ left: `${toCssX(flyingItem.x)}%`, top: `${toCssY(flyingItem.y)}%`, zIndex: flyingItem.zIndex || 90 }}>
+        <div data-testid="flying-loot-item" className="absolute animate-loot-fly drop-shadow-2xl text-6xl pointer-events-none" style={{ left: `${toCssX(flyingItem.x)}%`, top: `${toCssY(flyingItem.y)}%`, zIndex: flyingItem.zIndex || 90 }}>
           <SpriteIcon id={flyingItem.itemId} spriteSrc={flyingItem.spriteSrc} emoji={flyingItem.emoji} />
         </div>
       )}
 
       {!isLevelEditor && massFlyingTreasures.map((item, idx) => (
-        <div key={`mass-treas-${idx}`} className="absolute animate-loot-fly drop-shadow-2xl text-6xl pointer-events-none" style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%`, zIndex: 110, animationDelay: `${item.delay}ms` }}>
+        <div
+          key={`mass-treas-${item.burstId ?? 0}-${idx}`}
+          data-testid="flying-loot-item"
+          className="absolute animate-loot-fly drop-shadow-2xl text-6xl pointer-events-none"
+          style={{
+            left: item.offsetX ? `calc(${toCssX(item.x)}% + ${item.offsetX}px)` : `${toCssX(item.x)}%`,
+            top: item.offsetY ? `calc(${toCssY(item.y)}% + ${item.offsetY}px)` : `${toCssY(item.y)}%`,
+            zIndex: item.zIndex || 110,
+            animationDelay: `${item.delay || 0}ms`
+          }}
+        >
           <SpriteIcon id={item.itemId} spriteSrc={item.spriteSrc} emoji={item.emoji} />
         </div>
       ))}

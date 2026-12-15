@@ -131,6 +131,9 @@ export interface TranslationDictionary {
   flicker: string;
   resetDefaults: string;
   classicEdition: string;
+  classicLevelName?: string;
+  classicLevelDesc?: string;
+  classicLevelBadge?: string;
   language?: string;
   currentGame?: string;
   stepsLabel?: string;

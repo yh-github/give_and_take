@@ -33,10 +33,28 @@ function resolveAppVersion() {
   return resolved
 }
 
+function classicStaticMiddleware(req, res, next) {
+  if (req.url === '/classic') {
+    res.statusCode = 302;
+    res.setHeader('Location', '/classic/');
+    res.end();
+    return;
+  }
+  if (req.url === '/classic/' || req.url?.startsWith('/classic/?')) {
+    const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    req.url = `/classic/index.html${query}`;
+  }
+  next();
+}
+
 function levelEditorPlugin() {
   return {
     name: 'level-editor-plugin',
+    configurePreviewServer(server) {
+      server.middlewares.use(classicStaticMiddleware);
+    },
     configureServer(server) {
+      server.middlewares.use(classicStaticMiddleware);
       server.middlewares.use((req, res, next) => {
         if (req.url === '/api/save-level' && req.method === 'POST') {
           let body = '';
@@ -112,6 +130,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest}'],
+        navigateFallbackDenylist: [/^\/classic(\/|$)/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

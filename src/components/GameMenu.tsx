@@ -547,13 +547,7 @@ export function GameMenu({
             >
               {dict.resume}
             </button>
-            <div className="pt-2 border-t border-stone-700/70 flex items-center justify-between gap-2">
-              <a
-                href="./classic/"
-                className="text-xs font-sans text-stone-400 hover:text-amber-300 underline decoration-stone-600 hover:decoration-amber-400 transition-colors"
-              >
-                {dict.classicEdition || 'Classic Edition (River Crossing)'}
-              </a>
+            <div className="pt-2 border-t border-stone-700/70 flex items-center justify-end gap-2">
               <button
                 type="button"
                 data-testid="open-advanced-debug-btn"

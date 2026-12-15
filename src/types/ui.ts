@@ -117,6 +117,9 @@ export interface FlyingItemState {
   spriteSrc?: string;
   zIndex?: number;
   delay?: number;
+  offsetX?: number;
+  offsetY?: number;
+  burstId?: number;
 }
 
 export interface CustomEntityMovement {
