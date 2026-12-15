@@ -19,11 +19,9 @@ import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { CaptainsTreasureSVG, ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import {
-  AIR_POCKET_POLYGON_V2,
   SHIPWRECK_V2_CHEST_POS,
-  SHIPWRECK_V2_HULL_POLYGON,
-  SHIPWRECK_V2_STERN_LIGHT_POLYGON,
-  isInsideShipwreckV2Hull
+  SHIPWRECK_V2_INTERIOR_CLIP_POLYGON,
+  SHIPWRECK_V2_STERN_LIGHT_POLYGON
 } from '../levels/shipwreck_v2/geometry.ts';
 import {
   NinjaGardenOverlay,
@@ -642,22 +640,13 @@ export function WorldViewport({
 
   const hullDarknessPolygon = useMemo(() => (
     level.id === 'shipwreck_v2' && !debugMode
-      ? SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ')
+      ? SHIPWRECK_V2_INTERIOR_CLIP_POLYGON.map((p) => `${p.x},${p.y}`).join(' ')
       : null
   ), [level.id, debugMode]);
 
   const shipwreckV2AlwaysLitPolygons = useMemo(() => (
     level.id === 'shipwreck_v2' && !debugMode
       ? [
-          {
-            radial: {
-              cx: 184,
-              cy: 147,
-              r: 36,
-              innerOpacity: 0.94,
-              midOpacity: 0.58
-            }
-          },
           {
             points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
             fill: '#4a4a4a'
@@ -1199,7 +1188,6 @@ export function WorldViewport({
         lanternfishLightCount={lanternfishLightCount}
         fishReachCue={fishReachCue}
         isPortalSucking={isPortalSucking}
-        isExteriorWater={level.id === 'shipwreck_v2' && !isInsideShipwreckV2Hull(displayPlayerPos.x, displayPlayerPos.y)}
       />
 
       {level.id === 'ninja_garden' && !isLevelEditor && inspectedPortalSection !== null && (() => {

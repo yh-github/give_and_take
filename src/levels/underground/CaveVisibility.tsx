@@ -180,16 +180,32 @@ const CaveVisibility = React.memo(({
             </g>
           )}
 
-          {/* Cut holes where the hero's torch & lit braziers/campfire shine */}
-          {extraPaths.map((src, idx) => (
-            src.pointsString ? (
-              <polygon
-                key={`extra-mask-${src.id}-${idx}`}
-                points={src.pointsString}
-                fill={`url(#extraLightGrad_${idx})`}
-              />
-            ) : null
-          ))}
+          {/* Cut holes where the hero's torch & lit braziers/campfire/ghost shine */}
+          {extraPaths.length > 0 && (
+            hullDarknessPolygon ? (
+              <g clipPath="url(#hullExploredClip)">
+                {extraPaths.map((src, idx) => (
+                  src.pointsString ? (
+                    <polygon
+                      key={`extra-mask-${src.id}-${idx}`}
+                      points={src.pointsString}
+                      fill={`url(#extraLightGrad_${idx})`}
+                    />
+                  ) : null
+                ))}
+              </g>
+            ) : (
+              extraPaths.map((src, idx) => (
+                src.pointsString ? (
+                  <polygon
+                    key={`extra-mask-${src.id}-${idx}`}
+                    points={src.pointsString}
+                    fill={`url(#extraLightGrad_${idx})`}
+                  />
+                ) : null
+              ))
+            )
+          )}
 
           {pointsString && currentRadius > 0 && (
             hullDarknessPolygon ? (
@@ -220,17 +236,34 @@ const CaveVisibility = React.memo(({
         opacity={darknessOpacity}
       />
 
-      {/* Warm ambient tint inside lit braziers and hero torch */}
-      {extraPaths.map((src, idx) => (
-        src.pointsString ? (
-          <polygon
-            key={`extra-glow-${src.id}-${idx}`}
-            points={src.pointsString}
-            fill={src.ambientColor || ambientColor}
-            fillOpacity={ambientOpacity * 0.85}
-          />
-        ) : null
-      ))}
+      {/* Warm ambient tint inside lit braziers, ghost, and hero torch */}
+      {extraPaths.length > 0 && (
+        hullDarknessPolygon ? (
+          <g clipPath="url(#hullExploredClip)">
+            {extraPaths.map((src, idx) => (
+              src.pointsString ? (
+                <polygon
+                  key={`extra-glow-${src.id}-${idx}`}
+                  points={src.pointsString}
+                  fill={src.ambientColor || ambientColor}
+                  fillOpacity={ambientOpacity * 0.85}
+                />
+              ) : null
+            ))}
+          </g>
+        ) : (
+          extraPaths.map((src, idx) => (
+            src.pointsString ? (
+              <polygon
+                key={`extra-glow-${src.id}-${idx}`}
+                points={src.pointsString}
+                fill={src.ambientColor || ambientColor}
+                fillOpacity={ambientOpacity * 0.85}
+              />
+            ) : null
+          ))
+        )
+      )}
       {pointsString && currentRadius > 0 && ambientOpacity > 0 && (
         hullDarknessPolygon ? (
           <g clipPath="url(#hullExploredClip)">

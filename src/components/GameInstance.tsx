@@ -694,8 +694,7 @@ export function GameInstance({
     return getVisibilityPolygon(pPos, obstacleSegments, activeTorchRadius, yScale);
   }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, activeTorchRadius, yScale]);
 
-  const curHeroPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-  const isHeroInUpperBow = level.id === 'shipwreck_v2' && Boolean(curHeroPos && curHeroPos.y <= 220);
+  const isSpiritDefeated = defeated.includes('marooned_spirit');
 
   const staticExtraLightSources = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return [];
@@ -745,18 +744,19 @@ export function GameInstance({
           ambientColor: '#0ea5e9'
         }
       );
-      if (!isTransformed || isHeroInUpperBow) {
+      const ghostEnt = puzzle.puzzleEntities.find((e) => e.id === 'marooned_spirit');
+      if (ghostEnt && !isSpiritDefeated) {
         sources.push({
-          id: 'bow_air_pocket',
-          x: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.x,
-          y: SHIPWRECK_V2_AIR_POCKET_RETURN_POS.y,
-          radius: 36,
-          ambientColor: '#fde68a'
+          id: 'marooned_spirit_glow',
+          x: ghostEnt.x,
+          y: ghostEnt.y,
+          radius: 34,
+          ambientColor: '#67e8f9'
         });
       }
     }
     return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.mechanics.isCaveType, level.id, effectiveCampPos, litBraziers, isTransformed, isHeroInUpperBow]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.mechanics.isCaveType, level.id, effectiveCampPos, litBraziers, isSpiritDefeated]);
 
   const wildExtraLightSources = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || level.id !== 'shipwreck_v2') {

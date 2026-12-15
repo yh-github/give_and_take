@@ -14,7 +14,7 @@ import {
   SW2_TILT_DEG,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
-  SHIPWRECK_V2_HULL_POLYGON,
+  SHIPWRECK_V2_INTERIOR_CLIP_POLYGON,
   shipPctToWorld,
   type ShipwreckV2Geometry
 } from './geometry.ts';
@@ -24,8 +24,7 @@ export { ShipwreckCampIcon };
 const uToLocal = (uPct: number) => (uPct / 100 - 0.5) * SW2_PNG_WIDTH;
 const vToLocal = (vPct: number) => (vPct / 100 - 0.5) * SW2_PNG_HEIGHT;
 
-const HULL_POINTS_WORLD = SHIPWRECK_V2_HULL_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
-const AIR_POCKET_POINTS_WORLD = AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' ');
+const HULL_POINTS_WORLD = SHIPWRECK_V2_INTERIOR_CLIP_POLYGON.map((p) => `${p.x},${p.y}`).join(' ');
 const AIR_POCKET_SUBPATH_V2 = `${AIR_POCKET_POLYGON_V2.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')} Z`;
 const WATER_OUTSIDE_AIR_POCKET_PATH_V2 = `M 0 0 H ${SW2_WORLD_WIDTH} V ${SW2_WORLD_HEIGHT} H 0 Z ${AIR_POCKET_SUBPATH_V2}`;
 const MENISCUS_BOX_X = Math.floor(AIR_POCKET_LEFT_WORLD.x - 4);
@@ -72,7 +71,6 @@ const airDripSpots = [
 const strongroomCorner = shipPctToWorld(67.2, 60.0);
 const strongroomWallAtWater = shipPctToWorld(67.2, 52.8);
 const strongroomFloorAtWater = shipPctToWorld(69.3, 60.0);
-const strongroomLanternPos = shipPctToWorld(71.4, 46.2);
 const STRONGROOM_CORNER_WATER_POINTS = [
   strongroomWallAtWater,
   strongroomCorner,
@@ -175,18 +173,8 @@ export const ShipwreckV2Background = memo(({
             <stop offset="100%" stopColor="#2e3d47" />
           </linearGradient>
 
-          <radialGradient id="sw2DryAirGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#fef3c7" stopOpacity="0.48" />
-            <stop offset="45%" stopColor="#f59e0b" stopOpacity="0.22" />
-            <stop offset="80%" stopColor="#d97706" stopOpacity="0.06" />
-            <stop offset="100%" stopColor="#92400e" stopOpacity="0" />
-          </radialGradient>
-
           <clipPath id="sw2HullClip">
             <polygon points={HULL_POINTS_WORLD} />
-          </clipPath>
-          <clipPath id="sw2AirPocketClip">
-            <polygon points={AIR_POCKET_POINTS_WORLD} />
           </clipPath>
         </defs>
 
@@ -351,18 +339,8 @@ export const ShipwreckV2Background = memo(({
           </g>
         </g>
 
-        {/* 5. Soft Cabin Lantern Illumination & Corner Puddle in the Dry Bow Strongroom */}
+        {/* 5. Shallow Corner Puddle in the Dry Bow Strongroom (lit naturally by the Marooned Spirit) */}
         <g clipPath="url(#sw2HullClip)">
-          <g clipPath="url(#sw2AirPocketClip)">
-            <circle cx={strongroomLanternPos.x} cy={strongroomLanternPos.y + 3} r="36" fill="url(#sw2DryAirGlow)" />
-          </g>
-          {/* Small hanging brass cabin lantern providing a natural warm dry-air glow */}
-          <g data-testid="strongroom-cabin-lantern" transform={`translate(${strongroomLanternPos.x} ${strongroomLanternPos.y})`}>
-            <line x1="0" y1="-4.2" x2="0" y2="-1.6" stroke="#78350f" strokeWidth="0.9" />
-            <rect x="-2.2" y="-1.6" width="4.4" height="5.0" rx="1.0" fill="#451a03" stroke="#fbbf24" strokeWidth="0.75" />
-            <rect x="-1.4" y="-0.8" width="2.8" height="3.2" rx="0.5" fill="#fde68a" opacity="0.92" />
-            <circle cx="0" cy="0.8" r="0.9" fill="#f97316" />
-          </g>
           {/* Shallow corner puddle trapped in the bottom V-corner (67.2, 60.0) below y = 171 */}
           <g data-testid="strongroom-corner-water">
             <polygon points={STRONGROOM_CORNER_WATER_POINTS} fill="#0e7490" opacity="0.58" />

@@ -190,6 +190,28 @@ export const SHIPWRECK_V2_HULL_POLYGON: readonly Point2D[] = UPRIGHT_HULL_OPEN_P
   shipPctToWorld(p.x, p.y)
 );
 
+/**
+ * Pixel-exact cutaway dark-wood interior contour of `shipwreck_v2_hull.png`,
+ * used strictly for clipping interior darkness & light so glow never spills onto outer wooden planks.
+ */
+export const UPRIGHT_HULL_INTERIOR_CLIP_PCT: readonly Point2D[] = [
+  { x: 20.5, y: 56.0 }, { x: 22.0, y: 53.5 }, { x: 24.5, y: 51.0 },
+  { x: 25.5, y: 48.0 }, { x: 26.8, y: 44.5 }, { x: 36.0, y: 44.3 },
+  { x: 39.5, y: 44.6 }, { x: 41.5, y: 48.0 }, { x: 42.8, y: 52.8 },
+  { x: 44.0, y: 48.5 }, { x: 46.0, y: 44.6 }, { x: 56.0, y: 44.2 },
+  { x: 65.0, y: 43.8 }, { x: 71.4, y: 43.2 }, { x: 71.2, y: 45.2 },
+  { x: 72.0, y: 47.0 }, { x: 74.3, y: 49.0 }, { x: 74.9, y: 51.5 },
+  { x: 75.5, y: 53.5 }, { x: 77.0, y: 55.5 }, { x: 76.4, y: 58.0 },
+  { x: 74.8, y: 60.0 }, { x: 75.0, y: 62.5 }, { x: 74.5, y: 65.5 },
+  { x: 73.5, y: 69.5 }, { x: 71.8, y: 74.0 }, { x: 69.5, y: 76.8 },
+  { x: 60.0, y: 78.6 }, { x: 46.5, y: 78.6 }, { x: 44.0, y: 75.5 },
+  { x: 43.2, y: 72.8 }, { x: 41.8, y: 76.2 }, { x: 39.5, y: 78.4 },
+  { x: 26.5, y: 77.4 }, { x: 23.0, y: 74.5 }, { x: 21.5, y: 71.0 }
+];
+
+export const SHIPWRECK_V2_INTERIOR_CLIP_POLYGON: readonly Point2D[] =
+  UPRIGHT_HULL_INTERIOR_CLIP_PCT.map((p) => shipPctToWorld(p.x, p.y));
+
 export const SHIPWRECK_V2_OUTER_POLYLINES: readonly (readonly Point2D[])[] =
   UPRIGHT_HULL_WALL_POLYLINES_PCT.map((poly) => poly.map((p) => shipPctToWorld(p.x, p.y)));
 

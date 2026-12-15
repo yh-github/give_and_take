@@ -774,8 +774,19 @@ export const GameEntity = memo(function GameEntity({
                               : ''
                         }`}
                       >
+                        {!isDefeated && (
+                          <div
+                            data-testid="marooned-spirit-glow"
+                            aria-hidden="true"
+                            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18cqw] h-[18cqw] rounded-full pointer-events-none -z-10 animate-pulse"
+                            style={{
+                              background:
+                                'radial-gradient(circle, rgba(186,230,253,0.72) 0%, rgba(103,232,249,0.34) 48%, rgba(34,211,238,0) 76%)'
+                            }}
+                          />
+                        )}
                         <span
-                          className={`inline-block drop-shadow-[0_0_10px_rgba(125,211,252,0.65)] ${
+                          className={`inline-block drop-shadow-[0_0_14px_rgba(125,211,252,0.85)] ${
                             isDefeated ? '' : 'animate-bob'
                           }`}
                         >

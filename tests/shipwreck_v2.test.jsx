@@ -16,6 +16,7 @@ import {
   SHIPWRECK_V2_CAMP_POS,
   SHIPWRECK_V2_CHEST_POS,
   SHIPWRECK_V2_HULL_POLYGON,
+  SHIPWRECK_V2_INTERIOR_CLIP_POLYGON,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   getShipwreckV2ObstacleSegments,
@@ -34,6 +35,7 @@ import {
 } from '../src/logic/underwater.ts';
 import { SHIPWRECK_V2_TREASURE_POOL } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
+import { isPointInPolygon } from '../src/logic/geometry.ts';
 import { isValidEntityTrade, uniqueCount, validateEntitySpacing } from '../src/logic/rules.ts';
 import { DEEP_CAVE_HERO_RADIUS } from '../src/constants.ts';
 
@@ -251,9 +253,12 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
     expect(screen.getByTestId('strongroom-corner-water')).toBeDefined();
-    expect(screen.getByTestId('strongroom-cabin-lantern')).toBeDefined();
+    expect(screen.queryByTestId('strongroom-cabin-lantern')).toBeNull();
     expect(screen.queryByTestId('air-pocket-chest-shelf')).toBeNull();
     expect(screen.queryByTestId('air-pocket-dry-lantern')).toBeNull();
+    const brokenBowPlankPt = shipPctToWorld(73.5, 44.5);
+    expect(isPointInPolygon(brokenBowPlankPt, SHIPWRECK_V2_INTERIOR_CLIP_POLYGON)).toBe(false);
+    expect(isPointInPolygon(SHIPWRECK_V2_CHEST_POS, SHIPWRECK_V2_INTERIOR_CLIP_POLYGON)).toBe(true);
     expect(screen.getByTestId('sw2-exterior-reefs')).toBeDefined();
     expect(screen.getByTestId('sw2-canyon-cliffs')).toBeDefined();
     expect(screen.getByTestId('sw2-seabed-grounding')).toBeDefined();
@@ -283,11 +288,21 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
 
     cleanup();
-    // Inside the lit hull, torchMaskGrad illuminates interior rooms ONLY inside hullExploredClip (never painting a cave spotlight circle on open ocean exterior)
+    // Inside the lit hull, torchMaskGrad & extraLightPolygons are both clipped strictly inside hullExploredClip (never painting outside the cabin cutaway)
     render(
       <CaveVisibility
         heroPos={shipPctToWorld(42, 55)}
         polygon={[{ x: 90, y: 240 }, { x: 130, y: 240 }, { x: 130, y: 280 }]}
+        extraLightPolygons={[
+          {
+            id: 'marooned_spirit_glow',
+            x: 185,
+            y: 147,
+            radius: 34,
+            ambientColor: '#67e8f9',
+            polygon: [{ x: 170, y: 135 }, { x: 200, y: 135 }, { x: 200, y: 165 }]
+          }
+        ]}
         worldWidth={SW2_WORLD_WIDTH}
         worldHeight={SW2_WORLD_HEIGHT}
         yScale={1}
@@ -301,6 +316,8 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     const clippedMaskGroup = litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#torchMaskGrad)"]');
     expect(clippedMaskGroup).not.toBeNull();
     expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
+    expect(litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#extraLightGrad_0)"]')).not.toBeNull();
+    expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#extraLightGrad_0)"]')).toBeNull();
 
     cleanup();
     // Radial air-pocket glow in CaveVisibility softly illuminates without sharp polygon edges

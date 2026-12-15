@@ -126,10 +126,11 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
     expect(screen.getByText('🤿')).toBeDefined();
 
-    // Ghost is normal size (not extra big)
+    // Ghost emits a spectral glow inside the strongroom while guarding the chest, then fades/ascends when freed
     const ghostWrapper = screen.getByTestId('entity-marooned_spirit');
     expect(ghostWrapper.innerHTML).not.toContain('text-[15cqw]');
     expect(ghostWrapper.innerHTML).toContain('text-[9.5cqw]');
+    expect(screen.getByTestId('marooned-spirit-glow')).toBeDefined();
 
     // Deliver items to Marooned Spirit inside dry Bow Strongroom -> Ghost leaves chest unguarded, level does NOT end yet!
     for (const itemId of Array.from(new Set(spiritEnt.requires))) {
@@ -152,6 +153,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
     // Defeated ghost ascends upward with anime-ghost-ascend instead of tilting sideways like gatekeepers
     expect(screen.getByTestId('marooned-spirit').className).toContain('animate-ghost-ascend');
+    expect(screen.queryByTestId('marooned-spirit-glow')).toBeNull();
     expect(screen.getByTestId('entity-marooned_spirit').innerHTML).not.toContain('rotate-12');
 
     const strongroomChest = screen.getByTestId('shipwreck-v2-strongroom-chest');
@@ -205,7 +207,8 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
         setLang={() => {}}
       />
     );
-    expect(screen.getByTestId('hero-lantern-glow')).not.toBeNull();
+    // Ship Wreck v2 relies purely on wall-respecting raycasted CaveVisibility (no un-raycasted hero-lantern-glow bubble)
+    expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
     const litDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(litDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
 
@@ -354,7 +357,9 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
         vi.advanceTimersByTime(350);
       });
     }
-    expect(screen.getByTestId('hero-lantern-glow')).not.toBeNull();
+    expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
+    const demoDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
+    expect(demoDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
   });
 
   it('strictly enforces the 4-slot limit using the Anchor Chest during Hard Show Solution and blocks solid-wood misclicks', async () => {

@@ -24,7 +24,6 @@ export interface HeroProps {
   lanternfishLightCount?: number;
   fishReachCue?: FishReachCueState | null;
   isPortalSucking?: boolean;
-  isExteriorWater?: boolean;
 }
 
 export const Hero = memo(function Hero({
@@ -48,8 +47,7 @@ export const Hero = memo(function Hero({
   isHeavy = false,
   lanternfishLightCount = 0,
   fishReachCue = null,
-  isPortalSucking = false,
-  isExteriorWater = false
+  isPortalSucking = false
 }: HeroProps) {
   const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
   const heroGlowOpacity = getLanternfishGlowOpacity(level, { x: playerVisualX, y: playerVisualY });
@@ -91,24 +89,19 @@ export const Hero = memo(function Hero({
         style={isHeavy && shouldBob && !isTransformed ? { animationDuration: '5.5s' } : undefined}
         className={`relative flex items-center justify-center ${isPortalSucking ? 'animate-hero-portal-suck' : shouldBob ? 'animate-bob' : ''}`}
       >
-        {/* Bioluminescent Lanternfish Halo centered on Hero so it bobs in lockstep */}
-        {lanternfishLightCount > 0 && level.mechanics.hasMurkyWater && !isDrowning && (
+        {/* Bioluminescent Lanternfish Halo (only on levels without wall-raycasted CaveVisibility) */}
+        {lanternfishLightCount > 0 && level.mechanics.hasMurkyWater && level.id !== 'shipwreck_v2' && !isDrowning && (
           <div
             data-testid="hero-lantern-glow"
             data-light-stacks={lanternfishLightCount}
             aria-hidden="true"
             className="absolute rounded-full border border-cyan-200/20 pointer-events-none transition-opacity duration-300 -z-10"
             style={{
-              width: isExteriorWater
-                ? `${16 + lanternfishLightCount * 6}cqw`
-                : `${24 + lanternfishLightCount * 12}cqw`,
-              height: isExteriorWater
-                ? `${16 + lanternfishLightCount * 6}cqw`
-                : `${24 + lanternfishLightCount * 12}cqw`,
-              opacity: isExteriorWater ? heroGlowOpacity * 0.45 : heroGlowOpacity,
-              background: isExteriorWater
-                ? 'radial-gradient(circle, rgba(165,243,252,0.52) 0%, rgba(34,211,238,0.22) 55%, rgba(34,211,238,0) 100%)'
-                : 'radial-gradient(circle, rgba(254,240,138,0.62) 0%, rgba(103,232,249,0.38) 50%, rgba(34,211,238,0.14) 78%, rgba(34,211,238,0) 100%)'
+              width: `${24 + lanternfishLightCount * 12}cqw`,
+              height: `${24 + lanternfishLightCount * 12}cqw`,
+              opacity: heroGlowOpacity,
+              background:
+                'radial-gradient(circle, rgba(254,240,138,0.62) 0%, rgba(103,232,249,0.38) 50%, rgba(34,211,238,0.14) 78%, rgba(34,211,238,0) 100%)'
             }}
           />
         )}
