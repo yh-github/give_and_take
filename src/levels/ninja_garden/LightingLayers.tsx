@@ -5,6 +5,17 @@ import { SWEEP_RADIUS, type BrazierLightPolygon } from './logic.ts';
 
 export const GARDEN_WORLD_H = Math.round(GARDEN_SCREENS * 100);
 
+export function isMobileGraphicsDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return false;
+  try {
+    if (window.matchMedia?.('(pointer: coarse)')?.matches) return true;
+    return typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && window.innerWidth <= 1024;
+  } catch {
+    return false;
+  }
+}
+
 let cachedGrainDataUrl: string | null = null;
 
 function getPrebakedVisualSnowUrl(): string {
@@ -329,13 +340,16 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
     return null;
   }
 
+  const mobileSafe = isMobileGraphicsDevice();
+
   return (
     <svg
       data-testid="ninja-scotopic-desaturate"
+      data-scotopic-mode={mobileSafe ? 'mobile-tint' : 'saturation'}
       viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
       preserveAspectRatio="none"
       className="absolute inset-0 w-full h-full pointer-events-none"
-      style={{ zIndex: 184, mixBlendMode: 'saturation' }}
+      style={mobileSafe ? { zIndex: 184 } : { zIndex: 184, mixBlendMode: 'saturation' }}
     >
       <defs>
         <radialGradient id="ng-sc-hero-cutout" cx="50%" cy="50%" r="50%">
@@ -403,14 +417,117 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
         y="0"
         width="100"
         height={GARDEN_WORLD_H}
-        fill="#808080"
-        fillOpacity={scotopicDesaturateOpacity}
+        fill={mobileSafe ? '#1b2232' : '#808080'}
+        fillOpacity={mobileSafe ? Number((scotopicDesaturateOpacity * 0.28).toFixed(2)) : scotopicDesaturateOpacity}
         mask="url(#ng-scotopic-mask)"
         style={{
           transition: lightningActive ? 'none' : 'fill-opacity 900ms ease-out'
         }}
       />
     </svg>
+  );
+});
+
+let cachedPhospheneTileUrl: string | null = null;
+
+function getPrebakedPhospheneTileUrl(): string {
+  if (cachedPhospheneTileUrl) return cachedPhospheneTileUrl;
+  if (typeof document !== 'undefined') {
+    try {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        const orbs: readonly [number, number, number, string, string][] = [
+          [56, 64, 54, 'rgba(99,102,241,0.16)', 'rgba(55,48,163,0.06)'],
+          [188, 108, 62, 'rgba(45,212,191,0.12)', 'rgba(56,189,248,0.05)'],
+          [116, 204, 58, 'rgba(79,70,229,0.14)', 'rgba(30,27,75,0.05)'],
+          [224, 218, 44, 'rgba(129,140,248,0.13)', 'rgba(49,46,129,0.04)']
+        ];
+        for (const [cx, cy, r, c0, c1] of orbs) {
+          for (const ox of [-size, 0, size]) {
+            for (const oy of [-size, 0, size]) {
+              const gx = cx + ox;
+              const gy = cy + oy;
+              if (gx + r < 0 || gx - r > size || gy + r < 0 || gy - r > size) continue;
+              const grad = ctx.createRadialGradient(gx, gy, r * 0.08, gx, gy, r);
+              grad.addColorStop(0, c0);
+              grad.addColorStop(0.55, c1);
+              grad.addColorStop(1, 'rgba(15,23,42,0)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(gx, gy, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        cachedPhospheneTileUrl = canvas.toDataURL('image/png');
+        return cachedPhospheneTileUrl;
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+  cachedPhospheneTileUrl =
+    'data:image/svg+xml;utf8,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">' +
+        '<defs>' +
+          '<radialGradient id="p1"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.16"/><stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/></radialGradient>' +
+          '<radialGradient id="p2"><stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.12"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
+        '</defs>' +
+        '<circle cx="68" cy="76" r="56" fill="url(#p1)"/>' +
+        '<circle cx="192" cy="184" r="62" fill="url(#p2)"/>' +
+      '</svg>'
+    );
+  return cachedPhospheneTileUrl;
+}
+
+/**
+ * Lightweight phosphene veil (`zIndex: 185`) using normal alpha compositing (zero `mix-blend-mode`
+ * readback and zero 30fps canvas uploads so mobile GPUs never flicker).
+ */
+export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer({
+  adaptRatio,
+  restorationProgress,
+  heroInLight,
+  lightningActive,
+  lightningIntensity = lightningActive ? 1 : 0,
+  mysticalAwakening = false
+}: {
+  adaptRatio: number;
+  restorationProgress: number;
+  heroInLight: boolean;
+  lightningActive: boolean;
+  lightningIntensity?: number;
+  mysticalAwakening?: boolean;
+}) {
+  const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
+  const { phospheneOpacity } = computeDarkAdaptationVisuals({
+    adaptRatio,
+    heroInLight,
+    restorationProgress,
+    lightningIntensity: lStrength,
+    mysticalAwakening
+  });
+  const phospheneUrl = getPrebakedPhospheneTileUrl();
+
+  return (
+    <div
+      data-testid="ninja-phosphene-layer"
+      data-opacity={phospheneOpacity.toFixed(2)}
+      className="absolute inset-0 pointer-events-none overflow-hidden"
+      style={{
+        zIndex: 185,
+        opacity: phospheneOpacity,
+        backgroundImage: `url("${phospheneUrl}")`,
+        backgroundRepeat: 'repeat',
+        backgroundSize: '256px 256px',
+        transition: lightningActive ? 'none' : 'opacity 1100ms ease-out'
+      }}
+    />
   );
 });
 

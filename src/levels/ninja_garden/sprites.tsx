@@ -895,22 +895,16 @@ export function LowCoverPropSVG({
     const waveDelaySec = computeGardenWindDelaySec(x, y);
     return (
       <div className="relative w-[12.2cqw] h-[11.2cqw]">
-        <img
-          src="./sprites/pond_reeds.png"
-          alt=""
-          className="absolute inset-0 w-full h-full object-contain select-none"
-          style={{ clipPath: 'inset(84% 0 0 0)' }}
-          draggable={false}
-        />
-        <div className="absolute inset-0" style={{ clipPath: 'inset(-35% -35% 14% -35%)' }}>
-          <div className="w-full h-full animate-garden-wind-sway" style={{ animationDelay: `${waveDelaySec}s` }}>
-            <img
-              src="./sprites/pond_reeds.png"
-              alt="Pond Reeds"
-              className="w-full h-full object-contain select-none"
-              draggable={false}
-            />
-          </div>
+        <div
+          className="w-full h-full animate-garden-wind-sway"
+          style={{ animationDelay: `${waveDelaySec}s`, transformOrigin: '50% 90%', backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+        >
+          <img
+            src="./sprites/pond_reeds.png"
+            alt="Pond Reeds"
+            className="w-full h-full object-contain select-none"
+            draggable={false}
+          />
         </div>
       </div>
     );
@@ -958,29 +952,23 @@ export function WindFoliageSVG({ foliage }: { foliage: WindFoliageSpec }) {
   }
 
   const swayClass = foliage.gusty ? 'animate-garden-gust-rustle' : 'animate-garden-wind-sway';
-  const split = asset.baseSplitPct ?? 84;
   return (
     <div style={{ transform: `scale(${scale})` }}>
-      <div className={`relative ${asset.boxCls}`}>
-        {/* Static anchored ground mound/stones */}
+      <div
+        className={`relative ${asset.boxCls} ${swayClass}`}
+        style={{
+          animationDelay: `${organicDelaySec}s`,
+          transformOrigin: '50% 90%',
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden'
+        }}
+      >
         <img
           src={asset.src}
-          alt=""
-          className="absolute inset-0 w-full h-full object-contain select-none"
-          style={{ clipPath: `inset(${split}% 0 0 0)` }}
+          alt={asset.alt}
+          className="w-full h-full object-contain select-none"
           draggable={false}
         />
-        {/* Swaying upper stems/plumes flexing from ground line */}
-        <div className="absolute inset-0" style={{ clipPath: `inset(-35% -35% ${100 - split - 2}% -35%)` }}>
-          <div className={`w-full h-full ${swayClass}`} style={{ animationDelay: `${organicDelaySec}s` }}>
-            <img
-              src={asset.src}
-              alt={asset.alt}
-              className="w-full h-full object-contain select-none"
-              draggable={false}
-            />
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -998,8 +986,18 @@ export function PropImage({
   if (prop.kind === 'sakura') {
     const bloomOpacity = mysticalAwakening ? 1 : Math.max(0, Math.min(1, restorationProgress * 1.15));
     const swayDelaySec = computeGardenWindDelaySec(prop.x, prop.y);
-    const renderTreeImages = () => (
-      <>
+    return (
+      <div
+        className="relative animate-garden-tree-sway"
+        style={{
+          width: `${prop.widthCqw}cqw`,
+          height: `${prop.heightCqw}cqw`,
+          animationDelay: `${swayDelaySec}s`,
+          transformOrigin: '50% 84%',
+          backfaceVisibility: 'hidden',
+          WebkitBackfaceVisibility: 'hidden'
+        }}
+      >
         <img
           src="./sprites/sakura_dormant.png"
           alt="Dormant Sakura"
@@ -1019,24 +1017,6 @@ export function PropImage({
             draggable={false}
           />
         )}
-      </>
-    );
-
-    return (
-      <div
-        className="relative"
-        style={{ width: `${prop.widthCqw}cqw`, height: `${prop.heightCqw}cqw` }}
-      >
-        {/* Anchored lower trunk & roots stay rooted on the ground */}
-        <div className="absolute inset-0" style={{ clipPath: 'inset(56% 0 0 0)' }}>
-          {renderTreeImages()}
-        </div>
-        {/* Upper branches & blossom canopy flex organically in the wind */}
-        <div className="absolute inset-0" style={{ clipPath: 'inset(-28% -28% 40% -28%)' }}>
-          <div className="w-full h-full animate-garden-tree-sway" style={{ animationDelay: `${swayDelaySec}s` }}>
-            {renderTreeImages()}
-          </div>
-        </div>
       </div>
     );
   }

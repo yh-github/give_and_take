@@ -42,9 +42,10 @@ import {
 } from './eyeOverlays.tsx';
 import {
   BuffaloWallowLayer,
-  GardenAtmosphereCanvas,
+  DriftingLeavesLayer,
   KoiPondLayer,
   LANTERN_HOLD_TOGGLE_MS,
+  RainSheetLayer,
   StaticSceneryPropsLayer,
   TempleGongLayer,
   ToroBraziersLayer,
@@ -64,6 +65,7 @@ import {
 } from './sprites.tsx';
 import {
   AtmosphericVeilSvg,
+  DriftingPhospheneLayer,
   GARDEN_WORLD_H,
   GroundShadowLayer,
   ScotopicDesaturateLayer
@@ -171,6 +173,7 @@ export interface NinjaGardenOverlayProps {
   onClickCritter: (critter: NinjaCritterState, e: MouseEvent) => void;
   onMoveToBrazier?: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
   onToggleBrazier: (brazier: GardenBrazierSpec, e: MouseEvent) => void;
+  onMoveToGong?: (e: MouseEvent) => void;
   onRingGong?: (e: MouseEvent) => void;
 }
 
@@ -212,6 +215,7 @@ export function NinjaGardenOverlay({
   onClickCritter,
   onMoveToBrazier,
   onToggleBrazier,
+  onMoveToGong,
   onRingGong
 }: NinjaGardenOverlayProps) {
   const [localTime, setLocalTime] = useState(0);
@@ -391,6 +395,7 @@ export function NinjaGardenOverlay({
         bellRippleActive={bellRippleActive}
         bellCoolingDown={bellCoolingDown}
         bellRippleAt={bellRippleAt}
+        onMoveToGong={onMoveToGong}
         onRingGong={onRingGong}
       />
 
@@ -1108,18 +1113,13 @@ export function NinjaGardenOverlay({
           brazierPolygons={brazierPolygons}
         />
 
-        <GardenAtmosphereCanvas
+        <DriftingPhospheneLayer
           adaptRatio={adaptRatio}
           restorationProgress={restorationProgress}
           heroInLight={heroInLight}
           lightningActive={lightningActive}
           lightningIntensity={effectiveLightningIntensity}
           mysticalAwakening={mysticalAwakening}
-          isRaining={isRaining}
-          isCutsceneRunning={isCutsceneRunning}
-          leafCount={leafCount}
-          sakuraProgress={sakuraProgress}
-          windIntensity={settings.windIntensity}
         />
 
         {mysticalAwakening && (
@@ -1152,6 +1152,22 @@ export function NinjaGardenOverlay({
             style={{ opacity: Number((0.28 * effectiveLightningIntensity).toFixed(2)) }}
           />
         )}
+
+        {isRaining && (
+          <div
+            data-testid="ninja-rain-wrapper"
+            className="absolute inset-0 transition-opacity duration-700 pointer-events-none"
+            style={{ opacity: isCutsceneRunning ? 0 : 1 }}
+          >
+            <RainSheetLayer />
+          </div>
+        )}
+
+        <DriftingLeavesLayer
+          leafCount={leafCount}
+          sakuraProgress={sakuraProgress}
+          windIntensity={settings.windIntensity}
+        />
       </div>
     </>
   );

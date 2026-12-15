@@ -80,11 +80,15 @@ import {
 } from '../src/levels/ninja_garden/logic.ts';
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
 import {
-  GardenAtmosphereCanvas,
+  DriftingLeavesLayer,
+  RainSheetLayer,
   ToroBraziersLayer
 } from '../src/levels/ninja_garden/SceneryLayers.tsx';
 import { createRNG } from '../src/logic/rng.ts';
-import { computeDarkAdaptationVisuals } from '../src/levels/ninja_garden/LightingLayers.tsx';
+import {
+  computeDarkAdaptationVisuals,
+  DriftingPhospheneLayer
+} from '../src/levels/ninja_garden/LightingLayers.tsx';
 import { resolveNinjaVisualPose } from '../src/levels/ninja_garden/pose.ts';
 import { NINJA_GARDEN_PRESETS, normalizeNinjaGardenSettings } from '../src/levels/ninja_garden/presets.ts';
 import {
@@ -1075,38 +1079,27 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     }
     expect(strokeCounts.size).toBeGreaterThanOrEqual(2);
 
-    const atmosphereHtml = renderToStaticMarkup(
-      React.createElement(GardenAtmosphereCanvas, {
+    const leavesHtml = renderToStaticMarkup(
+      React.createElement(DriftingLeavesLayer, { leafCount: 15, sakuraProgress: 0.2, windIntensity: 0.7 })
+    );
+    const leafMatches = leavesHtml.match(/data-testid="wind-leaf-\d+"/g) || [];
+    expect(leafMatches.length).toBeGreaterThanOrEqual(10);
+    expect(leafMatches.length).toBeLessThanOrEqual(14);
+
+    const rainHtml = renderToStaticMarkup(React.createElement(RainSheetLayer));
+    expect(rainHtml).toContain('data-testid="ninja-rain-layer"');
+    expect(rainHtml).toContain('animate-garden-rain-tile');
+
+    const phospheneHtml = renderToStaticMarkup(
+      React.createElement(DriftingPhospheneLayer, {
         adaptRatio: 0.5,
         restorationProgress: 0.2,
         heroInLight: false,
-        lightningActive: false,
-        isRaining: true,
-        leafCount: 15,
-        sakuraProgress: 0.2,
-        windIntensity: 0.7
+        lightningActive: false
       })
     );
-    expect(atmosphereHtml).toContain('data-testid="ninja-phosphene-layer"');
-    expect(atmosphereHtml).toContain('data-testid="ninja-rain-layer"');
-    expect(atmosphereHtml).toContain('data-testid="ninja-atmosphere-canvas"');
-    expect(atmosphereHtml).toContain('data-leaf-count="15"');
-    expect(atmosphereHtml).toContain('data-is-raining="true"');
-
-    const dryAtmosphereHtml = renderToStaticMarkup(
-      React.createElement(GardenAtmosphereCanvas, {
-        adaptRatio: 1,
-        restorationProgress: 0.8,
-        heroInLight: false,
-        lightningActive: false,
-        isRaining: false,
-        leafCount: 18,
-        sakuraProgress: 0.8,
-        windIntensity: 1
-      })
-    );
-    expect(dryAtmosphereHtml).not.toContain('data-testid="ninja-rain-layer"');
-    expect(dryAtmosphereHtml).toContain('data-leaf-count="18"');
+    expect(phospheneHtml).toContain('data-testid="ninja-phosphene-layer"');
+    expect(phospheneHtml).not.toContain('mix-blend-mode');
 
     const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     const litPolys = computeBrazierLightPolygons(['toro_pavilion'], segments, GARDEN_SCREENS);
@@ -1116,14 +1109,31 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
         brazierPolygons: litPolys,
         obstacleSegments: segments,
         lightningActive: false,
+        heroPos: { x: 14, y: 90.7 },
         spookedSpotId: null,
         spookReason: null,
         onToggleBrazier: () => {}
       })
     );
-    // Unlit Tōrōs with unobstructed line-of-sight from toro_pavilion reflect amber light above the veil
+    // Unlit Tōrōs with unobstructed line-of-sight reflect below Hero's Z (`186 < 194`)
     expect(toroHtml).toContain('data-testid="toro-reflection-glint-');
+    expect(toroHtml).toContain('z-index:186');
     expect(toroHtml).not.toContain('data-testid="toro-reflection-glint-toro_pavilion"');
+
+    // When Hero is right next to an unlit Tōrō, its reflection glint hides so it never draws over Hero
+    const nearEastToroHtml = renderToStaticMarkup(
+      React.createElement(ToroBraziersLayer, {
+        litBraziers: ['toro_pavilion'],
+        brazierPolygons: litPolys,
+        obstacleSegments: segments,
+        lightningActive: false,
+        heroPos: { x: 77, y: 76.6 },
+        spookedSpotId: null,
+        spookReason: null,
+        onToggleBrazier: () => {}
+      })
+    );
+    expect(nearEastToroHtml).not.toContain('data-testid="toro-reflection-glint-toro_gate_east"');
 
     const darkToroHtml = renderToStaticMarkup(
       React.createElement(ToroBraziersLayer, {

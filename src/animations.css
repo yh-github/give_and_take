@@ -107,8 +107,8 @@
 
 /* === Map Transitions === */
 @keyframes mapAppear {
-  0% { opacity: 0; filter: blur(4px); }
-  100% { opacity: 1; filter: blur(0); }
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 .animate-map-appear { animation: mapAppear 0.5s ease-out forwards; }
 
@@ -946,6 +946,45 @@
   animation: gardenPortalCorePulse 2.4s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 6s;
+  }
+}
+
+@keyframes gardenRainTile {
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-68px, 311px, 0); }
+}
+.animate-garden-rain-tile {
+  backface-visibility: hidden;
+  animation: gardenRainTile 1.05s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 2.5s;
+  }
+}
+
+@keyframes gardenLeafDrift {
+  0% { transform: translate3d(106cqw, -2cqw, 0) rotate(24deg); }
+  36% { transform: translate3d(68cqw, 7cqw, 0) rotate(-95deg); }
+  68% { transform: translate3d(30cqw, 14cqw, 0) rotate(-220deg); }
+  100% { transform: translate3d(-12cqw, 24cqw, 0) rotate(-335deg); }
+}
+.animate-garden-leaf-drift {
+  backface-visibility: hidden;
+  animation: gardenLeafDrift 11s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+
+@keyframes gardenWindStreak {
+  0% { transform: translate3d(108cqw, 0cqw, 0) rotate(-9deg) scaleX(0.8); }
+  55% { transform: translate3d(26cqw, 9cqw, 0) rotate(-9deg) scaleX(1.15); }
+  100% { transform: translate3d(-26cqw, 16cqw, 0) rotate(-9deg) scaleX(0.85); }
+}
+.animate-garden-wind-streak {
+  backface-visibility: hidden;
+  animation: gardenWindStreak 6.5s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
   }
 }
 

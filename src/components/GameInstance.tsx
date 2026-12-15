@@ -4689,13 +4689,24 @@ export function GameInstance({
     }
   };
 
-  const handleRingGardenGong = () => {
-    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || ninjaBellCoolingDown) return;
+  const walkToGardenGong = (onArrive?: () => void) => {
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const approachPt = { x: TEMPLE_GONG_POS.x + (lastPos.x < TEMPLE_GONG_POS.x ? -5 : 5), y: TEMPLE_GONG_POS.y + 3, depth: 3, zone: 1 };
     walkNinjaGardenNonBlocking(lastPos, approachPt, 1, (arrivedPt) => {
       updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
+      onArrive?.();
+    });
+  };
+
+  const handleMoveToGardenGong = () => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || Boolean(ninjaSurrenderOffer)) return;
+    walkToGardenGong();
+  };
+
+  const handleRingGardenGong = () => {
+    if (level.id !== 'ninja_garden' || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || ninjaBellCoolingDown) return;
+    walkToGardenGong(() => {
       const now = Date.now();
       setNinjaBellRippleAt(now);
       setNinjaBellCoolingDown(true);
@@ -6232,6 +6243,7 @@ export function GameInstance({
     onClickCritter: handleClickGardenCritter,
     onMoveToBrazier: handleMoveToGardenBrazier,
     onToggleBrazier: handleToggleGardenBrazier,
+    onMoveToGong: handleMoveToGardenGong,
     onRingGong: handleRingGardenGong
   });
   ninjaHandlersRef.current = {
@@ -6240,6 +6252,7 @@ export function GameInstance({
     onClickCritter: handleClickGardenCritter,
     onMoveToBrazier: handleMoveToGardenBrazier,
     onToggleBrazier: handleToggleGardenBrazier,
+    onMoveToGong: handleMoveToGardenGong,
     onRingGong: handleRingGardenGong
   };
   const stableCatchNinja = useCallback((n: PuzzleEntity, s: HidingSpotSpec, e: MouseEvent) => ninjaHandlersRef.current.onCatchNinja(n, s, e), []);
@@ -6247,6 +6260,7 @@ export function GameInstance({
   const stableClickCritter = useCallback((c: NinjaCritterState, e: MouseEvent) => ninjaHandlersRef.current.onClickCritter(c, e), []);
   const stableMoveToBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onMoveToBrazier(b, e), []);
   const stableToggleBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onToggleBrazier(b, e), []);
+  const stableMoveToGong = useCallback(() => ninjaHandlersRef.current.onMoveToGong(), []);
   const stableRingGong = useCallback(() => ninjaHandlersRef.current.onRingGong(), []);
   const ninjaHeroTransitionEasing = isMidMultiWaypoint
     ? 'linear'
@@ -6294,6 +6308,7 @@ export function GameInstance({
       onClickCritter: stableClickCritter,
       onMoveToBrazier: stableMoveToBrazier,
       onToggleBrazier: stableToggleBrazier,
+      onMoveToGong: stableMoveToGong,
       onRingGong: stableRingGong
     };
   }, [
@@ -6389,7 +6404,7 @@ export function GameInstance({
   const displayPlayerPos = tempPlayerPos || playerPos;
   const playerScale = heroEnteredShip ? 'scale-50 opacity-0' : 'scale-100';
   const playerFilter = '';
-  const playerZ = level.id === 'ninja_garden' ? gardenYToZ(displayPlayerPos.y) + 2 : 35;
+  const playerZ = level.id === 'ninja_garden' ? 194 : 35;
 
   const totalMapWidth = screensX > 1 ? `${screensX * 100}%` : '100%';
   const totalMapHeight = (level.mechanics.isVertical || useIsotropic) ? `${screens * 100}%` : '100%';

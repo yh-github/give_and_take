@@ -259,15 +259,32 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     // Option 7A: even when scotopic, buffalo eyes stay dark when zero lanterns are lit!
     expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
 
-    // Ringing the physical Temple Gong walks to the gong first, then triggers soundwave ripple (`ninja-bell-ripple`) and smoke scatter
+    // Hero renders above Tōrō reflection glints (`194 > 186`) so glints never draw on top of Hero
+    const heroZ = Number(screen.getByTestId('hero-bob-wrapper').parentElement?.style.zIndex || '0');
+    expect(heroZ).toBe(194);
+
+    // Quick-clicking the Temple Gong walks to the gong WITHOUT ringing it; holding >= 420ms rings on arrival
     const gongBtn = screen.getByTestId('garden-temple-gong');
     await act(async () => {
-      fireEvent.click(gongBtn);
+      fireEvent.pointerDown(gongBtn, { button: 0, pointerType: 'mouse' });
       vi.advanceTimersByTime(100);
+      fireEvent.pointerUp(gongBtn, { button: 0, pointerType: 'mouse' });
     });
-    expect(screen.queryByTestId('ninja-bell-ripple')).toBeNull();
+    expect(screen.queryByTestId('gong-hold-hint')).toBeTruthy();
     await act(async () => {
       vi.advanceTimersByTime(1600);
+    });
+    expect(screen.queryByTestId('ninja-bell-ripple')).toBeNull();
+
+    await act(async () => {
+      fireEvent.pointerDown(gongBtn, { button: 0, pointerType: 'mouse' });
+      vi.advanceTimersByTime(90);
+    });
+    expect(screen.getByTestId('gong-hold-ring')).toBeTruthy();
+    await act(async () => {
+      vi.advanceTimersByTime(420);
+      fireEvent.pointerUp(gongBtn, { button: 0, pointerType: 'mouse' });
+      vi.advanceTimersByTime(100);
     });
     expect(screen.getByTestId('ninja-bell-ripple')).toBeTruthy();
     expect(container.querySelector('[data-testid^="vanish-ghost-"]')).toBeTruthy();
