@@ -140,22 +140,19 @@ export const UPRIGHT_HULL_WALL_POLYLINES_PCT: readonly (readonly Point2D[])[] = 
   ]
 ];
 
-// Thick wooden outer hull shell polygons (leaving stern, upper gunport & lower keel breaches wide open)
+// Thick wooden outer hull shell polygons (snug ~12-14 unit timber band keeping breaches & exterior ocean channels wide open)
 export const SHIPWRECK_V2_HULL_SHELL_POLYGONS_PCT: readonly (readonly Point2D[])[] = [
-  // 1. Aft upper hull & stern gallery castle
+  // 1. Aft upper hull plank band
   [
     { x: 20.5, y: 56.0 },
     { x: 24.5, y: 52.0 },
     { x: 24.5, y: 44.5 },
     UPPER_BREACH_LEFT_PCT,
-    { x: 37.2, y: 36.2 },
-    { x: 25.5, y: 35.0 },
-    { x: 17.0, y: 27.0 },
-    { x: 6.5, y: 31.5 },
-    { x: 10.5, y: 49.5 },
-    { x: 17.5, y: 55.5 }
+    { x: 37.8, y: 39.2 },
+    { x: 23.0, y: 39.5 },
+    { x: 18.5, y: 51.0 }
   ],
-  // 2. Forward upper hull, bow figurehead & forward lower keel
+  // 2. Forward upper hull, bow & forward lower keel plank band
   [
     UPPER_BREACH_RIGHT_PCT,
     { x: 59.5, y: 43.5 },
@@ -166,23 +163,23 @@ export const SHIPWRECK_V2_HULL_SHELL_POLYGONS_PCT: readonly (readonly Point2D[])
     { x: 66.0, y: 76.8 },
     { x: 48.0, y: 76.8 },
     LOWER_BREACH_RIGHT_PCT,
-    { x: 48.0, y: 86.2 },
-    { x: 67.0, y: 86.2 },
-    { x: 77.5, y: 80.5 },
-    { x: 84.0, y: 67.5 },
-    { x: 86.5, y: 44.5 },
-    { x: 76.0, y: 32.0 },
-    { x: 61.5, y: 35.0 },
-    { x: 47.5, y: 36.8 }
+    { x: 47.5, y: 81.4 },
+    { x: 66.5, y: 80.6 },
+    { x: 75.5, y: 76.5 },
+    { x: 79.2, y: 65.5 },
+    { x: 79.5, y: 48.0 },
+    { x: 74.2, y: 38.2 },
+    { x: 60.0, y: 39.0 },
+    { x: 47.0, y: 39.2 }
   ],
-  // 3. Aft lower keel & rudder timber
+  // 3. Aft lower keel plank band
   [
     LOWER_BREACH_LEFT_PCT,
     { x: 25.5, y: 76.5 },
     { x: 21.5, y: 71.0 },
-    { x: 17.8, y: 74.2 },
-    { x: 17.8, y: 89.2 },
-    { x: 36.5, y: 86.8 }
+    { x: 19.5, y: 74.5 },
+    { x: 23.2, y: 81.5 },
+    { x: 37.5, y: 81.5 }
   ]
 ];
 

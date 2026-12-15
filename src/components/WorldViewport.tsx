@@ -650,8 +650,13 @@ export function WorldViewport({
     level.id === 'shipwreck_v2' && !debugMode
       ? [
           {
-            points: AIR_POCKET_POLYGON_V2.map((p) => `${p.x},${p.y}`).join(' '),
-            fill: 'black'
+            radial: {
+              cx: 184,
+              cy: 147,
+              r: 36,
+              innerOpacity: 0.94,
+              midOpacity: 0.58
+            }
           },
           {
             points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),

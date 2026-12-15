@@ -392,7 +392,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     const viewport = container.querySelector('[style*="276%"]');
     expect(viewport).not.toBeNull();
     viewport.getBoundingClientRect = () => ({ left: 0, top: 0, width: 276, height: 450, right: 276, bottom: 450 });
-    const hullWoodPt = shipPctToWorld(56.0, 39.5);
+    const hullWoodPt = shipPctToWorld(56.0, 41.2);
     await act(async () => {
       fireEvent.click(viewport, { clientX: hullWoodPt.x, clientY: hullWoodPt.y });
     });

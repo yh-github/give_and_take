@@ -121,8 +121,7 @@ import {
   UPPER_BREACH_WORLD,
   isInShipwreckV2AirPocket,
   isInsideShipwreckV2Hull,
-  isInsideShipwreckV2HullShell,
-  minDistToShipwreckV2HullShell
+  isInsideShipwreckV2HullShell
 } from '../levels/shipwreck_v2/geometry.ts';
 import { createShuffleBag } from '../logic/rng.ts';
 import { CAVE_WALL_VERTICES } from '../levels/underground/components.tsx';
@@ -4720,19 +4719,6 @@ export function GameInstance({
           );
           if (!inCurrentLight && !inExploredFog && !nearAndClear) {
             isValidClick = false;
-          }
-        } else {
-          // Reject accidental clicks grazing the outer hull wall when inside unless targeting a breach threshold
-          const curPos = pathHistory[pathHistory.length - 1];
-          if (curPos && isInsideShipwreckV2Hull(curPos.x, curPos.y)) {
-            const nearHullShell = minDistToShipwreckV2HullShell(targetX, targetY) < 8;
-            const inBreachCorridor =
-              Math.hypot(targetX - UPPER_BREACH_WORLD.x, targetY - UPPER_BREACH_WORLD.y) <= 18 ||
-              Math.hypot(targetX - LOWER_BREACH_WORLD.x, targetY - LOWER_BREACH_WORLD.y) <= 18 ||
-              targetY >= 342;
-            if (nearHullShell && !inBreachCorridor) {
-              isValidClick = false;
-            }
           }
         }
       }

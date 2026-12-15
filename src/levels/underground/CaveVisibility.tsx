@@ -16,7 +16,17 @@ export interface CaveVisibilityProps {
   bottomExtensionUnits?: number;
   lighting?: Partial<LightingSettings>;
   hullDarknessPolygon?: string | null;
-  alwaysLitPolygons?: ReadonlyArray<{ points: string; fill: string }>;
+  alwaysLitPolygons?: ReadonlyArray<{
+    points?: string;
+    fill?: string;
+    radial?: {
+      cx: number;
+      cy: number;
+      r: number;
+      innerOpacity?: number;
+      midOpacity?: number;
+    };
+  }>;
 }
 
 const CaveVisibility = React.memo(({
@@ -107,6 +117,23 @@ const CaveVisibility = React.memo(({
           </clipPath>
         )}
 
+        {alwaysLitPolygons.map((poly, idx) => (
+          poly.radial ? (
+            <radialGradient
+              key={`always-lit-grad-${idx}`}
+              id={`alwaysLitRadial_${idx}`}
+              cx={poly.radial.cx}
+              cy={poly.radial.cy * effectiveYScale}
+              gradientUnits="userSpaceOnUse"
+              r={poly.radial.r}
+            >
+              <stop offset="0%" stopColor="black" stopOpacity={poly.radial.innerOpacity ?? 0.92} />
+              <stop offset="55%" stopColor="black" stopOpacity={poly.radial.midOpacity ?? 0.56} />
+              <stop offset="100%" stopColor="black" stopOpacity="0" />
+            </radialGradient>
+          ) : null
+        ))}
+
         <mask id="caveMask">
           {hullDarknessPolygon ? (
             <>
@@ -115,11 +142,22 @@ const CaveVisibility = React.memo(({
               {/* Flooded ship hull interior: murky darkness */}
               <polygon points={hullDarknessPolygon} fill="white" />
               {alwaysLitPolygons.map((poly, idx) => (
-                <polygon
-                  key={`always-lit-${idx}`}
-                  points={poly.points}
-                  fill={poly.fill}
-                />
+                poly.radial ? (
+                  <g key={`always-lit-${idx}`} clipPath="url(#hullExploredClip)">
+                    <circle
+                      cx={poly.radial.cx}
+                      cy={poly.radial.cy * effectiveYScale}
+                      r={poly.radial.r}
+                      fill={`url(#alwaysLitRadial_${idx})`}
+                    />
+                  </g>
+                ) : poly.points ? (
+                  <polygon
+                    key={`always-lit-${idx}`}
+                    points={poly.points}
+                    fill={poly.fill || 'black'}
+                  />
+                ) : null
               ))}
             </>
           ) : (

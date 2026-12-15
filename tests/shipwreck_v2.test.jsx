@@ -88,8 +88,8 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(32);
 
       // Thick solid wooden hull shells block non-breach plank clicks while breaches and exterior water remain clear
-      const hullUpperWood = shipPctToWorld(56.0, 39.5);
-      const hullLowerWood = shipPctToWorld(56.0, 81.5);
+      const hullUpperWood = shipPctToWorld(56.0, 41.2);
+      const hullLowerWood = shipPctToWorld(56.0, 79.2);
       expect(isInsideShipwreckV2HullShell(hullUpperWood.x, hullUpperWood.y)).toBe(true);
       expect(isInsideShipwreckV2HullShell(hullLowerWood.x, hullLowerWood.y)).toBe(true);
       expect(isInsideShipwreckV2HullShell(startPt.x, startPt.y)).toBe(false);
@@ -124,6 +124,10 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       expect(obsPolys.length).toBe(3);
       expect(findGlobalPath(gunDeckPt, mastReefPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
       expect(findGlobalPath(mastReefPt, farLeftCanyonPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
+      // Full left exterior canyon route from Anchor to farLeftCanyonPt & Mast stays open outside hull
+      const leftExtPath = findGlobalPath(startPt, farLeftCanyonPt, mermanSegs, bounds, obsPolys, 2.5, navOpts);
+      expect(leftExtPath.length).toBeGreaterThan(0);
+      expect(leftExtPath.every((pt) => !isInsideShipwreckV2Hull(pt.x, pt.y))).toBe(true);
       expect(findGlobalPath(cargoHoldPt, keelSpillPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
       expect(findGlobalPath(keelSpillPt, farRightCanyonPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
       expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_CHEST_POS.x, SHIPWRECK_V2_CHEST_POS.y)).toBe(true);
@@ -247,6 +251,7 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
     expect(screen.getByTestId('strongroom-corner-water')).toBeDefined();
+    expect(screen.getByTestId('strongroom-cabin-lantern')).toBeDefined();
     expect(screen.queryByTestId('air-pocket-chest-shelf')).toBeNull();
     expect(screen.queryByTestId('air-pocket-dry-lantern')).toBeNull();
     expect(screen.getByTestId('sw2-exterior-reefs')).toBeDefined();
@@ -296,6 +301,25 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     const clippedMaskGroup = litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#torchMaskGrad)"]');
     expect(clippedMaskGroup).not.toBeNull();
     expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
+
+    cleanup();
+    // Radial air-pocket glow in CaveVisibility softly illuminates without sharp polygon edges
+    render(
+      <CaveVisibility
+        heroPos={shipPctToWorld(42, 55)}
+        polygon={null}
+        worldWidth={SW2_WORLD_WIDTH}
+        worldHeight={SW2_WORLD_HEIGHT}
+        yScale={1}
+        gameTime={0}
+        lighting={{ radius: 0, darknessColor: '#020817', darknessOpacity: 0.86, ambientOpacity: 0 }}
+        hullDarknessPolygon={hullPolyStr}
+        alwaysLitPolygons={[{ radial: { cx: 184, cy: 147, r: 36, innerOpacity: 0.94, midOpacity: 0.58 } }]}
+      />
+    );
+    const radialSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
+    expect(radialSvg.querySelector('defs radialGradient#alwaysLitRadial_0')).not.toBeNull();
+    expect(radialSvg.querySelector('mask#caveMask circle[fill="url(#alwaysLitRadial_0)"]')).not.toBeNull();
   });
 
   it('keeps Captain Chest locked and progresses across 3 clicks until open, then reveals treasure hoard', () => {
