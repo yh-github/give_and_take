@@ -99,15 +99,17 @@ export const EYE_ANCHORS: Readonly<Record<string, SpriteEyeAnchorSpec>> = {
     nativeWidth: 231,
     nativeHeight: 184,
     eyes: [
-      { cx: 0.6656, cy: 0.1624, rx: 0.064, ry: 0.072, tiltDeg: -5, depth: 'near' }
+      { cx: 0.6667, cy: 0.1621, rx: 0.064, ry: 0.072, tiltDeg: -5, depth: 'near' },
+      { cx: 0.8458, cy: 0.1086, rx: 0.044, ry: 0.056, tiltDeg: -6, depth: 'far' }
     ]
   },
   'water_buffalo.png': {
     spriteFile: 'water_buffalo.png',
-    nativeWidth: 417,
-    nativeHeight: 313,
+    nativeWidth: 420,
+    nativeHeight: 302,
     eyes: [
-      { cx: 0.7052, cy: 0.3976, rx: 0.032, ry: 0.013, tiltDeg: 14, depth: 'near' }
+      { cx: 0.7065, cy: 0.3882, rx: 0.029, ry: 0.025, tiltDeg: 10, depth: 'near' },
+      { cx: 0.8565, cy: 0.3966, rx: 0.024, ry: 0.028, tiltDeg: -8, depth: 'far' }
     ]
   }
 };

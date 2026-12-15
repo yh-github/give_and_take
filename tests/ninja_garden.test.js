@@ -670,7 +670,7 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       const { w, h, pixels } = decodePngRGBA(fullPath);
       expect(w, `${fileName} width`).toBe(spec.nativeWidth);
       expect(h, `${fileName} height`).toBe(spec.nativeHeight);
-      expect(spec.eyes.length, `${fileName} eyes`).toBeGreaterThan(0);
+      expect(spec.eyes.length, `${fileName} must have 2 eyes to match ninjas`).toBe(2);
 
       const box = SPRITE_BOXES[fileName];
       const contain = projectContainRect(w, h, box.w, box.h);
