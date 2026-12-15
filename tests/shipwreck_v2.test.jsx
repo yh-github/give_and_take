@@ -361,6 +361,30 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(radialSvg.querySelector('mask#caveMask circle[fill="url(#alwaysLitRadial_0)"]')).not.toBeNull();
     expect(radialSvg.querySelector('polygon[fill="url(#extraAmbientGrad_0)"]')).not.toBeNull();
     expect(radialSvg.querySelector('polygon[fill="url(#torchAmbientGrad)"]')).toBeNull();
+
+    cleanup();
+    render(
+      <Hero
+        playerVisualX={40}
+        playerVisualY={75}
+        playerRotation={0}
+        playerScale=""
+        playerFilter=""
+        playerZ={160}
+        playerTransition=""
+        isTransformed={true}
+        isSubmerged={true}
+        isDrowning={false}
+        heroFace="🧜‍♂️"
+        level={sw2}
+        isAnimatingLoot={false}
+        lanternfishLightCount={1}
+      />
+    );
+    const sw2HeroGlow = screen.getByTestId('hero-lantern-glow');
+    expect(sw2HeroGlow.className).not.toContain('border');
+    expect(sw2HeroGlow.className).not.toContain('rounded-full');
+    expect(sw2HeroGlow.style.background).toContain('ellipse');
   });
 
   it('keeps Captain Chest locked and progresses across 3 clicks until open, then reveals treasure hoard', () => {

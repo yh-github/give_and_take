@@ -632,7 +632,7 @@ export function WorldViewport({
           darknessColor: '#020817',
           darknessOpacity: 0.86,
           ambientColor: '#22d3ee',
-          ambientOpacity: lanternfishLightCount > 0 ? 0.10 : 0,
+          ambientOpacity: lanternfishLightCount > 0 ? 0.14 : 0,
           flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
         }
       : lightingSettings;

@@ -50,6 +50,7 @@ export const Hero = memo(function Hero({
   isPortalSucking = false
 }: HeroProps) {
   const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
+  const isShipwreckV2 = level.id === 'shipwreck_v2';
   const heroGlowOpacity = getLanternfishGlowOpacity(level, { x: playerVisualX, y: playerVisualY });
   const shouldBob = Boolean(level.mechanics.heroBobs && !isDrowning && (!isShipwreck || isSubmerged));
 
@@ -89,19 +90,24 @@ export const Hero = memo(function Hero({
         style={isHeavy && shouldBob && !isTransformed ? { animationDuration: '5.5s' } : undefined}
         className={`relative flex items-center justify-center ${isPortalSucking ? 'animate-hero-portal-suck' : shouldBob ? 'animate-bob' : ''}`}
       >
-        {/* Bioluminescent Lanternfish Halo (only on levels without wall-raycasted CaveVisibility) */}
-        {lanternfishLightCount > 0 && level.mechanics.hasMurkyWater && level.id !== 'shipwreck_v2' && !isDrowning && (
+        {/* Soft organic Bioluminescent Lanternfish Glow (no drawn circle border) */}
+        {lanternfishLightCount > 0 && level.mechanics.hasMurkyWater && !isDrowning && (
           <div
             data-testid="hero-lantern-glow"
             data-light-stacks={lanternfishLightCount}
             aria-hidden="true"
-            className="absolute rounded-full border border-cyan-200/20 pointer-events-none transition-opacity duration-300 -z-10"
+            className={`absolute pointer-events-none transition-opacity duration-300 -z-10 ${isShipwreckV2 ? 'animate-pulse' : ''}`}
             style={{
-              width: `${24 + lanternfishLightCount * 12}cqw`,
-              height: `${24 + lanternfishLightCount * 12}cqw`,
+              width: isShipwreckV2
+                ? `${18 + Math.min(2, lanternfishLightCount) * 4}cqw`
+                : `${24 + lanternfishLightCount * 12}cqw`,
+              height: isShipwreckV2
+                ? `${18 + Math.min(2, lanternfishLightCount) * 4}cqw`
+                : `${24 + lanternfishLightCount * 12}cqw`,
               opacity: heroGlowOpacity,
-              background:
-                'radial-gradient(circle, rgba(254,240,138,0.62) 0%, rgba(103,232,249,0.38) 50%, rgba(34,211,238,0.14) 78%, rgba(34,211,238,0) 100%)'
+              background: isShipwreckV2
+                ? 'radial-gradient(ellipse 68% 58% at 46% 48%, rgba(254,240,138,0.58) 0%, rgba(103,232,249,0.32) 34%, rgba(34,211,238,0.09) 56%, rgba(34,211,238,0) 72%), radial-gradient(ellipse 56% 68% at 54% 52%, rgba(125,211,252,0.30) 0%, rgba(34,211,238,0.10) 42%, rgba(34,211,238,0) 70%)'
+                : 'radial-gradient(circle, rgba(254,240,138,0.60) 0%, rgba(103,232,249,0.34) 44%, rgba(34,211,238,0.10) 66%, rgba(34,211,238,0) 82%)'
             }}
           />
         )}
@@ -124,15 +130,19 @@ export const Hero = memo(function Hero({
           className={`text-white w-[10cqw] h-[10cqw] rounded-full flex items-center justify-center shadow-[0_1cqw_2cqw_rgba(0,0,0,0.8)] text-[6cqw] relative z-10 ${
             isDrowning
               ? 'bg-indigo-950 border-2 border-rose-400 shadow-[0_0_24px_rgba(244,63,94,0.95)] animate-drown-limp'
-              : isTransformed 
-                ? (level.id === 'shipwreck_v2' && lanternfishLightCount === 0
-                    ? 'bg-cyan-500 border-2 border-cyan-200'
-                    : 'bg-cyan-400 border-2 border-cyan-100 shadow-[0_0_15px_rgba(34,211,238,0.8)]')
-                : isSubmerged 
-                  ? `bg-teal-700 border-2 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.9)] ${isHeavy ? 'ring-2 ring-amber-400/90' : ''}` 
-                  : level.mechanics.hasAir 
-                    ? `bg-amber-600 border-2 border-amber-200 ${isHeavy ? 'ring-2 ring-amber-400/90' : ''}` 
-                    : 'bg-blue-600 border-2 border-white'
+              : isShipwreckV2 && lanternfishLightCount > 0
+                ? (isTransformed
+                    ? 'bg-cyan-400 border-2 border-cyan-100 shadow-[0_0_18px_rgba(103,232,249,0.95),0_0_8px_rgba(254,240,138,0.65)]'
+                    : `bg-teal-700 border-2 border-cyan-200 shadow-[0_0_18px_rgba(103,232,249,0.95),0_0_8px_rgba(254,240,138,0.65)] ${isHeavy ? 'ring-2 ring-amber-400/90' : ''}`)
+                : isTransformed 
+                  ? (isShipwreckV2 && lanternfishLightCount === 0
+                      ? 'bg-cyan-500 border-2 border-cyan-200'
+                      : 'bg-cyan-400 border-2 border-cyan-100 shadow-[0_0_15px_rgba(34,211,238,0.8)]')
+                  : isSubmerged 
+                    ? `bg-teal-700 border-2 border-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.9)] ${isHeavy ? 'ring-2 ring-amber-400/90' : ''}` 
+                    : level.mechanics.hasAir 
+                      ? `bg-amber-600 border-2 border-amber-200 ${isHeavy ? 'ring-2 ring-amber-400/90' : ''}` 
+                      : 'bg-blue-600 border-2 border-white'
           }`}
         >
           {heroFace}

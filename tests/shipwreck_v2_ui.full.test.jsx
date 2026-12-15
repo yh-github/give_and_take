@@ -207,8 +207,10 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
         setLang={() => {}}
       />
     );
-    // Ship Wreck v2 relies purely on wall-respecting raycasted CaveVisibility (no un-raycasted hero-lantern-glow bubble)
-    expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
+    // Hero carrying a lanternfish emits an organic, borderless glow alongside wall-raycasted CaveVisibility
+    const litHeroGlow = screen.getByTestId('hero-lantern-glow');
+    expect(litHeroGlow.className).not.toContain('border');
+    expect(litHeroGlow.className).not.toContain('rounded-full');
     const litDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(litDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
 
@@ -357,7 +359,9 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
         vi.advanceTimersByTime(350);
       });
     }
-    expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
+    const demoHeroGlow = screen.getByTestId('hero-lantern-glow');
+    expect(demoHeroGlow.className).not.toContain('border');
+    expect(demoHeroGlow.className).not.toContain('rounded-full');
     const demoDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(demoDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
   });

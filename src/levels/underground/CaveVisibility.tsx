@@ -108,8 +108,9 @@ const CaveVisibility = React.memo(({
         </radialGradient>
 
         <radialGradient id="torchAmbientGrad" cx={heroPos.x} cy={scaledHeroY} gradientUnits="userSpaceOnUse" r={currentRadius}>
-          <stop offset="0%" stopColor={ambientColor} stopOpacity={ambientOpacity} />
-          <stop offset="52%" stopColor={ambientColor} stopOpacity={ambientOpacity * 0.45} />
+          <stop offset="0%" stopColor={ambientColor} stopOpacity={Math.min(0.42, ambientOpacity * 1.65)} />
+          <stop offset="30%" stopColor={ambientColor} stopOpacity={ambientOpacity * 0.85} />
+          <stop offset="62%" stopColor={ambientColor} stopOpacity={ambientOpacity * 0.28} />
           <stop offset="100%" stopColor={ambientColor} stopOpacity="0" />
         </radialGradient>
 
@@ -254,17 +255,19 @@ const CaveVisibility = React.memo(({
 
       {/* Diffused radial ambient tint inside lit braziers, ghost, and hero torch */}
       {(ambientOpacity > 0 || extraPaths.some((src) => Boolean(src.ambientColor))) && (
-        <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
-          {extraPaths.map((src, idx) => (
-            src.pointsString && (ambientOpacity > 0 || Boolean(src.ambientColor)) ? (
-              <polygon
-                key={`extra-glow-${src.id}-${idx}`}
-                points={src.pointsString}
-                fill={`url(#extraAmbientGrad_${idx})`}
-                filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
-              />
-            ) : null
-          ))}
+        <>
+          <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
+            {extraPaths.map((src, idx) => (
+              src.pointsString && (ambientOpacity > 0 || Boolean(src.ambientColor)) ? (
+                <polygon
+                  key={`extra-glow-${src.id}-${idx}`}
+                  points={src.pointsString}
+                  fill={`url(#extraAmbientGrad_${idx})`}
+                  filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
+                />
+              ) : null
+            ))}
+          </g>
           {ambientOpacity > 0 && pointsString && currentRadius > 0 && (
             <polygon
               points={pointsString}
@@ -272,7 +275,7 @@ const CaveVisibility = React.memo(({
               filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
             />
           )}
-        </g>
+        </>
       )}
     </svg>
   );
