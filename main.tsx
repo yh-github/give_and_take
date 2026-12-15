@@ -4,16 +4,15 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './index.tsx';
 import './index.css';
 import './src/animations.css';
-import { attachPwaRegistration, markPwaUpdating } from './src/logic/pwaUpdates.ts';
+import { attachPwaRegistration, triggerAppUpdateReload } from './src/logic/pwaUpdates.ts';
 
 registerSW({
   immediate: true,
   onRegisteredSW(swUrl, registration) {
-    attachPwaRegistration(registration, swUrl);
+    attachPwaRegistration(registration, swUrl, { checkImmediately: true });
   },
   onNeedReload() {
-    markPwaUpdating();
-    window.location.reload();
+    triggerAppUpdateReload();
   }
 });
 

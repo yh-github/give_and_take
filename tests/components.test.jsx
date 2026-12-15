@@ -16,18 +16,21 @@ import {
   attachPwaRegistration,
   checkForAppUpdate,
   getPwaUpdateState,
-  resetPwaUpdateMonitorForTests
+  resetPwaUpdateMonitorForTests,
+  setPwaReloadHandlerForTests
 } from '../src/logic/pwaUpdates.ts';
 
 describe('GUI Component & Integration Tests', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.useFakeTimers({ shouldAdvanceTime: true });
   });
 
   afterEach(() => {
     cleanup();
     localStorage.clear();
+    sessionStorage.clear();
     resetPwaUpdateMonitorForTests();
     vi.restoreAllMocks();
     vi.clearAllTimers();
@@ -726,16 +729,39 @@ describe('GUI Component & Integration Tests', () => {
     expect(updateMock).toHaveBeenCalledTimes(1);
 
     // Clicking "Check for Updates" inside Debug menu runs immediately (bypasses throttle)
-    render(<App />);
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByText('⚙️'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('open-advanced-debug-btn'));
-    });
+    const noop = () => {};
+    render(
+      <GameMenu
+        isOpen
+        onClose={noop}
+        menuView="lighting"
+        setMenuView={noop}
+        dict={STRINGS.he}
+        lang="he"
+        levelDictionary={LEVEL_REGISTRY}
+        menuSettings={getDefaultSettingsForLevel('underground')}
+        setMenuSettings={noop}
+        onReplay={noop}
+        onShowSolution={noop}
+        onGenerateNew={noop}
+        isVictorious={false}
+        isDemonstrating={false}
+        isAnimatingLoot={false}
+        puzzle={null}
+        debugMode={false}
+        setDebugMode={noop}
+        lightingSettings={{
+          radius: 50,
+          blur: 0.45,
+          darknessColor: '#080604',
+          darknessOpacity: 0.95,
+          ambientColor: '#ffaa3c',
+          ambientOpacity: 0.06,
+          flickerIntensity: 1.0
+        }}
+        setLightingSettings={noop}
+      />
+    );
 
     const checkBtn = screen.getByTestId('check-updates-btn');
     expect(checkBtn).toBeDefined();
@@ -747,5 +773,48 @@ describe('GUI Component & Integration Tests', () => {
     });
     expect(updateMock).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('pwa-update-status').textContent).toBe(STRINGS.he.updateApplying);
+  });
+
+  it('checks immediately on startup, nudges waiting SW, and restarts automatically when version.json is newer', async () => {
+    const updateMock = vi.fn().mockResolvedValue(undefined);
+    const unregisterMock = vi.fn().mockResolvedValue(true);
+    const reloadMock = vi.fn();
+    setPwaReloadHandlerForTests(reloadMock);
+
+    // 1. Startup with checkImmediately=true fetches /sw.js and /version.json; newer version triggers recovery + restart
+    const fetchMock = vi.fn().mockImplementation(async (url) => {
+      if (String(url).includes('version.json')) {
+        return {
+          ok: true,
+          json: async () => ({ version: 'v99.99.99-r9999-deadbeef' })
+        };
+      }
+      return { ok: true };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const reg = { installing: null, waiting: null, update: updateMock, unregister: unregisterMock };
+    await act(async () => {
+      attachPwaRegistration(reg, '/sw.js', { checkImmediately: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    expect(unregisterMock).toHaveBeenCalledTimes(1);
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+    expect(getPwaUpdateState().status).toBe('updating');
+
+    // 2. Waiting worker on attach is nudged with SKIP_WAITING immediately
+    resetPwaUpdateMonitorForTests();
+    const postMessageMock = vi.fn();
+    const regWithWaiting = {
+      installing: null,
+      waiting: { postMessage: postMessageMock },
+      update: vi.fn().mockResolvedValue(undefined)
+    };
+    attachPwaRegistration(regWithWaiting, '/sw.js');
+    expect(postMessageMock).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    expect(getPwaUpdateState().status).toBe('updating');
   });
 });

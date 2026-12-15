@@ -83,14 +83,38 @@ function levelEditorPlugin() {
   }
 }
 
+function versionManifestPlugin(appVersion) {
+  return {
+    name: 'version-manifest-plugin',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify({ version: appVersion }));
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify({ version: appVersion, builtAt: new Date().toISOString() })
+      });
+    }
+  };
+}
+
+const APP_VERSION = resolveAppVersion();
+
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(resolveAppVersion()),
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
   plugins: [
     react(),
     tailwindcss(),
     levelEditorPlugin(),
+    versionManifestPlugin(APP_VERSION),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
@@ -130,6 +154,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest}'],
+        globIgnores: ['**/version.json'],
         navigateFallbackDenylist: [/^\/classic(\/|$)/],
         cleanupOutdatedCaches: true,
         clientsClaim: true,

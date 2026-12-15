@@ -12,14 +12,24 @@ export interface PwaUpdateState {
   lastCheckedAt: number | null;
 }
 
+export interface SwWorkerLike {
+  state?: string;
+  postMessage?: (message: unknown) => void;
+}
+
 export interface SwRegistrationLike {
-  installing?: unknown;
-  waiting?: unknown;
+  installing?: SwWorkerLike | unknown | null;
+  waiting?: SwWorkerLike | unknown | null;
   update: () => Promise<unknown>;
+  unregister?: () => Promise<boolean>;
 }
 
 const AUTO_CHECK_MIN_INTERVAL_MS = 60_000;
 const PERIODIC_CHECK_INTERVAL_MS = 30 * 60_000;
+const RECOVERY_SESSION_KEY = 'give_and_take_pwa_recovery_version';
+
+const CURRENT_APP_VERSION =
+  typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : 'dev';
 
 let activeRegistration: SwRegistrationLike | null = null;
 let activeSwUrl: string = '/sw.js';
@@ -29,7 +39,15 @@ let state: PwaUpdateState = {
 };
 let lastAutoCheckAttemptAt = 0;
 let listenersBound = false;
+let controllerChangeBound = false;
+let hadControllerOnInit = false;
+let isReloadingForUpdate = false;
 let periodicTimerId: ReturnType<typeof setInterval> | null = null;
+let reloadPageFn: () => void = () => {
+  if (typeof window !== 'undefined' && window.location?.reload) {
+    window.location.reload();
+  }
+};
 const subscribers = new Set<(next: PwaUpdateState) => void>();
 
 function setState(patch: Partial<PwaUpdateState>) {
@@ -57,6 +75,39 @@ export function markPwaUpdating() {
   setState({ status: 'updating' });
 }
 
+export function triggerAppUpdateReload(): void {
+  if (isReloadingForUpdate) return;
+  isReloadingForUpdate = true;
+  setState({ status: 'updating' });
+  reloadPageFn();
+}
+
+function nudgeWaitingWorker(reg: SwRegistrationLike | null | undefined): boolean {
+  const waiting = reg?.waiting as SwWorkerLike | null | undefined;
+  if (!waiting) return false;
+  try {
+    waiting.postMessage?.({ type: 'SKIP_WAITING' });
+  } catch {
+    // Ignore postMessage failures
+  }
+  return true;
+}
+
+function bindControllerChangeListener(): void {
+  if (controllerChangeBound) return;
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker?.addEventListener) return;
+  controllerChangeBound = true;
+  hadControllerOnInit = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Only auto-reload when replacing an existing controller (never on brand-new first install)
+    if (hadControllerOnInit) {
+      triggerAppUpdateReload();
+    } else {
+      hadControllerOnInit = true;
+    }
+  });
+}
+
 async function resolveRegistration(): Promise<SwRegistrationLike | null> {
   if (activeRegistration) return activeRegistration;
   if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistration) {
@@ -73,15 +124,85 @@ async function resolveRegistration(): Promise<SwRegistrationLike | null> {
   return null;
 }
 
+function resolveVersionUrl(): string {
+  try {
+    if (typeof window !== 'undefined' && window.location?.href) {
+      const swBase = new URL(activeSwUrl || '/sw.js', window.location.href);
+      return new URL(`version.json?t=${Date.now()}`, swBase).toString();
+    }
+  } catch {
+    // Fallback below
+  }
+  return `/version.json?t=${Date.now()}`;
+}
+
+async function fetchRemoteAppVersion(): Promise<string | null> {
+  if (typeof fetch !== 'function') return null;
+  if (!CURRENT_APP_VERSION || CURRENT_APP_VERSION === 'dev') return null;
+  try {
+    const res = await fetch(resolveVersionUrl(), {
+      cache: 'no-store',
+      headers: {
+        cache: 'no-store',
+        'cache-control': 'no-cache'
+      }
+    });
+    if (!res?.ok || typeof res.json !== 'function') return null;
+    const data = await res.json();
+    if (data && typeof data.version === 'string' && data.version.startsWith('v')) {
+      return data.version;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function recoverFromStaleCache(
+  reg: SwRegistrationLike,
+  remoteVersion: string
+): Promise<boolean> {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (window.sessionStorage.getItem(RECOVERY_SESSION_KEY) === remoteVersion) {
+        return false;
+      }
+      window.sessionStorage.setItem(RECOVERY_SESSION_KEY, remoteVersion);
+    }
+  } catch {
+    // Continue even if sessionStorage is restricted
+  }
+
+  try {
+    await reg.unregister?.();
+  } catch {
+    // Ignore unregister errors
+  }
+
+  try {
+    if (typeof caches !== 'undefined' && caches?.keys) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+  } catch {
+    // Ignore cache cleanup errors
+  }
+
+  triggerAppUpdateReload();
+  return true;
+}
+
 /**
- * Checks for a newer Service Worker bundle. Automatic triggers are throttled
- * to avoid redundant checks when rapidly switching apps; manual checks run immediately.
+ * Checks for a newer Service Worker bundle or deployed `version.json`.
+ * Automatic triggers are throttled to 60s unless `bypassThrottle` or `manual` is set.
  */
-export async function checkForAppUpdate(options: { manual?: boolean } = {}): Promise<PwaUpdateStatus> {
-  const { manual = false } = options;
+export async function checkForAppUpdate(
+  options: { manual?: boolean; bypassThrottle?: boolean } = {}
+): Promise<PwaUpdateStatus> {
+  const { manual = false, bypassThrottle = false } = options;
   const now = Date.now();
 
-  if (!manual && now - lastAutoCheckAttemptAt < AUTO_CHECK_MIN_INTERVAL_MS) {
+  if (!manual && !bypassThrottle && now - lastAutoCheckAttemptAt < AUTO_CHECK_MIN_INTERVAL_MS) {
     return state.status;
   }
 
@@ -113,13 +234,21 @@ export async function checkForAppUpdate(options: { manual?: boolean } = {}): Pro
     }
     await reg.update();
 
-    if (reg.installing || reg.waiting) {
+    if (nudgeWaitingWorker(reg) || reg.installing) {
       setState({ status: 'updating', lastCheckedAt: Date.now() });
       return 'updating';
     }
 
     // If an update already activated & triggered reload during update(), keep 'updating'
-    if (state.status === 'updating') {
+    if (state.status === 'updating' || isReloadingForUpdate) {
+      return 'updating';
+    }
+
+    // Fallback check against uncached version.json in case sw.js itself was cached by CDN/browser
+    const remoteVersion = await fetchRemoteAppVersion();
+    if (remoteVersion && remoteVersion !== CURRENT_APP_VERSION) {
+      setState({ status: 'updating', lastCheckedAt: Date.now() });
+      await recoverFromStaleCache(reg, remoteVersion);
       return 'updating';
     }
 
@@ -136,16 +265,22 @@ export async function checkForAppUpdate(options: { manual?: boolean } = {}): Pro
 }
 
 /**
- * Attaches automatic foreground/online/periodic update checks to an active SW registration.
+ * Attaches automatic startup, foreground, online, and periodic update checks
+ * to an active SW registration.
  */
 export function attachPwaRegistration(
   registration: SwRegistrationLike | undefined,
-  swUrl = '/sw.js'
+  swUrl = '/sw.js',
+  options: { checkImmediately?: boolean } = {}
 ): void {
+  const { checkImmediately = false } = options;
+
+  bindControllerChangeListener();
+
   if (registration) {
     activeRegistration = registration;
     lastAutoCheckAttemptAt = Date.now();
-    if (registration.installing || registration.waiting) {
+    if (nudgeWaitingWorker(registration) || registration.installing) {
       setState({ status: 'updating', lastCheckedAt: Date.now() });
     } else if (state.status === 'idle') {
       setState({ status: 'up-to-date', lastCheckedAt: Date.now() });
@@ -155,24 +290,41 @@ export function attachPwaRegistration(
     activeSwUrl = swUrl;
   }
 
-  if (listenersBound || typeof window === 'undefined' || typeof document === 'undefined') {
-    return;
+  if (!listenersBound && typeof window !== 'undefined' && typeof document !== 'undefined') {
+    listenersBound = true;
+
+    const triggerAutoCheck = () => {
+      if (document.visibilityState === 'visible') {
+        void checkForAppUpdate({ manual: false });
+      }
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        void checkForAppUpdate({ manual: false });
+      }
+    };
+
+    document.addEventListener('visibilitychange', triggerAutoCheck);
+    window.addEventListener('online', triggerAutoCheck);
+    window.addEventListener('pageshow', handlePageShow);
+    periodicTimerId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkForAppUpdate({ manual: false });
+      }
+    }, PERIODIC_CHECK_INTERVAL_MS);
   }
-  listenersBound = true;
 
-  const triggerAutoCheck = () => {
-    if (document.visibilityState === 'visible') {
-      void checkForAppUpdate({ manual: false });
-    }
-  };
+  if (checkImmediately && registration) {
+    void checkForAppUpdate({ manual: false, bypassThrottle: true });
+  }
+}
 
-  document.addEventListener('visibilitychange', triggerAutoCheck);
-  window.addEventListener('online', triggerAutoCheck);
-  periodicTimerId = setInterval(() => {
-    if (document.visibilityState === 'visible') {
-      void checkForAppUpdate({ manual: false });
-    }
-  }, PERIODIC_CHECK_INTERVAL_MS);
+/**
+ * Overrides reload handler for unit tests.
+ */
+export function setPwaReloadHandlerForTests(handler: () => void): void {
+  reloadPageFn = handler;
 }
 
 /**
@@ -184,6 +336,14 @@ export function resetPwaUpdateMonitorForTests(): void {
   state = { status: 'idle', lastCheckedAt: null };
   lastAutoCheckAttemptAt = 0;
   listenersBound = false;
+  controllerChangeBound = false;
+  hadControllerOnInit = false;
+  isReloadingForUpdate = false;
+  reloadPageFn = () => {
+    if (typeof window !== 'undefined' && window.location?.reload) {
+      window.location.reload();
+    }
+  };
   if (periodicTimerId !== null) {
     clearInterval(periodicTimerId);
     periodicTimerId = null;
