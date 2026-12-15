@@ -59,6 +59,7 @@ import {
   MeditatingNinjaSVG,
   NinjaGardenCampIcon,
   WaterBuffaloSVG,
+  ZenCairnInspectPopover,
   ZenCairnSVG,
   resolveCritterFrameKey
 } from './sprites.tsx';
@@ -80,6 +81,7 @@ export {
   NinjaGardenCampIcon,
   NinjaGardenHud,
   SpriteEyeOverlay,
+  ZenCairnInspectPopover,
   ZenCairnSVG,
   gardenYToZ,
   readSavedNinjaEyeStyle,
@@ -376,6 +378,10 @@ export function NinjaGardenOverlay({
       <ToroBraziersLayer
         litBraziers={litBraziers}
         brazierPolygons={brazierPolygons}
+        sweepPolygon={sweepPolygon}
+        lightningActive={lightningActive}
+        obstacleSegments={obstacleSegments}
+        heroPos={heroPos}
         spookedSpotId={spookedSpotId}
         spookReason={spookReason}
         mysticalAwakening={mysticalAwakening}

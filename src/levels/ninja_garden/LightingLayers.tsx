@@ -407,7 +407,7 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
         fillOpacity={scotopicDesaturateOpacity}
         mask="url(#ng-scotopic-mask)"
         style={{
-          transition: lightningActive ? 'fill-opacity 40ms linear' : 'fill-opacity 900ms ease-out'
+          transition: lightningActive ? 'none' : 'fill-opacity 900ms ease-out'
         }}
       />
     </svg>
@@ -483,7 +483,7 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
       style={{
         zIndex: 185,
         opacity: phospheneOpacity,
-        transition: lightningActive ? 'opacity 60ms linear' : 'opacity 1100ms ease-out'
+        transition: lightningActive ? 'none' : 'opacity 1100ms ease-out'
       }}
     >
       <div
@@ -697,7 +697,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
           fillOpacity={veilFillOpacity}
           style={{
             transition: lightningActive
-              ? 'fill-opacity 40ms linear'
+              ? 'none'
               : mysticalAwakening
                 ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
                 : 'fill-opacity 1300ms ease-out'

@@ -24,7 +24,12 @@ import {
   SHIPWRECK_V2_HULL_POLYGON,
   SHIPWRECK_V2_STERN_LIGHT_POLYGON
 } from '../levels/shipwreck_v2/geometry.ts';
-import { NinjaGardenOverlay, type NinjaGardenOverlayProps } from '../levels/ninja_garden/components.tsx';
+import {
+  NinjaGardenOverlay,
+  ZenCairnInspectPopover,
+  type NinjaGardenOverlayProps
+} from '../levels/ninja_garden/components.tsx';
+import { getCompletedPortalSectionIndices, isSectionedPortal } from '../logic/rules.ts';
 import { GARDEN_SCREENS, getNinjaGardenObstacleSegments } from '../levels/ninja_garden/data.ts';
 import {
   computeBrazierLightPolygons,
@@ -1162,6 +1167,41 @@ export function WorldViewport({
         fishReachCue={fishReachCue}
         isPortalSucking={isPortalSucking}
       />
+
+      {level.id === 'ninja_garden' && !isLevelEditor && inspectedPortalSection !== null && (() => {
+        const zenCairnEnt = puzzle?.puzzleEntities.find(e => e.id === 'zen_cairn' || isSectionedPortal(e));
+        if (!zenCairnEnt) return null;
+        const sections = zenCairnEnt.portalSections || [];
+        const isCairnComplete =
+          defeated.includes(zenCairnEnt.id) ||
+          (sections.length > 0 && getCompletedPortalSectionIndices(zenCairnEnt, defeated).length >= sections.length);
+        if (isCairnComplete) return null;
+        return (
+          <div
+            data-testid="zen-cairn-inspect-overlay"
+            className="absolute w-[20cqw] h-[20cqw] pointer-events-none flex items-center justify-center"
+            style={{
+              left: `${toCssX(zenCairnEnt.x)}%`,
+              top: `${toCssY(zenCairnEnt.y)}%`,
+              transform: 'translate(-50%, -50%)',
+              zIndex: 250
+            }}
+          >
+            <ZenCairnInspectPopover
+              portalSections={sections}
+              placedItems={ninjaPortalPlaced}
+              placedOrientations={ninjaPortalOrientations}
+              litBraziers={ninjaGardenProps?.litBraziers || []}
+              hideIndividualMatch={ninjaGardenProps?.settings?.presetId === 'expert'}
+              inspectedSectionIndex={inspectedPortalSection}
+              isComplete={isCairnComplete}
+              onRotateSection={(sectionIdx, e) => onPortalSectionRotate?.(zenCairnEnt, sectionIdx, e)}
+              onRemoveSection={(sectionIdx, e) => onPortalSectionRemove?.(zenCairnEnt, sectionIdx, e)}
+              onCloseInspect={onPortalCloseInspect}
+            />
+          </div>
+        );
+      })()}
 
       {!isLevelEditor && transformCinematic?.stage === 'beam' && (() => {
         const sx = `${toCssX(transformCinematic.fromX)}%`;

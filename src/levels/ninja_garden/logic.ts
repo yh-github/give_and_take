@@ -103,14 +103,122 @@ export function isHeroTooCloseToSpot(
   return Math.hypot(heroPos.x - spot.x, (heroPos.y - spot.y) * screens) < radius;
 }
 
+export interface LightningStrokeSpec {
+  startMs: number;
+  peakMs: number;
+  endMs: number;
+  peakIntensity: number;
+  gapFloor: number;
+}
+
+export interface LightningFlashProfile {
+  strokes: readonly LightningStrokeSpec[];
+  afterglowStartMs: number;
+  afterglowPeak: number;
+  totalDurationMs: number;
+}
+
 /**
- * Realistic multi-stroke storm lightning intensity curve (`0..1` over `520ms`):
- * - `0..95ms`: Stroke 1 sharp flash (`1.0`)
- * - `95..155ms`: Inter-stroke dark gap (`0.18` — perceptible 60ms strobe flicker)
- * - `155..340ms`: Stroke 2 continuing-current bright sustain (`0.92`)
- * - `340..520ms`: Smooth atmospheric afterglow decay (`0.45 -> 0`)
+ * Generates a physically grounded cloud-to-ground lightning flash profile:
+ * - Multiplicity: 1–4 return strokes (weighted toward 2–4 strokes, mirroring CG flash physics).
+ * - Stroke 1 (stepped leader): fast rise (~16–24ms) to peak `0.88–1.0`, `50–90ms` body.
+ * - Inter-stroke gaps: `32–88ms` dart-leader recharge pause, with ~40% showing subtle
+ *   continuing current (`0.12–0.20`) and ~60% dropping nearly dark (`0.03–0.07`).
+ * - Subsequent strokes: slightly varied `0.58–0.94` peaks, occasional longer continuing-current tail.
  */
-export function computeLightningFlashIntensity(elapsedMs: number): number {
+export function generateLightningFlashProfile(rng: () => number = Math.random): LightningFlashProfile {
+  const rCount = rng();
+  const strokeCount = rCount < 0.18 ? 1 : rCount < 0.50 ? 2 : rCount < 0.84 ? 3 : 4;
+  const strokes: LightningStrokeSpec[] = [];
+  let cursorMs = 0;
+
+  for (let i = 0; i < strokeCount; i++) {
+    const riseMs = Math.round(16 + rng() * 10);
+    const isLast = i === strokeCount - 1;
+    const hasContinuingTail = isLast && rng() < 0.45;
+    const bodyMs = hasContinuingTail
+      ? Math.round(105 + rng() * 65)
+      : Math.round(48 + rng() * 44);
+    const peakIntensity = Number(
+      (i === 0 ? 0.90 + rng() * 0.10 : 0.58 + rng() * 0.36).toFixed(3)
+    );
+    const hasContinuingGap = rng() < 0.40;
+    const gapFloor = Number((hasContinuingGap ? 0.11 + rng() * 0.09 : 0.03 + rng() * 0.04).toFixed(3));
+    const startMs = cursorMs;
+    const peakMs = startMs + riseMs;
+    const endMs = peakMs + bodyMs;
+    strokes.push({ startMs, peakMs, endMs, peakIntensity, gapFloor });
+
+    if (!isLast) {
+      const gapMs = Math.round(32 + rng() * 56);
+      cursorMs = endMs + gapMs;
+    } else {
+      cursorMs = endMs;
+    }
+  }
+
+  const afterglowMs = Math.round(135 + rng() * 80);
+  const afterglowPeak = Number((0.30 + rng() * 0.16).toFixed(3));
+  return {
+    strokes,
+    afterglowStartMs: cursorMs,
+    afterglowPeak,
+    totalDurationMs: cursorMs + afterglowMs
+  };
+}
+
+/**
+ * Computes randomized storm strike intervals (jittered Poisson-like cadence with occasional
+ * close double-strikes rather than a predictable fixed metronome).
+ */
+export function computeNextLightningDelayMs(
+  isRaining: boolean,
+  rng: () => number = Math.random
+): number {
+  if (isRaining) {
+    if (rng() < 0.22) {
+      return Math.round(3200 + rng() * 3000);
+    }
+    return Math.round(7800 + rng() * 11000);
+  }
+  return Math.round(14000 + rng() * 14000);
+}
+
+/**
+ * Realistic multi-stroke storm lightning intensity curve (`0..1`):
+ * - When `profile` is provided, evaluates that flash's randomized 1–4 return strokes & afterglow.
+ * - When omitted, evaluates the deterministic 2-stroke baseline curve over `520ms`:
+ *   `0..95ms` Stroke 1 -> `95..155ms` dark gap -> `155..340ms` Stroke 2 -> `340..520ms` decay.
+ */
+export function computeLightningFlashIntensity(
+  elapsedMs: number,
+  profile?: LightningFlashProfile | null
+): number {
+  if (profile) {
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= profile.totalDurationMs) {
+      return 0;
+    }
+    for (let i = 0; i < profile.strokes.length; i++) {
+      const s = profile.strokes[i];
+      if (elapsedMs < s.startMs) {
+        const prev = profile.strokes[i - 1];
+        return prev ? prev.gapFloor : 0;
+      }
+      if (elapsedMs <= s.peakMs) {
+        const t = (elapsedMs - s.startMs) / Math.max(1, s.peakMs - s.startMs);
+        return Number((s.peakIntensity * (0.35 + 0.65 * Math.sin(t * (Math.PI / 2)))).toFixed(3));
+      }
+      if (elapsedMs < s.endMs) {
+        const t = (elapsedMs - s.peakMs) / Math.max(1, s.endMs - s.peakMs);
+        const floor = i < profile.strokes.length - 1 ? s.gapFloor : profile.afterglowPeak;
+        return Number((s.peakIntensity - (s.peakIntensity - floor) * t * 0.62).toFixed(3));
+      }
+    }
+    const afterglowSpan = Math.max(1, profile.totalDurationMs - profile.afterglowStartMs);
+    const decayT = (elapsedMs - profile.afterglowStartMs) / afterglowSpan;
+    return Math.max(0, Number((profile.afterglowPeak * (1 - decayT)).toFixed(3)));
+  }
+
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs >= LIGHTNING_TOTAL_DURATION_MS) {
     return 0;
   }

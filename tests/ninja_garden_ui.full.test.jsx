@@ -424,6 +424,9 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       fireEvent.click(sec0);
       vi.advanceTimersByTime(100);
     });
+    const inspectOverlay = screen.getByTestId('zen-cairn-inspect-overlay');
+    expect(Number(inspectOverlay.style.zIndex)).toBeGreaterThanOrEqual(245);
+    expect(inspectOverlay.contains(screen.getByTestId('portal-section-inspect-0'))).toBe(true);
     expect(screen.getByTestId('portal-section-inspect-0')).toBeTruthy();
     expect(sec0.getAttribute('data-section-state')).toBe('empty');
     expect(sec0.getAttribute('data-socket-lit')).toBe('false');

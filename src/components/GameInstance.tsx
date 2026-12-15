@@ -177,7 +177,6 @@ import {
 } from '../levels/ninja_garden/data.ts';
 import {
   DEFAULT_PORTAL_ORIENTATION,
-  LIGHTNING_TOTAL_DURATION_MS,
   SWEEP_COOLDOWN_MS,
   SWEEP_DURATION_MS,
   clampGardenDarkStep,
@@ -187,11 +186,13 @@ import {
   computeGardenWaypointDurations,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
+  computeNextLightningDelayMs,
   computeNinjaGardenProgress,
   computeSweepLightPolygon,
   createInitialCritters,
   findNearestGardenStandPoint,
   fleeNinjasFromLight,
+  generateLightningFlashProfile,
   getNinjaPeekPhase,
   hopCritters,
   isGardenPointClickable,
@@ -3982,20 +3983,30 @@ export function GameInstance({
     return () => window.clearInterval(timer);
   }, [level.id, isVictorious, ninjaSurrenderOffer]);
 
-  // Realistic multi-stroke storm lightning flash (reveals map & eye reflections, bumps dark adaptation down by 1)
+  // Realistic randomized multi-stroke storm lightning flash (1-4 return strokes, irregular cadence)
   useEffect(() => {
     if (level.id !== 'ninja_garden' || isVictorious || !puzzle || ninjaPortalCutsceneStage !== 'idle') return;
     if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
     const shrines = puzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'));
     const restoredCount = shrines.filter(s => defeated.includes(s.id)).length;
     const isRainingNow = restoredCount < Math.min(2, Math.max(1, shrines.length));
-    const intervalMs = isRainingNow ? 13200 : 19500;
+    let nextTimer: number | null = null;
     let tickTimer: number | null = null;
+    let cancelled = false;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const delayMs = computeNextLightningDelayMs(isRainingNow);
+      nextTimer = window.setTimeout(() => {
+        if (!cancelled) triggerMultiStrokeFlash();
+      }, delayMs);
+    };
 
     const triggerMultiStrokeFlash = () => {
+      const profile = generateLightningFlashProfile();
       const startedAt = Date.now();
       setNinjaLightningActive(true);
-      setNinjaLightningIntensity(computeLightningFlashIntensity(0));
+      setNinjaLightningIntensity(computeLightningFlashIntensity(0, profile));
 
       // Scotopic photostress: bright storm flash momentarily bumps eye adaptation down 1 step when in darkness
       const curPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1];
@@ -4008,23 +4019,25 @@ export function GameInstance({
       if (tickTimer !== null) window.clearInterval(tickTimer);
       tickTimer = window.setInterval(() => {
         const elapsed = Date.now() - startedAt;
-        const intensity = computeLightningFlashIntensity(elapsed);
-        if (elapsed >= LIGHTNING_TOTAL_DURATION_MS || intensity <= 0) {
+        const intensity = computeLightningFlashIntensity(elapsed, profile);
+        if (elapsed >= profile.totalDurationMs || intensity <= 0) {
           setNinjaLightningIntensity(0);
           setNinjaLightningActive(false);
           if (tickTimer !== null) {
             window.clearInterval(tickTimer);
             tickTimer = null;
           }
+          scheduleNext();
         } else {
           setNinjaLightningIntensity(intensity);
         }
-      }, 28);
+      }, 16);
     };
 
-    const timer = window.setInterval(triggerMultiStrokeFlash, intervalMs);
+    scheduleNext();
     return () => {
-      window.clearInterval(timer);
+      cancelled = true;
+      if (nextTimer !== null) window.clearTimeout(nextTimer);
       if (tickTimer !== null) window.clearInterval(tickTimer);
     };
   }, [level.id, isVictorious, puzzle, defeated, ninjaObstacleSegments, ninjaPortalCutsceneStage]);

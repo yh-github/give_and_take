@@ -862,6 +862,7 @@ export const GameEntity = memo(function GameEntity({
                       sputteringIndices={portalSputterIndices}
                       hasSelectedItem={hasSelectedItem}
                       mysticalAwakening={ninjaMysticalAwakening}
+                      renderInspectExternally
                       onClickSection={(sectionIdx, e) => onPortalSectionClick?.(ent, sectionIdx, e)}
                       onRotateSection={(sectionIdx, e) => onPortalSectionRotate?.(ent, sectionIdx, e)}
                       onRemoveSection={(sectionIdx, e) => onPortalSectionRemove?.(ent, sectionIdx, e)}

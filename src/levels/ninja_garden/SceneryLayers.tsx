@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import type { ObstacleSegment, Point2D } from '../../types/index.ts';
 import { isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import {
   GARDEN_BRAZIERS,
@@ -10,7 +11,7 @@ import {
   WIND_FOLIAGE,
   type GardenBrazierSpec
 } from './data.ts';
-import type { BrazierLightPolygon } from './logic.ts';
+import { getPointReflectionState, type BrazierLightPolygon } from './logic.ts';
 import { LowCoverPropSVG, PropImage, WindFoliageSVG } from './sprites.tsx';
 
 export const LANTERN_HOLD_TOGGLE_MS = 420;
@@ -23,17 +24,33 @@ export function gardenYToZ(y: number): number {
   return 20 + Math.round(y * 1.4);
 }
 
-const RAIN_TILE_DATA_URL =
+const RAIN_TILE_A_DATA_URL =
   'url("data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="160" viewBox="0 0 120 160">' +
-      '<g stroke="#bae6fd" stroke-width="1.35" stroke-linecap="round" opacity="0.52">' +
-        '<line x1="18" y1="12" x2="10" y2="38"/>' +
-        '<line x1="64" y1="24" x2="55" y2="54"/>' +
-        '<line x1="102" y1="8" x2="94" y2="32"/>' +
-        '<line x1="36" y1="86" x2="27" y2="116"/>' +
-        '<line x1="82" y1="98" x2="74" y2="126"/>' +
-        '<line x1="112" y1="118" x2="104" y2="146"/>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="187" height="233" viewBox="0 0 187 233">' +
+      '<g stroke="#bae6fd" stroke-linecap="round">' +
+        '<line x1="28" y1="16" x2="21" y2="44" stroke-width="1.15" opacity="0.46"/>' +
+        '<line x1="112" y1="34" x2="104" y2="68" stroke-width="1.05" opacity="0.34"/>' +
+        '<line x1="164" y1="18" x2="158" y2="41" stroke-width="1.2" opacity="0.42"/>' +
+        '<line x1="58" y1="118" x2="50" y2="150" stroke-width="1.1" opacity="0.40"/>' +
+        '<line x1="138" y1="152" x2="131" y2="180" stroke-width="1.0" opacity="0.32"/>' +
+        '<line x1="88" y1="196" x2="82" y2="219" stroke-width="1.15" opacity="0.44"/>' +
+      '</g>' +
+    '</svg>'
+  ) +
+  '")';
+
+const RAIN_TILE_B_DATA_URL =
+  'url("data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="251" height="311" viewBox="0 0 251 311">' +
+      '<g stroke="#e0f2fe" stroke-linecap="round">' +
+        '<line x1="42" y1="24" x2="36" y2="46" stroke-width="0.9" opacity="0.32"/>' +
+        '<line x1="146" y1="62" x2="139" y2="88" stroke-width="0.95" opacity="0.26"/>' +
+        '<line x1="214" y1="38" x2="207" y2="64" stroke-width="0.85" opacity="0.30"/>' +
+        '<line x1="94" y1="168" x2="88" y2="192" stroke-width="0.9" opacity="0.28"/>' +
+        '<line x1="186" y1="212" x2="179" y2="240" stroke-width="0.95" opacity="0.34"/>' +
+        '<line x1="28" y1="262" x2="22" y2="286" stroke-width="0.85" opacity="0.24"/>' +
       '</g>' +
     '</svg>'
   ) +
@@ -102,6 +119,10 @@ export const StaticSceneryPropsLayer = React.memo(function StaticSceneryPropsLay
 export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
   litBraziers,
   brazierPolygons,
+  sweepPolygon = null,
+  lightningActive = false,
+  obstacleSegments = [],
+  heroPos = null,
   spookedSpotId,
   spookReason,
   mysticalAwakening = false,
@@ -110,6 +131,10 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
 }: {
   litBraziers: readonly string[];
   brazierPolygons: readonly BrazierLightPolygon[];
+  sweepPolygon?: readonly Point2D[] | null;
+  lightningActive?: boolean;
+  obstacleSegments?: readonly ObstacleSegment[];
+  heroPos?: Point2D | null;
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
   mysticalAwakening?: boolean;
@@ -198,6 +223,29 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
         const activeHold = holdState && holdState.id === brazier.id ? holdState : null;
         const showQuickHint = quickTapHintId === brazier.id;
         const ringCircumference = 2 * Math.PI * 22;
+        const unlitRefl = !isLit
+          ? getPointReflectionState(
+              brazier,
+              brazierPolygons,
+              sweepPolygon,
+              lightningActive,
+              obstacleSegments,
+              GARDEN_SCREENS,
+              heroPos
+            )
+          : null;
+        const glintColor =
+          unlitRefl?.tint === 'amber'
+            ? '#fde68a'
+            : unlitRefl?.tint === 'sweep'
+              ? '#a5f3fc'
+              : '#e0f2fe';
+        const glintGlow =
+          unlitRefl?.tint === 'amber'
+            ? 'rgba(251,191,36,0.88)'
+            : unlitRefl?.tint === 'sweep'
+              ? 'rgba(34,211,238,0.88)'
+              : 'rgba(186,230,253,0.92)';
 
         return (
           <React.Fragment key={brazier.id}>
@@ -229,6 +277,35 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
                 draggable={false}
               />
             </div>
+
+            {/* Reflective brass/mirror finial glint above the darkness veil (`193`) when another light hits an unlit Tōrō */}
+            {unlitRefl?.lit && (
+              <div
+                data-testid={`toro-reflection-glint-${brazier.id}`}
+                data-reflection-tint={unlitRefl.tint || 'none'}
+                className="absolute transform -translate-x-1/2 -translate-y-[128%] pointer-events-none"
+                style={{
+                  left: `${brazier.x}%`,
+                  top: `${brazier.y}%`,
+                  opacity: Math.max(0.75, unlitRefl.intensity),
+                  zIndex: 193
+                }}
+              >
+                <div
+                  className="relative w-[3.2cqw] h-[3.2cqw] flex items-center justify-center animate-pulse"
+                  style={{ filter: `drop-shadow(0 0 6px ${glintGlow})` }}
+                >
+                  <svg viewBox="0 0 24 24" className="w-full h-full" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4.5" fill={glintColor} opacity="0.28" />
+                    <path
+                      d="M12 2 L14.2 9.8 L22 12 L14.2 14.2 L12 22 L9.8 14.2 L2 12 L9.8 9.8 Z"
+                      fill={glintColor}
+                    />
+                    <circle cx="12" cy="12" r="2.1" fill="#ffffff" />
+                  </svg>
+                </div>
+              </div>
+            )}
 
             {/* Interactive Hold-to-Toggle hitbox above darkness veil (`188`) */}
             <button
@@ -388,19 +465,30 @@ export const RainSheetLayer = React.memo(function RainSheetLayer() {
   return (
     <div
       data-testid="ninja-rain-layer"
-      className="absolute inset-0 pointer-events-none overflow-hidden opacity-65"
+      className="absolute inset-0 pointer-events-none overflow-hidden opacity-45"
     >
       <div
-        className="absolute -top-[160px] inset-x-0 bottom-0 animate-garden-rain-tile"
+        className="absolute -top-[233px] -right-[52px] left-0 bottom-0 animate-garden-rain-tile-a animate-garden-rain-squall"
         style={{
-          backgroundImage: RAIN_TILE_DATA_URL,
+          backgroundImage: RAIN_TILE_A_DATA_URL,
           backgroundRepeat: 'repeat',
-          backgroundSize: '120px 160px'
+          backgroundSize: '187px 233px'
+        }}
+      />
+      <div
+        className="absolute -top-[311px] -right-[68px] left-0 bottom-0 animate-garden-rain-tile-b animate-garden-rain-squall"
+        style={{
+          backgroundImage: RAIN_TILE_B_DATA_URL,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '251px 311px',
+          animationDelay: '0s, -4.1s'
         }}
       />
     </div>
   );
 });
+
+const DRY_LEAF_PALETTE = ['#8a6236', '#a16207', '#7f8c46', '#785233'] as const;
 
 export const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
   leafCount,
@@ -411,30 +499,38 @@ export const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
   sakuraProgress: number;
   windIntensity: number;
 }) {
-  const durSec = Math.max(7, Math.round(14 - windIntensity * 5));
-  const cappedCount = Math.min(6, Math.max(2, Math.round(leafCount * 0.35)));
-  const streakCount = windIntensity >= 0.65 ? 2 : 1;
+  const durSec = Math.max(6.5, Number((13.5 - windIntensity * 4.8).toFixed(1)));
+  const totalLeaves = Math.max(6, Math.min(20, Math.round(leafCount)));
+  const streakCount = windIntensity >= 0.65 ? 3 : 2;
 
   return (
     <>
-      {Array.from({ length: cappedCount }).map((_, idx) => {
-        const topPct = (5 + idx * 14.5) % 86;
-        const delaySec = -((idx * 2.1) % durSec);
-        const isPetal = sakuraProgress >= 0.55 && idx % 2 === 0;
+      {Array.from({ length: totalLeaves }).map((_, idx) => {
+        const topPct = 3 + ((idx * 37) % 89);
+        const leafDur = Number((durSec + (idx % 4) * 1.15).toFixed(2));
+        const delaySec = -Number(((idx * 1.37) % leafDur).toFixed(2));
+        const isPetal = sakuraProgress >= 0.55 && idx % 3 === 0;
+        const sizeScale = 0.82 + (idx % 3) * 0.16;
+        const driftClass = idx % 2 === 0 ? 'animate-garden-leaf-drift' : 'animate-garden-leaf-drift-alt';
         return (
           <div
             key={`wind-leaf-${idx}`}
             data-testid={`wind-leaf-${idx}`}
-            className="absolute pointer-events-none animate-garden-leaf-drift"
+            className={`absolute pointer-events-none ${driftClass}`}
             style={{
               left: 0,
               top: `${topPct}%`,
-              animationDuration: `${durSec + (idx % 3) * 1.5}s`,
+              animationDuration: `${leafDur}s`,
               animationDelay: `${delaySec}s`
             }}
           >
             {isPetal ? (
-              <svg viewBox="0 0 16 16" className="w-[2.1cqw] h-[2.1cqw] select-none" aria-hidden="true">
+              <svg
+                viewBox="0 0 16 16"
+                className="w-[2.1cqw] h-[2.1cqw] select-none"
+                style={{ transform: `scale(${sizeScale})` }}
+                aria-hidden="true"
+              >
                 <path
                   d="M8 2 C11.5 2.5 13.5 6 12.2 10.2 C10.8 13.5 5.2 13.5 3.8 10.2 C2.5 6 4.5 2.5 8 2 Z"
                   fill="#fbcfe8"
@@ -444,10 +540,15 @@ export const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
                 />
               </svg>
             ) : (
-              <svg viewBox="0 0 18 12" className="w-[2.4cqw] h-[1.6cqw] select-none" aria-hidden="true">
+              <svg
+                viewBox="0 0 18 12"
+                className="w-[2.4cqw] h-[1.6cqw] select-none"
+                style={{ transform: `scale(${sizeScale})` }}
+                aria-hidden="true"
+              >
                 <path
                   d="M1 7 C4.5 2 11.5 1.5 17 4.5 C12.5 9.5 6 10.5 1 7 Z"
-                  fill={idx % 3 === 0 ? '#7f8c46' : '#8a6236'}
+                  fill={DRY_LEAF_PALETTE[idx % DRY_LEAF_PALETTE.length]}
                   stroke="#0f172a"
                   strokeOpacity="0.6"
                   strokeWidth="0.9"
@@ -465,17 +566,17 @@ export const DriftingLeavesLayer = React.memo(function DriftingLeavesLayer({
           className="absolute pointer-events-none animate-garden-wind-streak"
           style={{
             left: 0,
-            top: `${18 + idx * 38}%`,
-            animationDuration: `${Math.max(4.8, 7.5 - windIntensity * 2)}s`,
-            animationDelay: `${-(idx * 3.1)}s`
+            top: `${14 + idx * 32}%`,
+            animationDuration: `${Math.max(4.6, 7.5 - windIntensity * 2)}s`,
+            animationDelay: `${-(idx * 2.6)}s`
           }}
         >
           <svg viewBox="0 0 120 14" className="w-[20cqw] h-[2.4cqw] select-none" aria-hidden="true">
             <path
               d="M4 9 Q46 2 114 7"
               fill="none"
-              stroke="rgba(186, 230, 253, 0.45)"
-              strokeWidth="1.6"
+              stroke="rgba(186, 230, 253, 0.42)"
+              strokeWidth="1.5"
               strokeLinecap="round"
             />
           </svg>

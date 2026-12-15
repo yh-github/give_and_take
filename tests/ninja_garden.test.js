@@ -51,6 +51,7 @@ import {
   computeGardenWindDelaySec,
   computeLightningFlashIntensity,
   computeMoonlightPolygon,
+  computeNextLightningDelayMs,
   computeNinjaGardenProgress,
   computeSweepLightPolygon,
   GARDEN_WIND_CYCLE_SEC,
@@ -58,6 +59,7 @@ import {
   createInitialCritters,
   findNearestGardenStandPoint,
   fleeNinjasFromLight,
+  generateLightningFlashProfile,
   getNinjaEyeGlintStrength,
   getNinjaPeekPhase,
   getPointReflectionState,
@@ -77,6 +79,12 @@ import {
   scatterHiddenNinjas
 } from '../src/levels/ninja_garden/logic.ts';
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
+import {
+  DriftingLeavesLayer,
+  RainSheetLayer,
+  ToroBraziersLayer
+} from '../src/levels/ninja_garden/SceneryLayers.tsx';
+import { createRNG } from '../src/logic/rng.ts';
 import { computeDarkAdaptationVisuals } from '../src/levels/ninja_garden/LightingLayers.tsx';
 import { resolveNinjaVisualPose } from '../src/levels/ninja_garden/pose.ts';
 import { NINJA_GARDEN_PRESETS, normalizeNinjaGardenSettings } from '../src/levels/ninja_garden/presets.ts';
@@ -1042,5 +1050,71 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(isPointClearOfGardenVisuals(seat, GARDEN_SCREENS), `${spot.id} seat clear of visuals`).toBe(true);
       expect(Math.hypot(seat.x - spot.x, seat.y - spot.y), `${spot.id} seat nearby`).toBeLessThanOrEqual(10.5);
     }
+  });
+
+  it('supports randomized multi-stroke lightning profiles, full dry leaves, squall rain, and reflective unlit Tōrō glints', () => {
+    const rng = createRNG('lightning_test_seed');
+    const strokeCounts = new Set();
+    for (let i = 0; i < 20; i++) {
+      const profile = generateLightningFlashProfile(rng);
+      strokeCounts.add(profile.strokes.length);
+      expect(profile.strokes.length).toBeGreaterThanOrEqual(1);
+      expect(profile.strokes.length).toBeLessThanOrEqual(4);
+      expect(computeLightningFlashIntensity(profile.strokes[0].peakMs, profile)).toBeGreaterThanOrEqual(0.85);
+      expect(computeLightningFlashIntensity(profile.totalDurationMs, profile)).toBe(0);
+      if (profile.strokes.length >= 2) {
+        const gapMid = Math.round((profile.strokes[0].endMs + profile.strokes[1].startMs) / 2);
+        expect(computeLightningFlashIntensity(gapMid, profile)).toBeLessThanOrEqual(0.25);
+        expect(computeLightningFlashIntensity(profile.strokes[1].peakMs, profile)).toBeGreaterThanOrEqual(0.55);
+      }
+      const rainDelay = computeNextLightningDelayMs(true, rng);
+      expect(rainDelay).toBeGreaterThanOrEqual(3200);
+      expect(rainDelay).toBeLessThanOrEqual(18800);
+      const dryDelay = computeNextLightningDelayMs(false, rng);
+      expect(dryDelay).toBeGreaterThanOrEqual(14000);
+      expect(dryDelay).toBeLessThanOrEqual(28000);
+    }
+    expect(strokeCounts.size).toBeGreaterThanOrEqual(2);
+
+    const leavesHtml = renderToStaticMarkup(
+      React.createElement(DriftingLeavesLayer, { leafCount: 15, sakuraProgress: 0.2, windIntensity: 0.7 })
+    );
+    const leafMatches = leavesHtml.match(/data-testid="wind-leaf-\d+"/g) || [];
+    expect(leafMatches.length).toBe(15);
+
+    const rainHtml = renderToStaticMarkup(React.createElement(RainSheetLayer));
+    expect(rainHtml).toContain('animate-garden-rain-tile-a');
+    expect(rainHtml).toContain('animate-garden-rain-tile-b');
+    expect(rainHtml).toContain('animate-garden-rain-squall');
+
+    const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
+    const litPolys = computeBrazierLightPolygons(['toro_pavilion'], segments, GARDEN_SCREENS);
+    const toroHtml = renderToStaticMarkup(
+      React.createElement(ToroBraziersLayer, {
+        litBraziers: ['toro_pavilion'],
+        brazierPolygons: litPolys,
+        obstacleSegments: segments,
+        lightningActive: false,
+        spookedSpotId: null,
+        spookReason: null,
+        onToggleBrazier: () => {}
+      })
+    );
+    // Unlit Tōrōs with unobstructed line-of-sight from toro_pavilion reflect amber light above the veil
+    expect(toroHtml).toContain('data-testid="toro-reflection-glint-');
+    expect(toroHtml).not.toContain('data-testid="toro-reflection-glint-toro_pavilion"');
+
+    const darkToroHtml = renderToStaticMarkup(
+      React.createElement(ToroBraziersLayer, {
+        litBraziers: [],
+        brazierPolygons: [],
+        obstacleSegments: segments,
+        lightningActive: false,
+        spookedSpotId: null,
+        spookReason: null,
+        onToggleBrazier: () => {}
+      })
+    );
+    expect(darkToroHtml).not.toContain('data-testid="toro-reflection-glint-');
   });
 });
