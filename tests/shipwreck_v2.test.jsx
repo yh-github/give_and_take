@@ -286,9 +286,13 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
     expect(darknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
     expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
+    expect(darknessSvg.querySelector('defs filter#visibilityBlur feGaussianBlur')?.getAttribute('stdDeviation')).toBe('0.45');
+    expect(darknessSvg.querySelector('defs filter#visibilityBlur')?.getAttribute('color-interpolation-filters')).toBe('sRGB');
+    expect(darknessSvg.querySelector('mask#caveMask > polygon[fill="white"]')?.getAttribute('filter')).toBeNull();
+    expect(darknessSvg.querySelector('polygon[fill="url(#torchAmbientGrad)"]')).toBeNull();
 
     cleanup();
-    // Inside the lit hull, torchMaskGrad & extraLightPolygons are both clipped strictly inside hullExploredClip (never painting outside the cabin cutaway)
+    // Inside the lit hull, torchMaskGrad & extraLightPolygons are both blurred & clipped strictly inside hullExploredClip
     render(
       <CaveVisibility
         heroPos={shipPctToWorld(42, 55)}
@@ -307,31 +311,47 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
         worldHeight={SW2_WORLD_HEIGHT}
         yScale={1}
         gameTime={0}
-        lighting={{ radius: 56, darknessColor: '#020817', darknessOpacity: 0.86, ambientOpacity: 0.1 }}
+        lighting={{ radius: 56, blur: 2.5, darknessColor: '#020817', darknessOpacity: 0.86, ambientOpacity: 0.1 }}
         hullDarknessPolygon={hullPolyStr}
         alwaysLitPolygons={[{ points: airPolyStr, fill: 'black' }]}
       />
     );
     const litSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
+    expect(litSvg.querySelector('defs filter#visibilityBlur feGaussianBlur')?.getAttribute('stdDeviation')).toBe('2.5');
+    expect(litSvg.querySelector('defs filter#visibilityBlur')?.getAttribute('color-interpolation-filters')).toBe('sRGB');
+    expect(litSvg.querySelector('mask#caveMask > polygon[fill="white"]')?.getAttribute('filter')).toBeNull();
     const clippedMaskGroup = litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#torchMaskGrad)"]');
     expect(clippedMaskGroup).not.toBeNull();
+    expect(clippedMaskGroup?.getAttribute('filter')).toBe('url(#visibilityBlur)');
     expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
-    expect(litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#extraLightGrad_0)"]')).not.toBeNull();
+    const extraMaskPoly = litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#extraLightGrad_0)"]');
+    expect(extraMaskPoly).not.toBeNull();
+    expect(extraMaskPoly?.getAttribute('filter')).toBe('url(#visibilityBlur)');
     expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#extraLightGrad_0)"]')).toBeNull();
     expect(litSvg.querySelector('polygon[fill="url(#torchAmbientGrad)"]')).not.toBeNull();
     expect(litSvg.querySelector('polygon[fill="url(#extraAmbientGrad_0)"]')).not.toBeNull();
 
     cleanup();
-    // Radial air-pocket glow in CaveVisibility softly illuminates without sharp polygon edges
+    // Even with ambientOpacity: 0 (0 lanternfish held), explicit colored extra lights (ghost / breaches) still emit diffused ambient wash
     render(
       <CaveVisibility
         heroPos={shipPctToWorld(42, 55)}
         polygon={null}
+        extraLightPolygons={[
+          {
+            id: 'marooned_spirit_glow',
+            x: 185,
+            y: 147,
+            radius: 34,
+            ambientColor: '#67e8f9',
+            polygon: [{ x: 170, y: 135 }, { x: 200, y: 135 }, { x: 200, y: 165 }]
+          }
+        ]}
         worldWidth={SW2_WORLD_WIDTH}
         worldHeight={SW2_WORLD_HEIGHT}
         yScale={1}
         gameTime={0}
-        lighting={{ radius: 0, darknessColor: '#020817', darknessOpacity: 0.86, ambientOpacity: 0 }}
+        lighting={{ radius: 0, blur: 2.5, darknessColor: '#020817', darknessOpacity: 0.86, ambientOpacity: 0 }}
         hullDarknessPolygon={hullPolyStr}
         alwaysLitPolygons={[{ radial: { cx: 184, cy: 147, r: 36, innerOpacity: 0.94, midOpacity: 0.58 } }]}
       />
@@ -339,6 +359,8 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     const radialSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
     expect(radialSvg.querySelector('defs radialGradient#alwaysLitRadial_0')).not.toBeNull();
     expect(radialSvg.querySelector('mask#caveMask circle[fill="url(#alwaysLitRadial_0)"]')).not.toBeNull();
+    expect(radialSvg.querySelector('polygon[fill="url(#extraAmbientGrad_0)"]')).not.toBeNull();
+    expect(radialSvg.querySelector('polygon[fill="url(#torchAmbientGrad)"]')).toBeNull();
   });
 
   it('keeps Captain Chest locked and progresses across 3 clicks until open, then reveals treasure hoard', () => {

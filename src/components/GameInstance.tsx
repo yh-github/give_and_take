@@ -764,7 +764,7 @@ export function GameInstance({
     }
     const sources: Array<{ id: string; x: number; y: number; radius: number; ambientColor?: string }> = [];
     wildLightSources.forEach((wl, idx) => {
-      if (wl.x < -12) return;
+      if (wl.x < 35 || wl.x > 285 || wl.y < 90 || wl.y > 410) return;
       sources.push({
         id: `wild_lantern_${idx}`,
         x: wl.x,

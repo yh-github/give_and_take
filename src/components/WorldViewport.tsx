@@ -629,7 +629,7 @@ export function WorldViewport({
           radius: typeof lightingSettings.radius === 'number'
             ? lightingSettings.radius
             : (lanternfishLightCount > 0 ? 42 + lanternfishLightCount * 14 : 0),
-          blur: 1.35,
+          blur: 2.5,
           darknessColor: '#020817',
           darknessOpacity: 0.86,
           ambientColor: '#22d3ee',

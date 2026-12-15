@@ -47,7 +47,7 @@ const CaveVisibility = React.memo(({
 }: CaveVisibilityProps) => {
   const {
     radius = 50,
-    blur: _blur = 0.45,
+    blur = 0.45,
     darknessColor = '#080604',
     darknessOpacity = 0.95,
     ambientColor = '#ffaa3c',
@@ -85,6 +85,19 @@ const CaveVisibility = React.memo(({
       preserveAspectRatio="none"
     >
       <defs>
+        {blur > 0 && (
+          <filter
+            id="visibilityBlur"
+            x="-35%"
+            y="-35%"
+            width="170%"
+            height="170%"
+            colorInterpolationFilters="sRGB"
+          >
+            <feGaussianBlur stdDeviation={blur} edgeMode="none" />
+          </filter>
+        )}
+
         {/* Transparent black-opacity gradients let multiple light sources overlap without dark halos */}
         <radialGradient id="torchMaskGrad" cx={heroPos.x} cy={scaledHeroY} gradientUnits="userSpaceOnUse" r={currentRadius}>
           <stop offset="0%" stopColor="black" stopOpacity="1" />
@@ -103,6 +116,7 @@ const CaveVisibility = React.memo(({
         {extraPaths.map((src, idx) => {
           const extraRadius = Math.max(8, src.radius + flicker * 0.65);
           const extraColor = src.ambientColor || ambientColor;
+          const extraAmbientOpacity = ambientOpacity > 0 ? ambientOpacity * 0.85 : (src.ambientColor ? 0.10 : 0);
           return (
             <React.Fragment key={`extra-grad-${src.id}-${idx}`}>
               <radialGradient
@@ -125,8 +139,8 @@ const CaveVisibility = React.memo(({
                 gradientUnits="userSpaceOnUse"
                 r={extraRadius}
               >
-                <stop offset="0%" stopColor={extraColor} stopOpacity={ambientOpacity * 0.85} />
-                <stop offset="52%" stopColor={extraColor} stopOpacity={ambientOpacity * 0.38} />
+                <stop offset="0%" stopColor={extraColor} stopOpacity={extraAmbientOpacity} />
+                <stop offset="52%" stopColor={extraColor} stopOpacity={extraAmbientOpacity * 0.45} />
                 <stop offset="100%" stopColor={extraColor} stopOpacity="0" />
               </radialGradient>
             </React.Fragment>
@@ -174,11 +188,13 @@ const CaveVisibility = React.memo(({
                     />
                   </g>
                 ) : poly.points ? (
-                  <polygon
-                    key={`always-lit-${idx}`}
-                    points={poly.points}
-                    fill={poly.fill || 'black'}
-                  />
+                  <g key={`always-lit-${idx}`} clipPath="url(#hullExploredClip)">
+                    <polygon
+                      points={poly.points}
+                      fill={poly.fill || 'black'}
+                      filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
+                    />
+                  </g>
                 ) : null
               ))}
             </>
@@ -202,7 +218,7 @@ const CaveVisibility = React.memo(({
             </g>
           )}
 
-          {/* Cut holes + subtle GPU-safe penumbra stroke where hero torch, ghost & braziers shine */}
+          {/* Cut holes + Gaussian-diffused shadow penumbra where hero torch, ghost & braziers shine */}
           <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
             {extraPaths.map((src, idx) => (
               src.pointsString ? (
@@ -210,10 +226,7 @@ const CaveVisibility = React.memo(({
                   key={`extra-mask-${src.id}-${idx}`}
                   points={src.pointsString}
                   fill={`url(#extraLightGrad_${idx})`}
-                  stroke={`url(#extraLightGrad_${idx})`}
-                  strokeWidth="3.2"
-                  strokeOpacity="0.32"
-                  strokeLinejoin="round"
+                  filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
                 />
               ) : null
             ))}
@@ -221,10 +234,7 @@ const CaveVisibility = React.memo(({
               <polygon
                 points={pointsString}
                 fill="url(#torchMaskGrad)"
-                stroke="url(#torchMaskGrad)"
-                strokeWidth="3.2"
-                strokeOpacity="0.32"
-                strokeLinejoin="round"
+                filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
               />
             )}
           </g>
@@ -243,21 +253,23 @@ const CaveVisibility = React.memo(({
       />
 
       {/* Diffused radial ambient tint inside lit braziers, ghost, and hero torch */}
-      {ambientOpacity > 0 && (
+      {(ambientOpacity > 0 || extraPaths.some((src) => Boolean(src.ambientColor))) && (
         <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
           {extraPaths.map((src, idx) => (
-            src.pointsString ? (
+            src.pointsString && (ambientOpacity > 0 || Boolean(src.ambientColor)) ? (
               <polygon
                 key={`extra-glow-${src.id}-${idx}`}
                 points={src.pointsString}
                 fill={`url(#extraAmbientGrad_${idx})`}
+                filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
               />
             ) : null
           ))}
-          {pointsString && currentRadius > 0 && (
+          {ambientOpacity > 0 && pointsString && currentRadius > 0 && (
             <polygon
               points={pointsString}
               fill="url(#torchAmbientGrad)"
+              filter={blur > 0 ? 'url(#visibilityBlur)' : undefined}
             />
           )}
         </g>
