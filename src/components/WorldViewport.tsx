@@ -237,6 +237,7 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
 }: SchoolFishSpriteProps) {
   const spriteRef = useRef<HTMLDivElement | null>(null);
   const wakeRef = useRef<HTMLDivElement | null>(null);
+  const poofRef = useRef<HTMLSpanElement | null>(null);
   const bodyRef = useRef<HTMLSpanElement | null>(null);
   const glowRef = useRef<HTMLDivElement | null>(null);
   const grabRingRef = useRef<HTMLDivElement | null>(null);
@@ -322,8 +323,13 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
           }
           if (wakeRef.current) {
             wakeRef.current.style.order = facingRight ? '-1' : '1';
+            wakeRef.current.style.flexDirection = facingRight ? 'row-reverse' : 'row';
             wakeRef.current.style.marginRight = facingRight ? '0.25rem' : '0';
             wakeRef.current.style.marginLeft = facingRight ? '0' : '0.25rem';
+          }
+          if (poofRef.current) {
+            poofRef.current.style.transform = facingRight ? 'scaleX(-1)' : 'scaleX(1)';
+            poofRef.current.setAttribute('data-facing-right', facingRight ? 'true' : 'false');
           }
         }
         if (grabRingRef.current) {
@@ -371,13 +377,25 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
         <div
           ref={wakeRef}
           aria-hidden="true"
-          className="flex items-center gap-1 opacity-60 pointer-events-none"
+          className="flex items-center gap-1 opacity-75 pointer-events-none"
           style={{
             order: initFacingRight ? -1 : 1,
+            flexDirection: initFacingRight ? 'row-reverse' : 'row',
             marginRight: initFacingRight ? '0.25rem' : '0',
             marginLeft: initFacingRight ? '0' : '0.25rem'
           }}
         >
+          {fish.isSpooked && (
+            <span
+              ref={poofRef}
+              data-testid="fish-spook-poof"
+              data-facing-right={initFacingRight ? 'true' : 'false'}
+              className="inline-block text-sm leading-none drop-shadow-md select-none"
+              style={{ transform: initFacingRight ? 'scaleX(-1)' : 'scaleX(1)' }}
+            >
+              💨
+            </span>
+          )}
           <span className="w-1.5 h-1.5 rounded-full bg-cyan-200/80 animate-ping" />
           <span className="w-1 h-1 rounded-full bg-white/70" />
         </div>
@@ -448,7 +466,6 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
           <div className=" -top-5 left-1/2 -translate-x-1/2 absolute flex items-center gap-0.5 text-sm font-black pointer-events-none animate-bounce whitespace-nowrap drop-shadow-md">
             <span>👀</span>
             <span>❗</span>
-            <span>💨</span>
           </div>
         )}
       </div>
@@ -1078,7 +1095,7 @@ export function WorldViewport({
               isShaking={isChestShaking}
               unlockClicks={shipwreckChestClicks}
               sizeClassName="w-[14cqw] h-[12cqw]"
-              tiltDeg={18}
+              tiltDeg={22}
             />
             {spiritDefeated && !chestOpen && shipwreckChestClicks > 0 && (
               <div

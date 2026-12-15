@@ -68,7 +68,7 @@ export const SHIPWRECK_V2_AIR_POCKET_RETURN_POS: Readonly<Point2D & { zone: numb
   zone: 5
 };
 
-export const SHIPWRECK_V2_CHEST_POS: Readonly<Point2D> = shipPctToWorld(71.5, 55.0);
+export const SHIPWRECK_V2_CHEST_POS: Readonly<Point2D> = shipPctToWorld(68.9, 57.3);
 export const SHIPWRECK_V2_GHOST_FREED_POS: Readonly<Point2D> = shipPctToWorld(65.2, 45.2);
 
 export const SHIPWRECK_V2_AIR_BOUNCE_POS: Readonly<Point2D & { zone: number }> = {

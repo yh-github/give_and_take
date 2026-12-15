@@ -136,6 +136,7 @@ export interface ClickIndicatorState {
   y: number;
   isValid: boolean;
   kind?: 'default' | 'fish_whiff' | 'fish_spook';
+  flipX?: boolean;
 }
 
 export interface FishReachCueState {

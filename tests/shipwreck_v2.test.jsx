@@ -28,7 +28,8 @@ import {
   getSchoolFishPosition,
   isAtAirRefillZone,
   isPointIlluminatedByWildLight,
-  isSchoolFishFacingRight
+  isSchoolFishFacingRight,
+  shouldSpookFishFromPoint
 } from '../src/logic/underwater.ts';
 import { SHIPWRECK_V2_TREASURE_POOL } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
@@ -213,8 +214,13 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.queryByTestId('air-pocket-dry-lantern')).toBeNull();
     expect(screen.getByTestId('sw2-exterior-reefs')).toBeDefined();
     expect(screen.getByTestId('sw2-canyon-cliffs')).toBeDefined();
+    expect(screen.getByTestId('sw2-seabed-grounding')).toBeDefined();
+    expect(screen.getByTestId('sw2-animated-sails')).toBeDefined();
     expect(screen.getByTestId('hull-breach_upper')).toBeDefined();
     expect(screen.getByTestId('hull-breach_lower')).toBeDefined();
+    const cornerAnchor = shipPctToWorld(67.2, 60.0);
+    expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_CHEST_POS.x, SHIPWRECK_V2_CHEST_POS.y)).toBe(true);
+    expect(Math.hypot(SHIPWRECK_V2_CHEST_POS.x - cornerAnchor.x, SHIPWRECK_V2_CHEST_POS.y - cornerAnchor.y)).toBeLessThan(11);
     for (const theme of [
       'captains_chartroom',
       'stern_bilge',
@@ -291,5 +297,14 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     const spooked = createSpookedFishState(sideFish, 9000);
     expect(spooked.turnaroundX).toBeUndefined();
     expect(isSchoolFishFacingRight(spooked, 9050)).toBe(false);
+    expect(spooked.speed).toBeLessThan(4);
+
+    // Return leg (t = 16000) swims LEFT, so behind-the-fish is at +x and triggers spooking
+    expect(
+      shouldSpookFishFromPoint(sideFish, { x: atThreeQuarter.x + 12, y: atThreeQuarter.y }, 16000, true)
+    ).toBe(true);
+    expect(
+      shouldSpookFishFromPoint(sideFish, { x: atThreeQuarter.x - 16, y: atThreeQuarter.y }, 16000, true)
+    ).toBe(false);
   });
 });

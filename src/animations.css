@@ -1116,5 +1116,68 @@
   animation: gardenMysticalWave 2.1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* === Ship Wreck v2: Underwater Current Sails & Ascending Spirit === */
+@keyframes sailCurrentBillowA {
+  0%, 100% { transform: rotate(-2deg) skewX(3deg) scaleY(1); }
+  50% { transform: rotate(7deg) skewX(-6deg) scaleY(0.94); }
+}
+.animate-sail-billow-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: sailCurrentBillowA 7.5s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes sailCurrentBillowB {
+  0%, 100% { transform: rotate(3deg) skewX(-4deg) scaleY(0.96); }
+  50% { transform: rotate(-5deg) skewX(6deg) scaleY(1.03); }
+}
+.animate-sail-billow-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: sailCurrentBillowB 9.2s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes ghostAscend {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+    filter: drop-shadow(0 0 12px rgba(125, 211, 252, 0.85));
+  }
+  25% {
+    transform: translate3d(-3cqw, -20cqw, 0) scale(1.1);
+    opacity: 0.95;
+    filter: drop-shadow(0 0 18px rgba(165, 243, 252, 0.95));
+  }
+  65% {
+    transform: translate3d(2.5cqw, -50cqw, 0) scale(1.02);
+    opacity: 0.55;
+    filter: drop-shadow(0 0 22px rgba(253, 224, 71, 0.85));
+  }
+  100% {
+    transform: translate3d(-1cqw, -84cqw, 0) scale(0.8);
+    opacity: 0;
+    filter: drop-shadow(0 0 28px rgba(253, 224, 71, 0));
+  }
+}
+.animate-ghost-ascend {
+  animation: ghostAscend 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ghostWispRise {
+  0% { transform: translate3d(0, 2cqw, 0) scale(0.6); opacity: 0; }
+  25% { opacity: 0.95; }
+  100% { transform: translate3d(var(--wisp-dx, 2cqw), -36cqw, 0) scale(1.15); opacity: 0; }
+}
+.animate-ghost-wisp {
+  animation: ghostWispRise 1.7s ease-out forwards;
+}
+
+
 
 

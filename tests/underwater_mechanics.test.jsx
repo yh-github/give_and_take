@@ -834,8 +834,14 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       rerender(<ClickIndicator indicator={{ id: 1, x: 40, y: 50, isValid: false, kind: 'fish_whiff' }} />);
       expect(screen.getByTestId('fish-whiff-indicator')).toBeDefined();
 
-      rerender(<ClickIndicator indicator={{ id: 2, x: 40, y: 50, isValid: false, kind: 'fish_spook' }} />);
-      expect(screen.getByTestId('fish-spook-indicator')).toBeDefined();
+      rerender(<ClickIndicator indicator={{ id: 2, x: 40, y: 50, isValid: false, kind: 'fish_spook', flipX: false }} />);
+      const spookElLeft = screen.getByTestId('fish-spook-indicator');
+      expect(spookElLeft).toBeDefined();
+      expect(spookElLeft.querySelector('span').style.transform).toBe('scaleX(1)');
+
+      rerender(<ClickIndicator indicator={{ id: 3, x: 40, y: 50, isValid: false, kind: 'fish_spook', flipX: true }} />);
+      const spookElRight = screen.getByTestId('fish-spook-indicator');
+      expect(spookElRight.querySelector('span').style.transform).toBe('scaleX(-1)');
     });
   });
 

@@ -34,12 +34,25 @@ export function ClickIndicator({ indicator, toCssX = null, toCssY = null }: Clic
       ) : indicator.kind === 'fish_whiff' ? (
         <div data-testid="fish-whiff-indicator" className="relative flex items-center justify-center">
           <div className="w-9 h-9 rounded-full border-2 border-cyan-300/80 bg-cyan-300/15 animate-ping absolute" />
-          <span className="text-lg drop-shadow-md select-none">👐💨</span>
+          <span className="text-lg drop-shadow-md select-none inline-flex items-center">
+            <span>👐</span>
+            <span
+              className="inline-block"
+              style={{ transform: indicator.flipX ? 'scaleX(-1)' : 'scaleX(1)' }}
+            >
+              💨
+            </span>
+          </span>
         </div>
       ) : indicator.kind === 'fish_spook' ? (
         <div data-testid="fish-spook-indicator" className="relative flex items-center justify-center">
           <div className="w-8 h-8 rounded-full border-2 border-amber-300/70 bg-amber-300/10 animate-ping absolute" />
-          <span className="text-lg drop-shadow-md select-none">💨</span>
+          <span
+            className="inline-block text-lg drop-shadow-md select-none"
+            style={{ transform: indicator.flipX ? 'scaleX(-1)' : 'scaleX(1)' }}
+          >
+            💨
+          </span>
         </div>
       ) : (
         <div className="relative flex items-center justify-center">

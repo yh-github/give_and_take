@@ -223,7 +223,9 @@ export const GameEntity = memo(function GameEntity({
         ? (isRock || isChasm || ent.isGatekeeper) ? 'pointer-events-none cursor-default' : 'pointer-events-none cursor-default opacity-0 invisible scale-0 transition-opacity duration-1000'
         : isClearedFloorObstacle
           ? 'pointer-events-none cursor-default'
-          : (isDefeated && !ent.isGatekeeper && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && !ent.isVent && !isSearchableContainer) || (isCurrent && isDefeated)
+            : (ent.id === 'marooned_spirit' && isDefeated)
+              ? 'pointer-events-none cursor-default'
+              : (isDefeated && !ent.isGatekeeper && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && !ent.isVent && !isSearchableContainer) || (isCurrent && isDefeated)
             ? 'cursor-default'
             : (isRock && isDefeated && segmentedRock)
               ? 'pointer-events-none'
@@ -508,7 +510,7 @@ export const GameEntity = memo(function GameEntity({
           {ent.isGatekeeper && !isRock && !isChasm && !isCurrent && GatekeeperProp && <GatekeeperProp />}
 
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
-            (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated) 
+            (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated && ent.id !== 'marooned_spirit') 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
               : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit') 
                 ? 'opacity-50 grayscale' 
@@ -759,20 +761,51 @@ export const GameEntity = memo(function GameEntity({
                         isTransformed={isTransformed}
                         isAlerting={isAlerting}
                         reqEmojis={vaultReqEmojis}
-                        tiltDeg={level.id === 'shipwreck_v2' ? 18 : 0}
+                        tiltDeg={level.id === 'shipwreck_v2' ? 22 : 0}
                       />
                     ) : ent.id === 'marooned_spirit' ? (
                       <div
                         data-testid="marooned-spirit"
-                        className={`relative flex items-center justify-center ${isAlerting ? 'animate-troll-mad' : ''}`}
+                        className={`relative flex items-center justify-center ${
+                          isDefeated
+                            ? 'pointer-events-none animate-ghost-ascend'
+                            : isAlerting
+                              ? 'animate-troll-mad'
+                              : ''
+                        }`}
                       >
                         <span
-                          className={`inline-block drop-shadow-[0_0_10px_rgba(125,211,252,0.65)] transition-opacity duration-700 ${
-                            isDefeated ? 'opacity-45' : 'animate-bob'
+                          className={`inline-block drop-shadow-[0_0_10px_rgba(125,211,252,0.65)] ${
+                            isDefeated ? '' : 'animate-bob'
                           }`}
                         >
                           {ent.emoji || '👻'}
                         </span>
+                        {isDefeated && (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className="absolute -bottom-1 left-0 text-[3.5cqw] pointer-events-none animate-ghost-wisp"
+                              style={{ '--wisp-dx': '-3cqw', animationDelay: '0ms' } as CSSCustomProperties}
+                            >
+                              ✨
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[3cqw] pointer-events-none animate-ghost-wisp"
+                              style={{ '--wisp-dx': '2cqw', animationDelay: '180ms' } as CSSCustomProperties}
+                            >
+                              ✨
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="absolute -bottom-1 right-0 text-[3.5cqw] pointer-events-none animate-ghost-wisp"
+                              style={{ '--wisp-dx': '4cqw', animationDelay: '320ms' } as CSSCustomProperties}
+                            >
+                              ✨
+                            </span>
+                          </>
+                        )}
                       </div>
                     ) : ent.isPreset === 'sand_mound' ? (
                       <SeabedSandMoundSVG

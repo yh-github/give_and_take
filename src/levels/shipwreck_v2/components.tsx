@@ -157,6 +157,23 @@ export const ShipwreckV2Background = memo(({
             <stop offset="100%" stopColor="#141824" />
           </linearGradient>
 
+          <linearGradient id="sw2SandDriftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#5c5240" />
+            <stop offset="55%" stopColor="#3b3428" />
+            <stop offset="100%" stopColor="#1e222e" />
+          </linearGradient>
+
+          <linearGradient id="sw2SailGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#7b939d" />
+            <stop offset="55%" stopColor="#566c76" />
+            <stop offset="100%" stopColor="#354650" />
+          </linearGradient>
+
+          <linearGradient id="sw2SailShade" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#657c86" />
+            <stop offset="100%" stopColor="#2e3d47" />
+          </linearGradient>
+
           <radialGradient id="sw2DryAirGlow" cx="56%" cy="52%" r="60%">
             <stop offset="0%" stopColor="#fef3c7" stopOpacity="0.96" />
             <stop offset="45%" stopColor="#f59e0b" stopOpacity="0.58" />
@@ -216,10 +233,24 @@ export const ShipwreckV2Background = memo(({
           />
         </g>
 
-        {/* 3. Sandy Seabed Trench Under the Stern, Witch & Keel Shelf */}
+        {/* 3. Raised Sandy Seabed & Bow Canyon Cradle Grounding the Wreck */}
         <path
-          d={`M 0 418 Q 68 410 138 424 Q 202 430 ${SW2_WORLD_WIDTH} 418 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L 0 ${SW2_WORLD_HEIGHT + 4} Z`}
+          d={`M 0 378 Q 52 380 96 402 Q 134 416 174 398 Q 214 366 ${SW2_WORLD_WIDTH} 348 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L 0 ${SW2_WORLD_HEIGHT + 4} Z`}
           fill="url(#sw2SandGrad)"
+        />
+        {/* Soft seabed depression & contact shadow cradling the wreck base */}
+        <path
+          d="M 42 392 Q 95 408 142 406 Q 186 404 226 374 L 240 398 L 40 404 Z"
+          fill="#090d16"
+          opacity="0.45"
+        />
+        {/* Right canyon rock shelf wedging against the tilted starboard hull & bow */}
+        <path
+          d="M 244 102 L 260 116 L 256 148 L 266 178 L 252 212 L 276 218 L 276 102 Z"
+          fill="#1b2638"
+          stroke="#0f172a"
+          strokeWidth="1.2"
+          opacity="0.88"
         />
 
         {/* 3b. Subtle Muted Exterior Reef & Wreckage Silhouettes (strictly non-interactive background) */}
@@ -242,7 +273,7 @@ export const ShipwreckV2Background = memo(({
           <path d="M 192 424 Q 188 412 191 402 Q 194 412 195 424 Z" fill="#0d4a4c" />
         </g>
 
-        {/* 4. Rotated Galleon Outer Hull PNG */}
+        {/* 4. Rotated Galleon Outer Hull PNG & Animated Sails */}
         <g transform={`translate(${SW2_CENTER.x} ${SW2_CENTER.y}) rotate(${SW2_TILT_DEG})`}>
           <image
             href="./sprites/shipwreck_v2_hull.png"
@@ -253,6 +284,67 @@ export const ShipwreckV2Background = memo(({
             preserveAspectRatio="none"
             style={{ imageRendering: 'auto' }}
           />
+
+          {/* 4b. Animated Tattered Sails Billowing in the Underwater Current */}
+          <g data-testid="sw2-animated-sails" strokeLinejoin="round" strokeLinecap="round">
+            {/* Main Mast Yardarm: Left Panel */}
+            <g className="animate-sail-billow-a">
+              <path
+                d="M -73 -114 L -43 -101 C -44 -88 -45 -74 -48 -64 L -54 -75 L -60 -62 L -65 -76 L -71 -68 C -72 -84 -74 -99 -73 -114 Z"
+                fill="url(#sw2SailGrad)"
+                stroke="#0f172a"
+                strokeWidth="1.3"
+                opacity="0.93"
+              />
+              <path d="M -64 -109 Q -61 -90 -62 -76" fill="none" stroke="#1e293b" strokeWidth="0.7" opacity="0.6" />
+              <path d="M -53 -105 Q -51 -86 -53 -74" fill="none" stroke="#94a3b8" strokeWidth="0.65" opacity="0.45" />
+            </g>
+
+            {/* Main Mast Yardarm: Right Panel */}
+            <g className="animate-sail-billow-b">
+              <path
+                d="M -37 -99 L -6 -86 C -7 -74 -8 -61 -12 -52 L -18 -64 L -24 -54 L -29 -67 L -35 -60 C -36 -74 -37 -86 -37 -99 Z"
+                fill="url(#sw2SailShade)"
+                stroke="#0f172a"
+                strokeWidth="1.25"
+                opacity="0.9"
+              />
+              <path d="M -27 -94 Q -24 -79 -26 -66" fill="none" stroke="#1e293b" strokeWidth="0.65" opacity="0.55" />
+              {/* Torn tattered strip trailing from outer yardarm tip */}
+              <path
+                d="M -11 -88 C -7 -76 -5 -63 -9 -49 L -13 -61 Z"
+                fill="#475569"
+                stroke="#0f172a"
+                strokeWidth="0.9"
+                opacity="0.85"
+              />
+            </g>
+
+            {/* Fore Mast Yardarm: Left Panel */}
+            <g className="animate-sail-billow-b">
+              <path
+                d="M 23 -104 L 52 -92 C 51 -79 50 -67 47 -57 L 41 -68 L 35 -56 L 30 -70 L 24 -62 C 23 -76 22 -90 23 -104 Z"
+                fill="url(#sw2SailGrad)"
+                stroke="#0f172a"
+                strokeWidth="1.3"
+                opacity="0.93"
+              />
+              <path d="M 33 -99 Q 36 -82 34 -68" fill="none" stroke="#1e293b" strokeWidth="0.7" opacity="0.6" />
+              <path d="M 43 -95 Q 45 -79 42 -66" fill="none" stroke="#94a3b8" strokeWidth="0.65" opacity="0.45" />
+            </g>
+
+            {/* Fore Mast Yardarm: Right Panel */}
+            <g className="animate-sail-billow-a">
+              <path
+                d="M 58 -90 L 89 -79 C 88 -68 87 -58 83 -50 L 78 -60 L 72 -52 L 67 -63 L 61 -56 C 59 -68 58 -79 58 -90 Z"
+                fill="url(#sw2SailShade)"
+                stroke="#0f172a"
+                strokeWidth="1.25"
+                opacity="0.9"
+              />
+              <path d="M 69 -86 Q 71 -72 68 -61" fill="none" stroke="#1e293b" strokeWidth="0.65" opacity="0.55" />
+            </g>
+          </g>
         </g>
 
         {/* 5. Dry Bow Air Pocket & Corner Puddle in the Ship-Square Bow Strongroom */}
@@ -303,11 +395,17 @@ export const ShipwreckV2Background = memo(({
             const ly = vToLocal(d.vPct);
             if (d.kind === 'breach_upper' || d.kind === 'breach_lower') {
               return (
-                <g key={d.id} data-testid={`hull-${d.kind}`}>
-                  <rect x={lx - 13} y={ly - 4.5} width="26" height="9" rx="2.5" fill="#38bdf8" opacity="0.20" />
-                  <line x1={lx - 11} y1={ly} x2={lx + 11} y2={ly} stroke="#bae6fd" strokeWidth="1.4" strokeDasharray="3 2.5" opacity="0.7" />
-                  <polygon points={`${lx - 14},${ly - 2.5} ${lx - 9},${ly} ${lx - 14},${ly + 2.5}`} fill="#451a03" stroke="#92400e" strokeWidth="0.7" />
-                  <polygon points={`${lx + 14},${ly - 2.5} ${lx + 9},${ly} ${lx + 14},${ly + 2.5}`} fill="#451a03" stroke="#92400e" strokeWidth="0.7" />
+                <g key={d.id} data-testid={`hull-${d.kind}`} opacity="0.55">
+                  <path
+                    d={`M ${lx - 11} ${ly - 1.2} Q ${lx} ${ly + 1.4} ${lx + 11} ${ly - 0.8}`}
+                    fill="none"
+                    stroke="#7dd3fc"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                    opacity="0.5"
+                  />
+                  <polygon points={`${lx - 13},${ly - 2.2} ${lx - 8.5},${ly - 0.3} ${lx - 13},${ly + 2.2}`} fill="#451a03" stroke="#1c1917" strokeWidth="0.7" />
+                  <polygon points={`${lx + 13},${ly - 2.2} ${lx + 8.5},${ly - 0.3} ${lx + 13},${ly + 2.2}`} fill="#451a03" stroke="#1c1917" strokeWidth="0.7" />
                 </g>
               );
             }
@@ -482,6 +580,57 @@ export const ShipwreckV2Background = memo(({
               </g>
             );
           })}
+        </g>
+
+        {/* 7. Foreground Seabed Sandbank Drifts & Bow Canyon Rock Wedges (Visibly Grounds & Buries Hull) */}
+        <g data-testid="sw2-seabed-grounding">
+          {/* Left stern gallery embedded in sandy cliff ridge */}
+          <path
+            d="M 0 374 Q 36 378 62 390 Q 82 399 102 414 L 106 452 L 0 452 Z"
+            fill="url(#sw2SandDriftGrad)"
+          />
+          <path
+            d="M 0 374 Q 36 378 62 390 Q 82 399 102 414"
+            fill="none"
+            stroke="#786b54"
+            strokeWidth="1.2"
+            opacity="0.55"
+          />
+          <ellipse cx="48" cy="390" rx="10" ry="4.5" fill="#1e293b" stroke="#0f172a" strokeWidth="0.9" />
+          <ellipse cx="64" cy="396" rx="7.5" ry="3.6" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
+
+          {/* Right aft keel & rudder buried deep in displaced sandbank berm */}
+          <path
+            d={`M 164 416 Q 192 384 218 372 Q 248 360 ${SW2_WORLD_WIDTH} 348 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L 154 ${SW2_WORLD_HEIGHT + 4} Z`}
+            fill="url(#sw2SandDriftGrad)"
+          />
+          <path
+            d={`M 164 416 Q 192 384 218 372 Q 248 360 ${SW2_WORLD_WIDTH} 348`}
+            fill="none"
+            stroke="#786b54"
+            strokeWidth="1.2"
+            opacity="0.6"
+          />
+          {/* Sediment shadow & pebbles piled against the rudder & aft keel */}
+          <ellipse cx="195" cy="398" rx="13" ry="5" fill="#0f172a" opacity="0.45" />
+          <ellipse cx="212" cy="382" rx="10" ry="4.2" fill="#334155" stroke="#0f172a" strokeWidth="0.8" />
+          <ellipse cx="228" cy="376" rx="6.5" ry="3.2" fill="#475569" stroke="#0f172a" strokeWidth="0.8" />
+          <ellipse cx="182" cy="408" rx="6" ry="2.8" fill="#475569" stroke="#0f172a" strokeWidth="0.7" />
+
+          {/* Right cliff ledge wedged firmly over the buried upper starboard keel (safe from nav channel x=238,y=290) */}
+          <path
+            d="M 276 112 L 254 132 L 260 162 L 250 188 L 262 214 L 254 236 L 276 246 Z"
+            fill="#1e293b"
+            stroke="#0f172a"
+            strokeWidth="1.2"
+          />
+          <path
+            d="M 254 132 L 260 162 L 250 188 L 262 214 L 254 236"
+            fill="none"
+            stroke="#475569"
+            strokeWidth="1.1"
+            opacity="0.7"
+          />
         </g>
       </svg>
 

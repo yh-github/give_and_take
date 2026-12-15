@@ -607,7 +607,12 @@ export function createSpookedFishState(fish: SchoolFishState, nowMs: number): Sc
     : fish.type === 'blowfish'
       ? (fish.isRight ? 128 : -28)
       : (fish.isRight ? 118 : -18);
-  const origVel = Math.max(4, Math.abs(prevEndX - prevStartX) / Math.max(0.5, fish.speed || 10));
+  const origVel = Math.max(
+    4,
+    (fish.turnaroundX !== undefined
+      ? Math.abs(fish.turnaroundX - prevStartX) * 2
+      : Math.abs(prevEndX - prevStartX)) / Math.max(0.5, fish.speed || 10)
+  );
   const boost = fish.isSpooked ? 1.2 : cfg.fleeSpeedMultiplier;
   const remainingDist = Math.max(1, Math.abs(endX - curPos.x));
   const nextSpeed = Math.max(1.2, Number((remainingDist / (origVel * boost)).toFixed(2)));
@@ -640,9 +645,10 @@ export function createSpookedFishState(fish: SchoolFishState, nowMs: number): Sc
 /**
  * Returns the close-range direct-grab radius (in map % units) for `fishType`.
  */
-export function getDirectGrabRadius(fishType: string, isTransformed = false): number {
+export function getDirectGrabRadius(fishType: string, isTransformed = false, isIsotropic = false): number {
   const cfg = getFishChaseConfig(fishType);
-  return isTransformed ? cfg.directGrabDist * MERMAN_DIRECT_GRAB_MULT : cfg.directGrabDist;
+  const isoScale = isIsotropic ? 1.75 : 1;
+  return (isTransformed ? cfg.directGrabDist * MERMAN_DIRECT_GRAB_MULT : cfg.directGrabDist) * isoScale;
 }
 
 /**
@@ -655,7 +661,7 @@ export function canDirectGrabFish(
   isTransformed = false
 ): boolean {
   const curPos = getSchoolFishPosition(fish, nowMs);
-  const grabDist = getDirectGrabRadius(fish.type, isTransformed);
+  const grabDist = getDirectGrabRadius(fish.type, isTransformed, fish.endY !== undefined);
   return Math.hypot(curPos.x - heroPos.x, curPos.y - heroPos.y) <= grabDist;
 }
 
@@ -678,8 +684,9 @@ export function findInterceptedFish(
       continue;
     }
     const cfg = getFishChaseConfig(fish.type);
-    const radiusX = isTransformed ? cfg.catchRadiusX * MERMAN_CATCH_RADIUS_MULT : cfg.catchRadiusX;
-    const radiusY = isTransformed ? cfg.catchRadiusY * MERMAN_CATCH_RADIUS_MULT : cfg.catchRadiusY;
+    const isoScale = fish.endY !== undefined ? 1.6 : 1;
+    const radiusX = (isTransformed ? cfg.catchRadiusX * MERMAN_CATCH_RADIUS_MULT : cfg.catchRadiusX) * isoScale;
+    const radiusY = (isTransformed ? cfg.catchRadiusY * MERMAN_CATCH_RADIUS_MULT : cfg.catchRadiusY) * isoScale;
 
     for (const offset of sampleOffsets) {
       const pos = getSchoolFishPosition(fish, arrivalTimeMs + offset);
@@ -711,11 +718,13 @@ export function shouldSpookFishFromPoint(
   if (fish.isSpooked) return false;
   const cfg = getFishChaseConfig(fish.type);
   const curPos = getSchoolFishPosition(fish, nowMs);
-  const spookBandY = isTransformed ? cfg.spookBandY * MERMAN_SPOOK_MULT : cfg.spookBandY;
-  const spookBehind = isTransformed ? cfg.spookBehind * MERMAN_SPOOK_MULT : cfg.spookBehind;
-  const spookAhead = isTransformed ? cfg.spookAhead * MERMAN_SPOOK_MULT : cfg.spookAhead;
+  const isoScale = fish.endY !== undefined ? 1.45 : 1;
+  const spookBandY = (isTransformed ? cfg.spookBandY * MERMAN_SPOOK_MULT : cfg.spookBandY) * isoScale;
+  const spookBehind = (isTransformed ? cfg.spookBehind * MERMAN_SPOOK_MULT : cfg.spookBehind) * isoScale;
+  const spookAhead = (isTransformed ? cfg.spookAhead * MERMAN_SPOOK_MULT : cfg.spookAhead) * isoScale;
   if (Math.abs(clickPos.y - curPos.y) > spookBandY) return false;
-  const forwardDelta = fish.isRight ? (clickPos.x - curPos.x) : (curPos.x - clickPos.x);
+  const facingRight = isSchoolFishFacingRight(fish, nowMs);
+  const forwardDelta = facingRight ? (clickPos.x - curPos.x) : (curPos.x - clickPos.x);
   return forwardDelta >= -spookBehind && forwardDelta <= spookAhead;
 }
 

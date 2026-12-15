@@ -149,6 +149,9 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     });
     expect(screen.getByText('🤠')).toBeDefined();
     expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
+    // Defeated ghost ascends upward with anime-ghost-ascend instead of tilting sideways like gatekeepers
+    expect(screen.getByTestId('marooned-spirit').className).toContain('animate-ghost-ascend');
+    expect(screen.getByTestId('entity-marooned_spirit').innerHTML).not.toContain('rotate-12');
 
     const strongroomChest = screen.getByTestId('shipwreck-v2-strongroom-chest');
     expect(strongroomChest.getAttribute('data-chest-guarded')).toBe('false');
@@ -285,5 +288,71 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       });
     }
     expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
+  });
+
+  it('spooks distant lanternfish with tail-oriented poof and picks up a lanternfish during Show Solution', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sw2 = LEVEL_REGISTRY.shipwreck_v2;
+    const puzzle = generateShipwreckV2Puzzle(sw2, 4, 0, 'sw2-ui-spook-sol');
+    const savedState = createSavePayload({
+      levelId: 'shipwreck_v2',
+      targetSteps: 4,
+      numDiggers: 0,
+      puzzle,
+      inventory: [],
+      isTransformed: true,
+      air: 20,
+      pathHistory: [{ ...puzzle.geometry.campPos, zone: 1 }]
+    });
+
+    render(
+      <GameInstance
+        level={sw2}
+        targetSteps={4}
+        numDiggers={0}
+        onGenerateNew={() => {}}
+        onLoadState={() => {}}
+        savedState={savedState}
+        lang="en"
+        setLang={() => {}}
+      />
+    );
+
+    // Advance 3s so the initial lanternfish swims out from left offscreen, remaining out of camp grab reach
+    for (let i = 0; i < 6; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(500);
+      });
+    }
+    const fishSprite = screen.getByTestId('school-fish-blowfish');
+    await act(async () => {
+      fireEvent.click(fishSprite);
+    });
+    expect(screen.getByTestId('school-fish-blowfish').getAttribute('data-spooked')).toBe('true');
+    const poof = screen.getByTestId('fish-spook-poof');
+    expect(poof).toBeDefined();
+    expect(poof.getAttribute('data-facing-right')).toBe('false');
+    expect(poof.style.transform).toBe('scaleX(1)');
+
+    // Finish the spook-swim turn so UI is idle again before launching Show Solution
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+    }
+
+    // Open Menu and click Show Solution -> Hero picks up a lanternfish first so ship solution stays lit
+    await act(async () => {
+      fireEvent.click(screen.getByText('⚙️'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.en.showSolution));
+    });
+    for (let i = 0; i < 20; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(350);
+      });
+    }
+    expect(screen.getByTestId('hero-lantern-glow')).not.toBeNull();
   });
 });

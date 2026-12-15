@@ -98,6 +98,7 @@ import {
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
   isSchoolFishExpired,
+  isSchoolFishFacingRight,
   isShipwreckAirPocketPos,
   isUnderwaterBackpackFull,
   resolveOutOfAirDrop,
@@ -116,7 +117,6 @@ import {
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
   SHIPWRECK_V2_CAMP_POS,
   SHIPWRECK_V2_CHEST_POS,
-  SHIPWRECK_V2_GHOST_FREED_POS,
   UPPER_BREACH_WORLD,
   isInShipwreckV2AirPocket,
   isInsideShipwreckV2Hull
@@ -2685,6 +2685,85 @@ export function GameInstance({
     let transformedSim = defaultTransformed;
     let hasTreasureSim = false;
 
+    if (level.id === 'shipwreck_v2' && !currentInv.includes('blowfish')) {
+      const nowDemo = Date.now();
+      const demoFishPos = { x: 60, y: 332 };
+      const demoFish: SchoolFishState = {
+        id: `demo_lanternfish_${nowDemo}`,
+        type: 'blowfish',
+        y: demoFishPos.y,
+        depth: 3,
+        isRight: true,
+        speed: 1.4,
+        spawnTime: nowDemo,
+        startX: 28,
+        endX: demoFishPos.x,
+        startY: 310,
+        endY: demoFishPos.y,
+        isSpooked: false,
+        spookCount: 0
+      };
+      schoolsOfFishRef.current = [demoFish];
+      setSchoolsOfFish([demoFish]);
+
+      const fishObstacleSegs = level.getObstacleSegments
+        ? level.getObstacleSegments(
+            puzzle.puzzleEntities,
+            Array.from(unlockedZonesSim),
+            currentDefeated,
+            screens,
+            puzzle.geometry,
+            transformedSim
+          )
+        : getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated);
+      const startDemoPos = currentPath[currentPath.length - 1];
+      const fishApproachPath = findGlobalPath(
+        startDemoPos,
+        demoFishPos,
+        fishObstacleSegs,
+        { width: worldWidth, height: worldHeight },
+        puzzle.geometry?.obstaclePolygons || [],
+        2.5,
+        { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
+      );
+      if (fishApproachPath && fishApproachPath.length > 0) {
+        for (const wp of fishApproachPath) {
+          if (!demoRef.current) break;
+          currentPath.push({ x: wp.x, y: wp.y, depth: 3, zone: 1 });
+          setPathHistory([...currentPath]);
+          await new Promise<void>(r => scheduleTimeout(r, 240));
+        }
+      } else if (demoRef.current) {
+        currentPath.push({ x: demoFishPos.x, y: demoFishPos.y, depth: 3, zone: 1 });
+        setPathHistory([...currentPath]);
+        await new Promise<void>(r => scheduleTimeout(r, 320));
+      }
+
+      if (demoRef.current) {
+        const remainingDemo = schoolsOfFishRef.current.filter(f => f.id !== demoFish.id);
+        schoolsOfFishRef.current = remainingDemo;
+        setSchoolsOfFish(remainingDemo);
+
+        const blowfishDef = level.items.find(i => i.id === 'blowfish');
+        setFlyingItem({
+          itemId: blowfishDef?.spriteId || 'blowfish',
+          spriteSrc: blowfishDef?.spriteSrc,
+          emoji: blowfishDef?.emoji || '🐡',
+          x: demoFishPos.x,
+          y: demoFishPos.y,
+          zIndex: 90
+        });
+        await new Promise<void>(r => scheduleTimeout(r, Math.round(ACTION_ANIM_MS * 0.6)));
+        if (demoRef.current) {
+          setFlyingItem(null);
+          currentInv.push('blowfish');
+          inventoryRef.current = [...currentInv];
+          setInventory([...currentInv]);
+          await new Promise<void>(r => scheduleTimeout(r, 260));
+        }
+      }
+    }
+
     for (const step of puzzle.solution) {
       if (!demoRef.current) break;
       if (step.isEnvironmentAction) {
@@ -2732,7 +2811,16 @@ export function GameInstance({
       let waypoints: Waypoint[] = [];
       let demoWalkPath: Point2D[] | null = null;
       if (useIsotropic && puzzle.geometry) {
-        const simSegs = getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated);
+        const simSegs = level.getObstacleSegments
+          ? level.getObstacleSegments(
+              puzzle.puzzleEntities,
+              Array.from(unlockedZonesSim),
+              currentDefeated,
+              screens,
+              puzzle.geometry,
+              transformedSim
+            )
+          : getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated);
         const startPos = currentPath[currentPath.length - 1];
         let goalX = entity.x;
         let goalY = entity.y;
@@ -3049,14 +3137,38 @@ export function GameInstance({
   const spookFishById = useCallback((fishId: string | number) => {
     const now = Date.now();
     let nextSpookedDuration = 4000;
+    let spookBurst: { x: number; y: number; flipX: boolean } | null = null;
     const nextList = schoolsOfFishRef.current.map(f => {
       if (f.id !== fishId) return f;
+      const livePos = getSchoolFishPosition(f, now);
       const spooked = createSpookedFishState(f, now);
       nextSpookedDuration = ((spooked.speed || 3) * 1000) + 400;
+      const fleeRight = Boolean(spooked.isRight);
+      spookBurst = {
+        x: livePos.x + (fleeRight ? -3 : 3),
+        y: livePos.y,
+        flipX: fleeRight
+      };
       return spooked;
     });
     schoolsOfFishRef.current = nextList;
     setSchoolsOfFish(nextList);
+
+    if (spookBurst) {
+      const burstInfo: { x: number; y: number; flipX: boolean } = spookBurst;
+      const spookIndicatorId = `spook_${fishId}_${now}`;
+      setClickIndicator({
+        x: burstInfo.x,
+        y: burstInfo.y,
+        isValid: false,
+        kind: 'fish_spook',
+        flipX: burstInfo.flipX,
+        id: spookIndicatorId
+      });
+      scheduleTimeout(() => {
+        setClickIndicator(prev => prev?.id === spookIndicatorId ? null : prev);
+      }, 650);
+    }
 
     const key = String(fishId);
     if (fishCleanupTimersRef.current[key]) {
@@ -3419,27 +3531,20 @@ export function GameInstance({
     const canGrab = canDirectGrabFish(fishObj, startPos, now, isMerman);
     const showFishGrabHint = targetSteps < SEA_PRESETS.expert.targetSteps;
 
-    if (!canGrab && !isSw2) {
+    if (!canGrab) {
       spookFishById(fishObj.id);
       if (showFishGrabHint) {
         const cueId = now;
+        const rawGrabDist = getDirectGrabRadius(fishObj.type, isMerman, fishObj.endY !== undefined);
+        const radiusCqw = useIsotropic ? (rawGrabDist / worldWidth) * 100 : rawGrabDist;
         setFishReachCue({
           id: cueId,
-          radiusCqw: getDirectGrabRadius(fishObj.type, isMerman)
+          radiusCqw
         });
         scheduleTimeout(() => {
           setFishReachCue(prev => (prev?.id === cueId ? null : prev));
         }, 650);
       }
-    } else if (!canGrab && isSw2 && showFishGrabHint) {
-      const cueId = now;
-      setFishReachCue({
-        id: cueId,
-        radiusCqw: getDirectGrabRadius(fishObj.type, isMerman)
-      });
-      scheduleTimeout(() => {
-        setFishReachCue(prev => (prev?.id === cueId ? null : prev));
-      }, 650);
     }
 
     saveHistory();
@@ -3483,13 +3588,14 @@ export function GameInstance({
         const fishEmoji = fishDef?.emoji || '🐟';
         setFlyingItem({ itemId: fishDef?.spriteId || caughtFish.type, spriteSrc: fishDef?.spriteSrc, emoji: fishEmoji, x: targetX, y: targetY, zIndex: 90 });
         scheduleTimeout(() => setFlyingItem(null), Math.round(ACTION_ANIM_MS * 0.6));
-      } else {
+      } else if (canGrab) {
         const missId = Date.now();
         setClickIndicator({
           x: targetX,
           y: targetY,
           isValid: false,
-          kind: canGrab ? 'fish_whiff' : 'fish_spook',
+          kind: 'fish_whiff',
+          flipX: isSchoolFishFacingRight(fishObj, arrivalNow),
           id: missId
         });
         scheduleTimeout(() => setClickIndicator(prev => prev?.id === missId ? null : prev), 650);
@@ -4592,7 +4698,7 @@ export function GameInstance({
     const lastP: Point2D = newPath[newPath.length - 1];
       const onFloorArrive = () => {
         setIsAnimatingLoot(false);
-        if (level.id === 'underwater' && fishingMode === 'chase') {
+        if ((level.id === 'underwater' || level.id === 'shipwreck_v2') && fishingMode === 'chase') {
           const arrivalNow = Date.now();
           const fishToSpook = schoolsOfFishRef.current.filter(f =>
             shouldSpookFishFromPoint(f, lastP, arrivalNow, isTransformedRef.current)
@@ -4646,15 +4752,6 @@ export function GameInstance({
   };
 
   const getCustomEntityMovement = useCallback((ent: PuzzleEntity): CustomEntityMovement | null => {
-    if (level.id === 'shipwreck_v2' && ent.id === 'marooned_spirit' && defeated.includes('marooned_spirit')) {
-      return {
-        x: SHIPWRECK_V2_GHOST_FREED_POS.x,
-        y: SHIPWRECK_V2_GHOST_FREED_POS.y,
-        rotate: -10,
-        flip: true,
-        isActiveMotion: false
-      };
-    }
     if (ent.id === 'sea_witch' && transformCinematic && !witchCameoActive) {
       return {
         x: transformCinematic.fromX,
