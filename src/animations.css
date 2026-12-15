@@ -817,7 +817,6 @@
 }
 .animate-garden-wind-sway {
   transform-origin: 50% 86%;
-  will-change: transform;
   animation: gardenWindSway 4.4s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 10s;
@@ -832,7 +831,6 @@
 }
 .animate-garden-tree-sway {
   transform-origin: 50% 58%;
-  will-change: transform;
   animation: gardenTreeSway 5.4s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 12s;
@@ -847,7 +845,6 @@
 }
 .animate-garden-bush-rustle {
   transform-origin: 50% 90%;
-  will-change: transform;
   animation: gardenBushRustle 3.8s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 10s;
@@ -884,82 +881,9 @@
 }
 .animate-garden-gust-rustle {
   transform-origin: 50% 86%;
-  will-change: transform;
   animation: gardenGustRustle 4.1s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 10s;
-  }
-}
-
-@keyframes gardenRainTileA {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-52px, 233px, 0); }
-}
-.animate-garden-rain-tile-a {
-  will-change: transform;
-  backface-visibility: hidden;
-  animation: gardenRainTileA 0.88s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation-duration: 2.2s;
-  }
-}
-
-@keyframes gardenRainTileB {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(-68px, 311px, 0); }
-}
-.animate-garden-rain-tile-b {
-  will-change: transform;
-  backface-visibility: hidden;
-  animation: gardenRainTileB 1.24s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation-duration: 2.8s;
-  }
-}
-
-@keyframes gardenRainSquall {
-  0%, 100% { opacity: 0.28; }
-  22% { opacity: 0.62; }
-  36% { opacity: 0.34; }
-  61% { opacity: 0.74; }
-  78% { opacity: 0.24; }
-}
-.animate-garden-rain-squall {
-  will-change: opacity;
-  animation: gardenRainSquall 11.3s ease-in-out infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-    opacity: 0.36;
-  }
-}
-
-@keyframes gardenPhospheneDriftA {
-  0%, 100% { transform: translate3d(-3.5%, -2.5%, 0) rotate(0deg); }
-  35% { transform: translate3d(4%, -3.5%, 0) rotate(2deg); }
-  70% { transform: translate3d(-2%, 4%, 0) rotate(-1.5deg); }
-}
-.animate-garden-phosphene-a {
-  will-change: transform;
-  backface-visibility: hidden;
-  transform-origin: center center;
-  animation: gardenPhospheneDriftA 11s ease-in-out infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation-duration: 28s;
-  }
-}
-
-@keyframes gardenPhospheneDriftB {
-  0%, 100% { transform: translate3d(3.5%, 2.5%, 0) rotate(0deg); }
-  40% { transform: translate3d(-4%, -2%, 0) rotate(-2.5deg); }
-  75% { transform: translate3d(2.5%, -4%, 0) rotate(2deg); }
-}
-.animate-garden-phosphene-b {
-  will-change: transform;
-  backface-visibility: hidden;
-  transform-origin: center center;
-  animation: gardenPhospheneDriftB 15s ease-in-out infinite;
-  @media (prefers-reduced-motion: reduce) {
-    animation-duration: 34s;
   }
 }
 
@@ -1007,52 +931,6 @@
   animation: gardenPortalCorePulse 2.4s ease-in-out infinite;
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 6s;
-  }
-}
-
-/* Prevailing East -> West diagonal drift aligned consistently with wind gusts */
-@keyframes gardenLeafDrift {
-  0% { transform: translate3d(106cqw, -2cqw, 0) rotate(24deg); opacity: 0; }
-  10% { opacity: 0.72; }
-  36% { transform: translate3d(68cqw, 7cqw, 0) rotate(-95deg); opacity: 0.74; }
-  68% { transform: translate3d(30cqw, 14cqw, 0) rotate(-220deg); opacity: 0.68; }
-  90% { opacity: 0.54; }
-  100% { transform: translate3d(-12cqw, 24cqw, 0) rotate(-335deg); opacity: 0; }
-}
-.animate-garden-leaf-drift {
-  will-change: transform;
-  animation: gardenLeafDrift 11s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    display: none;
-  }
-}
-
-@keyframes gardenLeafDriftAlt {
-  0% { transform: translate3d(106cqw, 2cqw, 0) rotate(-18deg); opacity: 0; }
-  12% { opacity: 0.68; }
-  32% { transform: translate3d(74cqw, 4cqw, 0) rotate(78deg); opacity: 0.72; }
-  64% { transform: translate3d(36cqw, 16cqw, 0) rotate(210deg); opacity: 0.66; }
-  88% { opacity: 0.50; }
-  100% { transform: translate3d(-12cqw, 26cqw, 0) rotate(320deg); opacity: 0; }
-}
-.animate-garden-leaf-drift-alt {
-  will-change: transform;
-  animation: gardenLeafDriftAlt 12.5s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    display: none;
-  }
-}
-
-@keyframes gardenWindStreak {
-  0% { transform: translate3d(108cqw, 0cqw, 0) rotate(-9deg) scaleX(0.75); opacity: 0; }
-  18% { opacity: 0.24; transform: translate3d(78cqw, 3cqw, 0) rotate(-9deg) scaleX(1.1); }
-  55% { opacity: 0.18; transform: translate3d(26cqw, 9cqw, 0) rotate(-9deg) scaleX(1.25); }
-  100% { transform: translate3d(-26cqw, 16cqw, 0) rotate(-9deg) scaleX(0.85); opacity: 0; }
-}
-.animate-garden-wind-streak {
-  animation: gardenWindStreak 6.5s linear infinite;
-  @media (prefers-reduced-motion: reduce) {
-    display: none;
   }
 }
 

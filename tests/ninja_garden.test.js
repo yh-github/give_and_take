@@ -80,8 +80,7 @@ import {
 } from '../src/levels/ninja_garden/logic.ts';
 import { gardenYToZ } from '../src/levels/ninja_garden/components.tsx';
 import {
-  DriftingLeavesLayer,
-  RainSheetLayer,
+  GardenAtmosphereCanvas,
   ToroBraziersLayer
 } from '../src/levels/ninja_garden/SceneryLayers.tsx';
 import { createRNG } from '../src/logic/rng.ts';
@@ -1076,16 +1075,38 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     }
     expect(strokeCounts.size).toBeGreaterThanOrEqual(2);
 
-    const leavesHtml = renderToStaticMarkup(
-      React.createElement(DriftingLeavesLayer, { leafCount: 15, sakuraProgress: 0.2, windIntensity: 0.7 })
+    const atmosphereHtml = renderToStaticMarkup(
+      React.createElement(GardenAtmosphereCanvas, {
+        adaptRatio: 0.5,
+        restorationProgress: 0.2,
+        heroInLight: false,
+        lightningActive: false,
+        isRaining: true,
+        leafCount: 15,
+        sakuraProgress: 0.2,
+        windIntensity: 0.7
+      })
     );
-    const leafMatches = leavesHtml.match(/data-testid="wind-leaf-\d+"/g) || [];
-    expect(leafMatches.length).toBe(15);
+    expect(atmosphereHtml).toContain('data-testid="ninja-phosphene-layer"');
+    expect(atmosphereHtml).toContain('data-testid="ninja-rain-layer"');
+    expect(atmosphereHtml).toContain('data-testid="ninja-atmosphere-canvas"');
+    expect(atmosphereHtml).toContain('data-leaf-count="15"');
+    expect(atmosphereHtml).toContain('data-is-raining="true"');
 
-    const rainHtml = renderToStaticMarkup(React.createElement(RainSheetLayer));
-    expect(rainHtml).toContain('animate-garden-rain-tile-a');
-    expect(rainHtml).toContain('animate-garden-rain-tile-b');
-    expect(rainHtml).toContain('animate-garden-rain-squall');
+    const dryAtmosphereHtml = renderToStaticMarkup(
+      React.createElement(GardenAtmosphereCanvas, {
+        adaptRatio: 1,
+        restorationProgress: 0.8,
+        heroInLight: false,
+        lightningActive: false,
+        isRaining: false,
+        leafCount: 18,
+        sakuraProgress: 0.8,
+        windIntensity: 1
+      })
+    );
+    expect(dryAtmosphereHtml).not.toContain('data-testid="ninja-rain-layer"');
+    expect(dryAtmosphereHtml).toContain('data-leaf-count="18"');
 
     const segments = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     const litPolys = computeBrazierLightPolygons(['toro_pavilion'], segments, GARDEN_SCREENS);

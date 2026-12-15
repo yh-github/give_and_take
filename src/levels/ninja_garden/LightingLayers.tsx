@@ -100,9 +100,6 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
     >
       <svg viewBox={`0 0 100 ${GARDEN_WORLD_H}`} preserveAspectRatio="none" className="w-full h-full pointer-events-none">
         <defs>
-          <filter id="ng-moon-soft" x="-10%" y="-10%" width="120%" height="120%">
-            <feGaussianBlur stdDeviation="0.55" />
-          </filter>
           {brazierPolygons.map(poly => (
             <radialGradient
               key={`ggrad-${poly.id}`}
@@ -136,7 +133,10 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
               <polygon
                 points={moonlightPointsStr}
                 fill={lightningActive ? '#000000' : '#181a24'}
-                filter="url(#ng-moon-soft)"
+                stroke={lightningActive ? '#000000' : '#181a24'}
+                strokeWidth="1.6"
+                strokeOpacity="0.42"
+                strokeLinejoin="round"
               />
             )}
             {sweepPointsStr && (
@@ -414,103 +414,9 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
   );
 });
 
-const PHOSPHENE_DRIFT_TILE_A =
-  'url("data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="380" height="440" viewBox="0 0 380 440">' +
-      '<defs>' +
-        '<radialGradient id="pa1"><stop offset="0%" stop-color="#4f46e5" stop-opacity="0.14"/><stop offset="60%" stop-color="#3730a3" stop-opacity="0.06"/><stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/></radialGradient>' +
-        '<radialGradient id="pa2"><stop offset="0%" stop-color="#0f172a" stop-opacity="0"/><stop offset="52%" stop-color="#14b8a6" stop-opacity="0.09"/><stop offset="76%" stop-color="#6366f1" stop-opacity="0.12"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
-        '<radialGradient id="pa3"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.11"/><stop offset="55%" stop-color="#312e81" stop-opacity="0.05"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
-      '</defs>' +
-      '<ellipse cx="92" cy="84" rx="76" ry="54" transform="rotate(-18 92 84)" fill="url(#pa1)"/>' +
-      '<ellipse cx="295" cy="176" rx="58" ry="82" transform="rotate(24 295 176)" fill="url(#pa2)"/>' +
-      '<ellipse cx="145" cy="336" rx="88" ry="56" transform="rotate(11 145 336)" fill="url(#pa3)"/>' +
-      '<path d="M220 295 Q275 262 328 318" fill="none" stroke="rgba(129,140,248,0.09)" stroke-width="16" stroke-linecap="round"/>' +
-    '</svg>'
-  ) +
-  '")';
-
-const PHOSPHENE_DRIFT_TILE_B =
-  'url("data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="490" viewBox="0 0 420 490">' +
-      '<defs>' +
-        '<radialGradient id="pb1"><stop offset="0%" stop-color="#0f172a" stop-opacity="0"/><stop offset="54%" stop-color="#38bdf8" stop-opacity="0.08"/><stop offset="76%" stop-color="#818cf8" stop-opacity="0.11"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
-        '<radialGradient id="pb2"><stop offset="0%" stop-color="#4338ca" stop-opacity="0.13"/><stop offset="60%" stop-color="#1e1b4b" stop-opacity="0.05"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
-      '</defs>' +
-      '<ellipse cx="286" cy="108" rx="84" ry="52" transform="rotate(14 286 108)" fill="url(#pb1)"/>' +
-      '<ellipse cx="112" cy="242" rx="68" ry="90" transform="rotate(-22 112 242)" fill="url(#pb2)"/>' +
-      '<ellipse cx="304" cy="396" rx="74" ry="58" transform="rotate(-10 304 396)" fill="url(#pb2)"/>' +
-      '<path d="M52 104 Q118 68 176 116" fill="none" stroke="rgba(45,212,191,0.08)" stroke-width="14" stroke-linecap="round"/>' +
-    '</svg>'
-  ) +
-  '")';
-
-/**
- * GPU-composited counter-drifting phosphene rings & muted eigengrau wisps (`zIndex: 185`).
- * Runs outside SVG `<mask>` so peripheral motion acts as a gentle distractor without mobile flicker.
- */
-export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer({
-  adaptRatio,
-  restorationProgress,
-  heroInLight,
-  lightningActive,
-  lightningIntensity = lightningActive ? 1 : 0,
-  mysticalAwakening = false
-}: {
-  adaptRatio: number;
-  restorationProgress: number;
-  heroInLight: boolean;
-  lightningActive: boolean;
-  lightningIntensity?: number;
-  mysticalAwakening?: boolean;
-}) {
-  const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
-  const { phospheneOpacity } = computeDarkAdaptationVisuals({
-    adaptRatio,
-    heroInLight,
-    restorationProgress,
-    lightningIntensity: lStrength,
-    mysticalAwakening
-  });
-
-  return (
-    <div
-      data-testid="ninja-phosphene-layer"
-      data-opacity={phospheneOpacity.toFixed(2)}
-      className="absolute inset-0 pointer-events-none overflow-hidden"
-      style={{
-        zIndex: 185,
-        opacity: phospheneOpacity,
-        transition: lightningActive ? 'none' : 'opacity 1100ms ease-out'
-      }}
-    >
-      <div
-        className="absolute inset-[-12%] animate-garden-phosphene-a pointer-events-none"
-        style={{
-          backgroundImage: PHOSPHENE_DRIFT_TILE_A,
-          backgroundRepeat: 'repeat',
-          backgroundSize: '380px 440px',
-          mixBlendMode: 'screen'
-        }}
-      />
-      <div
-        className="absolute inset-[-12%] animate-garden-phosphene-b pointer-events-none"
-        style={{
-          backgroundImage: PHOSPHENE_DRIFT_TILE_B,
-          backgroundRepeat: 'repeat',
-          backgroundSize: '420px 490px',
-          mixBlendMode: 'screen'
-        }}
-      />
-    </div>
-  );
-});
-
 /**
  * Plane 2: Atmospheric Eigengrau (#121318), Static Visual Snow Texture,
- * Phosphene Veil, Scotopic Clarity & Warm Tōrō Light Cones.
+ * Scotopic Clarity & Warm Tōrō Light Cones.
  */
 export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   adaptRatio,
