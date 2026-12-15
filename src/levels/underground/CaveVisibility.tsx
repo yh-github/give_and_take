@@ -88,28 +88,50 @@ const CaveVisibility = React.memo(({
         {/* Transparent black-opacity gradients let multiple light sources overlap without dark halos */}
         <radialGradient id="torchMaskGrad" cx={heroPos.x} cy={scaledHeroY} gradientUnits="userSpaceOnUse" r={currentRadius}>
           <stop offset="0%" stopColor="black" stopOpacity="1" />
-          <stop offset="56%" stopColor="black" stopOpacity="1" />
-          <stop offset="78%" stopColor="black" stopOpacity="0.62" />
-          <stop offset="91%" stopColor="black" stopOpacity="0.22" />
+          <stop offset="28%" stopColor="black" stopOpacity="0.92" />
+          <stop offset="56%" stopColor="black" stopOpacity="0.54" />
+          <stop offset="80%" stopColor="black" stopOpacity="0.20" />
           <stop offset="100%" stopColor="black" stopOpacity="0" />
         </radialGradient>
 
-        {extraPaths.map((src, idx) => (
-          <radialGradient
-            key={`extra-grad-${src.id}-${idx}`}
-            id={`extraLightGrad_${idx}`}
-            cx={src.x}
-            cy={src.y * effectiveYScale}
-            gradientUnits="userSpaceOnUse"
-            r={Math.max(8, src.radius + flicker * 0.65)}
-          >
-            <stop offset="0%" stopColor="black" stopOpacity="1" />
-            <stop offset="56%" stopColor="black" stopOpacity="1" />
-            <stop offset="78%" stopColor="black" stopOpacity="0.62" />
-            <stop offset="91%" stopColor="black" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="black" stopOpacity="0" />
-          </radialGradient>
-        ))}
+        <radialGradient id="torchAmbientGrad" cx={heroPos.x} cy={scaledHeroY} gradientUnits="userSpaceOnUse" r={currentRadius}>
+          <stop offset="0%" stopColor={ambientColor} stopOpacity={ambientOpacity} />
+          <stop offset="52%" stopColor={ambientColor} stopOpacity={ambientOpacity * 0.45} />
+          <stop offset="100%" stopColor={ambientColor} stopOpacity="0" />
+        </radialGradient>
+
+        {extraPaths.map((src, idx) => {
+          const extraRadius = Math.max(8, src.radius + flicker * 0.65);
+          const extraColor = src.ambientColor || ambientColor;
+          return (
+            <React.Fragment key={`extra-grad-${src.id}-${idx}`}>
+              <radialGradient
+                id={`extraLightGrad_${idx}`}
+                cx={src.x}
+                cy={src.y * effectiveYScale}
+                gradientUnits="userSpaceOnUse"
+                r={extraRadius}
+              >
+                <stop offset="0%" stopColor="black" stopOpacity="1" />
+                <stop offset="28%" stopColor="black" stopOpacity="0.92" />
+                <stop offset="56%" stopColor="black" stopOpacity="0.54" />
+                <stop offset="80%" stopColor="black" stopOpacity="0.20" />
+                <stop offset="100%" stopColor="black" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient
+                id={`extraAmbientGrad_${idx}`}
+                cx={src.x}
+                cy={src.y * effectiveYScale}
+                gradientUnits="userSpaceOnUse"
+                r={extraRadius}
+              >
+                <stop offset="0%" stopColor={extraColor} stopOpacity={ambientOpacity * 0.85} />
+                <stop offset="52%" stopColor={extraColor} stopOpacity={ambientOpacity * 0.38} />
+                <stop offset="100%" stopColor={extraColor} stopOpacity="0" />
+              </radialGradient>
+            </React.Fragment>
+          );
+        })}
 
         {hullDarknessPolygon && (
           <clipPath id="hullExploredClip">
@@ -180,48 +202,32 @@ const CaveVisibility = React.memo(({
             </g>
           )}
 
-          {/* Cut holes where the hero's torch & lit braziers/campfire/ghost shine */}
-          {extraPaths.length > 0 && (
-            hullDarknessPolygon ? (
-              <g clipPath="url(#hullExploredClip)">
-                {extraPaths.map((src, idx) => (
-                  src.pointsString ? (
-                    <polygon
-                      key={`extra-mask-${src.id}-${idx}`}
-                      points={src.pointsString}
-                      fill={`url(#extraLightGrad_${idx})`}
-                    />
-                  ) : null
-                ))}
-              </g>
-            ) : (
-              extraPaths.map((src, idx) => (
-                src.pointsString ? (
-                  <polygon
-                    key={`extra-mask-${src.id}-${idx}`}
-                    points={src.pointsString}
-                    fill={`url(#extraLightGrad_${idx})`}
-                  />
-                ) : null
-              ))
-            )
-          )}
-
-          {pointsString && currentRadius > 0 && (
-            hullDarknessPolygon ? (
-              <g clipPath="url(#hullExploredClip)">
+          {/* Cut holes + subtle GPU-safe penumbra stroke where hero torch, ghost & braziers shine */}
+          <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
+            {extraPaths.map((src, idx) => (
+              src.pointsString ? (
                 <polygon
-                  points={pointsString}
-                  fill="url(#torchMaskGrad)"
+                  key={`extra-mask-${src.id}-${idx}`}
+                  points={src.pointsString}
+                  fill={`url(#extraLightGrad_${idx})`}
+                  stroke={`url(#extraLightGrad_${idx})`}
+                  strokeWidth="3.2"
+                  strokeOpacity="0.32"
+                  strokeLinejoin="round"
                 />
-              </g>
-            ) : (
+              ) : null
+            ))}
+            {pointsString && currentRadius > 0 && (
               <polygon
                 points={pointsString}
                 fill="url(#torchMaskGrad)"
+                stroke="url(#torchMaskGrad)"
+                strokeWidth="3.2"
+                strokeOpacity="0.32"
+                strokeLinejoin="round"
               />
-            )
-          )}
+            )}
+          </g>
         </mask>
       </defs>
 
@@ -236,50 +242,25 @@ const CaveVisibility = React.memo(({
         opacity={darknessOpacity}
       />
 
-      {/* Warm ambient tint inside lit braziers, ghost, and hero torch */}
-      {extraPaths.length > 0 && (
-        hullDarknessPolygon ? (
-          <g clipPath="url(#hullExploredClip)">
-            {extraPaths.map((src, idx) => (
-              src.pointsString ? (
-                <polygon
-                  key={`extra-glow-${src.id}-${idx}`}
-                  points={src.pointsString}
-                  fill={src.ambientColor || ambientColor}
-                  fillOpacity={ambientOpacity * 0.85}
-                />
-              ) : null
-            ))}
-          </g>
-        ) : (
-          extraPaths.map((src, idx) => (
+      {/* Diffused radial ambient tint inside lit braziers, ghost, and hero torch */}
+      {ambientOpacity > 0 && (
+        <g clipPath={hullDarknessPolygon ? 'url(#hullExploredClip)' : undefined}>
+          {extraPaths.map((src, idx) => (
             src.pointsString ? (
               <polygon
                 key={`extra-glow-${src.id}-${idx}`}
                 points={src.pointsString}
-                fill={src.ambientColor || ambientColor}
-                fillOpacity={ambientOpacity * 0.85}
+                fill={`url(#extraAmbientGrad_${idx})`}
               />
             ) : null
-          ))
-        )
-      )}
-      {pointsString && currentRadius > 0 && ambientOpacity > 0 && (
-        hullDarknessPolygon ? (
-          <g clipPath="url(#hullExploredClip)">
+          ))}
+          {pointsString && currentRadius > 0 && (
             <polygon
               points={pointsString}
-              fill={ambientColor}
-              fillOpacity={ambientOpacity}
+              fill="url(#torchAmbientGrad)"
             />
-          </g>
-        ) : (
-          <polygon
-            points={pointsString}
-            fill={ambientColor}
-            fillOpacity={ambientOpacity}
-          />
-        )
+          )}
+        </g>
       )}
     </svg>
   );

@@ -318,6 +318,8 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
     expect(litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#extraLightGrad_0)"]')).not.toBeNull();
     expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#extraLightGrad_0)"]')).toBeNull();
+    expect(litSvg.querySelector('polygon[fill="url(#torchAmbientGrad)"]')).not.toBeNull();
+    expect(litSvg.querySelector('polygon[fill="url(#extraAmbientGrad_0)"]')).not.toBeNull();
 
     cleanup();
     // Radial air-pocket glow in CaveVisibility softly illuminates without sharp polygon edges
