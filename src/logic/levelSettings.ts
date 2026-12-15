@@ -16,6 +16,10 @@ import {
   normalizeRiverSettings
 } from '../levels/river_crossing/presets.ts';
 import {
+  WATERFALL_PRESETS,
+  normalizeWaterfallSettings
+} from '../levels/waterfall_cove/presets.ts';
+import {
   NINJA_GARDEN_PRESETS,
   normalizeNinjaGardenSettings,
   resolveNinjaGardenSettings
@@ -61,6 +65,14 @@ export function getDefaultSettingsForLevel(levelId: string): ActiveGameSettings 
       levelId,
       steps: RIVER_PRESETS.normal.targetSteps,
       diggers: RIVER_PRESETS.normal.numDiggers,
+      deepCaveSettings: null
+    };
+  }
+  if (levelId === 'waterfall_cove') {
+    return {
+      levelId,
+      steps: WATERFALL_PRESETS.normal.targetSteps,
+      diggers: WATERFALL_PRESETS.normal.numDiggers,
       deepCaveSettings: null
     };
   }
@@ -130,6 +142,18 @@ export function normalizeSettingsForLevel(
   }
   if (levelId === 'river_crossing') {
     const normalized = normalizeRiverSettings({
+      targetSteps: raw.steps,
+      numDiggers: raw.diggers
+    });
+    return {
+      levelId,
+      steps: normalized.targetSteps,
+      diggers: normalized.numDiggers,
+      deepCaveSettings: null
+    };
+  }
+  if (levelId === 'waterfall_cove') {
+    const normalized = normalizeWaterfallSettings({
       targetSteps: raw.steps,
       numDiggers: raw.diggers
     });

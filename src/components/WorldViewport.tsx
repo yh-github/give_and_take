@@ -17,6 +17,7 @@ import {
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { SailingRaftSVG, type RiverRaftBuildStage } from '../levels/river_crossing/components.tsx';
+import { WaterfallCurtainOverlay } from '../levels/waterfall_cove/components.tsx';
 import { CaptainsTreasureSVG, ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import {
@@ -1355,6 +1356,10 @@ export function WorldViewport({
             />
           </div>
         </div>
+      )}
+
+      {level.id === 'waterfall_cove' && !isLevelEditor && (
+        <WaterfallCurtainOverlay zone2Unlocked={unlockedZones.includes(2)} />
       )}
 
       {showTrophy && (

@@ -45,6 +45,7 @@ interface ActiveCampaignVictoryState {
   raftJustBuilt: boolean;
   nextReplayDifficulty: CampaignPresetId;
   nextStoryNodeId: CampaignNodeId | null;
+  waterfallExit?: 'sea' | 'cave' | null;
 }
 
 const App = ({
@@ -255,21 +256,29 @@ const App = ({
     setCampaignProgress(fresh);
   };
 
-  const handleCampaignVictory = useCallback(() => {
+  const handleCampaignVictory = useCallback((outcome?: string) => {
     if (gameMode !== 'campaign' || !activeCampaignNodeId || !activeCampaignDifficulty) return;
     const res = recordCampaignVictory(
       campaignProgress,
       activeCampaignNodeId,
-      activeCampaignDifficulty
+      activeCampaignDifficulty,
+      outcome
     );
     saveCampaignProgress(res.progress);
     const node = getCampaignNode(activeCampaignNodeId);
+    const dynamicNextStoryId: CampaignNodeId | null =
+      activeCampaignNodeId === 'waterfall_cove' && res.waterfallExit === 'cave'
+        ? 'underground'
+        : activeCampaignNodeId === 'waterfall_cove' && res.waterfallExit === 'sea'
+          ? 'underwater'
+          : (node.nextStoryNodeId ?? null);
     setCampaignProgress(res.progress);
     setLastVictoryResult({
       newlyUnlocked: res.newlyUnlocked,
       raftJustBuilt: res.raftJustBuilt,
       nextReplayDifficulty: res.nextReplayDifficulty,
-      nextStoryNodeId: node.nextStoryNodeId ?? null
+      nextStoryNodeId: dynamicNextStoryId,
+      waterfallExit: res.waterfallExit ?? null
     });
   }, [gameMode, activeCampaignNodeId, activeCampaignDifficulty, campaignProgress]);
 
@@ -330,13 +339,35 @@ const App = ({
       dict.presets[lastVictoryResult.nextReplayDifficulty] ||
       lastVictoryResult.nextReplayDifficulty;
 
+    const wfClearedExits = campaignProgress.nodes.waterfall_cove?.clearedExits || [];
+    const waterfallTitleOverride =
+      activeCampaignNodeId === 'waterfall_cove' && lastVictoryResult.waterfallExit === 'cave'
+        ? dict.waterfallCaveVictoryTitle
+        : activeCampaignNodeId === 'waterfall_cove' && lastVictoryResult.waterfallExit === 'sea'
+          ? dict.waterfallSeaVictoryTitle
+          : null;
+    const waterfallHintBanner =
+      activeCampaignNodeId === 'waterfall_cove' &&
+      lastVictoryResult.waterfallExit === 'sea' &&
+      !wfClearedExits.includes('cave')
+        ? dict.waterfallHintCave
+        : activeCampaignNodeId === 'waterfall_cove' &&
+            lastVictoryResult.waterfallExit === 'cave' &&
+            !wfClearedExits.includes('sea')
+          ? dict.waterfallHintSea
+          : null;
+
     victoryActions = {
       headline: lastVictoryResult.raftJustBuilt ? dict.campaignRaftJustBuilt : null,
-      hideStars: activeCampaignNodeId === 'river_crossing',
+      titleOverride: waterfallTitleOverride,
+      hideStars:
+        activeCampaignNodeId === 'river_crossing' ||
+        (activeCampaignNodeId === 'waterfall_cove' && lastVictoryResult.waterfallExit === 'sea'),
       unlockBanner:
         lastVictoryResult.newlyUnlocked.length > 0
           ? dict.campaignUnlockedNew.replace('{names}', unlockedNames)
           : null,
+      hintBanner: waterfallHintBanner,
       primaryLabel: `🗺️ ${dict.worldMap}`,
       onPrimary: handleReturnToMap,
       secondaryLabel: nextStoryId

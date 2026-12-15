@@ -38,7 +38,7 @@ export interface GameInstanceProps {
   gameMode?: GameMode;
   campaignNodeId?: CampaignNodeId | null;
   campaignDifficulty?: CampaignPresetId | null;
-  onVictory?: (() => void) | null;
+  onVictory?: ((outcome?: string) => void) | null;
   onCampaignRestart?: (() => void) | null;
   onReturnToMap?: (() => void) | null;
   onReturnToMainMenu?: (() => void) | null;

@@ -2,6 +2,7 @@ import { DEEP_CAVE_PRESETS, normalizeDeepCaveSettings } from '../levels/deep_cav
 import { UNDERGROUND_PRESETS, normalizeUndergroundSettings } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
 import { RIVER_PRESETS } from '../levels/river_crossing/presets.ts';
+import { WATERFALL_PRESETS } from '../levels/waterfall_cove/presets.ts';
 import { NINJA_GARDEN_PRESETS } from '../levels/ninja_garden/presets.ts';
 import type {
   ActiveGameSettings,
@@ -26,10 +27,23 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     depthTier: 0,
     parentNodeId: null,
     requires: [],
-    nextStoryNodeId: 'underground',
+    nextStoryNodeId: 'waterfall_cove',
     maxPreset: 'expert',
     mapPos: { x: 205, y: 158 },
     icon: '🌉'
+  },
+  {
+    id: 'waterfall_cove',
+    levelId: 'waterfall_cove',
+    regionId: 'river_island',
+    layer: 'surface',
+    depthTier: 0,
+    parentNodeId: 'river_crossing',
+    requires: ['river_crossing'],
+    nextStoryNodeId: 'underwater',
+    maxPreset: 'expert',
+    mapPos: { x: 308, y: 175 },
+    icon: '🌊'
   },
   {
     id: 'underground',
@@ -37,8 +51,8 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     regionId: 'river_island',
     layer: 'subterranean',
     depthTier: -1,
-    parentNodeId: 'river_crossing',
-    requires: ['river_crossing'],
+    parentNodeId: 'waterfall_cove',
+    requires: ['waterfall_cove'],
     nextStoryNodeId: 'deep_cave',
     maxPreset: 'expert',
     mapPos: { x: 205, y: 298 },
@@ -64,7 +78,7 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     layer: 'underwater',
     depthTier: -1,
     parentNodeId: null,
-    requires: ['river_crossing'],
+    requires: ['waterfall_cove'],
     nextStoryNodeId: 'shipwreck_v2',
     maxPreset: 'expert',
     mapPos: { x: 555, y: 248 },
@@ -90,7 +104,7 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     layer: 'surface',
     depthTier: 0,
     parentNodeId: null,
-    requires: ['river_crossing'],
+    requires: ['waterfall_cove'],
     nextStoryNodeId: null,
     maxPreset: 'expert',
     mapPos: { x: 825, y: 192 },
@@ -183,12 +197,22 @@ function normalizeNodeProgress(
   const completions = Number.isFinite(Number(raw?.completions))
     ? Math.max(uniqueCompleted.length, Math.floor(Number(raw?.completions)))
     : uniqueCompleted.length;
+  const rawExits = Array.isArray(raw?.clearedExits)
+    ? raw!.clearedExits.filter((e): e is 'sea' | 'cave' => e === 'sea' || e === 'cave')
+    : [];
+  const clearedExits =
+    rawExits.length > 0
+      ? Array.from(new Set(rawExits))
+      : nodeId === 'waterfall_cove' && completions > 0
+        ? (['sea', 'cave'] as ('sea' | 'cave')[])
+        : undefined;
 
   return {
     completedDifficulties: uniqueCompleted,
     highestCompleted: highest,
     recommendedDifficulty,
-    completions
+    completions,
+    ...(clearedExits ? { clearedExits } : {})
   };
 }
 
@@ -249,7 +273,17 @@ export function isNodeUnlocked(nodeId: CampaignNodeId, progress: CampaignProgres
   const node = NODE_MAP[nodeId];
   if (!node) return false;
   if (node.requires.length === 0) return true;
-  return node.requires.every((reqId) => (progress.nodes[reqId]?.completions || 0) > 0);
+  if (!node.requires.every((reqId) => (progress.nodes[reqId]?.completions || 0) > 0)) {
+    return false;
+  }
+  if (node.requires.includes('waterfall_cove')) {
+    const wfExits = progress.nodes.waterfall_cove?.clearedExits;
+    if (Array.isArray(wfExits) && wfExits.length > 0) {
+      if (nodeId === 'underground') return wfExits.includes('cave');
+      if (nodeId === 'underwater' || nodeId === 'ninja_garden') return wfExits.includes('sea');
+    }
+  }
+  return true;
 }
 
 export function getUnlockedNodes(progress: CampaignProgressState): CampaignNodeId[] {
@@ -261,12 +295,14 @@ export interface CampaignVictoryResult {
   newlyUnlocked: CampaignNodeId[];
   raftJustBuilt: boolean;
   nextReplayDifficulty: CampaignPresetId;
+  waterfallExit?: 'sea' | 'cave' | null;
 }
 
 export function recordCampaignVictory(
   progress: CampaignProgressState,
   nodeId: CampaignNodeId,
-  completedDifficulty: CampaignPresetId
+  completedDifficulty: CampaignPresetId,
+  outcome?: string
 ): CampaignVictoryResult {
   const node = getCampaignNode(nodeId);
   const safeCompleted = clampPresetForNode(nodeId, completedDifficulty);
@@ -283,6 +319,26 @@ export function recordCampaignVictory(
   const nextReplayDifficulty = stepUpDifficulty(safeCompleted, node.maxPreset);
   const raftJustBuilt = !progress.raftBuilt && nodeId === 'river_crossing';
 
+  const waterfallExit: 'sea' | 'cave' | null =
+    nodeId === 'waterfall_cove'
+      ? outcome === 'cave'
+        ? 'cave'
+        : outcome === 'sea'
+          ? 'sea'
+          : null
+      : null;
+
+  const addedExits: ('sea' | 'cave')[] =
+    nodeId === 'waterfall_cove'
+      ? waterfallExit
+        ? [waterfallExit]
+        : ['sea', 'cave']
+      : [];
+  const nextExits =
+    nodeId === 'waterfall_cove'
+      ? Array.from(new Set([...(prevNode.clearedExits || []), ...addedExits]))
+      : prevNode.clearedExits;
+
   const nextProgressBase: CampaignProgressState = {
     ...progress,
     raftBuilt: Boolean(progress.raftBuilt || nodeId === 'river_crossing'),
@@ -292,7 +348,8 @@ export function recordCampaignVictory(
         completedDifficulties,
         highestCompleted,
         recommendedDifficulty: nextReplayDifficulty,
-        completions: prevNode.completions + 1
+        completions: prevNode.completions + 1,
+        ...(nextExits ? { clearedExits: nextExits } : {})
       }
     },
     updatedAt: new Date().toISOString()
@@ -302,8 +359,15 @@ export function recordCampaignVictory(
   const newlyUnlocked = afterUnlocked.filter((id) => !beforeUnlocked.has(id));
 
   let nextSelected = progress.selectedNodeId;
-  if (node.nextStoryNodeId && isNodeUnlocked(node.nextStoryNodeId, nextProgressBase)) {
-    nextSelected = node.nextStoryNodeId;
+  const preferredNextId: CampaignNodeId | null =
+    nodeId === 'waterfall_cove' && waterfallExit === 'cave'
+      ? 'underground'
+      : nodeId === 'waterfall_cove' && waterfallExit === 'sea'
+        ? 'underwater'
+        : node.nextStoryNodeId ?? null;
+
+  if (preferredNextId && isNodeUnlocked(preferredNextId, nextProgressBase)) {
+    nextSelected = preferredNextId;
   } else if (newlyUnlocked.length > 0) {
     nextSelected = newlyUnlocked[0];
   } else {
@@ -319,7 +383,8 @@ export function recordCampaignVictory(
     progress: nextProgress,
     newlyUnlocked,
     raftJustBuilt,
-    nextReplayDifficulty
+    nextReplayDifficulty,
+    waterfallExit
   };
 }
 
@@ -371,6 +436,15 @@ export function buildActiveSettingsForCampaignNode(
     const preset = RIVER_PRESETS[safePreset];
     return {
       levelId: 'river_crossing',
+      steps: preset.targetSteps,
+      diggers: preset.numDiggers,
+      deepCaveSettings: null
+    };
+  }
+  if (node.levelId === 'waterfall_cove') {
+    const preset = WATERFALL_PRESETS[safePreset];
+    return {
+      levelId: 'waterfall_cove',
       steps: preset.targetSteps,
       diggers: preset.numDiggers,
       deepCaveSettings: null

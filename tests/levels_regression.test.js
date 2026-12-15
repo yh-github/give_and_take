@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import riverCrossing from '../src/levels/river_crossing/index.js';
+import waterfallCove from '../src/levels/waterfall_cove/index.ts';
 import underground from '../src/levels/underground/index.js';
 import underwater from '../src/levels/underwater/index.js';
 import deepCave from '../src/levels/deep_cave/index.js';
@@ -14,10 +15,10 @@ import {
 } from '../src/logic/levelSettings.ts';
 
 describe('Levels Registry & Schema Regression Suite', () => {
-  const registeredLevels = [riverCrossing, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
+  const registeredLevels = [riverCrossing, waterfallCove, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
 
-  it('contains all 7 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
+  it('contains all 8 registered levels in LEVEL_REGISTRY', () => {
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
   });
 
   registeredLevels.forEach(level => {
@@ -150,6 +151,8 @@ describe('Levels Registry & Schema Regression Suite', () => {
       expect(getDefaultSettingsForLevel('underwater').diggers).toBe(2);
       expect(getDefaultSettingsForLevel('river_crossing').steps).toBe(9);
       expect(getDefaultSettingsForLevel('river_crossing').diggers).toBe(1);
+      expect(getDefaultSettingsForLevel('waterfall_cove').steps).toBe(5);
+      expect(getDefaultSettingsForLevel('waterfall_cove').diggers).toBe(1);
     });
 
     it('falls back to Normal when localStorage is unavailable and normalizes saved values', () => {

@@ -27,6 +27,11 @@ import {
   TimberTreeSVG,
   type RiverRaftBuildStage
 } from '../levels/river_crossing/components.tsx';
+import {
+  DamagedRaftOutletSVG,
+  HiddenCavernSVG,
+  WaterfallLedgeSVG
+} from '../levels/waterfall_cove/components.tsx';
 import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   getEntityMaxPhases,
@@ -529,7 +534,7 @@ export const GameEntity = memo(function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated && ent.id !== 'marooned_spirit') 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && ent.id !== 'raft_dock') 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && ent.id !== 'raft_dock' && ent.id !== 'waterfall_ledge' && ent.id !== 'hidden_cavern' && ent.id !== 'raft_outlet') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
@@ -966,6 +971,22 @@ export const GameEntity = memo(function GameEntity({
                       isDefeated={isDefeated}
                       isSelected={isSelected}
                     />
+                  ) : level.id === 'waterfall_cove' && ent.id === 'waterfall_ledge' ? (
+                    <WaterfallLedgeSVG
+                      isDefeated={isDefeated}
+                      isSelected={isSelected}
+                      isAnimating={isAnimating}
+                    />
+                  ) : level.id === 'waterfall_cove' && ent.id === 'hidden_cavern' ? (
+                    <HiddenCavernSVG
+                      isRevealed={unlockedZones.includes(2)}
+                      isSelected={isSelected}
+                    />
+                  ) : level.id === 'waterfall_cove' && ent.id === 'raft_outlet' ? (
+                    <DamagedRaftOutletSVG
+                      isRepaired={isDefeated}
+                      isSelected={isSelected}
+                    />
                   ) : (
                     <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>
                       {level.id === 'underground' && ent.id?.startsWith('spider') && <SpiderWebAccentSVG />}
@@ -986,7 +1007,7 @@ export const GameEntity = memo(function GameEntity({
             {dict.blocked}
           </div>
         )}
-        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && !isAquaticLevel && level.id !== 'ninja_garden' && (
+        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && level.id !== 'waterfall_cove' && !isAquaticLevel && level.id !== 'ninja_garden' && (
           <div className="absolute -bottom-6 left-1/2 transform -translate-x-1/2 text-purple-950 font-black tracking-widest text-lg drop-shadow-md z-30 bg-amber-100/80 px-2 rounded">
             {dict.exit}
           </div>

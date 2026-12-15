@@ -30,6 +30,13 @@ import {
   type RiverKnobKey
 } from '../levels/river_crossing/presets.ts';
 import {
+  WATERFALL_PRESETS,
+  WATERFALL_KNOB_DEFS,
+  detectWaterfallPresetId,
+  normalizeWaterfallSettings,
+  type WaterfallKnobKey
+} from '../levels/waterfall_cove/presets.ts';
+import {
   NINJA_GARDEN_PRESETS,
   NINJA_GARDEN_KNOB_DEFS,
   detectNinjaGardenPresetId,
@@ -489,6 +496,63 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
                   steps: nextNinja.targetSteps,
                   diggers: nextNinja.critterCount,
                   deepCaveSettings: nextNinja as unknown as Record<string, any>
+                });
+              }
+            })
+          )}
+        />
+      </div>
+    );
+  }
+
+  if (settings.levelId === 'waterfall_cove') {
+    const resolvedWaterfallSettings = normalizeWaterfallSettings({
+      targetSteps: settings.steps,
+      numDiggers: settings.diggers
+    });
+    const activeWaterfallPresetId = detectWaterfallPresetId(resolvedWaterfallSettings);
+    return (
+      <div className="space-y-3">
+        <StarDifficultyPicker
+          label={dict.difficultyPreset || 'Difficulty:'}
+          presets={fourTierPresetOptions(Object.keys(WATERFALL_PRESETS))}
+          activePresetId={activeWaterfallPresetId}
+          customLabel={dict.presets?.custom || 'Custom'}
+          testIdPrefix="waterfall-preset"
+          customBadgeTestId="waterfall-custom-badge"
+          onSelectPreset={(presetId) => {
+            const preset = WATERFALL_PRESETS[presetId as Exclude<DeepCavePresetId, 'custom'>];
+            if (!preset) return;
+            onChange({
+              ...settings,
+              steps: preset.targetSteps,
+              diggers: preset.numDiggers
+            });
+          }}
+        />
+        <AdvancedSettingsAccordion
+          title={dict.advancedSettings || 'Advanced Settings'}
+          isOpen={showAdvancedRiver}
+          onToggle={() => setShowAdvancedRiver((prev) => !prev)}
+          toggleTestId="toggle-waterfall-advanced-settings"
+          knobs={(Object.entries(WATERFALL_KNOB_DEFS) as Array<[WaterfallKnobKey, { min: number; max: number; step: number }]>).map(
+            ([knobKey, def]) => ({
+              key: knobKey,
+              label: getKnobLabel(knobKey),
+              value: resolvedWaterfallSettings[knobKey],
+              min: def.min,
+              max: def.max,
+              step: def.step,
+              testId: `waterfall-knob-${knobKey}`,
+              onChange: (rawValue) => {
+                const nextWf = normalizeWaterfallSettings({
+                  ...resolvedWaterfallSettings,
+                  [knobKey]: Number(rawValue)
+                });
+                onChange({
+                  ...settings,
+                  steps: nextWf.targetSteps,
+                  diggers: nextWf.numDiggers
                 });
               }
             })

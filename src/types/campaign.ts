@@ -12,6 +12,7 @@ export type CampaignNodeLayer = 'surface' | 'subterranean' | 'underwater';
 
 export type CampaignNodeId =
   | 'river_crossing'
+  | 'waterfall_cove'
   | 'underground'
   | 'deep_cave'
   | 'underwater'
@@ -37,6 +38,7 @@ export interface CampaignNodeProgress {
   highestCompleted: CampaignPresetId | null;
   recommendedDifficulty: CampaignPresetId;
   completions: number;
+  clearedExits?: ('sea' | 'cave')[];
 }
 
 export interface CampaignProgressState {
@@ -49,7 +51,9 @@ export interface CampaignProgressState {
 
 export interface VictoryActionConfig {
   headline?: string | null;
+  titleOverride?: string | null;
   unlockBanner?: string | null;
+  hintBanner?: string | null;
   hideStars?: boolean;
   primaryLabel: string;
   onPrimary: () => void;

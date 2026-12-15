@@ -17,6 +17,7 @@ import type {
 
 const LEVEL_ICONS: Record<string, string> = {
   river_crossing: '🌉',
+  waterfall_cove: '🌊',
   underground: '🕳️',
   deep_cave: '🔦',
   underwater: '🤿',

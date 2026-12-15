@@ -24,6 +24,7 @@ import {
 import STRINGS from '../strings.ts';
 import LEVEL_REGISTRY from '../levels/index.ts';
 import type { RiverRaftBuildStage } from '../levels/river_crossing/components.tsx';
+import WaterfallRapidsMiniGame, { type RapidsResult } from '../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
 import { generateLevelPuzzle } from '../logic/generator.ts';
 import { generateDeepCaveAsync } from '../levels/deep_cave/workerClient.ts';
 import {
@@ -475,7 +476,10 @@ export function GameInstance({
   const [ninjaWalkOffs, setNinjaWalkOffs] = useState<NinjaWalkOffState[]>([]);
   const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>('idle');
   const [riverRaftCutsceneStage, setRiverRaftCutsceneStage] = useState<RiverRaftBuildStage>('idle');
-  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle';
+  const [waterfallRapidsActive, setWaterfallRapidsActive] = useState<boolean>(() => level.id === 'waterfall_cove' && !savedState);
+  const [waterfallPlungeNotice, setWaterfallPlungeNotice] = useState<string | null>(null);
+  const [waterfallOutcome, setWaterfallOutcome] = useState<'sea' | 'cave' | null>(null);
+  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle' || waterfallRapidsActive;
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -1113,6 +1117,9 @@ export function GameInstance({
       setWitchCameoPhase('idle');
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
+      setWaterfallRapidsActive(false);
+      setWaterfallPlungeNotice(null);
+      setWaterfallOutcome(null);
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -1187,6 +1194,9 @@ export function GameInstance({
       setWitchCameoPhase('idle');
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
+      setWaterfallRapidsActive(level.id === 'waterfall_cove');
+      setWaterfallPlungeNotice(null);
+      setWaterfallOutcome(null);
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -1471,16 +1481,35 @@ export function GameInstance({
     window.addEventListener('pointercancel', onPointerUp);
   }, [isLevelEditor]);
 
-  const triggerVictory = useCallback(() => {
+  const triggerVictory = useCallback((outcome?: string) => {
     const alreadyWon = isVicRef.current;
     isVicRef.current = true;
     setIsVictorious(true);
     setShowTrophy(true);
     setShowVictoryMsg(true);
     if (!alreadyWon && onVictory) {
-      onVictory();
+      onVictory(outcome);
     }
   }, [onVictory]);
+
+  const handleWaterfallRapidsComplete = useCallback((result: RapidsResult) => {
+    setWaterfallRapidsActive(false);
+    if (result.caughtBonusItems.length > 0) {
+      setCampItems((prev) => [
+        ...prev,
+        ...result.caughtBonusItems.map((itemId, idx) => ({
+          uid: `rapids-flotsam-${idx}-${Date.now()}`,
+          id: itemId,
+          x: Math.min(92, level.campPos.x + 5 + idx * 5),
+          y: Math.min(93, level.campPos.y + 4)
+        }))
+      ]);
+    }
+    setWaterfallPlungeNotice(dict.waterfallPlungeBanner || '💦 Splashdown in the Plunge Cove!');
+    scheduleTimeout(() => {
+      setWaterfallPlungeNotice(null);
+    }, 4500);
+  }, [dict.waterfallPlungeBanner, level.campPos.x, level.campPos.y, scheduleTimeout]);
 
   const triggerUnderwaterGoalVictory = useCallback(() => {
     if (level.id === 'underwater') {
@@ -2395,6 +2424,7 @@ export function GameInstance({
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
     setRiverRaftCutsceneStage('idle');
+    setWaterfallOutcome(null);
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -2472,6 +2502,9 @@ export function GameInstance({
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
     setRiverRaftCutsceneStage('idle');
+    setWaterfallRapidsActive(level.id === 'waterfall_cove');
+    setWaterfallPlungeNotice(null);
+    setWaterfallOutcome(null);
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -2728,6 +2761,7 @@ export function GameInstance({
   const handleShowSolution = async () => {
     if (!puzzle || !puzzle.solution || demoRef.current || isAnimatingLoot) return;
     resetGameState();
+    setWaterfallRapidsActive(false);
     setIsDemonstrating(true);
     demoRef.current = true;
     setIsMenuOpen(false);
@@ -5880,11 +5914,30 @@ export function GameInstance({
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
         }
         const endsDirectlyOnGoal = !(level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit');
-        if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+        const isWaterfallDualExit = level.id === 'waterfall_cove' && (entity.id === 'raft_outlet' || entity.id === 'hidden_cavern');
+        if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && (entity.id === puzzle.goalEntityId || isWaterfallDualExit) && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
           if (level.id === 'ninja_garden' && isFinalPhaseHit) {
             triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
           } else if (level.id === 'river_crossing') {
             triggerRiverRaftVictory();
+          } else if (level.id === 'waterfall_cove' && entity.id === 'raft_outlet') {
+            setIsAnimatingLoot(true);
+            setWaterfallOutcome('sea');
+            setMoveDurationMs(750);
+            setTempPlayerPos({ x: 91, y: 95, zone: 1 });
+            scheduleTimeout(() => {
+              setIsAnimatingLoot(false);
+              triggerVictory('sea');
+            }, 800);
+          } else if (level.id === 'waterfall_cove' && entity.id === 'hidden_cavern') {
+            setIsAnimatingLoot(true);
+            setWaterfallOutcome('cave');
+            setMoveDurationMs(450);
+            setTempPlayerPos({ x: 52, y: 16, zone: 2 });
+            scheduleTimeout(() => {
+              setIsAnimatingLoot(false);
+              triggerVictory('cave');
+            }, 500);
           } else if (level.id === 'underwater') {
             triggerUnderwaterGoalVictory();
           } else {
@@ -6895,10 +6948,34 @@ export function GameInstance({
             );
           })()}
 
+          {level.id === 'waterfall_cove' && waterfallRapidsActive && !isLevelEditor && (
+            <WaterfallRapidsMiniGame
+              dict={dict}
+              onComplete={handleWaterfallRapidsComplete}
+            />
+          )}
+
+          {level.id === 'waterfall_cove' && waterfallPlungeNotice && !waterfallRapidsActive && (
+            <div
+              data-testid="waterfall-plunge-notice"
+              dir={lang === 'he' ? 'rtl' : 'ltr'}
+              className="absolute top-16 inset-x-4 z-[205] mx-auto max-w-md bg-cyan-950/95 border-2 border-cyan-400 text-cyan-100 px-4 py-2.5 rounded-xl shadow-2xl text-center text-xs sm:text-sm font-sans font-bold"
+            >
+              {waterfallPlungeNotice}
+            </div>
+          )}
+
           <VictoryCelebration
             showVictoryMsg={showVictoryMsg}
             dict={dict}
             victoryActions={victoryActions}
+            headingOverride={
+              waterfallOutcome === 'cave'
+                ? (dict.waterfallCaveVictoryTitle || dict.questComplete)
+                : waterfallOutcome === 'sea'
+                  ? (dict.waterfallSeaVictoryTitle || dict.questComplete)
+                  : null
+            }
             nextLevelLabel={!victoryActions && level.mechanics.nextLevelId ? dict.descendDeeper : null}
             onNextLevel={
               !victoryActions && level.mechanics.nextLevelId && onGenerateNew

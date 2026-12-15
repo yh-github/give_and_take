@@ -70,6 +70,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     expect(screen.getByTestId('campaign-map-screen')).toBeDefined();
     expect(screen.getByTestId('campaign-archipelago-map')).toBeDefined();
     expect(screen.getByTestId('campaign-node-river_crossing').getAttribute('data-unlocked')).toBe('true');
+    expect(screen.getByTestId('campaign-node-waterfall_cove').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-underground').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-underwater').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-ninja_garden').getAttribute('data-unlocked')).toBe('false');
@@ -176,16 +177,17 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     expect(screen.getByTestId('victory-primary-btn')).toBeDefined();
     expect(screen.getByTestId('victory-replay-btn').textContent).toContain(STRINGS.en.presets.normal);
 
-    // Return to Archipelago Map -> Raft Ready & Cave/Sea/Mist routes unlocked
+    // Return to Archipelago Map -> Raft Ready & Waterfall Rapids unlocked
     await act(async () => {
       fireEvent.click(screen.getByTestId('victory-primary-btn'));
     });
 
     expect(screen.getByTestId('campaign-map-screen')).toBeDefined();
     expect(screen.getByTestId('campaign-raft-ready-badge')).toBeDefined();
-    expect(screen.getByTestId('campaign-node-underground').getAttribute('data-unlocked')).toBe('true');
-    expect(screen.getByTestId('campaign-node-underwater').getAttribute('data-unlocked')).toBe('true');
-    expect(screen.getByTestId('campaign-node-ninja_garden').getAttribute('data-unlocked')).toBe('true');
+    expect(screen.getByTestId('campaign-node-waterfall_cove').getAttribute('data-unlocked')).toBe('true');
+    expect(screen.getByTestId('campaign-node-underground').getAttribute('data-unlocked')).toBe('false');
+    expect(screen.getByTestId('campaign-node-underwater').getAttribute('data-unlocked')).toBe('false');
+    expect(screen.getByTestId('campaign-node-ninja_garden').getAttribute('data-unlocked')).toBe('false');
 
     // River Crossing should now recommend Normal after clearing Easy
     await act(async () => {

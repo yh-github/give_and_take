@@ -266,6 +266,7 @@ export interface VictoryCelebrationProps {
   nextLevelLabel?: string | null;
   onNextLevel?: (() => void) | null;
   victoryActions?: VictoryActionConfig | null;
+  headingOverride?: string | null;
 }
 
 export function VictoryCelebration({
@@ -273,7 +274,8 @@ export function VictoryCelebration({
   dict,
   nextLevelLabel = null,
   onNextLevel = null,
-  victoryActions = null
+  victoryActions = null,
+  headingOverride = null
 }: VictoryCelebrationProps) {
   if (!showVictoryMsg) return null;
 
@@ -304,7 +306,7 @@ export function VictoryCelebration({
       >
         <div className="bg-amber-100 p-5 sm:p-6 rounded-3xl border-8 border-amber-600 text-center shadow-[0_0_80px_rgba(251,191,36,0.6)] w-full">
           <h2 className="text-2xl sm:text-4xl text-amber-900 font-black uppercase tracking-wider">
-            {hideStars ? (dict.sailAwayTitle || dict.questComplete) : dict.questComplete}
+            {victoryActions?.titleOverride || headingOverride || (hideStars ? (dict.sailAwayTitle || dict.questComplete) : dict.questComplete)}
           </h2>
           {victoryActions?.headline && (
             <div className="mt-2 text-sm sm:text-base font-sans font-extrabold text-emerald-800">
@@ -314,6 +316,11 @@ export function VictoryCelebration({
           {victoryActions?.unlockBanner && (
             <div className="mt-1.5 text-xs sm:text-sm font-sans font-bold text-amber-800 bg-amber-200/80 rounded-xl px-3 py-1.5 border border-amber-500/50">
               {victoryActions.unlockBanner}
+            </div>
+          )}
+          {victoryActions?.hintBanner && (
+            <div className="mt-1.5 text-xs font-sans font-bold text-cyan-900 bg-cyan-100/85 rounded-xl px-3 py-1.5 border border-cyan-500/40">
+              {victoryActions.hintBanner}
             </div>
           )}
         </div>

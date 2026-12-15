@@ -1,4 +1,5 @@
 import riverCrossing from './river_crossing/index.ts';
+import waterfallCove from './waterfall_cove/index.ts';
 import underground from './underground/index.ts';
 import underwater from './underwater/index.ts';
 import deepCave from './deep_cave/index.ts';
@@ -14,6 +15,7 @@ import type { LevelRegistry } from '../types/index.ts';
  */
 const LEVEL_REGISTRY: LevelRegistry = {
   [riverCrossing.id]: riverCrossing,
+  [waterfallCove.id]: waterfallCove,
   [underground.id]: underground,
   [underwater.id]: underwater,
   [deepCave.id]: deepCave,

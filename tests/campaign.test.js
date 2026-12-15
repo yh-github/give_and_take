@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import riverCrossing from '../src/levels/river_crossing/index.ts';
+import waterfallCove from '../src/levels/waterfall_cove/index.ts';
 import { generateRiverCrossingPuzzle } from '../src/levels/river_crossing/generator.ts';
+import { generateWaterfallCovePuzzle } from '../src/levels/waterfall_cove/generator.ts';
 import { RIVER_PRESETS } from '../src/levels/river_crossing/presets.ts';
+import { WATERFALL_PRESETS } from '../src/levels/waterfall_cove/presets.ts';
 import { getRiverObstaclePolygons, getRiverObstacleSegments } from '../src/levels/river_crossing/data.ts';
+import { getWaterfallObstaclePolygons, getWaterfallObstacleSegments } from '../src/levels/waterfall_cove/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
 import { evaluateEntityTrade } from '../src/logic/rules.ts';
 import { solvePuzzle } from '../src/logic/solver.ts';
@@ -56,24 +60,42 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
     }
   });
 
-  it('completing river_crossing builds the raft, unlocks Cave/Sea/Mist routes, and steps difficulty up', () => {
+  it('completing river_crossing builds the raft, unlocks waterfall_cove, and steps difficulty up', () => {
     const initial = createInitialCampaignProgress();
     const res = recordCampaignVictory(initial, 'river_crossing', 'normal');
 
     expect(res.raftJustBuilt).toBe(true);
     expect(res.progress.raftBuilt).toBe(true);
-    expect(res.newlyUnlocked).toEqual(['underground', 'underwater', 'ninja_garden']);
+    expect(res.newlyUnlocked).toEqual(['waterfall_cove']);
     expect(res.nextReplayDifficulty).toBe('hard');
     expect(res.progress.nodes.river_crossing.recommendedDifficulty).toBe('hard');
     expect(res.progress.nodes.river_crossing.highestCompleted).toBe('normal');
     expect(res.progress.nodes.river_crossing.completedDifficulties).toEqual(['normal']);
-    expect(res.progress.selectedNodeId).toBe('underground');
+    expect(res.progress.selectedNodeId).toBe('waterfall_cove');
+    expect(isNodeUnlocked('underground', res.progress)).toBe(false);
+    expect(isNodeUnlocked('underwater', res.progress)).toBe(false);
     expect(isNodeUnlocked('deep_cave', res.progress)).toBe(false);
     expect(isNodeUnlocked('shipwreck_v2', res.progress)).toBe(false);
   });
 
+  it('branches waterfall_cove unlocks by exit outcome (sea -> underwater+ninja_garden, cave -> underground)', () => {
+    let p = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+
+    const seaRes = recordCampaignVictory(p, 'waterfall_cove', 'easy', 'sea');
+    p = seaRes.progress;
+    expect(seaRes.newlyUnlocked).toEqual(['underwater', 'ninja_garden']);
+    expect(p.selectedNodeId).toBe('underwater');
+    expect(isNodeUnlocked('underground', p)).toBe(false);
+
+    const caveRes = recordCampaignVictory(p, 'waterfall_cove', 'normal', 'cave');
+    p = caveRes.progress;
+    expect(caveRes.newlyUnlocked).toEqual(['underground']);
+    expect(p.selectedNodeId).toBe('underground');
+  });
+
   it('unlocks underground -> deep_cave and underwater -> shipwreck_v2 chains', () => {
     let p = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+    p = recordCampaignVictory(p, 'waterfall_cove', 'normal').progress;
 
     const ugRes = recordCampaignVictory(p, 'underground', 'normal');
     p = ugRes.progress;
@@ -86,19 +108,20 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
     expect(p.nodes.underwater.recommendedDifficulty).toBe('expert');
 
     const summary = getCampaignSummary(p);
-    expect(summary.completedCount).toBe(3);
-    expect(summary.totalCount).toBe(6);
+    expect(summary.completedCount).toBe(4);
+    expect(summary.totalCount).toBe(7);
     expect(summary.raftBuilt).toBe(true);
   });
 
-  it('clamps stepUpDifficulty at node maxPreset (expert across all 6 campaign nodes)', () => {
+  it('clamps stepUpDifficulty at node maxPreset (expert across all campaign nodes)', () => {
     expect(stepUpDifficulty('easy', 'expert')).toBe('normal');
     expect(stepUpDifficulty('normal', 'expert')).toBe('hard');
     expect(stepUpDifficulty('hard', 'expert')).toBe('expert');
     expect(stepUpDifficulty('expert', 'expert')).toBe('expert');
 
     expect(getAllowedPresetsForNode('ninja_garden')).toEqual(['easy', 'normal', 'hard', 'expert']);
-    const p1 = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+    let p1 = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+    p1 = recordCampaignVictory(p1, 'waterfall_cove', 'normal', 'sea').progress;
     const ngRes = recordCampaignVictory(p1, 'ninja_garden', 'hard');
     expect(ngRes.nextReplayDifficulty).toBe('expert');
     expect(ngRes.progress.nodes.ninja_garden.recommendedDifficulty).toBe('expert');
@@ -217,5 +240,44 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
       polys
     );
     expect(unlockedPath.length).toBeGreaterThan(0);
+  });
+
+  it('generates deterministic, dual-exit solvable Waterfall Cove puzzles across all presets and seals Zone 2 until ledge unlocked', () => {
+    for (const [presetId, preset] of Object.entries(WATERFALL_PRESETS)) {
+      const p1 = generateWaterfallCovePuzzle(waterfallCove, preset.targetSteps, preset.numDiggers, `wf-${presetId}-seed`);
+      const p2 = generateWaterfallCovePuzzle(waterfallCove, preset.targetSteps, preset.numDiggers, `wf-${presetId}-seed`);
+
+      expect(p1).toBeTruthy();
+      expect(p1.startItems).toEqual([]);
+      expect(p1.goalEntityId).toBe('hidden_cavern');
+      expect(p1.solution).toEqual(p2.solution);
+
+      const caveSolved = solvePuzzle([], p1.puzzleEntities, 'hidden_cavern', waterfallCove);
+      const seaSolved = solvePuzzle([], p1.puzzleEntities, 'raft_outlet', waterfallCove);
+      expect(caveSolved).toBeTruthy();
+      expect(seaSolved).toBeTruthy();
+    }
+
+    const wfPolys = getWaterfallObstaclePolygons(1.5);
+    const lockedPath = findGlobalPath(
+      { x: 27, y: 31 * 1.5 },
+      { x: 52, y: 20 * 1.5 },
+      getWaterfallObstacleSegments([], [1], [], 1.5),
+      { width: 100, height: 150 },
+      wfPolys,
+      2
+    );
+    expect(lockedPath).toEqual([]);
+
+    const unlockedPath = findGlobalPath(
+      { x: 27, y: 31 * 1.5 },
+      { x: 52, y: 20 * 1.5 },
+      getWaterfallObstacleSegments([], [1, 2], [], 1.5),
+      { width: 100, height: 150 },
+      wfPolys,
+      2
+    );
+    expect(unlockedPath.length).toBeGreaterThan(0);
+    expect(unlockedPath[unlockedPath.length - 1]).toEqual({ x: 52, y: 20 * 1.5 });
   });
 });

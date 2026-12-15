@@ -101,6 +101,14 @@ export interface TranslationDictionary {
   descendDeeper: string;
   questComplete: string;
   sailAwayTitle?: string;
+  waterfallRapidsTitle?: string;
+  waterfallRapidsHint?: string;
+  waterfallSkipToCove?: string;
+  waterfallPlungeBanner?: string;
+  waterfallCaveVictoryTitle?: string;
+  waterfallSeaVictoryTitle?: string;
+  waterfallHintCave?: string;
+  waterfallHintSea?: string;
   entities: Record<string, string>;
   items: Record<string, string>;
   levels: Record<string, string>;

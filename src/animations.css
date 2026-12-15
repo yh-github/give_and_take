@@ -136,6 +136,54 @@
   animation: raftRopeLash 0.45s ease-out both;
 }
 
+/* === Waterfall & Plunge Cove === */
+@keyframes waterfallStreak {
+  0% { stroke-dashoffset: 64; }
+  100% { stroke-dashoffset: 0; }
+}
+.animate-waterfall-streak {
+  animation: waterfallStreak 1.15s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 6s;
+  }
+}
+
+@keyframes waterCausticDrift {
+  0%, 100% { transform: translate3d(-2px, 0px, 0) scale(1); opacity: 0.42; }
+  50% { transform: translate3d(2px, 1.5px, 0) scale(1.03); opacity: 0.65; }
+}
+.animate-water-caustic {
+  animation: waterCausticDrift 5.5s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.48;
+  }
+}
+
+@keyframes mistDrift {
+  0%, 100% { transform: translate3d(-1.5px, 0px, 0) scale(0.96); opacity: 0.48; }
+  50% { transform: translate3d(1.5px, -1.5px, 0) scale(1.07); opacity: 0.78; }
+}
+.animate-mist-drift {
+  animation: mistDrift 4.2s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.55;
+  }
+}
+
+@keyframes caveGlintPulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 0.95; transform: scale(1.2); }
+}
+.animate-cave-glint {
+  animation: caveGlintPulse 2.6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
 /* === Fish === */
 @keyframes fishSwim {
   0% { left: 20%; top: 50%; opacity: 0; transform: translate(-50%, -50%) scaleX(-1); }
