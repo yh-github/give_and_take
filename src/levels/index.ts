@@ -1,4 +1,3 @@
-import homeIsland from './home_island/index.ts';
 import riverCrossing from './river_crossing/index.ts';
 import underground from './underground/index.ts';
 import underwater from './underwater/index.ts';
@@ -14,7 +13,6 @@ import type { LevelRegistry } from '../types/index.ts';
  * and add a single import + entry here.
  */
 const LEVEL_REGISTRY: LevelRegistry = {
-  [homeIsland.id]: homeIsland,
   [riverCrossing.id]: riverCrossing,
   [underground.id]: underground,
   [underwater.id]: underwater,

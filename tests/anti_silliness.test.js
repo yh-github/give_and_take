@@ -11,7 +11,6 @@ import { NINJA_GARDEN_PRESETS } from '../src/levels/ninja_garden/presets.ts';
 
 describe('Global non-silliness constraint for free items', () => {
   it('exempts tutorial first levels, single-screen levels, and Easy difficulty', () => {
-    expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.home_island, 7)).toBe(false);
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.river_crossing, 7)).toBe(false);
 
     const singleScreenMock = {

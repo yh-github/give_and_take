@@ -56,7 +56,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     expect(localStorage.getItem(AUTOSAVE_STORAGE_KEY)).toBeNull();
   });
 
-  it('plays Home Island in Campaign mode, builds the raft on victory, unlocks the 3 sea routes, and steps difficulty up', async () => {
+  it('plays River Crossing in Campaign mode, builds the raft on victory, unlocks Cave/Sea/Mist routes, and steps difficulty up', async () => {
     render(<App startAtMainMenu autoResumePrompt={false} />);
 
     await act(async () => {
@@ -69,13 +69,13 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
 
     expect(screen.getByTestId('campaign-map-screen')).toBeDefined();
     expect(screen.getByTestId('campaign-archipelago-map')).toBeDefined();
-    expect(screen.getByTestId('campaign-node-home_island').getAttribute('data-unlocked')).toBe('true');
-    expect(screen.getByTestId('campaign-node-river_crossing').getAttribute('data-unlocked')).toBe('false');
+    expect(screen.getByTestId('campaign-node-river_crossing').getAttribute('data-unlocked')).toBe('true');
+    expect(screen.getByTestId('campaign-node-underground').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-underwater').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-ninja_garden').getAttribute('data-unlocked')).toBe('false');
     expect(screen.queryByTestId('campaign-raft-ready-badge')).toBeNull();
 
-    // Select Easy on Home Island so the puzzle requires just 1 villager trade + raft dock
+    // Select Easy on River Crossing so the puzzle is short (forage -> Troll -> North trader -> Timber Pine -> Raft)
     await act(async () => {
       fireEvent.click(screen.getByTestId('campaign-diff-easy'));
     });
@@ -87,7 +87,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
       vi.advanceTimersByTime(500);
     });
 
-    // Select all currently carried items in inventory so the trader can accept its required item
+    // Select all currently carried items in inventory so any trader can accept its required item
     const selectAllInventoryItems = async () => {
       const slotButtons = Array.from(document.querySelectorAll('button[class*="rounded-[2.5cqw]"]'));
       for (const btn of slotButtons) {
@@ -99,29 +99,36 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
       }
     };
 
-    // Click every non-goal entity with inventory selected until we trade for driftwood, then click raft_dock
-    const nonGoalIds = Array.from(document.querySelectorAll('[data-testid^="entity-"]'))
-      .map((el) => el.getAttribute('data-testid'))
-      .filter((id) => id && id !== 'entity-raft_dock');
-    expect(nonGoalIds.length).toBeGreaterThan(0);
-
-    for (const testId of nonGoalIds) {
+    const clickEntity = async (testId) => {
       await selectAllInventoryItems();
       const entEl = document.querySelector(`[data-testid="${testId}"]`);
       if (entEl) {
         await act(async () => {
           fireEvent.click(entEl);
-          vi.advanceTimersByTime(1200);
+          vi.advanceTimersByTime(3200);
         });
       }
-    }
+    };
 
-    await selectAllInventoryItems();
-    const raftDockEl = screen.getByTestId('entity-raft_dock');
-    await act(async () => {
-      fireEvent.click(raftDockEl);
-      vi.advanceTimersByTime(1200);
-    });
+    // Pass 1: South Bank forage + Troll gatekeeper
+    const entityIds = Array.from(document.querySelectorAll('[data-testid^="entity-"]'))
+      .map((el) => el.getAttribute('data-testid'))
+      .filter((id) => id && id !== 'entity-raft_dock' && id !== 'entity-timber_tree' && id !== 'entity-troll');
+
+    for (const testId of entityIds.filter(id => id.startsWith('entity-forage_'))) {
+      await clickEntity(testId);
+    }
+    for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
+      await clickEntity(testId);
+    }
+    await clickEntity('entity-troll');
+
+    // Pass 2: North Bank traders + Timber Pine -> Raft Dock
+    for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
+      await clickEntity(testId);
+    }
+    await clickEntity('entity-timber_tree');
+    await clickEntity('entity-raft_dock');
 
     // Victory celebration should announce Raft Built, World Map button, and Replay on Normal
     expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
@@ -129,20 +136,20 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     expect(screen.getByTestId('victory-primary-btn')).toBeDefined();
     expect(screen.getByTestId('victory-replay-btn').textContent).toContain(STRINGS.en.presets.normal);
 
-    // Return to Archipelago Map -> Raft Ready & 3 sea routes unlocked
+    // Return to Archipelago Map -> Raft Ready & Cave/Sea/Mist routes unlocked
     await act(async () => {
       fireEvent.click(screen.getByTestId('victory-primary-btn'));
     });
 
     expect(screen.getByTestId('campaign-map-screen')).toBeDefined();
     expect(screen.getByTestId('campaign-raft-ready-badge')).toBeDefined();
-    expect(screen.getByTestId('campaign-node-river_crossing').getAttribute('data-unlocked')).toBe('true');
+    expect(screen.getByTestId('campaign-node-underground').getAttribute('data-unlocked')).toBe('true');
     expect(screen.getByTestId('campaign-node-underwater').getAttribute('data-unlocked')).toBe('true');
     expect(screen.getByTestId('campaign-node-ninja_garden').getAttribute('data-unlocked')).toBe('true');
 
-    // Home Island should now recommend Normal after clearing Easy
+    // River Crossing should now recommend Normal after clearing Easy
     await act(async () => {
-      fireEvent.click(screen.getByTestId('campaign-node-home_island'));
+      fireEvent.click(screen.getByTestId('campaign-node-river_crossing'));
     });
     expect(screen.getByTestId('campaign-diff-normal').getAttribute('aria-checked')).toBe('true');
     expect(localStorage.getItem(CAMPAIGN_STORAGE_KEY)).toBeTruthy();

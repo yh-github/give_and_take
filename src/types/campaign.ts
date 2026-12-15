@@ -6,12 +6,11 @@ export type GameMode = 'campaign' | 'single';
 
 export type CampaignPresetId = 'easy' | 'normal' | 'hard' | 'expert';
 
-export type CampaignRegionId = 'home_island' | 'river_island' | 'open_sea' | 'mist_island';
+export type CampaignRegionId = 'river_island' | 'open_sea' | 'mist_island';
 
 export type CampaignNodeLayer = 'surface' | 'subterranean' | 'underwater';
 
 export type CampaignNodeId =
-  | 'home_island'
   | 'river_crossing'
   | 'underground'
   | 'deep_cave'

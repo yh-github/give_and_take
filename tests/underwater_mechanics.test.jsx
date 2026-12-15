@@ -672,7 +672,7 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
         emoji: '🐶',
         requires: ['bone'],
         reqType: 'OR',
-        reward: 'gem',
+        reward: 'gold',
         rewardCount: 3,
         x: 50,
         y: 50,

@@ -20,10 +20,6 @@ import {
   normalizeRiverSettings
 } from '../levels/river_crossing/presets.ts';
 import {
-  detectHomeIslandPresetId,
-  normalizeHomeIslandSettings
-} from '../levels/home_island/presets.ts';
-import {
   detectDeepCavePresetId
 } from '../levels/deep_cave/presets.ts';
 import {
@@ -344,16 +340,6 @@ export function GameMenu({
     const ng = resolveNinjaGardenSettings(currentSource.steps, currentSource.deepCaveSettings || null);
     activeDiffId = ng.presetId;
     currentSummaryChips = [`⛩️ ${ng.portalSections}`, `🥷 ${ng.ninjaCount}`, `🦉 ${ng.critterCount}`];
-  } else if (activeLevelId === 'home_island') {
-    const home = normalizeHomeIslandSettings({
-      targetSteps: currentSource.steps,
-      numDiggers: currentSource.diggers
-    });
-    activeDiffId = detectHomeIslandPresetId(home);
-    currentSummaryChips = [
-      `${dict.stepsLabel || 'Steps'}: ${home.targetSteps}`,
-      ...(home.numDiggers > 0 ? [`🦀 ${home.numDiggers}`] : [])
-    ];
   } else if (activeLevelId === 'river_crossing') {
     const river = normalizeRiverSettings({
       targetSteps: currentSource.steps,

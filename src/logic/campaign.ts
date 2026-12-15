@@ -2,7 +2,6 @@ import { DEEP_CAVE_PRESETS, normalizeDeepCaveSettings } from '../levels/deep_cav
 import { UNDERGROUND_PRESETS, normalizeUndergroundSettings } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
 import { RIVER_PRESETS } from '../levels/river_crossing/presets.ts';
-import { HOME_ISLAND_PRESETS } from '../levels/home_island/presets.ts';
 import { NINJA_GARDEN_PRESETS } from '../levels/ninja_garden/presets.ts';
 import type {
   ActiveGameSettings,
@@ -20,26 +19,13 @@ export const DIFFICULTY_ORDER: readonly CampaignPresetId[] = ['easy', 'normal', 
 
 export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
   {
-    id: 'home_island',
-    levelId: 'home_island',
-    regionId: 'home_island',
-    layer: 'surface',
-    depthTier: 0,
-    parentNodeId: null,
-    requires: [],
-    nextStoryNodeId: null,
-    maxPreset: 'expert',
-    mapPos: { x: 470, y: 505 },
-    icon: '🏝️'
-  },
-  {
     id: 'river_crossing',
     levelId: 'river_crossing',
     regionId: 'river_island',
     layer: 'surface',
     depthTier: 0,
     parentNodeId: null,
-    requires: ['home_island'],
+    requires: [],
     nextStoryNodeId: 'underground',
     maxPreset: 'expert',
     mapPos: { x: 205, y: 158 },
@@ -78,7 +64,7 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     layer: 'underwater',
     depthTier: -1,
     parentNodeId: null,
-    requires: ['home_island'],
+    requires: ['river_crossing'],
     nextStoryNodeId: 'shipwreck_v2',
     maxPreset: 'expert',
     mapPos: { x: 555, y: 248 },
@@ -104,7 +90,7 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     layer: 'surface',
     depthTier: 0,
     parentNodeId: null,
-    requires: ['home_island'],
+    requires: ['river_crossing'],
     nextStoryNodeId: null,
     maxPreset: 'expert',
     mapPos: { x: 825, y: 192 },
@@ -170,7 +156,7 @@ export function createInitialCampaignProgress(): CampaignProgressState {
   return {
     version: CAMPAIGN_PROGRESS_VERSION,
     raftBuilt: false,
-    selectedNodeId: 'home_island',
+    selectedNodeId: 'river_crossing',
     nodes,
     updatedAt: new Date().toISOString()
   };
@@ -214,9 +200,10 @@ export function normalizeCampaignProgress(raw?: Partial<CampaignProgressState> |
   for (const node of CAMPAIGN_NODES) {
     nodes[node.id] = normalizeNodeProgress(node.id, raw.nodes?.[node.id]);
   }
-  const raftBuilt = Boolean(raw.raftBuilt || nodes.home_island.completions > 0);
+  const legacyHomeCompletions = Number((raw.nodes as Record<string, any> | undefined)?.home_island?.completions || 0);
+  const raftBuilt = Boolean(raw.raftBuilt || nodes.river_crossing.completions > 0 || legacyHomeCompletions > 0);
   const selectedNodeId =
-    raw.selectedNodeId && NODE_MAP[raw.selectedNodeId] ? raw.selectedNodeId : 'home_island';
+    raw.selectedNodeId && NODE_MAP[raw.selectedNodeId] ? raw.selectedNodeId : 'river_crossing';
 
   return {
     version: CAMPAIGN_PROGRESS_VERSION,
@@ -294,11 +281,11 @@ export function recordCampaignVictory(
     if (completedDifficulties.includes(diff)) highestCompleted = diff;
   }
   const nextReplayDifficulty = stepUpDifficulty(safeCompleted, node.maxPreset);
-  const raftJustBuilt = !progress.raftBuilt && nodeId === 'home_island';
+  const raftJustBuilt = !progress.raftBuilt && nodeId === 'river_crossing';
 
   const nextProgressBase: CampaignProgressState = {
     ...progress,
-    raftBuilt: Boolean(progress.raftBuilt || nodeId === 'home_island'),
+    raftBuilt: Boolean(progress.raftBuilt || nodeId === 'river_crossing'),
     nodes: {
       ...progress.nodes,
       [nodeId]: {
@@ -380,15 +367,6 @@ export function buildActiveSettingsForCampaignNode(
   const node = getCampaignNode(nodeId);
   const safePreset = clampPresetForNode(nodeId, presetId);
 
-  if (node.levelId === 'home_island') {
-    const preset = HOME_ISLAND_PRESETS[safePreset];
-    return {
-      levelId: 'home_island',
-      steps: preset.targetSteps,
-      diggers: preset.numDiggers,
-      deepCaveSettings: null
-    };
-  }
   if (node.levelId === 'river_crossing') {
     const preset = RIVER_PRESETS[safePreset];
     return {

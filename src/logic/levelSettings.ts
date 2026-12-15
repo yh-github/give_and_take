@@ -12,10 +12,6 @@ import {
   normalizeSeaSettings
 } from '../levels/sea_shared/presets.ts';
 import {
-  HOME_ISLAND_PRESETS,
-  normalizeHomeIslandSettings
-} from '../levels/home_island/presets.ts';
-import {
   RIVER_PRESETS,
   normalizeRiverSettings
 } from '../levels/river_crossing/presets.ts';
@@ -57,14 +53,6 @@ export function getDefaultSettingsForLevel(levelId: string): ActiveGameSettings 
       levelId,
       steps: SEA_PRESETS.normal.targetSteps,
       diggers: SEA_PRESETS.normal.numDiggers,
-      deepCaveSettings: null
-    };
-  }
-  if (levelId === 'home_island') {
-    return {
-      levelId,
-      steps: HOME_ISLAND_PRESETS.normal.targetSteps,
-      diggers: HOME_ISLAND_PRESETS.normal.numDiggers,
       deepCaveSettings: null
     };
   }
@@ -130,18 +118,6 @@ export function normalizeSettingsForLevel(
   }
   if (SEA_LEVEL_IDS.has(levelId)) {
     const normalized = normalizeSeaSettings({
-      targetSteps: raw.steps,
-      numDiggers: raw.diggers
-    });
-    return {
-      levelId,
-      steps: normalized.targetSteps,
-      diggers: normalized.numDiggers,
-      deepCaveSettings: null
-    };
-  }
-  if (levelId === 'home_island') {
-    const normalized = normalizeHomeIslandSettings({
       targetSteps: raw.steps,
       numDiggers: raw.diggers
     });

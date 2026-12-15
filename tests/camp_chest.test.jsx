@@ -220,7 +220,9 @@ describe('Camp Chest Single Source of Truth', () => {
         numDiggers: 0,
         puzzle,
         inventory: ['apple'],
-        pathHistory: [{ x: 20, y: 38, zone: 2 }]
+        defeated: ['troll'],
+        unlockedZones: [1, 2],
+        pathHistory: [{ x: 25, y: 38, zone: 2 }]
       });
 
       render(
@@ -243,7 +245,7 @@ describe('Camp Chest Single Source of Truth', () => {
       expect(screen.queryByTestId('camp-chest-modal')).toBeNull();
 
       await act(async () => {
-        vi.advanceTimersByTime(900);
+        vi.advanceTimersByTime(3000);
       });
       expect(screen.getByTestId('camp-chest-modal')).toBeDefined();
 

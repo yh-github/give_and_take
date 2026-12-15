@@ -16,7 +16,6 @@ import type {
 } from '../types/index.ts';
 
 const LEVEL_ICONS: Record<string, string> = {
-  home_island: '🏝️',
   river_crossing: '🌉',
   underground: '🕳️',
   deep_cave: '🔦',

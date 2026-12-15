@@ -9,13 +9,13 @@ export interface SillyFreeItemPair {
   distance: number;
 }
 
-const TUTORIAL_OR_FIRST_LEVEL_IDS = new Set(['home_island', 'river_crossing']);
+const TUTORIAL_OR_FIRST_LEVEL_IDS = new Set(['river_crossing']);
 const NON_COLLECTIBLE_PRESETS = new Set(['cave_exit', 'treasure', 'empty_crate', 'bubble_vent']);
 const NON_EASY_PRESET_IDS = new Set(['normal', 'hard', 'expert', 'custom']);
 
 /**
  * Determines whether the global anti-silliness constraint applies to a level generation run.
- * Exempts tutorial/first levels (`home_island`, `river_crossing`), single-screen levels,
+ * Exempts tutorial/first levels (`river_crossing`), single-screen levels,
  * and Easy difficulty configurations.
  */
 export function shouldEnforceAntiSilliness(

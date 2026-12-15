@@ -143,6 +143,9 @@ export const inferTargetZone = (
     if (targetX >= 28 && targetX < 54 && targetY <= 80) return 2;
     return 1;
   }
+  if (level?.id === 'river_crossing') {
+    return targetY < 50 ? 2 : 1;
+  }
   if (level?.id === 'shipwreck_v2') {
     return currentZone;
   }

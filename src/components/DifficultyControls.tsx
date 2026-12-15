@@ -30,13 +30,6 @@ import {
   type RiverKnobKey
 } from '../levels/river_crossing/presets.ts';
 import {
-  HOME_ISLAND_PRESETS,
-  HOME_ISLAND_KNOB_DEFS,
-  detectHomeIslandPresetId,
-  normalizeHomeIslandSettings,
-  type HomeIslandKnobKey
-} from '../levels/home_island/presets.ts';
-import {
   NINJA_GARDEN_PRESETS,
   NINJA_GARDEN_KNOB_DEFS,
   detectNinjaGardenPresetId,
@@ -231,10 +224,6 @@ export function resolveFinalSettingsForSubmit(settings: ActiveGameSettings): Act
     const river = normalizeRiverSettings({ targetSteps: settings.steps, numDiggers: settings.diggers });
     return { ...settings, steps: river.targetSteps, diggers: river.numDiggers, deepCaveSettings: null };
   }
-  if (levelId === 'home_island') {
-    const home = normalizeHomeIslandSettings({ targetSteps: settings.steps, numDiggers: settings.diggers });
-    return { ...settings, steps: home.targetSteps, diggers: home.numDiggers, deepCaveSettings: null };
-  }
   if (levelId === 'ninja_garden') {
     const ng = resolveNinjaGardenSettings(settings.steps, settings.deepCaveSettings || null);
     return {
@@ -252,7 +241,6 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
   const [showAdvancedUnderground, setShowAdvancedUnderground] = useState(false);
   const [showAdvancedSea, setShowAdvancedSea] = useState(false);
   const [showAdvancedRiver, setShowAdvancedRiver] = useState(false);
-  const [showAdvancedHome, setShowAdvancedHome] = useState(false);
   const [showAdvancedNinja, setShowAdvancedNinja] = useState(false);
 
   const fourTierPresetOptions = (ids: string[]): PresetOption[] =>
@@ -501,63 +489,6 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
                   steps: nextNinja.targetSteps,
                   diggers: nextNinja.critterCount,
                   deepCaveSettings: nextNinja as unknown as Record<string, any>
-                });
-              }
-            })
-          )}
-        />
-      </div>
-    );
-  }
-
-  if (settings.levelId === 'home_island') {
-    const resolvedHomeSettings = normalizeHomeIslandSettings({
-      targetSteps: settings.steps,
-      numDiggers: settings.diggers
-    });
-    const activeHomePresetId = detectHomeIslandPresetId(resolvedHomeSettings);
-    return (
-      <div className="space-y-3">
-        <StarDifficultyPicker
-          label={dict.difficultyPreset || 'Difficulty:'}
-          presets={fourTierPresetOptions(Object.keys(HOME_ISLAND_PRESETS))}
-          activePresetId={activeHomePresetId}
-          customLabel={dict.presets?.custom || 'Custom'}
-          testIdPrefix="home-preset"
-          customBadgeTestId="home-custom-badge"
-          onSelectPreset={(presetId) => {
-            const preset = HOME_ISLAND_PRESETS[presetId as Exclude<DeepCavePresetId, 'custom'>];
-            if (!preset) return;
-            onChange({
-              ...settings,
-              steps: preset.targetSteps,
-              diggers: preset.numDiggers
-            });
-          }}
-        />
-        <AdvancedSettingsAccordion
-          title={dict.advancedSettings || 'Advanced Settings'}
-          isOpen={showAdvancedHome}
-          onToggle={() => setShowAdvancedHome((prev) => !prev)}
-          toggleTestId="toggle-home-advanced-settings"
-          knobs={(Object.entries(HOME_ISLAND_KNOB_DEFS) as Array<[HomeIslandKnobKey, { min: number; max: number; step: number }]>).map(
-            ([knobKey, def]) => ({
-              key: knobKey,
-              label: getKnobLabel(knobKey),
-              value: resolvedHomeSettings[knobKey],
-              min: def.min,
-              max: def.max,
-              step: def.step,
-              testId: `home-knob-${knobKey}`,
-              onChange: (rawValue) => {
-                const nextHome = normalizeHomeIslandSettings({
-                  ...resolvedHomeSettings,
-                  [knobKey]: Number(rawValue)
-                });
-                onChange({
-                  ...settings,
-                  steps: nextHome.targetSteps,
-                  diggers: nextHome.numDiggers
                 });
               }
             })

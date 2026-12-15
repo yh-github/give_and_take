@@ -40,7 +40,6 @@ import {
   type PointReflectionState
 } from '../levels/ninja_garden/logic.ts';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
-import { CaveEntranceProp } from '../levels/river_crossing/components.tsx';
 import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
 import CaveVisibility from '../levels/underground/CaveVisibility.tsx';
 import type { CaveDarknessMode } from '../levels/cave_shared/presets.ts';
@@ -1050,15 +1049,6 @@ export function WorldViewport({
           <SpriteIcon id={item.itemId} spriteSrc={item.spriteSrc} emoji={item.emoji} />
         </div>
       ))}
-
-      {level.id === 'river_crossing' && puzzle?.puzzleEntities.some(e => e.id === puzzle.goalEntityId) && (
-        <div className="absolute transform -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20" style={{ left: '50%', top: '22%' }}>
-          <CaveEntranceProp />
-          {!defeated.includes(puzzle.goalEntityId) && !alertEntityId && (
-            <div className="absolute -top-12 left-1/2 transform -translate-x-1/2 text-purple-950 font-black tracking-widest text-lg drop-shadow-md z-30 bg-amber-100/80 px-2 rounded">{dict.exit}</div>
-          )}
-        </div>
-      )}
 
       {level.id === 'shipwreck_v2' && !isLevelEditor && puzzle && (() => {
         const chestPos = puzzle.geometry?.chestPos || SHIPWRECK_V2_CHEST_POS;

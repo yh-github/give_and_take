@@ -2,49 +2,242 @@ import type {
   EntityTemplate,
   ItemDefinition,
   MapNode,
+  ObstacleSegment,
+  Point2D,
   SceneryNode
 } from '../../types/index.ts';
 
-// === River Crossing: Items ===
+export const RIVER_SCREENS = 2.0;
+export const RIVER_CAMP_POS: Point2D = { x: 36, y: 90 };
+
+// === River Crossing: Curated Grounded Items ===
 export const items: ItemDefinition[] = [
-  { id: 'apple', name: 'Apple', emoji: '🍎' }, { id: 'bread', name: 'Bread', emoji: '🥖' },
-  { id: 'gold', name: 'Gold', emoji: '💰' }, { id: 'gem', name: 'Gem', emoji: '💎' },
-  { id: 'sword', name: 'Sword', emoji: '🗡️' }, { id: 'bug_spray', name: 'Poison', emoji: '🧪' },
-  { id: 'key', name: 'Key', emoji: '🔑' }, { id: 'wand', name: 'Wand', emoji: '🪄' },
-  { id: 'hat', name: 'Hat', emoji: '🎩' }, { id: 'bone', name: 'Bone', emoji: '🦴' },
-  { id: 'shield', name: 'Shield', emoji: '🛡️' }, { id: 'map', name: 'Map', emoji: '🗺️' },
-  { id: 'lantern', name: 'Lantern', emoji: '🏮' }, { id: 'flute', name: 'Flute', emoji: '🪈' },
-  { id: 'flower', name: 'Flower', emoji: '🌸' }, { id: 'fish', name: 'Fish', emoji: '🐟' }
+  // Free South-Bank Forage & River Catch
+  { id: 'flower', name: 'Flower', emoji: '🌸' },
+  { id: 'apple', name: 'Apple', emoji: '🍎' },
+  { id: 'egg', name: 'Egg', emoji: '🥚' },
+  { id: 'fish', name: 'Fish', emoji: '🐟' },
+  // Village Foods & Goods
+  { id: 'bread', name: 'Bread', emoji: '🥖' },
+  { id: 'cheese', name: 'Cheese', emoji: '🧀' },
+  { id: 'honey', name: 'Wild Honey', emoji: '🍯' },
+  { id: 'bone', name: 'Bone', emoji: '🦴' },
+  // Travel Gear, Woods & Rare Curios
+  { id: 'rope', name: 'Rope', emoji: '🪢' },
+  { id: 'lantern', name: 'Lantern', emoji: '🏮' },
+  { id: 'gold', name: 'Gold', emoji: '🪙' },
+  { id: 'map', name: 'Map', emoji: '🗺️' },
+  { id: 'flute', name: 'Flute', emoji: '🪈' },
+  { id: 'axe', name: 'Axe', emoji: '🪓' },
+  { id: 'wood', name: 'Timber', emoji: '🪵' }
 ];
 
-// === River Crossing: Entity Templates ===
+export const SOUTH_FORAGE_ITEM_IDS = ['flower', 'apple', 'egg'] as const;
+
+export const SOUTH_TRADER_IDS = [
+  'baker',
+  'farmer',
+  'fisherman',
+  'weaver',
+  'carpenter',
+  'merchant'
+] as const;
+
+export const NORTH_COMMON_TRADER_IDS = [
+  'woodcutter',
+  'nomad',
+  'bear',
+  'miner'
+] as const;
+
+export const NORTH_RARE_TRADER_IDS = [
+  'fairy',
+  'knight',
+  'wizard'
+] as const;
+
+// === River Crossing: Curated Entity Templates ===
 export const entities: EntityTemplate[] = [
-  { id: 'troll', name: 'Troll', emoji: '🧌', allowedReqs: ['apple', 'bread', 'gold', 'gem', 'sword', 'wand', 'shield', 'fish'] },
-  { id: 'baker', name: 'Baker', emoji: '👨‍🍳', allowedReqs: ['gold', 'gem', 'hat', 'apple', 'flower', 'bread'] },
-  { id: 'spider', name: 'Spider', emoji: '🕷️', allowedReqs: ['sword', 'bug_spray', 'wand', 'lantern', 'flute'] },
-  { id: 'chest', name: 'Chest', emoji: '🧰', allowedReqs: ['key', 'sword', 'shield', 'bone'] },
-  { id: 'wizard', name: 'Wizard', emoji: '🧙‍♂️', allowedReqs: ['wand', 'gold', 'gem', 'hat', 'apple', 'map', 'flute', 'bug_spray'] },
-  { id: 'dragon', name: 'Dragon', emoji: '🐉', allowedReqs: ['sword', 'wand', 'gold', 'gem', 'shield', 'key'] },
-  { id: 'dog', name: 'Hound', emoji: '🐕', allowedReqs: ['bone', 'apple', 'bread', 'fish', 'flower'] },
-  { id: 'goblin', name: 'Goblin', emoji: '👺', allowedReqs: ['gold', 'gem', 'apple', 'bread', 'hat', 'map', 'lantern', 'sword'] },
-  { id: 'mermaid', name: 'Mermaid', emoji: '🧜‍♀️', allowedReqs: ['gem', 'flute', 'hat', 'flower', 'fish', 'gold'] },
-  { id: 'ghost', name: 'Ghost', emoji: '👻', allowedReqs: ['lantern', 'flute', 'bone', 'flower', 'map'] },
-  { id: 'knight', name: 'Knight', emoji: '🤺', allowedReqs: ['sword', 'shield', 'map', 'apple', 'bread', 'key'] },
-  { id: 'merchant', name: 'Merchant', emoji: '👳‍♂️', allowedReqs: ['gold', 'gem', 'map', 'sword', 'lantern', 'hat'] },
-  { id: 'fairy', name: 'Fairy', emoji: '🧚‍♀️', allowedReqs: ['flower', 'apple', 'wand', 'hat', 'flute', 'gem'] },
-  { id: 'bear', name: 'Bear', emoji: '🐻', allowedReqs: ['fish', 'apple', 'bread', 'bone', 'flower'] }
+  // South Bank — Village Folk & Hound
+  { id: 'baker', name: 'Baker', emoji: '👨‍🍳', allowedReqs: ['apple', 'honey', 'egg', 'flower', 'gold', 'cheese'] },
+  { id: 'farmer', name: 'Farmer', emoji: '👩‍🌾', allowedReqs: ['flower', 'apple', 'bread', 'rope', 'gold', 'egg'] },
+  { id: 'fisherman', name: 'Pier Fisherman', emoji: '🎣', allowedReqs: ['bread', 'cheese', 'rope', 'gold', 'apple', 'fish'] },
+  { id: 'weaver', name: 'Village Weaver', emoji: '🧵', allowedReqs: ['flower', 'honey', 'egg', 'apple', 'gold', 'flute'] },
+  { id: 'carpenter', name: 'Village Carpenter', emoji: '🧑‍🔧', allowedReqs: ['gold', 'wood', 'rope', 'bread', 'cheese', 'lantern'] },
+  { id: 'merchant', name: 'Peddler', emoji: '🧳', allowedReqs: ['honey', 'cheese', 'fish', 'flower', 'map', 'gold', 'flute'] },
+  { id: 'dog', name: 'Hound', emoji: '🐕', allowedReqs: ['bone', 'fish', 'bread', 'cheese', 'egg'] },
+
+  // Central Gorge Crossing
+  { id: 'troll', name: 'Bridge Troll', emoji: '🧌', allowedReqs: ['bread', 'fish', 'cheese', 'honey', 'gold', 'bone', 'flute'] },
+
+  // North Bank — Wild Woods & Rare Folklore
+  { id: 'woodcutter', name: 'Woodcutter', emoji: '🧔', allowedReqs: ['bread', 'apple', 'cheese', 'fish', 'honey', 'rope'] },
+  { id: 'nomad', name: 'Nomad', emoji: '👳‍♂️', allowedReqs: ['map', 'lantern', 'flute', 'gold', 'cheese', 'honey', 'bread'] },
+  { id: 'bear', name: 'Bear', emoji: '🐻', allowedReqs: ['fish', 'honey', 'apple', 'cheese', 'egg'] },
+  { id: 'miner', name: 'Dwarf Prospector', emoji: '👷', allowedReqs: ['lantern', 'rope', 'bread', 'map', 'gold', 'cheese'] },
+  { id: 'fairy', name: 'Forest Fairy', emoji: '🧚‍♀️', allowedReqs: ['flower', 'honey', 'flute', 'apple'] },
+  { id: 'knight', name: 'Wandering Knight', emoji: '🤺', allowedReqs: ['bread', 'cheese', 'gold', 'map', 'apple'] },
+  { id: 'wizard', name: 'Hermit Wizard', emoji: '🧙‍♂️', allowedReqs: ['lantern', 'map', 'flute', 'honey', 'flower'] },
+
+  // North Bank — Timber Chop & Downstream Raft Goal
+  { id: 'timber_tree', name: 'Timber Pine', emoji: '🌲', allowedReqs: ['axe'] },
+  { id: 'raft_dock', name: 'Unfinished Raft', emoji: '🪵', allowedReqs: ['wood', 'rope'] }
 ];
 
-// === River Crossing: Map Layout ===
+// === River Crossing: 2-Screen Vertical Map Layout ===
+export const SOUTH_FORAGE_NODES: readonly MapNode[] = [
+  { x: 15, y: 87, zone: 1, id: 'forage_meadow' },
+  { x: 63, y: 84, zone: 1, id: 'forage_orchard' },
+  { x: 20, y: 66, zone: 1, id: 'forage_coop' }
+];
+
+export const SOUTH_TRADER_NODES: readonly MapNode[] = [
+  { x: 16, y: 76, zone: 1 },
+  { x: 41, y: 77, zone: 1 },
+  { x: 61, y: 73, zone: 1 },
+  { x: 74, y: 67, zone: 1 },
+  { x: 32, y: 63, zone: 1 },
+  { x: 58, y: 62, zone: 1 }
+];
+
+export const BRIDGE_GATE_NODE: MapNode = {
+  x: 50,
+  y: 52,
+  zone: 1,
+  isGatekeeper: true,
+  gkIdx: 0,
+  unlocksZones: [2]
+};
+
+export const NORTH_TREE_NODE: MapNode = {
+  x: 27,
+  y: 22,
+  zone: 2,
+  id: 'timber_tree'
+};
+
+export const NORTH_TRADER_NODES: readonly MapNode[] = [
+  { x: 25, y: 38, zone: 2 },
+  { x: 46, y: 37, zone: 2 },
+  { x: 63, y: 34, zone: 2 },
+  { x: 50, y: 21, zone: 2 },
+  { x: 74, y: 22, zone: 2 }
+];
+
+export const RAFT_GOAL_NODE: MapNode = {
+  x: 81,
+  y: 41,
+  zone: 2,
+  isGoal: true,
+  id: 'raft_dock'
+};
+
 export const mapNodes: MapNode[] = [
-  { x: 12, y: 82, zone: 1 }, { x: 88, y: 82, zone: 1 }, { x: 25, y: 65, zone: 1 }, { x: 75, y: 65, zone: 1 },
-  { x: 50, y: 56, zone: 1, isGatekeeper: true, gkIdx: 0, unlocksZones: [2] },
-  { x: 20, y: 38, zone: 2 }, { x: 80, y: 38, zone: 2 }, { x: 51.5, y: 35, zone: 2, isGoal: true }
+  ...SOUTH_TRADER_NODES,
+  BRIDGE_GATE_NODE,
+  ...NORTH_TRADER_NODES,
+  RAFT_GOAL_NODE
 ];
 
 // === River Crossing: Scenery ===
 export const sceneryNodes: SceneryNode[] = [
-  { x: 8, y: 22, e: '🌲', s: 'text-3xl' }, { x: 85, y: 12, e: '⛰️', s: 'text-5xl' },
-  { x: 32, y: 28, e: '🌲', s: 'text-2xl' }, { x: 75, y: 35, e: '🌲', s: 'text-4xl' },
-  { x: 15, y: 68, e: '🪨', s: 'text-2xl' }, { x: 48, y: 38, e: '⛰️', s: 'text-4xl' },
+  { x: 9, y: 72, e: '🏡', s: 'text-3xl' },
+  { x: 70, y: 88, e: '🌻', s: 'text-2xl' },
+  { x: 8, y: 92, e: '🌾', s: 'text-2xl' },
+  { x: 20, y: 17, e: '🌲', s: 'text-3xl' },
+  { x: 37, y: 15, e: '🌲', s: 'text-4xl' },
+  { x: 63, y: 15, e: '🌲', s: 'text-3xl' },
+  { x: 88, y: 19, e: '🌲', s: 'text-4xl' },
+  { x: 91, y: 32, e: '🪨', s: 'text-2xl' }
 ];
+
+// === Solid River, Mountain Cliff & Sea Estuary Geometry ===
+const MOUNTAIN_TOP_POLY: readonly Point2D[] = [
+  { x: 0, y: 0 },
+  { x: 100, y: 0 },
+  { x: 100, y: 12 },
+  { x: 0, y: 12 }
+];
+
+const WEST_WATERFALL_AND_RIVER_POLY: readonly Point2D[] = [
+  { x: 0, y: 11 },
+  { x: 15, y: 11 },
+  { x: 17, y: 45 },
+  { x: 44, y: 46 },
+  { x: 44, y: 57 },
+  { x: 0, y: 56 }
+];
+
+const EAST_RIVER_AND_SEA_POLY: readonly Point2D[] = [
+  { x: 56, y: 47 },
+  { x: 100, y: 47 },
+  { x: 100, y: 100 },
+  { x: 76, y: 100 },
+  { x: 76, y: 90 },
+  { x: 85, y: 86 },
+  { x: 85, y: 57 },
+  { x: 56, y: 57 }
+];
+
+const RAW_POLYS: ReadonlyArray<readonly Point2D[]> = [
+  MOUNTAIN_TOP_POLY,
+  WEST_WATERFALL_AND_RIVER_POLY,
+  EAST_RIVER_AND_SEA_POLY
+];
+
+export function getRiverObstaclePolygons(screens: number = RIVER_SCREENS): Point2D[][] {
+  const safeScreens = typeof screens === 'number' && Number.isFinite(screens) ? screens : RIVER_SCREENS;
+  return RAW_POLYS.map(poly => poly.map(p => ({ x: p.x, y: Number((p.y * safeScreens).toFixed(2)) })));
+}
+
+export function getRiverObstacleSegments(
+  _puzzleEntities: ReadonlyArray<MapNode | unknown> = [],
+  unlockedZones: readonly number[] | null | undefined = [1],
+  _defeated: readonly string[] = [],
+  screens: number = RIVER_SCREENS
+): ObstacleSegment[] {
+  const safeScreens = typeof screens === 'number' && Number.isFinite(screens) ? screens : RIVER_SCREENS;
+  const polys = getRiverObstaclePolygons(safeScreens);
+  const segs: ObstacleSegment[] = [];
+
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      segs.push({
+        a: poly[i],
+        b: poly[(i + 1) % poly.length],
+        isRock: false,
+        blocksSight: false
+      });
+    }
+  }
+
+  // Outer valley boundaries
+  const h = 100 * safeScreens;
+  const bounds: readonly Point2D[] = [
+    { x: 1.5, y: 1.5 },
+    { x: 98.5, y: 1.5 },
+    { x: 98.5, y: h - 1.5 },
+    { x: 1.5, y: h - 1.5 }
+  ];
+  for (let i = 0; i < bounds.length; i++) {
+    segs.push({
+      a: bounds[i],
+      b: bounds[(i + 1) % bounds.length],
+      isRock: false,
+      blocksSight: false
+    });
+  }
+
+  // Bridge Troll barrier: locks Zone 2 until the Bridge Troll is satisfied
+  const zone2Unlocked = Array.isArray(unlockedZones) && unlockedZones.includes(2);
+  if (!zone2Unlocked) {
+    segs.push({
+      a: { x: 43, y: Number((48.5 * safeScreens).toFixed(2)) },
+      b: { x: 57, y: Number((48.5 * safeScreens).toFixed(2)) },
+      isRock: false,
+      blocksSight: false
+    });
+  }
+
+  return segs;
+}

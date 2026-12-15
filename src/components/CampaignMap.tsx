@@ -51,26 +51,24 @@ export function CampaignMap({
   const selectedUnlocked = isNodeUnlocked(selectedNode.id, progress);
   const allowedPresets = getAllowedPresetsForNode(selectedNode.id);
 
-  // Raft visual anchor moves to the currently selected surface/sea route once built, or stays docked at Home Island
+  // Raft visual anchor sits at River Island's downstream waterfall estuary until built, then moves to the selected route
   const raftAnchor = progress.raftBuilt
     ? selectedNode.regionId === 'river_island'
-      ? { x: 285, y: 185 }
+      ? { x: 306, y: 175 }
       : selectedNode.regionId === 'open_sea'
         ? { x: 472, y: 230 }
-        : selectedNode.regionId === 'mist_island'
-          ? { x: 745, y: 215 }
-          : { x: 525, y: 475 }
-    : { x: 525, y: 495 };
+        : { x: 745, y: 215 }
+    : { x: 306, y: 175 };
 
   const getStartButtonLabel = () => {
-    if (selectedNode.id === 'home_island') return dict.campaignActionStart;
+    if (selectedNode.id === 'river_crossing') return dict.campaignActionStart;
     if (selectedNode.layer === 'subterranean') return dict.campaignActionDescend;
     if (selectedNode.layer === 'underwater') return dict.campaignActionDive;
     return dict.campaignActionSail;
   };
 
   const getLockedReason = () => {
-    if (selectedNode.requires.includes('home_island') && !progress.raftBuilt) {
+    if (selectedNode.requires.includes('river_crossing') && selectedNode.layer !== 'subterranean' && !progress.raftBuilt) {
       return dict.raftLockedHint;
     }
     const reqId = selectedNode.requires[0];
@@ -230,40 +228,21 @@ export function CampaignMap({
               <path d="M 0 -32 L 7 -7 L 32 0 L 7 7 L 0 32 L -7 7 L -32 0 L -7 -7 Z" fill="#fbbf24" />
             </g>
 
-            {/* Sea Routes from Home Island */}
+            {/* Downstream Sea Routes radiating from River Island's Waterfall Mouth */}
             <g fill="none" strokeLinecap="round" strokeDasharray="10 10" strokeWidth="4">
               <path
-                d="M 445 485 Q 345 330 235 178"
+                d="M 312 178 Q 435 196 548 242"
                 stroke={progress.raftBuilt ? '#fbbf24' : '#475569'}
                 strokeOpacity={progress.raftBuilt ? 0.85 : 0.45}
               />
               <path
-                d="M 480 475 Q 525 365 552 268"
-                stroke={progress.raftBuilt ? '#fbbf24' : '#475569'}
-                strokeOpacity={progress.raftBuilt ? 0.85 : 0.45}
-              />
-              <path
-                d="M 510 490 Q 700 390 812 214"
+                d="M 315 170 Q 560 95 812 188"
                 stroke={progress.raftBuilt ? '#fbbf24' : '#475569'}
                 strokeOpacity={progress.raftBuilt ? 0.85 : 0.45}
               />
             </g>
 
-            {/* === Region 1: Home Island (Bottom Center) === */}
-            <g>
-              <ellipse cx="470" cy="512" rx="108" ry="62" fill="#22d3ee" fillOpacity="0.16" />
-              <path
-                d="M 380 518 Q 415 452 478 456 Q 555 462 560 518 Q 542 568 468 564 Q 395 560 380 518 Z"
-                fill="#fde68a"
-                stroke="#d97706"
-                strokeWidth="3"
-              />
-              <ellipse cx="468" cy="514" rx="64" ry="34" fill="#65a30d" />
-              {/* Wooden Pier */}
-              <rect x="462" y="446" width="16" height="24" rx="2" fill="#78350f" stroke="#451a03" strokeWidth="2" />
-            </g>
-
-            {/* === Region 2: River & Cave Island (Upper Left) + Subterranean Cutaway === */}
+            {/* === Region 1: River & Waterfall Island (Upper Left) + Subterranean Cutaway === */}
             <g>
               {/* Island landmass */}
               <ellipse cx="205" cy="142" rx="135" ry="96" fill="#22d3ee" fillOpacity="0.14" />
@@ -277,20 +256,23 @@ export function CampaignMap({
                 d="M 106 144 Q 124 74 206 72 Q 288 76 302 145 Q 282 198 205 200 Q 125 196 106 144 Z"
                 fill="#4d7c0f"
               />
-              {/* Winding River across island */}
+              {/* Mountain Peak (River Source) */}
+              <polygon points="116,120 156,66 196,120" fill="#57534e" stroke="#292524" strokeWidth="2" />
+              <polygon points="142,85 156,66 170,85 162,88 156,82 150,88" fill="#f1f5f9" />
+              {/* River flowing from Mountain Peak -> across island -> Waterfall into the Sea */}
               <path
-                d="M 96 155 Q 160 135 205 156 T 312 148"
+                d="M 156 108 Q 186 138 228 144 Q 272 150 308 176"
                 fill="none"
                 stroke="#38bdf8"
                 strokeWidth="12"
                 strokeLinecap="round"
-                opacity="0.78"
+                opacity="0.82"
               />
-              {/* Mountain & Cave Entrance */}
-              <polygon points="155,120 205,65 255,120" fill="#57534e" stroke="#292524" strokeWidth="2" />
-              <path d="M 192 120 C 192 98 218 98 218 120 Z" fill="#0c0a09" />
+              {/* Waterfall Splash & Hidden Cave behind the Waterfall */}
+              <circle cx="308" cy="176" r="10" fill="#e0f2fe" fillOpacity="0.65" />
+              <path d="M 278 164 C 278 148 296 148 296 164 Z" fill="#0c0a09" opacity="0.85" />
 
-              {/* Subterranean Cutaway Panel */}
+              {/* Subterranean Cutaway Panel (Cave behind the Waterfall) */}
               <rect
                 x="115"
                 y="236"
@@ -301,11 +283,9 @@ export function CampaignMap({
                 stroke="#78716c"
                 strokeWidth="3"
               />
-              <line
-                x1="205"
-                y1="176"
-                x2="205"
-                y2="430"
+              <path
+                d="M 284 166 Q 272 220 205 298 L 205 430"
+                fill="none"
                 stroke="#a8a29e"
                 strokeWidth="3"
                 strokeDasharray="6 6"
