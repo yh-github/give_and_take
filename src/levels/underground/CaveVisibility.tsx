@@ -154,10 +154,19 @@ const CaveVisibility = React.memo(({
           ))}
 
           {pointsString && currentRadius > 0 && (
-            <polygon 
-              points={pointsString} 
-              fill="url(#torchMaskGrad)" 
-            />
+            hullDarknessPolygon ? (
+              <g clipPath="url(#hullExploredClip)">
+                <polygon
+                  points={pointsString}
+                  fill="url(#torchMaskGrad)"
+                />
+              </g>
+            ) : (
+              <polygon
+                points={pointsString}
+                fill="url(#torchMaskGrad)"
+              />
+            )
           )}
         </mask>
       </defs>
@@ -185,11 +194,21 @@ const CaveVisibility = React.memo(({
         ) : null
       ))}
       {pointsString && currentRadius > 0 && ambientOpacity > 0 && (
-        <polygon 
-          points={pointsString} 
-          fill={ambientColor}
-          fillOpacity={ambientOpacity}
-        />
+        hullDarknessPolygon ? (
+          <g clipPath="url(#hullExploredClip)">
+            <polygon
+              points={pointsString}
+              fill={ambientColor}
+              fillOpacity={ambientOpacity}
+            />
+          </g>
+        ) : (
+          <polygon
+            points={pointsString}
+            fill={ambientColor}
+            fillOpacity={ambientOpacity}
+          />
+        )
       )}
     </svg>
   );

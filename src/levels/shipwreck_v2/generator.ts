@@ -368,7 +368,10 @@ export function generateShipwreckV2Puzzle(
     puzzleEntities.push(seaWitch, ...activeTraders, maroonedSpirit);
 
     const sanitizedEntities = sanitizePuzzleEntities(puzzleEntities, level.items);
-    const solved = solvePuzzle(startItems, sanitizedEntities, 'marooned_spirit', level);
+    // Prefer reserving 1 slot for a carried lanternfish (`maxUnique: 3`); allow 4 on complex chains where Anchor Chest handles swaps.
+    const solved =
+      solvePuzzle(startItems, sanitizedEntities, 'marooned_spirit', level, { maxUnique: 3 }) ||
+      solvePuzzle(startItems, sanitizedEntities, 'marooned_spirit', level);
     if (!solved) continue;
 
     // On Hard & Expert, ensure real trade traps exist (greedy play fails!)

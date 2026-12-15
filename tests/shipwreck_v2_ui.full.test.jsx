@@ -9,7 +9,8 @@ import {
   AIR_POCKET_Y_V2,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
-  isInsideShipwreckV2Hull
+  isInsideShipwreckV2Hull,
+  shipPctToWorld
 } from '../src/levels/shipwreck_v2/geometry.ts';
 import { createSavePayload } from '../src/logic/saveState.ts';
 import STRINGS from '../src/strings.ts';
@@ -354,5 +355,72 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       });
     }
     expect(screen.getByTestId('hero-lantern-glow')).not.toBeNull();
+  });
+
+  it('strictly enforces the 4-slot limit using the Anchor Chest during Hard Show Solution and blocks solid-wood misclicks', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const sw2 = LEVEL_REGISTRY.shipwreck_v2;
+    const hardPuzzle = generateShipwreckV2Puzzle(sw2, 7, 2, 'sw2-ui-hard-slots');
+    expect(hardPuzzle).toBeDefined();
+
+    // Verify clicking directly on solid wooden hull planks while inside the ship is rejected cleanly
+    const insidePt = shipPctToWorld(42.0, 54.0);
+    const hullSave = createSavePayload({
+      levelId: 'shipwreck_v2',
+      targetSteps: 7,
+      numDiggers: 2,
+      puzzle: hardPuzzle,
+      inventory: ['blowfish'],
+      isTransformed: true,
+      air: 20,
+      pathHistory: [{ ...insidePt, zone: 2 }]
+    });
+
+    const { container } = render(
+      <GameInstance
+        level={sw2}
+        targetSteps={7}
+        numDiggers={2}
+        onGenerateNew={() => {}}
+        onLoadState={() => {}}
+        savedState={hullSave}
+        lang="en"
+        setLang={() => {}}
+      />
+    );
+
+    const viewport = container.querySelector('[style*="276%"]');
+    expect(viewport).not.toBeNull();
+    viewport.getBoundingClientRect = () => ({ left: 0, top: 0, width: 276, height: 450, right: 276, bottom: 450 });
+    const hullWoodPt = shipPctToWorld(56.0, 39.5);
+    await act(async () => {
+      fireEvent.click(viewport, { clientX: hullWoodPt.x, clientY: hullWoodPt.y });
+    });
+    // Blocked marker (🚫) should show and hero stays put inside the hull
+    expect(container.textContent).toContain('🚫');
+
+    // Now launch Show Solution on Hard and assert inventory badge NEVER exceeds 4/4 at any tick up to victory
+    await act(async () => {
+      fireEvent.click(screen.getByText('⚙️'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.en.showSolution));
+    });
+
+    let maxObservedUnique = 0;
+    for (let i = 0; i < 120; i++) {
+      await act(async () => {
+        vi.advanceTimersByTime(320);
+      });
+      const dockBadge = screen.queryByText(/^\d+\/4$/);
+      if (dockBadge) {
+        const count = Number(dockBadge.textContent.split('/')[0]);
+        maxObservedUnique = Math.max(maxObservedUnique, count);
+        expect(count).toBeLessThanOrEqual(4);
+      }
+      if (screen.queryByText(STRINGS.en.questComplete)) break;
+    }
+    expect(maxObservedUnique).toBeLessThanOrEqual(4);
+    expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
   });
 });

@@ -233,9 +233,9 @@ export const ShipwreckV2Background = memo(({
           />
         </g>
 
-        {/* 3. Raised Sandy Seabed & Bow Canyon Cradle Grounding the Wreck */}
+        {/* 3. Raised Sandy Seabed & Bow Canyon Cradle Grounding the Wreck and Starting Anchor */}
         <path
-          d={`M 0 378 Q 52 380 96 402 Q 134 416 174 398 Q 214 366 ${SW2_WORLD_WIDTH} 348 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L 0 ${SW2_WORLD_HEIGHT + 4} Z`}
+          d={`M 0 378 Q 52 380 96 400 Q 132 409 174 396 Q 214 366 ${SW2_WORLD_WIDTH} 348 L ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT + 4} L 0 ${SW2_WORLD_HEIGHT + 4} Z`}
           fill="url(#sw2SandGrad)"
         />
         {/* Soft seabed depression & contact shadow cradling the wreck base */}

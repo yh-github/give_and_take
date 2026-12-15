@@ -118,6 +118,7 @@ export interface SolverOptions {
   initialUnlockedMerman?: boolean;
   initialHasTreasure?: boolean;
   mustPeekRockIds?: readonly string[];
+  maxUnique?: number;
 }
 
 export type PuzzleDifficultyTier =

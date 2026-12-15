@@ -22,7 +22,8 @@ import {
   AIR_POCKET_POLYGON_V2,
   SHIPWRECK_V2_CHEST_POS,
   SHIPWRECK_V2_HULL_POLYGON,
-  SHIPWRECK_V2_STERN_LIGHT_POLYGON
+  SHIPWRECK_V2_STERN_LIGHT_POLYGON,
+  isInsideShipwreckV2Hull
 } from '../levels/shipwreck_v2/geometry.ts';
 import {
   NinjaGardenOverlay,
@@ -1193,6 +1194,7 @@ export function WorldViewport({
         lanternfishLightCount={lanternfishLightCount}
         fishReachCue={fishReachCue}
         isPortalSucking={isPortalSucking}
+        isExteriorWater={level.id === 'shipwreck_v2' && !isInsideShipwreckV2Hull(displayPlayerPos.x, displayPlayerPos.y)}
       />
 
       {level.id === 'ninja_garden' && !isLevelEditor && inspectedPortalSection !== null && (() => {

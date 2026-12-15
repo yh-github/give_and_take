@@ -383,7 +383,7 @@ export function evaluateEntityTrade(
 
     const retReqs = entity.returnRequires;
     if (!Array.isArray(retReqs) || retReqs.length === 0) {
-      const { fits, nextInventory } = canFitInInventory(inventory, [], entity.reward ?? null, undefined, rewardCount);
+      const { fits, nextInventory } = canFitInInventory(inventory, [], entity.reward ?? null, state.maxUnique, rewardCount);
       return {
         canDefeat: fits,
         itemsToConsume: [],
@@ -418,7 +418,7 @@ export function evaluateEntityTrade(
       };
     }
 
-    const { fits, nextInventory } = canFitInInventory(inventory, retConsumed.consumed, entity.reward ?? null, undefined, rewardCount);
+    const { fits, nextInventory } = canFitInInventory(inventory, retConsumed.consumed, entity.reward ?? null, state.maxUnique, rewardCount);
     return {
       canDefeat: Boolean(fits),
       itemsToConsume: retConsumed.consumed,
@@ -467,7 +467,7 @@ export function evaluateEntityTrade(
     };
   }
 
-  const { fits, nextInventory } = canFitInInventory(inventory, itemsToConsume, entity.reward ?? null, undefined, rewardCount);
+  const { fits, nextInventory } = canFitInInventory(inventory, itemsToConsume, entity.reward ?? null, state.maxUnique, rewardCount);
   return {
     canDefeat: Boolean(fits),
     itemsToConsume,

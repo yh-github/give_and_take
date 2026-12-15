@@ -4,6 +4,7 @@ import type { Point2D, WallPolylineObject } from '../../types/index.ts';
 import {
   SHIPWRECK_V2_CAMP_POS,
   SHIPWRECK_V2_CHEST_POS,
+  SHIPWRECK_V2_HULL_SHELL_POLYGONS,
   SW2_WORLD_HEIGHT,
   SW2_WORLD_WIDTH,
   shipPctToWorld,
@@ -340,8 +341,8 @@ export function generateShipwreckV2Layout(
   // 2 Opposite-Side Exterior Spots:
   // - Left/Upper Mast & Coral Reef outside Upper Gunport Breach (0, 1)
   // - Right/Lower Keel Cargo Spill outside Lower Keel Breach (1, 1)
-  const extMast = shipPctToWorld(42.5, 33.0);
-  const extKeel = shipPctToWorld(39.5, 83.5);
+  const extMast = shipPctToWorld(42.5, 30.0);
+  const extKeel = shipPctToWorld(42.5, 89.0);
   slots.push(
     {
       roomKey: 'ext_mast',
@@ -351,7 +352,7 @@ export function generateShipwreckV2Layout(
       x: extMast.x,
       y: extMast.y,
       uPct: 42.5,
-      vPct: 33.0,
+      vPct: 30.0,
       isPrimary: false,
       isExterior: true,
       exteriorSide: 'left_mast'
@@ -363,16 +364,16 @@ export function generateShipwreckV2Layout(
       zone: 2,
       x: extKeel.x,
       y: extKeel.y,
-      uPct: 39.5,
-      vPct: 83.5,
+      uPct: 42.5,
+      vPct: 89.0,
       isPrimary: false,
       isExterior: true,
       exteriorSide: 'right_keel'
     }
   );
 
-  // Sea Witch hovers right OUTSIDE the shattered stern breach
-  const witchPos = shipPctToWorld(10.5, 66.0);
+  // Sea Witch floats in open water above the seabed anchor outside the shattered stern breach
+  const witchPos = shipPctToWorld(16.0, 64.0);
   // Marooned Spirit guards the Captain's Chest in the dry Bow Strongroom until appeased
   const goalPos = shipPctToWorld(68.8, 50.8);
 
@@ -382,6 +383,7 @@ export function generateShipwreckV2Layout(
       worldHeight: SW2_WORLD_HEIGHT,
       campPos: { ...SHIPWRECK_V2_CAMP_POS },
       chestPos: { ...SHIPWRECK_V2_CHEST_POS },
+      obstaclePolygons: SHIPWRECK_V2_HULL_SHELL_POLYGONS.map((poly) => poly.map((p) => ({ ...p }))),
       wallPolylines,
       interiorWallsPct,
       roomThemes,

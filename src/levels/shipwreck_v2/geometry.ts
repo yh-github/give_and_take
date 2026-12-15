@@ -140,6 +140,55 @@ export const UPRIGHT_HULL_WALL_POLYLINES_PCT: readonly (readonly Point2D[])[] = 
   ]
 ];
 
+// Thick wooden outer hull shell polygons (leaving stern, upper gunport & lower keel breaches wide open)
+export const SHIPWRECK_V2_HULL_SHELL_POLYGONS_PCT: readonly (readonly Point2D[])[] = [
+  // 1. Aft upper hull & stern gallery castle
+  [
+    { x: 20.5, y: 56.0 },
+    { x: 24.5, y: 52.0 },
+    { x: 24.5, y: 44.5 },
+    UPPER_BREACH_LEFT_PCT,
+    { x: 37.2, y: 36.2 },
+    { x: 25.5, y: 35.0 },
+    { x: 17.0, y: 27.0 },
+    { x: 6.5, y: 31.5 },
+    { x: 10.5, y: 49.5 },
+    { x: 17.5, y: 55.5 }
+  ],
+  // 2. Forward upper hull, bow figurehead & forward lower keel
+  [
+    UPPER_BREACH_RIGHT_PCT,
+    { x: 59.5, y: 43.5 },
+    { x: 72.8, y: 42.6 },
+    { x: 75.0, y: 49.0 },
+    { x: 74.8, y: 65.0 },
+    { x: 72.5, y: 73.5 },
+    { x: 66.0, y: 76.8 },
+    { x: 48.0, y: 76.8 },
+    LOWER_BREACH_RIGHT_PCT,
+    { x: 48.0, y: 86.2 },
+    { x: 67.0, y: 86.2 },
+    { x: 77.5, y: 80.5 },
+    { x: 84.0, y: 67.5 },
+    { x: 86.5, y: 44.5 },
+    { x: 76.0, y: 32.0 },
+    { x: 61.5, y: 35.0 },
+    { x: 47.5, y: 36.8 }
+  ],
+  // 3. Aft lower keel & rudder timber
+  [
+    LOWER_BREACH_LEFT_PCT,
+    { x: 25.5, y: 76.5 },
+    { x: 21.5, y: 71.0 },
+    { x: 17.8, y: 74.2 },
+    { x: 17.8, y: 89.2 },
+    { x: 36.5, y: 86.8 }
+  ]
+];
+
+export const SHIPWRECK_V2_HULL_SHELL_POLYGONS: readonly (readonly Point2D[])[] =
+  SHIPWRECK_V2_HULL_SHELL_POLYGONS_PCT.map((poly) => poly.map((p) => shipPctToWorld(p.x, p.y)));
+
 export const SHIPWRECK_V2_HULL_POLYGON: readonly Point2D[] = UPRIGHT_HULL_OPEN_PCT.map((p) =>
   shipPctToWorld(p.x, p.y)
 );
@@ -162,8 +211,8 @@ export const SHIPWRECK_V2_STERN_LIGHT_POLYGON: readonly Point2D[] = [
   shipPctToWorld(18.0, 73.0)
 ];
 
-// Starting anchor sits right at the shattered stern breach threshold outside the hull
-export const SHIPWRECK_V2_CAMP_POS: Readonly<Point2D> = shipPctToWorld(17.5, 64.0);
+// Starting anchor rests squarely on the sandy seabed below the floating Sea Witch
+export const SHIPWRECK_V2_CAMP_POS: Readonly<Point2D> = shipPctToWorld(9.5, 68.5);
 
 export function isInShipwreckV2AirPocket(x: number, y: number): boolean {
   if (y > AIR_POCKET_Y_V2 + 0.5) return false;
@@ -172,6 +221,30 @@ export function isInShipwreckV2AirPocket(x: number, y: number): boolean {
 
 export function isInsideShipwreckV2Hull(x: number, y: number): boolean {
   return isPointInPolygon({ x, y }, SHIPWRECK_V2_HULL_POLYGON);
+}
+
+export function isInsideShipwreckV2HullShell(x: number, y: number): boolean {
+  return SHIPWRECK_V2_HULL_SHELL_POLYGONS.some((poly) => isPointInPolygon({ x, y }, poly));
+}
+
+function distPointToSeg(p: Point2D, a: Point2D, b: Point2D): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+export function minDistToShipwreckV2HullShell(x: number, y: number): number {
+  let minD = Infinity;
+  const p = { x, y };
+  for (const poly of SHIPWRECK_V2_HULL_SHELL_POLYGONS) {
+    for (let i = 0; i < poly.length; i++) {
+      const d = distPointToSeg(p, poly[i], poly[(i + 1) % poly.length]);
+      if (d < minD) minD = d;
+    }
+  }
+  return minD;
 }
 
 export type ShipwreckV2RoomTheme =
@@ -297,6 +370,20 @@ export function getShipwreckV2ObstacleSegments(
         b: { x: b.x, y: b.y },
         isOuterWall: true,
         blocksSight: true
+      });
+    }
+  }
+
+  // Exterior rim & breach-jamb walls of thick wooden hull shells (blocks swimming onto wood while keeping sight unobstructed outside)
+  for (const shellPoly of SHIPWRECK_V2_HULL_SHELL_POLYGONS) {
+    for (let i = 0; i < shellPoly.length; i++) {
+      const a = shellPoly[i];
+      const b = shellPoly[(i + 1) % shellPoly.length];
+      segments.push({
+        a: { x: a.x, y: a.y },
+        b: { x: b.x, y: b.y },
+        isOuterWall: true,
+        blocksSight: false
       });
     }
   }

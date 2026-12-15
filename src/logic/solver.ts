@@ -189,6 +189,7 @@ export function solvePuzzle(
     ...(options?.boatTradeMap || {})
   };
   const maxIters = options?.maxStates ?? SOLVER_MAX_ITERS;
+  const maxUnique = options?.maxUnique ?? MAX_UNIQUE_ITEMS;
   const mustPeekList = options?.mustPeekRockIds ? Array.from(new Set(options.mustPeekRockIds)) : [];
   const mustPeekSet = mustPeekList.length > 0 ? new Set(mustPeekList) : undefined;
 
@@ -351,7 +352,7 @@ export function solvePuzzle(
     if (visited.has(stateKey)) continue;
     visited.add(stateKey);
 
-    const canHoldMore = uniqueCount(curr.inv) < MAX_UNIQUE_ITEMS;
+    const canHoldMore = uniqueCount(curr.inv) < maxUnique;
 
     if (isKrakenMermanGoal && level?.mechanics?.hasSchoolsOfFish) {
       for (const fishId of UNDERWATER_FISH_ITEM_IDS) {
@@ -368,7 +369,7 @@ export function solvePuzzle(
         }
         const totalFishNeed = directNeed + boatFishNeed;
         if (totalFishNeed > 0 && countInInv(curr.inv, fishId) < totalFishNeed) {
-          const { fits, nextInventory } = canFitInInventory(curr.inv, [], fishId);
+          const { fits, nextInventory } = canFitInInventory(curr.inv, [], fishId, maxUnique);
           if (fits) {
             queue.push({
               inv: nextInventory.sort(),
@@ -419,7 +420,7 @@ export function solvePuzzle(
         const needed = countRemainingDemand(bItem, curr.def);
         if (needed <= 0 || countInInv(curr.inv, bItem) >= needed) continue;
         if (!curr.inv.includes(reqFish)) continue;
-        const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem);
+        const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem, maxUnique);
         if (fits) {
           queue.push({
             inv: nextInventory.sort(),
@@ -447,7 +448,7 @@ export function solvePuzzle(
           hasTreasure: curr.hasTreasure
         });
       } else if (curr.inv.includes(reqFish)) {
-        const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem);
+        const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem, maxUnique);
         if (fits) {
           queue.push({
             inv: nextInventory.sort(),
@@ -591,7 +592,7 @@ export function solvePuzzle(
               nextInv.splice(pIdx, 1);
               if (seg.reward) {
                 nextInv.push(seg.reward);
-                if (uniqueCount(nextInv) > MAX_UNIQUE_ITEMS) {
+                if (uniqueCount(nextInv) > maxUnique) {
                   planFits = false;
                   break;
                 }
@@ -653,7 +654,7 @@ export function solvePuzzle(
           if (seenUnlockedPresetRewards.has(entity.reward)) continue;
           seenUnlockedPresetRewards.add(entity.reward);
         }
-        const { fits, nextInventory } = canFitInInventory(curr.inv, [], entity.reward ?? null, undefined, entity.rewardCount ?? 1);
+        const { fits, nextInventory } = canFitInInventory(curr.inv, [], entity.reward ?? null, maxUnique, entity.rewardCount ?? 1);
         if (fits) {
           const nextState: SolverResult = {
             inv: nextInventory.sort(),
@@ -704,7 +705,7 @@ export function solvePuzzle(
           continue;
         }
         const consumedUnlock = consumeRequiredItems(curr.inv, entity.requires || []);
-        if (consumedUnlock && uniqueCount(consumedUnlock.remaining) <= MAX_UNIQUE_ITEMS) {
+        if (consumedUnlock && uniqueCount(consumedUnlock.remaining) <= maxUnique) {
           queue.push({
             inv: consumedUnlock.remaining.sort(),
             def: curr.def, // Do not mark sea_witch defeated so player/solver can revisit to re-transform
@@ -727,7 +728,7 @@ export function solvePuzzle(
             const retConsumed = consumeRequiredItems(curr.inv, retReqs);
             if (retConsumed) {
               const nextInv = retConsumed.remaining;
-              if (uniqueCount(nextInv) <= MAX_UNIQUE_ITEMS) {
+              if (uniqueCount(nextInv) <= maxUnique) {
                 queue.push({
                   inv: nextInv.sort(),
                   def: [...curr.def, entity.id, 'untransformed_exit'],
@@ -773,7 +774,7 @@ export function solvePuzzle(
             }
           }
 
-          if (uniqueCount(nextInv) <= MAX_UNIQUE_ITEMS) {
+          if (uniqueCount(nextInv) <= maxUnique) {
             const step: SolutionStep = {
               entityId: entity.id,
               usedItems: entity.requires,
@@ -801,7 +802,7 @@ export function solvePuzzle(
             const retConsumed = consumeRequiredItems(curr.inv, retReqs);
             if (retConsumed) {
               const nextInv = retConsumed.remaining;
-              if (uniqueCount(nextInv) <= MAX_UNIQUE_ITEMS) {
+              if (uniqueCount(nextInv) <= maxUnique) {
                 queue.push({
                   inv: nextInv.sort(),
                   def: [...curr.def, entity.id, 'untransformed_exit'],
@@ -847,7 +848,7 @@ export function solvePuzzle(
               }
             }
 
-            if (uniqueCount(newInv) <= MAX_UNIQUE_ITEMS) {
+            if (uniqueCount(newInv) <= maxUnique) {
               const effectiveStepDelta = isFinalPhase ? stepDelta : 0;
               pushState({
                 inv: newInv.sort(),

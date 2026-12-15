@@ -24,6 +24,7 @@ export interface HeroProps {
   lanternfishLightCount?: number;
   fishReachCue?: FishReachCueState | null;
   isPortalSucking?: boolean;
+  isExteriorWater?: boolean;
 }
 
 export const Hero = memo(function Hero({
@@ -47,7 +48,8 @@ export const Hero = memo(function Hero({
   isHeavy = false,
   lanternfishLightCount = 0,
   fishReachCue = null,
-  isPortalSucking = false
+  isPortalSucking = false,
+  isExteriorWater = false
 }: HeroProps) {
   const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
   const heroGlowOpacity = getLanternfishGlowOpacity(level, { x: playerVisualX, y: playerVisualY });
@@ -97,11 +99,16 @@ export const Hero = memo(function Hero({
             aria-hidden="true"
             className="absolute rounded-full border border-cyan-200/20 pointer-events-none transition-opacity duration-300 -z-10"
             style={{
-              width: `${24 + lanternfishLightCount * 12}cqw`,
-              height: `${24 + lanternfishLightCount * 12}cqw`,
-              opacity: heroGlowOpacity,
-              background:
-                'radial-gradient(circle, rgba(254,240,138,0.62) 0%, rgba(103,232,249,0.38) 50%, rgba(34,211,238,0.14) 78%, rgba(34,211,238,0) 100%)'
+              width: isExteriorWater
+                ? `${16 + lanternfishLightCount * 6}cqw`
+                : `${24 + lanternfishLightCount * 12}cqw`,
+              height: isExteriorWater
+                ? `${16 + lanternfishLightCount * 6}cqw`
+                : `${24 + lanternfishLightCount * 12}cqw`,
+              opacity: isExteriorWater ? heroGlowOpacity * 0.45 : heroGlowOpacity,
+              background: isExteriorWater
+                ? 'radial-gradient(circle, rgba(165,243,252,0.52) 0%, rgba(34,211,238,0.22) 55%, rgba(34,211,238,0) 100%)'
+                : 'radial-gradient(circle, rgba(254,240,138,0.62) 0%, rgba(103,232,249,0.38) 50%, rgba(34,211,238,0.14) 78%, rgba(34,211,238,0) 100%)'
             }}
           />
         )}

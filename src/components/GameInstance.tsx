@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, type MouseEvent } from 'react';
 import {
   MAX_AIR,
+  MAX_UNIQUE_ITEMS,
   FISH_SPAWN_INTERVAL_MS,
   BOAT_SPAWN_INTERVAL_MS,
   INK_FOG_DURATION_MS,
@@ -119,7 +120,9 @@ import {
   SHIPWRECK_V2_CHEST_POS,
   UPPER_BREACH_WORLD,
   isInShipwreckV2AirPocket,
-  isInsideShipwreckV2Hull
+  isInsideShipwreckV2Hull,
+  isInsideShipwreckV2HullShell,
+  minDistToShipwreckV2HullShell
 } from '../levels/shipwreck_v2/geometry.ts';
 import { createShuffleBag } from '../logic/rng.ts';
 import { CAVE_WALL_VERTICES } from '../levels/underground/components.tsx';
@@ -2677,13 +2680,100 @@ export function GameInstance({
     demoRef.current = true;
     setIsMenuOpen(false);
 
-    const currentInv = [...(puzzle.startItems || [])];
+    let currentInv = [...(puzzle.startItems || [])];
+    let currentCampItems: CampItemState[] = [];
     const currentDefeated: string[] = [];
     const currentPath: PathHistoryPoint[] = [{ ...effectiveCampPos, zone: 1 }];
     let currentZoneSim = 1;
     const unlockedZonesSim = new Set<number>([1]);
     let transformedSim = defaultTransformed;
     let hasTreasureSim = false;
+
+    const getSimSegs = () => (
+      useIsotropic && puzzle.geometry
+        ? (level.getObstacleSegments
+            ? level.getObstacleSegments(
+                puzzle.puzzleEntities,
+                Array.from(unlockedZonesSim),
+                currentDefeated,
+                screens,
+                puzzle.geometry,
+                transformedSim
+              )
+            : getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated))
+        : (level.mechanics.hasWalls && level.getObstacleSegments
+            ? level.getObstacleSegments(
+                puzzle.puzzleEntities,
+                Array.from(unlockedZonesSim),
+                currentDefeated,
+                screens,
+                puzzle.geometry,
+                transformedSim
+              )
+            : [])
+    );
+
+    const walkDemoTo = async (goalPt: Point2D, targetZone = 1) => {
+      const startPos = currentPath[currentPath.length - 1];
+      if (Math.hypot(goalPt.x - startPos.x, goalPt.y - startPos.y) <= 6) {
+        if (Math.hypot(goalPt.x - startPos.x, goalPt.y - startPos.y) > 0.5) {
+          currentPath.push({ x: goalPt.x, y: goalPt.y, depth: 3, zone: targetZone });
+          setPathHistory([...currentPath]);
+          await new Promise<void>(r => scheduleTimeout(r, 200));
+        }
+        return;
+      }
+      if (useIsotropic && puzzle.geometry) {
+        const demoSegs = getSimSegs();
+        const walkPath = findGlobalPath(
+          startPos,
+          goalPt,
+          demoSegs,
+          { width: worldWidth, height: worldHeight },
+          puzzle.geometry.obstaclePolygons || [],
+          2.5,
+          { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
+        );
+        if (walkPath && walkPath.length > 0) {
+          for (const wp of walkPath) {
+            if (!demoRef.current) break;
+            currentPath.push({ x: wp.x, y: wp.y, depth: 3, zone: targetZone });
+            setPathHistory([...currentPath]);
+            await new Promise<void>(r => scheduleTimeout(r, 240));
+          }
+          currentZoneSim = targetZone;
+          return;
+        }
+      }
+      currentPath.push({ x: goalPt.x, y: goalPt.y, depth: 3, zone: targetZone });
+      setPathHistory([...currentPath]);
+      currentZoneSim = targetZone;
+      await new Promise<void>(r => scheduleTimeout(r, 280));
+    };
+
+    const pickStashCandidate = (
+      inv: readonly string[],
+      neededSet: ReadonlySet<string>,
+      futureSteps: readonly SolutionStep[]
+    ): string | null => {
+      const uniqueTypes = Array.from(new Set(inv));
+      const nextUseIndex = (itemId: string): number => {
+        for (let f = 0; f < futureSteps.length; f++) {
+          const fs = futureSteps[f];
+          if (fs.reqType === 'AND' ? (fs.usedItems || []).includes(itemId) : fs.itemId === itemId) {
+            return f;
+          }
+        }
+        return Number.POSITIVE_INFINITY;
+      };
+      const nonLightCandidates = uniqueTypes.filter((id) => !neededSet.has(id) && id !== 'blowfish');
+      if (nonLightCandidates.length > 0) {
+        nonLightCandidates.sort((a, b) => nextUseIndex(b) - nextUseIndex(a));
+        return nonLightCandidates[0];
+      }
+      const fallback = uniqueTypes.find((id) => !neededSet.has(id));
+      return fallback || null;
+    };
 
     if (level.id === 'shipwreck_v2' && !currentInv.includes('blowfish')) {
       const nowDemo = Date.now();
@@ -2706,38 +2796,7 @@ export function GameInstance({
       schoolsOfFishRef.current = [demoFish];
       setSchoolsOfFish([demoFish]);
 
-      const fishObstacleSegs = level.getObstacleSegments
-        ? level.getObstacleSegments(
-            puzzle.puzzleEntities,
-            Array.from(unlockedZonesSim),
-            currentDefeated,
-            screens,
-            puzzle.geometry,
-            transformedSim
-          )
-        : getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated);
-      const startDemoPos = currentPath[currentPath.length - 1];
-      const fishApproachPath = findGlobalPath(
-        startDemoPos,
-        demoFishPos,
-        fishObstacleSegs,
-        { width: worldWidth, height: worldHeight },
-        puzzle.geometry?.obstaclePolygons || [],
-        2.5,
-        { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
-      );
-      if (fishApproachPath && fishApproachPath.length > 0) {
-        for (const wp of fishApproachPath) {
-          if (!demoRef.current) break;
-          currentPath.push({ x: wp.x, y: wp.y, depth: 3, zone: 1 });
-          setPathHistory([...currentPath]);
-          await new Promise<void>(r => scheduleTimeout(r, 240));
-        }
-      } else if (demoRef.current) {
-        currentPath.push({ x: demoFishPos.x, y: demoFishPos.y, depth: 3, zone: 1 });
-        setPathHistory([...currentPath]);
-        await new Promise<void>(r => scheduleTimeout(r, 320));
-      }
+      await walkDemoTo(demoFishPos, 1);
 
       if (demoRef.current) {
         const remainingDemo = schoolsOfFishRef.current.filter(f => f.id !== demoFish.id);
@@ -2756,6 +2815,23 @@ export function GameInstance({
         await new Promise<void>(r => scheduleTimeout(r, Math.round(ACTION_ANIM_MS * 0.6)));
         if (demoRef.current) {
           setFlyingItem(null);
+          if (!canFitInInventory(currentInv, [], 'blowfish', MAX_UNIQUE_ITEMS, 1).fits && chestConfig.enabled) {
+            const stashId = pickStashCandidate(currentInv, new Set(['blowfish']), puzzle.solution);
+            if (stashId) {
+              await walkDemoTo(effectiveCampPos, 1);
+              if (demoRef.current) {
+                setIsCampChestOpen(true);
+                const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
+                currentInv = storeRes.nextInventory;
+                currentCampItems = storeRes.nextCampItems;
+                inventoryRef.current = [...currentInv];
+                setInventory([...currentInv]);
+                setCampItems([...currentCampItems]);
+                await new Promise<void>(r => scheduleTimeout(r, 320));
+                setIsCampChestOpen(false);
+              }
+            }
+          }
           currentInv.push('blowfish');
           inventoryRef.current = [...currentInv];
           setInventory([...currentInv]);
@@ -2764,7 +2840,8 @@ export function GameInstance({
       }
     }
 
-    for (const step of puzzle.solution) {
+    for (let stepIdx = 0; stepIdx < puzzle.solution.length; stepIdx++) {
+      const step = puzzle.solution[stepIdx];
       if (!demoRef.current) break;
       if (step.isEnvironmentAction) {
         if (step.isBoatTrade) {
@@ -2800,6 +2877,7 @@ export function GameInstance({
         if (step.itemId) {
           currentInv.push(step.itemId);
         }
+        inventoryRef.current = [...currentInv];
         setInventory([...currentInv]);
         await new Promise<void>(r => scheduleTimeout(r, 400));
         continue;
@@ -2807,6 +2885,87 @@ export function GameInstance({
 
       const entity = puzzle.puzzleEntities.find(e => e.id === step.entityId);
       if (!entity) continue;
+
+      if (chestConfig.enabled) {
+        const neededItems = step.reqType === 'AND'
+          ? [...(step.usedItems || [])]
+          : (step.itemId ? [step.itemId] : []);
+        const neededSet = new Set(neededItems);
+        const neededCounts: Record<string, number> = {};
+        neededItems.forEach((id) => { neededCounts[id] = (neededCounts[id] || 0) + 1; });
+
+        const missingFromChest = Object.entries(neededCounts).some(([id, reqCount]) => {
+          const haveCount = currentInv.filter((x) => x === id).length;
+          return haveCount < reqCount && currentCampItems.some((ci) => isCampChestItem(level.id, ci) && ci.id === id);
+        });
+
+        const preSeg = isSegmentedRock(entity);
+        const prePortal = isSectionedPortal(entity);
+        const preSegIdx = preSeg
+          ? (typeof step.segmentIndex === 'number' ? step.segmentIndex : (pickDefaultRockSegmentIndex(entity, currentDefeated) ?? -1))
+          : -1;
+        const preSegReward = preSeg ? (entity.rockSegments?.find(s => s.index === preSegIdx)?.reward || null) : null;
+        const preNextToken = preSeg
+          ? `${entity.id}#s${preSegIdx}`
+          : prePortal && typeof step.segmentIndex === 'number'
+            ? `${entity.id}#sec${step.segmentIndex}`
+            : getNextPhaseDefeatToken(entity, currentDefeated);
+        const preFinal = preSeg
+          ? !currentDefeated.includes(entity.id) && isSegmentedRockPassable(entity, [...currentDefeated, preNextToken])
+          : prePortal
+            ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, preNextToken])
+            : preNextToken === entity.id;
+        const preReward = preSeg ? preSegReward : (preFinal ? entity.reward : null);
+        const preRewardCount = preSeg ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
+
+        const futureSteps = puzzle.solution.slice(stepIdx + 1);
+        const simulateNeedsChestVisit = (() => {
+          if (missingFromChest) return true;
+          return !canFitInInventory(currentInv, neededItems, preReward ?? null, MAX_UNIQUE_ITEMS, preRewardCount).fits;
+        })();
+
+        if (simulateNeedsChestVisit) {
+          await walkDemoTo(effectiveCampPos, 1);
+          if (!demoRef.current) break;
+          setIsCampChestOpen(true);
+
+          for (const [reqId, reqCount] of Object.entries(neededCounts)) {
+            while (
+              currentInv.filter((x) => x === reqId).length < reqCount &&
+              currentCampItems.some((ci) => isCampChestItem(level.id, ci) && ci.id === reqId)
+            ) {
+              if (!canFitInInventory(currentInv, [], reqId, MAX_UNIQUE_ITEMS, 1).fits) {
+                const stashId = pickStashCandidate(currentInv, neededSet, futureSteps);
+                if (!stashId) break;
+                const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
+                if (!storeRes.changed) break;
+                currentInv = storeRes.nextInventory;
+                currentCampItems = storeRes.nextCampItems;
+              }
+              const takeRes = takeItemFromCampChest(currentInv, currentCampItems, level.id, reqId, false);
+              if (!takeRes.ok) break;
+              currentInv = takeRes.nextInventory;
+              currentCampItems = takeRes.nextCampItems;
+            }
+          }
+
+          while (!canFitInInventory(currentInv, neededItems, preReward ?? null, MAX_UNIQUE_ITEMS, preRewardCount).fits) {
+            const stashId = pickStashCandidate(currentInv, neededSet, futureSteps);
+            if (!stashId) break;
+            const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
+            if (!storeRes.changed) break;
+            currentInv = storeRes.nextInventory;
+            currentCampItems = storeRes.nextCampItems;
+          }
+
+          inventoryRef.current = [...currentInv];
+          setInventory([...currentInv]);
+          setCampItems([...currentCampItems]);
+          await new Promise<void>(r => scheduleTimeout(r, 340));
+          setIsCampChestOpen(false);
+          if (!demoRef.current) break;
+        }
+      }
 
       let waypoints: Waypoint[] = [];
       let demoWalkPath: Point2D[] | null = null;
@@ -2959,6 +3118,7 @@ export function GameInstance({
       }
 
       setInventory([...currentInv]);
+      inventoryRef.current = [...currentInv];
       setSelectedItemTypes([]);
 
       const demoSegmentedRock = isSegmentedRock(entity);
@@ -3058,6 +3218,7 @@ export function GameInstance({
         for (let rc = 0; rc < rCount; rc++) {
           currentInv.push(demoReward);
         }
+        inventoryRef.current = [...currentInv];
         setInventory([...currentInv]);
       }
 
@@ -4540,22 +4701,39 @@ export function GameInstance({
         hasCaveReveal = caveDarknessMode === 'revealed' || inCurrentLight || inExploredFog;
       }
 
-      if (level.id === 'shipwreck_v2' && isInsideShipwreckV2Hull(targetX, targetY)) {
-        const curPos = pathHistory[pathHistory.length - 1];
-        const testPt = { x: targetX, y: targetY * yScale };
-        const inCurrentLight =
-          Boolean(polyPoints && isPointInVisibilityPolygon(testPt, polyPoints)) ||
-          extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
-        const inExploredFog = exploredPolygonPointsList.some((pts) => (
-          pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts)
-        ));
-        const nearAndClear = Boolean(
-          curPos &&
-          Math.hypot(targetX - curPos.x, targetY - curPos.y) <= 26 &&
-          !checkCollision(curPos, { x: targetX, y: targetY }, wallSegments)
-        );
-        if (!inCurrentLight && !inExploredFog && !nearAndClear) {
+      if (level.id === 'shipwreck_v2') {
+        if (isInsideShipwreckV2HullShell(targetX, targetY)) {
           isValidClick = false;
+        } else if (isInsideShipwreckV2Hull(targetX, targetY)) {
+          const curPos = pathHistory[pathHistory.length - 1];
+          const testPt = { x: targetX, y: targetY * yScale };
+          const inCurrentLight =
+            Boolean(polyPoints && isPointInVisibilityPolygon(testPt, polyPoints)) ||
+            extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
+          const inExploredFog = exploredPolygonPointsList.some((pts) => (
+            pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts)
+          ));
+          const nearAndClear = Boolean(
+            curPos &&
+            Math.hypot(targetX - curPos.x, targetY - curPos.y) <= 26 &&
+            !checkCollision(curPos, { x: targetX, y: targetY }, wallSegments)
+          );
+          if (!inCurrentLight && !inExploredFog && !nearAndClear) {
+            isValidClick = false;
+          }
+        } else {
+          // Reject accidental clicks grazing the outer hull wall when inside unless targeting a breach threshold
+          const curPos = pathHistory[pathHistory.length - 1];
+          if (curPos && isInsideShipwreckV2Hull(curPos.x, curPos.y)) {
+            const nearHullShell = minDistToShipwreckV2HullShell(targetX, targetY) < 8;
+            const inBreachCorridor =
+              Math.hypot(targetX - UPPER_BREACH_WORLD.x, targetY - UPPER_BREACH_WORLD.y) <= 18 ||
+              Math.hypot(targetX - LOWER_BREACH_WORLD.x, targetY - LOWER_BREACH_WORLD.y) <= 18 ||
+              targetY >= 342;
+            if (nearHullShell && !inBreachCorridor) {
+              isValidClick = false;
+            }
+          }
         }
       }
 

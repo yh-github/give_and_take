@@ -21,6 +21,7 @@ import {
   getShipwreckV2ObstacleSegments,
   isInShipwreckV2AirPocket,
   isInsideShipwreckV2Hull,
+  isInsideShipwreckV2HullShell,
   shipPctToWorld
 } from '../src/levels/shipwreck_v2/geometry.ts';
 import {
@@ -33,7 +34,7 @@ import {
 } from '../src/logic/underwater.ts';
 import { SHIPWRECK_V2_TREASURE_POOL } from '../src/levels/shipwreck_v2/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
-import { isValidEntityTrade, validateEntitySpacing } from '../src/logic/rules.ts';
+import { isValidEntityTrade, uniqueCount, validateEntitySpacing } from '../src/logic/rules.ts';
 import { DEEP_CAVE_HERO_RADIUS } from '../src/constants.ts';
 
 afterEach(() => {
@@ -82,7 +83,17 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
 
       const witch = puzzle.puzzleEntities.find((e) => e.id === 'sea_witch');
       expect(isInsideShipwreckV2Hull(witch.x, witch.y)).toBe(false);
+      // Anchor rests on seabed below the floating Sea Witch
+      expect(startPt.y).toBeGreaterThan(witch.y);
       expect(Math.hypot(witch.x - startPt.x, witch.y - startPt.y)).toBeLessThanOrEqual(32);
+
+      // Thick solid wooden hull shells block non-breach plank clicks while breaches and exterior water remain clear
+      const hullUpperWood = shipPctToWorld(56.0, 39.5);
+      const hullLowerWood = shipPctToWorld(56.0, 81.5);
+      expect(isInsideShipwreckV2HullShell(hullUpperWood.x, hullUpperWood.y)).toBe(true);
+      expect(isInsideShipwreckV2HullShell(hullLowerWood.x, hullLowerWood.y)).toBe(true);
+      expect(isInsideShipwreckV2HullShell(startPt.x, startPt.y)).toBe(false);
+      expect(isInsideShipwreckV2HullShell(witch.x, witch.y)).toBe(false);
 
       let insideCount = 0;
       const nonGoalFlooded = puzzle.puzzleEntities.filter((e) => !e.requiresHuman && e.id !== 'sea_witch');
@@ -109,10 +120,12 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
       const cargoHoldPt = shipPctToWorld(42.5, 69.0);
       const keelSpillPt = shipPctToWorld(39.5, 83.5);
       const farRightCanyonPt = { x: 238, y: 290 };
-      expect(findGlobalPath(gunDeckPt, mastReefPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
-      expect(findGlobalPath(mastReefPt, farLeftCanyonPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
-      expect(findGlobalPath(cargoHoldPt, keelSpillPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
-      expect(findGlobalPath(keelSpillPt, farRightCanyonPt, mermanSegs, bounds, [], 2.5, navOpts).length).toBeGreaterThan(0);
+      const obsPolys = puzzle.geometry.obstaclePolygons || [];
+      expect(obsPolys.length).toBe(3);
+      expect(findGlobalPath(gunDeckPt, mastReefPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(findGlobalPath(mastReefPt, farLeftCanyonPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(findGlobalPath(cargoHoldPt, keelSpillPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
+      expect(findGlobalPath(keelSpillPt, farRightCanyonPt, mermanSegs, bounds, obsPolys, 2.5, navOpts).length).toBeGreaterThan(0);
       expect(isInShipwreckV2AirPocket(SHIPWRECK_V2_CHEST_POS.x, SHIPWRECK_V2_CHEST_POS.y)).toBe(true);
     }
   });
@@ -120,8 +133,32 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
   it('scales floating presets, requires 2 non-unique items for Sea Witch, enforces multi-item Clam traps on Hard/Expert, and keeps Marooned Spirit in Bow Strongroom', () => {
     const sw2 = LEVEL_REGISTRY.shipwreck_v2;
     const easy = generateShipwreckV2Puzzle(sw2, 4, 0, 'sw2-scale');
+    const norm5 = generateShipwreckV2Puzzle(sw2, 5, 1, 'sw2-scale');
     const hard = generateShipwreckV2Puzzle(sw2, 7, 2, 'sw2-scale');
     const expert = generateShipwreckV2Puzzle(sw2, 8, 3, 'sw2-scale');
+
+    // Easy & 5-step puzzles reserve 1 slot for carried lanternfish (peak unique puzzle items <= 3)
+    for (const reservedPuzzle of [easy, norm5]) {
+      const simInv = [...reservedPuzzle.startItems];
+      let peakUnique = uniqueCount(simInv);
+      for (const step of reservedPuzzle.solution) {
+        if (step.reqType === 'AND') {
+          for (const req of step.usedItems || []) {
+            const idx = simInv.indexOf(req);
+            if (idx > -1) simInv.splice(idx, 1);
+          }
+        } else if (step.itemId) {
+          const idx = simInv.indexOf(step.itemId);
+          if (idx > -1) simInv.splice(idx, 1);
+        }
+        const ent = reservedPuzzle.puzzleEntities.find((e) => e.id === step.entityId);
+        if (ent?.reward) {
+          for (let rc = 0; rc < (ent.rewardCount || 1); rc++) simInv.push(ent.reward);
+        }
+        peakUnique = Math.max(peakUnique, uniqueCount(simInv));
+      }
+      expect(peakUnique).toBeLessThanOrEqual(3);
+    }
 
     expect(easy.goalEntityId).toBe('marooned_spirit');
     expect(hard.goalEntityId).toBe('marooned_spirit');
@@ -239,6 +276,26 @@ describe('Ship Wreck v2 (Side-by-Side Upright->Tilted Galleon)', () => {
     expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
     expect(darknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
     expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
+
+    cleanup();
+    // Inside the lit hull, torchMaskGrad illuminates interior rooms ONLY inside hullExploredClip (never painting a cave spotlight circle on open ocean exterior)
+    render(
+      <CaveVisibility
+        heroPos={shipPctToWorld(42, 55)}
+        polygon={[{ x: 90, y: 240 }, { x: 130, y: 240 }, { x: 130, y: 280 }]}
+        worldWidth={SW2_WORLD_WIDTH}
+        worldHeight={SW2_WORLD_HEIGHT}
+        yScale={1}
+        gameTime={0}
+        lighting={{ radius: 56, darknessColor: '#020817', darknessOpacity: 0.86, ambientOpacity: 0.1 }}
+        hullDarknessPolygon={hullPolyStr}
+        alwaysLitPolygons={[{ points: airPolyStr, fill: 'black' }]}
+      />
+    );
+    const litSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
+    const clippedMaskGroup = litSvg.querySelector('mask#caveMask g[clip-path="url(#hullExploredClip)"] polygon[fill="url(#torchMaskGrad)"]');
+    expect(clippedMaskGroup).not.toBeNull();
+    expect(litSvg.querySelector('mask#caveMask > polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
   });
 
   it('keeps Captain Chest locked and progresses across 3 clicks until open, then reveals treasure hoard', () => {

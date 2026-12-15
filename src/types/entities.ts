@@ -164,6 +164,7 @@ export interface TradeEvaluationState {
   isTransformed?: boolean;
   hasUnlockedMerman?: boolean;
   hasDeepTreasure?: boolean;
+  maxUnique?: number;
 }
 
 export interface TradeEvaluationResult {
