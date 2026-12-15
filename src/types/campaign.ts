@@ -50,6 +50,7 @@ export interface CampaignProgressState {
 export interface VictoryActionConfig {
   headline?: string | null;
   unlockBanner?: string | null;
+  hideStars?: boolean;
   primaryLabel: string;
   onPrimary: () => void;
   secondaryLabel?: string | null;

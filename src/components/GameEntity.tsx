@@ -22,6 +22,11 @@ import {
   ShipwreckWitchSVG,
   CaptainsTreasureSVG
 } from '../levels/shipwreck/components.tsx';
+import {
+  RaftDockSVG,
+  TimberTreeSVG,
+  type RiverRaftBuildStage
+} from '../levels/river_crossing/components.tsx';
 import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   getEntityMaxPhases,
@@ -100,6 +105,7 @@ export interface GameEntityProps {
   portalSputterIndices?: readonly number[];
   hasSelectedItem?: boolean;
   ninjaMysticalAwakening?: boolean;
+  riverRaftBuildStage?: RiverRaftBuildStage;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRemove?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
@@ -153,6 +159,7 @@ export const GameEntity = memo(function GameEntity({
   portalSputterIndices = [],
   hasSelectedItem = false,
   ninjaMysticalAwakening = false,
+  riverRaftBuildStage = 'idle',
   onPortalSectionClick,
   onPortalSectionRotate,
   onPortalSectionRemove,
@@ -441,9 +448,16 @@ export const GameEntity = memo(function GameEntity({
                   )}
                   {Object.entries(groupedReqs).map(([reqId, count], i, arr) => {
                     const reqItem = level.items.find(item => item.id === reqId);
+                    const isReusableTool = Boolean(ent.keepRequires?.includes(reqId));
+                    const reqTitle = isReusableTool
+                      ? `${dict.items?.[reqId] || reqId} (♻️)`
+                      : (dict.items?.[reqId] || reqId);
                     return (
                       <Fragment key={reqId}>
-                        <span className="flex items-center gap-1 emoji-shadow" title={dict.items?.[reqId] || reqId}>
+                        <span
+                          className={`flex items-center gap-1 emoji-shadow ${isReusableTool ? 'px-1 py-0.5 rounded-lg bg-emerald-100/90 ring-1 ring-emerald-500' : ''}`}
+                          title={reqTitle}
+                        >
                           {count > 1 && <span className="text-sm font-black text-amber-600" style={{ textShadow: 'none' }}>{count}x</span>}
                           <SpriteIcon
                             id={reqItem?.spriteId || reqId}
@@ -451,6 +465,9 @@ export const GameEntity = memo(function GameEntity({
                             emoji={reqItem?.emoji || '❓'}
                             alt={dict.items?.[reqId] || reqId}
                           />
+                          {isReusableTool && (
+                            <span className="text-[10px] font-black text-emerald-700 leading-none" style={{ textShadow: 'none' }}>♻️</span>
+                          )}
                         </span>
                         {i < arr.length - 1 && <span className="text-sm mx-1 text-stone-500 font-black">{effectiveTooltipReqType === 'AND' ? '&' : dict.or}</span>}
                       </Fragment>
@@ -512,7 +529,7 @@ export const GameEntity = memo(function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated && ent.id !== 'marooned_spirit') 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit') 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && ent.id !== 'raft_dock') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
@@ -936,6 +953,18 @@ export const GameEntity = memo(function GameEntity({
                       reflectionTint={ninjaReflectionState?.tint ?? null}
                       reflectionIntensity={ninjaReflectionState?.intensity ?? 0}
                       adaptRatio={ninjaAdaptRatio}
+                    />
+                  ) : level.id === 'river_crossing' && ent.id.startsWith('timber_tree') ? (
+                    <TimberTreeSVG
+                      isDefeated={isDefeated}
+                      isSelected={isSelected}
+                      isAnimating={isAnimating}
+                    />
+                  ) : level.id === 'river_crossing' && ent.id === 'raft_dock' ? (
+                    <RaftDockSVG
+                      buildStage={riverRaftBuildStage}
+                      isDefeated={isDefeated}
+                      isSelected={isSelected}
                     />
                   ) : (
                     <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>

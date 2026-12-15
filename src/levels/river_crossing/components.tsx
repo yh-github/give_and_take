@@ -161,3 +161,178 @@ export const RiverBackground = () => (
 export const CampIcon = () => (
   <div className="text-5xl sm:text-6xl drop-shadow-lg -translate-y-3 select-none">⛺</div>
 );
+
+export interface TimberTreeSVGProps {
+  isDefeated: boolean;
+  isSelected?: boolean;
+  isAnimating?: boolean;
+}
+
+export const TimberTreeSVG = ({
+  isDefeated,
+  isSelected = false,
+  isAnimating = false
+}: TimberTreeSVGProps) => {
+  if (isDefeated) {
+    return (
+      <div
+        data-testid="chopped-timber-log"
+        className="relative w-14 h-14 sm:w-16 sm:h-16 flex items-center justify-center pointer-events-none"
+      >
+        <svg viewBox="0 0 80 80" className="w-full h-full drop-shadow-md">
+          {/* Cut stump */}
+          <path d="M 14 60 L 18 42 L 32 42 L 36 60 Q 25 65 14 60 Z" fill="#78350f" stroke="#451a03" strokeWidth="2" />
+          <ellipse cx="25" cy="42" rx="7" ry="3.2" fill="#fde68a" stroke="#92400e" strokeWidth="1.5" />
+          <ellipse cx="25" cy="42" rx="3.5" ry="1.5" fill="none" stroke="#d97706" strokeWidth="1" />
+          {/* Freshly felled timber log beside stump */}
+          <g transform="rotate(-10 52 56)">
+            <rect x="34" y="48" width="36" height="14" rx="4" fill="#92400e" stroke="#451a03" strokeWidth="2" />
+            <line x1="42" y1="52" x2="62" y2="52" stroke="#b45309" strokeWidth="1.5" strokeLinecap="round" />
+            <ellipse cx="69" cy="55" rx="3.5" ry="7" fill="#fde68a" stroke="#78350f" strokeWidth="1.5" />
+          </g>
+        </svg>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      data-testid="standing-timber-tree"
+      className={`relative w-14 h-16 sm:w-16 sm:h-20 flex items-center justify-center transition-transform ${
+        isAnimating ? 'animate-troll-mad' : isSelected ? 'scale-110' : ''
+      }`}
+    >
+      <svg viewBox="0 0 80 96" className="w-full h-full drop-shadow-lg">
+        {/* Ground shadow */}
+        <ellipse cx="40" cy="86" rx="22" ry="6" fill="#052e16" opacity="0.35" />
+        {/* Trunk */}
+        <rect x="34" y="64" width="12" height="22" rx="2" fill="#78350f" stroke="#451a03" strokeWidth="2" />
+        {/* Layered pine boughs */}
+        <polygon points="40,34 12,70 68,70" fill="#15803d" stroke="#052e16" strokeWidth="2" strokeLinejoin="round" />
+        <polygon points="40,18 17,52 63,52" fill="#16a34a" stroke="#052e16" strokeWidth="2" strokeLinejoin="round" />
+        <polygon points="40,5 23,34 57,34" fill="#22c55e" stroke="#052e16" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+};
+
+export type RiverRaftBuildStage = 'idle' | 'building' | 'boarding' | 'sailing';
+
+export interface RaftDockSVGProps {
+  buildStage: RiverRaftBuildStage;
+  isDefeated: boolean;
+  isSelected?: boolean;
+}
+
+export const RaftDockSVG = ({
+  buildStage,
+  isDefeated,
+  isSelected = false
+}: RaftDockSVGProps) => {
+  const showBuiltLogs = buildStage !== 'idle' || isDefeated;
+  const hideRaftBody = buildStage === 'sailing';
+
+  return (
+    <div
+      data-testid="river-raft-dock"
+      data-raft-stage={buildStage}
+      className={`relative w-18 h-16 sm:w-20 sm:h-18 flex items-center justify-center transition-transform ${
+        isSelected ? 'scale-110' : ''
+      }`}
+    >
+      <svg viewBox="0 0 96 84" className="w-full h-full drop-shadow-xl overflow-visible">
+        {/* Mooring bollard on shore */}
+        <rect x="8" y="34" width="10" height="26" rx="3" fill="#78350f" stroke="#451a03" strokeWidth="2" />
+        <circle cx="13" cy="34" r="5" fill="#92400e" stroke="#451a03" strokeWidth="1.5" />
+
+        {!hideRaftBody && (
+          <g transform="translate(22, 16)">
+            {/* Dashed frame silhouette when still unbuilt */}
+            {!showBuiltLogs && (
+              <rect
+                x="4"
+                y="6"
+                width="58"
+                height="48"
+                rx="6"
+                fill="#0284c7"
+                fillOpacity="0.22"
+                stroke="#fde68a"
+                strokeWidth="2.5"
+                strokeDasharray="6 4"
+              />
+            )}
+
+            {/* 4 Timber Logs snapping into place */}
+            {showBuiltLogs && (
+              <>
+                {[8, 19, 30, 41].map((ly, idx) => (
+                  <g
+                    key={ly}
+                    className={buildStage === 'building' ? 'animate-raft-log-snap' : ''}
+                    style={buildStage === 'building' ? { animationDelay: `${idx * 220}ms` } : undefined}
+                  >
+                    <rect
+                      x="4"
+                      y={ly}
+                      width="58"
+                      height="9.5"
+                      rx="3"
+                      fill={idx % 2 === 0 ? '#92400e' : '#b45309'}
+                      stroke="#451a03"
+                      strokeWidth="1.8"
+                    />
+                    <ellipse cx="61" cy={ly + 4.75} rx="2" ry="4.2" fill="#fde68a" stroke="#78350f" strokeWidth="1" />
+                  </g>
+                ))}
+                {/* Cross lashings + Rope tie */}
+                <path
+                  d="M 16 6 L 16 52 M 48 6 L 48 52 M 12 10 L 20 18 M 44 40 L 52 48"
+                  fill="none"
+                  stroke="#fcd34d"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  className={buildStage === 'building' ? 'animate-raft-rope-lash' : ''}
+                  style={buildStage === 'building' ? { animationDelay: '920ms' } : undefined}
+                />
+                {/* Mooring line */}
+                <path d="M -8 24 Q -1 30 6 24" fill="none" stroke="#fde68a" strokeWidth="2.2" strokeLinecap="round" />
+              </>
+            )}
+          </g>
+        )}
+      </svg>
+    </div>
+  );
+};
+
+export const SailingRaftSVG = () => (
+  <svg
+    data-testid="sailing-raft-vessel"
+    viewBox="0 0 84 64"
+    className="w-20 h-16 drop-shadow-2xl"
+    aria-hidden="true"
+  >
+    {/* Whitewater wake ripples */}
+    <ellipse cx="42" cy="48" rx="34" ry="10" fill="#bae6fd" opacity="0.45" />
+    {[10, 20, 30, 40].map((ly, idx) => (
+      <rect
+        key={ly}
+        x="14"
+        y={ly}
+        width="56"
+        height="9"
+        rx="3"
+        fill={idx % 2 === 0 ? '#92400e' : '#b45309'}
+        stroke="#451a03"
+        strokeWidth="1.8"
+      />
+    ))}
+    <path
+      d="M 25 8 L 25 50 M 59 8 L 59 50"
+      stroke="#fcd34d"
+      strokeWidth="3"
+      strokeLinecap="round"
+    />
+  </svg>
+);

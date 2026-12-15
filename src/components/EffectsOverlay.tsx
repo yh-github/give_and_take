@@ -278,10 +278,11 @@ export function VictoryCelebration({
   if (!showVictoryMsg) return null;
 
   const isInteractive = Boolean(onNextLevel || victoryActions);
+  const hideStars = Boolean(victoryActions?.hideStars);
 
   return (
     <div className={`absolute inset-0 z-[220] overflow-hidden ${isInteractive ? 'pointer-events-auto bg-black/40 backdrop-blur-[1px]' : 'pointer-events-none'}`}>
-      {[...Array(30)].map((_, i) => (
+      {!hideStars && [...Array(30)].map((_, i) => (
         <div 
           key={i} 
           className="absolute text-3xl animate-star-burst-infinite pointer-events-none" 
@@ -303,7 +304,7 @@ export function VictoryCelebration({
       >
         <div className="bg-amber-100 p-5 sm:p-6 rounded-3xl border-8 border-amber-600 text-center shadow-[0_0_80px_rgba(251,191,36,0.6)] w-full">
           <h2 className="text-2xl sm:text-4xl text-amber-900 font-black uppercase tracking-wider">
-            {dict.questComplete}
+            {hideStars ? (dict.sailAwayTitle || dict.questComplete) : dict.questComplete}
           </h2>
           {victoryActions?.headline && (
             <div className="mt-2 text-sm sm:text-base font-sans font-extrabold text-emerald-800">

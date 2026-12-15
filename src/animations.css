@@ -112,12 +112,29 @@
 }
 .animate-map-appear { animation: mapAppear 0.5s ease-out forwards; }
 
-/* === River / Water === */
+/* === River / Water & Raft Build === */
 @keyframes riverFlow {
   from { stroke-dashoffset: 40; }
   to { stroke-dashoffset: 0; }
 }
 .animate-river-flow { animation: riverFlow 2s linear infinite; }
+
+@keyframes raftLogSnap {
+  0% { transform: translateY(-16px) scale(0.5); opacity: 0; }
+  65% { transform: translateY(2px) scale(1.08); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.animate-raft-log-snap { animation: raftLogSnap 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes raftRopeLash {
+  0% { stroke-dashoffset: 60; opacity: 0; }
+  30% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+.animate-raft-rope-lash {
+  stroke-dasharray: 60;
+  animation: raftRopeLash 0.45s ease-out both;
+}
 
 /* === Fish === */
 @keyframes fishSwim {

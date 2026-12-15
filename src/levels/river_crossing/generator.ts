@@ -13,7 +13,7 @@ import {
   NORTH_COMMON_TRADER_IDS,
   NORTH_RARE_TRADER_IDS,
   NORTH_TRADER_NODES,
-  NORTH_TREE_NODE,
+  NORTH_TREE_NODES,
   RAFT_GOAL_NODE,
   SOUTH_FORAGE_ITEM_IDS,
   SOUTH_FORAGE_NODES,
@@ -25,8 +25,7 @@ import { normalizeRiverSettings } from './presets.ts';
 const FORAGE_META: Record<string, { name: string; emoji: string }> = {
   flower: { name: 'Wildflower', emoji: '🌸' },
   apple: { name: 'Orchard Apple', emoji: '🍎' },
-  egg: { name: 'Fresh Egg', emoji: '🥚' },
-  rope: { name: 'Coiled Rope', emoji: '🪢' }
+  egg: { name: 'Fresh Egg', emoji: '🥚' }
 };
 
 const VILLAGE_GOODS = [
@@ -91,7 +90,7 @@ function buildRiverAttempt(
   numDiggers: number,
   rng: RNG
 ): PuzzleData | null {
-  const safeSteps = Math.max(3, Math.min(8, Math.round(targetSteps || 5)));
+  const safeSteps = Math.max(3, Math.min(12, Math.round(targetSteps || 9)));
   const clampedDiggers = Math.max(0, Math.min(3, Math.round(numDiggers || 0)));
 
   const southTemplates = SOUTH_TRADER_IDS.map(id => getTemplate(level, id));
@@ -105,23 +104,21 @@ function buildRiverAttempt(
   const southSlots = shuffle([...SOUTH_TRADER_NODES], rng);
   const northSlots = shuffle([...NORTH_TRADER_NODES], rng);
 
-  // Choose which rare North-Bank folklore visitor (if any) appears on this seed
-  const includeRare = safeSteps >= 4 && rng() < 0.45;
+  // Rare North-Bank folklore visitor (max 1 per seed)
+  const includeRare = safeSteps >= 8 && rng() < 0.45;
   const rarePick = includeRare ? shuffle(northRareTemplates, rng)[0] : null;
   const northPool: EntityTemplate[] = rarePick
     ? [...northCommonTemplates, rarePick]
     : [...northCommonTemplates];
 
-  const usedItems = new Set<string>(['axe', 'wood']);
+  const usedItems = new Set<string>(['axe', 'wood', 'rope']);
   const usedSouthIds = new Set<string>();
   const usedNorthIds = new Set<string>();
   const goodsPool = shuffle([...VILLAGE_GOODS], rng);
 
   // 1. Free South-Bank forage spots (0-item start!)
   const foragePool = shuffle([...SOUTH_FORAGE_ITEM_IDS], rng);
-  const forageCount = safeSteps <= 4 ? 2 : 3;
-  const activeForageNodes = SOUTH_FORAGE_NODES.slice(0, forageCount);
-  const forageEntities: PuzzleEntity[] = activeForageNodes.map((node, idx) => {
+  const forageEntities: PuzzleEntity[] = SOUTH_FORAGE_NODES.map((node, idx) => {
     const itemId = foragePool[idx % foragePool.length];
     usedItems.add(itemId);
     const meta = FORAGE_META[itemId] || { name: itemId, emoji: '🌿' };
@@ -141,23 +138,12 @@ function buildRiverAttempt(
     };
   });
 
-  // 2. Plan chain lengths across South Bank -> Troll -> North Bank -> Timber Pine -> Raft Dock
-  // Total puzzle steps = southChainCount + 1 (Troll) + northChainCount + 1 (Timber Pine) + 1 (Raft Dock)
-  const remainingSteps = Math.max(0, safeSteps - 3);
-  const southChainLen = Math.max(
-    0,
-    Math.min(
-      southSlots.length - 1,
-      safeSteps <= 3 ? 0 : Math.min(3, Math.ceil(remainingSteps * 0.5))
-    )
-  );
-  const northChainLen = Math.max(
-    1,
-    Math.min(
-      northSlots.length - 1,
-      Math.max(1, remainingSteps - southChainLen)
-    )
-  );
+  // 2. Step budget:
+  //    Base mandatory steps = 1 (Troll) + 1 (Axe) + 1 (Rope) + 4 (Timber Pines) + 1 (Raft Dock) = 8 steps.
+  const extraSteps = Math.max(0, safeSteps - 7);
+  const southChainLen = Math.min(3, Math.max(0, extraSteps <= 1 ? extraSteps : Math.ceil(extraSteps * 0.65)));
+  const extraAxeSteps = Math.min(2, Math.max(0, extraSteps - southChainLen));
+  const axeChainLen = 1 + extraAxeSteps;
 
   const southEntities: PuzzleEntity[] = [];
   const northEntities: PuzzleEntity[] = [];
@@ -165,7 +151,7 @@ function buildRiverAttempt(
   let northCursor = 0;
   const consumedZeroStepSources = new Set<string>([forageEntities[0].reward!]);
 
-  // Build South-Bank barter chain feeding into Bridge Troll
+  // South-Bank barter chain feeding into Bridge Troll
   let tollItemA = forageEntities[0].reward!;
   const trollReqsPool = shuffle(trollTemplate.allowedReqs || ['bread', 'fish', 'cheese'], rng);
 
@@ -204,40 +190,38 @@ function buildRiverAttempt(
     tollItemA = curItem;
   }
 
-  // Second toll item for Troll: either River Fish ('fish') or forage item 1 (when safeSteps >= 4)
-  const useFishForTroll = safeSteps >= 4 && (forageEntities.length < 3 || rng() < 0.65);
+  // Second toll item for Bridge Troll: River Fish ('fish') or 2nd forage item
+  const useFishForTroll = safeSteps >= 7 ? rng() < 0.7 : true;
   let tollItemB: string | null = null;
-  if (safeSteps >= 4) {
-    if (useFishForTroll) {
-      tollItemB = 'fish';
-      consumedZeroStepSources.add('fish');
-    } else if (forageEntities[1]) {
-      const secondForage = forageEntities[1].reward!;
-      consumedZeroStepSources.add(secondForage);
-      if (southCursor < southSlots.length - 1 && safeSteps >= 6) {
-        const node = southSlots[southCursor++];
-        const tpl = pickTemplateAccepting(southTemplates, secondForage, usedSouthIds, rng);
-        usedSouthIds.add(tpl.id);
-        const outB = trollReqsPool.find(id => !usedItems.has(id) && id !== secondForage)
-          || pickNextGroundedItem(goodsPool, usedItems, trollTemplate, secondForage);
-        usedItems.add(outB);
-        southEntities.push({
-          id: `${tpl.id}_sb`,
-          name: tpl.name,
-          emoji: tpl.emoji,
-          x: node.x,
-          y: node.y,
-          zone: 1,
-          requires: [secondForage],
-          reqType: 'OR',
-          reward: outB,
-          isGatekeeper: false,
-          isGoal: false
-        });
-        tollItemB = outB;
-      } else {
-        tollItemB = secondForage;
-      }
+  if (useFishForTroll) {
+    tollItemB = 'fish';
+    consumedZeroStepSources.add('fish');
+  } else {
+    const secondForage = forageEntities[1].reward!;
+    consumedZeroStepSources.add(secondForage);
+    if (safeSteps >= 10 && southCursor < southSlots.length - 1) {
+      const node = southSlots[southCursor++];
+      const tpl = pickTemplateAccepting(southTemplates, secondForage, usedSouthIds, rng);
+      usedSouthIds.add(tpl.id);
+      const outB = trollReqsPool.find(id => !usedItems.has(id) && id !== secondForage)
+        || pickNextGroundedItem(goodsPool, usedItems, trollTemplate, secondForage);
+      usedItems.add(outB);
+      southEntities.push({
+        id: `${tpl.id}_sb`,
+        name: tpl.name,
+        emoji: tpl.emoji,
+        x: node.x,
+        y: node.y,
+        zone: 1,
+        requires: [secondForage],
+        reqType: 'OR',
+        reward: outB,
+        isGatekeeper: false,
+        isGoal: false
+      });
+      tollItemB = outB;
+    } else {
+      tollItemB = secondForage;
     }
   }
 
@@ -258,27 +242,19 @@ function buildRiverAttempt(
     isGoal: false
   };
 
-  // 3. Build North-Bank chains from remaining unconsumed South-Bank sources:
-  //    - Branch 1 -> produces 'axe' (to chop Timber Pine for 'wood' x2)
-  //    - Branch 2 -> produces 'rope' (when >= 2 unconsumed sources remain, or via safeSteps >= 5)
+  // 3. North-Bank chains from the 2 remaining unconsumed South-Bank sources -> 'axe' and 'rope'
   const availableZeroSources = [
     ...forageEntities.map(f => f.reward!),
     'fish'
   ].filter(id => !consumedZeroStepSources.has(id));
 
-  const seedForAxe = availableZeroSources[0] || forageEntities[1]?.reward || 'apple';
-  const seedForRope = availableZeroSources[1] || null;
-
-  usedItems.add('rope');
-
-  // Split northChainLen between Axe chain (at least 1) and Rope chain (1 when seedForRope is available)
-  const ropeSteps = seedForRope && safeSteps >= 5 && northChainLen >= 2 ? 1 : 0;
-  const axeSteps = Math.max(1, northChainLen - ropeSteps);
+  const seedForAxe = availableZeroSources[0];
+  const seedForRope = availableZeroSources[1];
 
   let curAxeInput = seedForAxe;
-  for (let i = 0; i < axeSteps; i++) {
+  for (let i = 0; i < axeChainLen && northCursor < northSlots.length; i++) {
     const node = northSlots[northCursor++];
-    const isLast = i === axeSteps - 1;
+    const isLast = i === axeChainLen - 1;
     const tpl = pickTemplateAccepting(northPool, curAxeInput, usedNorthIds, rng);
     usedNorthIds.add(tpl.id);
     const outItem = isLast ? 'axe' : pickNextGroundedItem(goodsPool, usedItems, null, curAxeInput);
@@ -300,8 +276,9 @@ function buildRiverAttempt(
     curAxeInput = outItem;
   }
 
-  let ropeProvidedViaTrade = false;
-  if (ropeSteps > 0 && seedForRope && northCursor < northSlots.length) {
+  // Rope trade (North Bank on harder difficulties or South/North randomly)
+  const placeRopeNorth = northCursor < northSlots.length && (safeSteps >= 9 || rng() < 0.65);
+  if (placeRopeNorth) {
     const node = northSlots[northCursor++];
     const tpl = pickTemplateAccepting(northPool, seedForRope, usedNorthIds, rng);
     usedNorthIds.add(tpl.id);
@@ -318,9 +295,7 @@ function buildRiverAttempt(
       isGatekeeper: false,
       isGoal: false
     });
-    ropeProvidedViaTrade = true;
-  } else if (seedForRope && safeSteps >= 4 && southCursor < southSlots.length) {
-    // Provide Rope via one South-Bank villager (e.g. Weaver/Fisherman) if available
+  } else if (southCursor < southSlots.length) {
     const node = southSlots[southCursor++];
     const tpl = pickTemplateAccepting(southTemplates, seedForRope, usedSouthIds, rng);
     usedSouthIds.add(tpl.id);
@@ -337,29 +312,26 @@ function buildRiverAttempt(
       isGatekeeper: false,
       isGoal: false
     });
-    ropeProvidedViaTrade = true;
   }
 
-  // Timber Pine (chop with Axe -> 2 Timber logs)
-  const timberTree: PuzzleEntity = {
-    id: treeTemplate.id,
+  // 4 Timber Pines in the North Woods (each requires reusable Axe -> 1 Timber log)
+  const timberTrees: PuzzleEntity[] = NORTH_TREE_NODES.map((node, idx) => ({
+    id: node.id || `timber_tree_${idx}`,
     name: treeTemplate.name,
     emoji: treeTemplate.emoji,
-    x: NORTH_TREE_NODE.x,
-    y: NORTH_TREE_NODE.y,
+    x: node.x,
+    y: node.y,
     zone: 2,
     requires: ['axe'],
+    keepRequires: ['axe'],
     reqType: 'AND',
     reward: 'wood',
-    rewardCount: 2,
+    rewardCount: 1,
     isGatekeeper: false,
     isGoal: false
-  };
+  }));
 
-  // Downstream Raft Goal
-  const raftRequires = ropeProvidedViaTrade
-    ? (safeSteps >= 5 ? ['wood', 'wood', 'rope'] : ['wood', 'rope'])
-    : ['wood'];
+  // Downstream Raft Dock Goal: requires 4 Timber logs + Rope
   const raftGoal: PuzzleEntity = {
     id: raftTemplate.id,
     name: raftTemplate.name,
@@ -367,7 +339,7 @@ function buildRiverAttempt(
     x: RAFT_GOAL_NODE.x,
     y: RAFT_GOAL_NODE.y,
     zone: 2,
-    requires: raftRequires,
+    requires: ['wood', 'wood', 'wood', 'wood', 'rope'],
     reqType: 'AND',
     reward: null,
     isGoal: true,
@@ -379,7 +351,10 @@ function buildRiverAttempt(
   const essentialInputs = new Set<string>([
     ...consumedZeroStepSources,
     seedForAxe,
-    ...(seedForRope ? [seedForRope] : [])
+    seedForRope,
+    'axe',
+    'wood',
+    'rope'
   ]);
   [...southEntities, ...northEntities].forEach(e => {
     if (e.reward) essentialRewards.add(e.reward);
@@ -391,10 +366,9 @@ function buildRiverAttempt(
     rng
   );
   const rawDecoyInputs = [...VILLAGE_GOODS, ...SOUTH_FORAGE_ITEM_IDS, 'fish', 'wood'];
+  const isBeginner = safeSteps <= 8;
   const decoyInputPool = shuffle(
-    safeSteps <= 4
-      ? rawDecoyInputs.filter(id => !essentialInputs.has(id))
-      : rawDecoyInputs,
+    isBeginner ? rawDecoyInputs.filter(id => !essentialInputs.has(id)) : rawDecoyInputs,
     rng
   );
   let decoyCursor = 0;
@@ -413,7 +387,7 @@ function buildRiverAttempt(
       safeDecoyRewardPool[decoyCursor % Math.max(1, safeDecoyRewardPool.length)] ||
       goodsPool[decoyCursor % goodsPool.length];
     decoyCursor++;
-    const safeAllowed = safeSteps <= 4
+    const safeAllowed = isBeginner
       ? (tpl.allowedReqs || []).filter(r => !essentialInputs.has(r))
       : (tpl.allowedReqs || decoyInputPool);
     const req = pickValidReplacementReq(reward, safeAllowed, decoyInputPool, decoyCursor);
@@ -441,7 +415,7 @@ function buildRiverAttempt(
     northCursor++;
   }
 
-  // 5. Mark up to `clampedDiggers` non-essential/village traders as Village Hounds (`dog`)
+  // 5. Mark up to `clampedDiggers` non-tree traders as Village Hounds (`dog`)
   const diggerCandidates = shuffle([...southEntities, ...northEntities], rng);
   for (let d = 0; d < clampedDiggers && d < diggerCandidates.length; d++) {
     const target = diggerCandidates[d];
@@ -452,7 +426,7 @@ function buildRiverAttempt(
   }
 
   const allEntities = sanitizePuzzleEntities(
-    [...forageEntities, ...southEntities, bridgeGate, ...northEntities, timberTree, raftGoal],
+    [...forageEntities, ...southEntities, bridgeGate, ...northEntities, ...timberTrees, raftGoal],
     level.items
   );
 
@@ -472,11 +446,11 @@ function buildRiverAttempt(
 /**
  * Generates a deterministic, solver-verified 2-screen River Crossing puzzle:
  * start with 0 items in the South-Bank village, forage & barter to pass the Bridge Troll,
- * then obtain an Axe + Rope on the North Bank to chop Timber and build the Downstream Raft.
+ * obtain a reusable Axe + Rope, chop 4 Timber Pines into logs, and build the Downstream Raft.
  */
 export function generateRiverCrossingPuzzle(
   level: LevelDefinition,
-  targetSteps: number | Record<string, any> = 5,
+  targetSteps: number | Record<string, any> = 9,
   numDiggers = 1,
   seed: SeedInput = null
 ): PuzzleData | null {
@@ -491,7 +465,7 @@ export function generateRiverCrossingPuzzle(
   let best: PuzzleData | null = null;
   let bestDiff = Infinity;
 
-  for (let attempt = 0; attempt < 48; attempt++) {
+  for (let attempt = 0; attempt < 36; attempt++) {
     const candidate = buildRiverAttempt(level, resolved.targetSteps, resolved.numDiggers, rng);
     if (!candidate) continue;
 
@@ -506,5 +480,5 @@ export function generateRiverCrossingPuzzle(
   }
 
   if (best) return best;
-  return buildRiverAttempt(level, 4, resolved.numDiggers, createRNG(`${resolvedSeed}_fallback`));
+  return buildRiverAttempt(level, 7, resolved.numDiggers, createRNG(`${resolvedSeed}_fallback`));
 }

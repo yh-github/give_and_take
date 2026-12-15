@@ -148,7 +148,7 @@ describe('Levels Registry & Schema Regression Suite', () => {
       expect(getDefaultSettingsForLevel('deep_cave').deepCaveSettings?.id).toBe('normal');
       expect(getDefaultSettingsForLevel('underwater').steps).toBe(6);
       expect(getDefaultSettingsForLevel('underwater').diggers).toBe(2);
-      expect(getDefaultSettingsForLevel('river_crossing').steps).toBe(5);
+      expect(getDefaultSettingsForLevel('river_crossing').steps).toBe(9);
       expect(getDefaultSettingsForLevel('river_crossing').diggers).toBe(1);
     });
 

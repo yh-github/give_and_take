@@ -16,6 +16,7 @@ import {
 } from '../logic/campChest.ts';
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
+import { SailingRaftSVG, type RiverRaftBuildStage } from '../levels/river_crossing/components.tsx';
 import { CaptainsTreasureSVG, ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import {
@@ -184,6 +185,7 @@ export interface WorldViewportProps {
   onPortalSectionRemove?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalCloseInspect?: () => void;
   isPortalSucking?: boolean;
+  riverRaftCutsceneStage?: RiverRaftBuildStage;
   shipwreckChestClicks?: number;
   isChestShaking?: boolean;
   onStrongroomChestClick?: (e: MouseEvent) => void;
@@ -575,6 +577,7 @@ export function WorldViewport({
   onPortalSectionRemove,
   onPortalCloseInspect,
   isPortalSucking = false,
+  riverRaftCutsceneStage = 'idle',
   shipwreckChestClicks = 0,
   isChestShaking = false,
   onStrongroomChestClick,
@@ -1143,6 +1146,7 @@ export function WorldViewport({
           inspectedPortalSection={inspectedPortalSection}
           portalSputterIndices={portalSputterIndices}
           hasSelectedItem={selectedItemTypes.length > 0}
+          riverRaftBuildStage={ent.id === 'raft_dock' ? riverRaftCutsceneStage : 'idle'}
           ninjaMysticalAwakening={Boolean(
             ninjaGardenProps?.portalCutsceneStage === 'illuminating' ||
             ninjaGardenProps?.portalCutsceneStage === 'sucking' ||
@@ -1155,6 +1159,22 @@ export function WorldViewport({
         />
         )
       ))}
+
+      {level.id === 'river_crossing' && riverRaftCutsceneStage === 'sailing' && (
+        <div
+          className="absolute pointer-events-none"
+          style={{
+            left: `${toCssX(playerVisualX)}%`,
+            top: `${toCssY(playerVisualY)}%`,
+            transform: 'translate(-50%, -22%)',
+            zIndex: Math.max(10, playerZ - 1),
+            transition: playerTransition,
+            transitionDuration: playerTransitionDuration || '1000ms'
+          }}
+        >
+          <SailingRaftSVG />
+        </div>
+      )}
 
       <Hero 
         playerVisualX={playerVisualX}

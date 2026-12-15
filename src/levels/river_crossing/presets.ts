@@ -26,28 +26,28 @@ export interface RiverKnobDef {
 export const RIVER_PRESETS: Record<Exclude<RiverPresetId, 'custom'>, RiverPresetConfig> = {
   easy: {
     id: 'easy',
-    targetSteps: 3,
+    targetSteps: 7,
     numDiggers: 0
   },
   normal: {
     id: 'normal',
-    targetSteps: 5,
+    targetSteps: 9,
     numDiggers: 1
   },
   hard: {
     id: 'hard',
-    targetSteps: 6,
+    targetSteps: 10,
     numDiggers: 2
   },
   expert: {
     id: 'expert',
-    targetSteps: 8,
+    targetSteps: 12,
     numDiggers: 3
   }
 };
 
 export const RIVER_KNOB_DEFS: Record<RiverKnobKey, RiverKnobDef> = {
-  targetSteps: { min: 3, max: 8, step: 1 },
+  targetSteps: { min: 3, max: 12, step: 1 },
   numDiggers: { min: 0, max: 3, step: 1 }
 };
 

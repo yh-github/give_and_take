@@ -110,6 +110,7 @@ export interface AbstractPuzzleEntity {
   zone: number;
   depth?: number;
   requires?: string[];
+  keepRequires?: string[];
   reqType?: RequirementType;
   reward?: string | null;
   rewardCount?: number;

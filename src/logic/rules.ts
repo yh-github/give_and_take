@@ -318,7 +318,7 @@ export function canFitInInventory(
  */
 export function evaluateEntityTrade(
   inventory: readonly string[],
-  entity: Pick<PuzzleEntity, 'id' | 'requires' | 'reqType' | 'reward' | 'rewardCount' | 'returnRequires'>,
+  entity: Pick<PuzzleEntity, 'id' | 'requires' | 'keepRequires' | 'reqType' | 'reward' | 'rewardCount' | 'returnRequires'>,
   selectedItemTypes: readonly string[] | null = null,
   state: TradeEvaluationState = {}
 ): TradeEvaluationResult {
@@ -429,6 +429,7 @@ export function evaluateEntityTrade(
   }
 
   const requires = entity.requires || [];
+  const keepSet = new Set(entity.keepRequires || []);
   let matched = false;
   let itemsToConsume: string[] = [];
 
@@ -442,7 +443,7 @@ export function evaluateEntityTrade(
       const result = consumeRequiredItems(inventory, requires);
       if (result) {
         matched = true;
-        itemsToConsume = result.consumed;
+        itemsToConsume = result.consumed.filter(id => !keepSet.has(id));
       }
     }
   } else {
@@ -451,7 +452,7 @@ export function evaluateEntityTrade(
       const isSelected = selectedItemTypes === null || selectedItemTypes.includes(req);
       if (isSelected && inventory.includes(req)) {
         matched = true;
-        itemsToConsume = [req];
+        itemsToConsume = keepSet.has(req) ? [] : [req];
         break;
       }
     }

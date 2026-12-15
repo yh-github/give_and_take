@@ -100,6 +100,7 @@ export interface TranslationDictionary {
   deeperCaveExit: string;
   descendDeeper: string;
   questComplete: string;
+  sailAwayTitle?: string;
   entities: Record<string, string>;
   items: Record<string, string>;
   levels: Record<string, string>;

@@ -332,6 +332,7 @@ const App = ({
 
     victoryActions = {
       headline: lastVictoryResult.raftJustBuilt ? dict.campaignRaftJustBuilt : null,
+      hideStars: activeCampaignNodeId === 'river_crossing',
       unlockBanner:
         lastVictoryResult.newlyUnlocked.length > 0
           ? dict.campaignUnlockedNew.replace('{names}', unlockedNames)

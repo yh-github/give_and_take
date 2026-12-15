@@ -23,6 +23,7 @@ import {
 } from '../constants.ts';
 import STRINGS from '../strings.ts';
 import LEVEL_REGISTRY from '../levels/index.ts';
+import type { RiverRaftBuildStage } from '../levels/river_crossing/components.tsx';
 import { generateLevelPuzzle } from '../logic/generator.ts';
 import { generateDeepCaveAsync } from '../levels/deep_cave/workerClient.ts';
 import {
@@ -473,7 +474,8 @@ export function GameInstance({
   const [ninjaSurrenderOffer, setNinjaSurrenderOffer] = useState<(NinjaSurrenderOfferState & { spotId: string }) | null>(null);
   const [ninjaWalkOffs, setNinjaWalkOffs] = useState<NinjaWalkOffState[]>([]);
   const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>('idle');
-  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle';
+  const [riverRaftCutsceneStage, setRiverRaftCutsceneStage] = useState<RiverRaftBuildStage>('idle');
+  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle';
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -1110,6 +1112,7 @@ export function GameInstance({
       setIsCampChestOpen(false);
       setWitchCameoPhase('idle');
       setHeroEnteredShip(false);
+      setRiverRaftCutsceneStage('idle');
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -1183,6 +1186,7 @@ export function GameInstance({
       setIsCampChestOpen(false);
       setWitchCameoPhase('idle');
       setHeroEnteredShip(false);
+      setRiverRaftCutsceneStage('idle');
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
@@ -1602,6 +1606,52 @@ export function GameInstance({
       setTempPlayerPos(null);
       triggerVictory();
     }, 5600);
+  }, [scheduleTimeout, triggerVictory]);
+
+  const triggerRiverRaftVictory = useCallback(() => {
+    setIsAnimatingLoot(true);
+    setRiverRaftCutsceneStage('building');
+    setCinematicZoom({
+      scale: 1.38,
+      worldX: 84,
+      worldY: 48,
+      durationMs: 1200
+    });
+
+    scheduleTimeout(() => {
+      setRiverRaftCutsceneStage('boarding');
+      setMoveDurationMs(650);
+      setTempPlayerPos({ x: 87, y: 50, zone: 2 });
+      setCinematicZoom({
+        scale: 1.32,
+        worldX: 89,
+        worldY: 66,
+        durationMs: 1100
+      });
+    }, 1350);
+
+    scheduleTimeout(() => {
+      setRiverRaftCutsceneStage('sailing');
+      setMoveDurationMs(1000);
+      setTempPlayerPos({ x: 91, y: 74, zone: 2 });
+      setCinematicZoom({
+        scale: 1.25,
+        worldX: 91,
+        worldY: 86,
+        durationMs: 1800
+      });
+    }, 2100);
+
+    scheduleTimeout(() => {
+      setMoveDurationMs(1000);
+      setTempPlayerPos({ x: 93, y: 96, zone: 2 });
+    }, 3100);
+
+    scheduleTimeout(() => {
+      setCinematicZoom(null);
+      setIsAnimatingLoot(false);
+      triggerVictory();
+    }, 4200);
   }, [scheduleTimeout, triggerVictory]);
 
   const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
@@ -2344,6 +2394,7 @@ export function GameInstance({
     setOutOfAirModal(null);
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
+    setRiverRaftCutsceneStage('idle');
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -2420,6 +2471,7 @@ export function GameInstance({
     setIsCampChestOpen(false);
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
+    setRiverRaftCutsceneStage('idle');
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
@@ -2483,6 +2535,7 @@ export function GameInstance({
     setAttachedEntityId(null);
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
+    setRiverRaftCutsceneStage('idle');
     setIsMagicAnimating(false);
     setHeroBubbleBursts([]);
     if (level.id === 'ninja_garden') {
@@ -2918,9 +2971,11 @@ export function GameInstance({
         const preRewardCount = preSeg ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
 
         const futureSteps = puzzle.solution.slice(stepIdx + 1);
+        const keepSetSim = new Set(entity.keepRequires || []);
+        const consumedItemsSim = neededItems.filter(id => !keepSetSim.has(id));
         const simulateNeedsChestVisit = (() => {
           if (missingFromChest) return true;
-          return !canFitInInventory(currentInv, neededItems, preReward ?? null, MAX_UNIQUE_ITEMS, preRewardCount).fits;
+          return !canFitInInventory(currentInv, consumedItemsSim, preReward ?? null, MAX_UNIQUE_ITEMS, preRewardCount).fits;
         })();
 
         if (simulateNeedsChestVisit) {
@@ -3106,12 +3161,14 @@ export function GameInstance({
       await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
       if (!demoRef.current) break;
 
+      const demoKeepSet = new Set(entity.keepRequires || []);
       if (step.reqType === 'AND') {
         (step.usedItems || []).forEach(req => {
+          if (demoKeepSet.has(req)) return;
           const idx = currentInv.indexOf(req);
           if (idx > -1) currentInv.splice(idx, 1);
         });
-      } else if (step.itemId) {
+      } else if (step.itemId && !demoKeepSet.has(step.itemId)) {
         const idx = currentInv.indexOf(step.itemId);
         if (idx > -1) currentInv.splice(idx, 1);
       }
@@ -3282,7 +3339,11 @@ export function GameInstance({
             setMassFlyingTreasures([]);
           }
         }
-        triggerVictory();
+        if (level.id === 'river_crossing') {
+          triggerRiverRaftVictory();
+        } else {
+          triggerVictory();
+        }
       } else if (level.mechanics.hasTransformation && !level.mechanics.startsTransformed && hasTreasureSim && !transformedSim && step.isReturnTrip) {
         currentPath.push({ x: level.campPos.x, y: level.campPos.y, depth: 3, zone: 1 });
         setPathHistory([...currentPath]);
@@ -5811,6 +5872,8 @@ export function GameInstance({
         if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
           if (level.id === 'ninja_garden' && isFinalPhaseHit) {
             triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
+          } else if (level.id === 'river_crossing') {
+            triggerRiverRaftVictory();
           } else if (level.id === 'underwater') {
             triggerUnderwaterGoalVictory();
           } else {
@@ -6752,6 +6815,7 @@ export function GameInstance({
               onPortalSectionRemove={handleRemovePortalSection}
               onPortalCloseInspect={handleClosePortalInspect}
               isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
+              riverRaftCutsceneStage={riverRaftCutsceneStage}
               showTrophy={showTrophy}
               onCellClick={(e) => {
                 if (!innerMapRef.current) return;

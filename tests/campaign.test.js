@@ -4,6 +4,7 @@ import { generateRiverCrossingPuzzle } from '../src/levels/river_crossing/genera
 import { RIVER_PRESETS } from '../src/levels/river_crossing/presets.ts';
 import { getRiverObstaclePolygons, getRiverObstacleSegments } from '../src/levels/river_crossing/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
+import { evaluateEntityTrade } from '../src/logic/rules.ts';
 import { solvePuzzle } from '../src/logic/solver.ts';
 import {
   CAMPAIGN_NODES,
@@ -157,11 +158,28 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
       expect(p1.goalEntityId).toBe('raft_dock');
       expect(p1.solution).toEqual(p2.solution);
 
-      const tree = p1.puzzleEntities.find(e => e.id === 'timber_tree');
-      expect(tree).toBeDefined();
-      expect(tree.requires).toEqual(['axe']);
-      expect(tree.reward).toBe('wood');
-      expect(tree.rewardCount).toBe(2);
+      const trees = p1.puzzleEntities.filter(e => e.id.startsWith('timber_tree_'));
+      expect(trees).toHaveLength(4);
+      for (const tree of trees) {
+        expect(tree.requires).toEqual(['axe']);
+        expect(tree.keepRequires).toEqual(['axe']);
+        expect(tree.reward).toBe('wood');
+        expect(tree.rewardCount).toBe(1);
+      }
+
+      const raftDock = p1.puzzleEntities.find(e => e.id === 'raft_dock');
+      expect(raftDock).toBeDefined();
+      expect(raftDock.requires).toEqual(['wood', 'wood', 'wood', 'wood', 'rope']);
+
+      const chopCheck = evaluateEntityTrade(['axe'], trees[0], ['axe']);
+      expect(chopCheck.canDefeat).toBe(true);
+      expect(chopCheck.itemsToConsume).toEqual([]);
+      expect(chopCheck.nextInventory).toEqual(['axe', 'wood']);
+
+      const raftCheck = evaluateEntityTrade(['wood', 'wood', 'wood', 'wood', 'rope'], raftDock, null);
+      expect(raftCheck.canDefeat).toBe(true);
+      expect(raftCheck.itemsToConsume).toHaveLength(5);
+      expect(raftCheck.nextInventory).toEqual([]);
 
       const differs = JSON.stringify(p1.puzzleEntities) !== JSON.stringify(pDiff.puzzleEntities);
       expect(differs).toBe(true);

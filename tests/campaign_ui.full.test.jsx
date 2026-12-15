@@ -91,7 +91,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     const selectAllInventoryItems = async () => {
       const slotButtons = Array.from(document.querySelectorAll('button[class*="rounded-[2.5cqw]"]'));
       for (const btn of slotButtons) {
-        if (btn.textContent.trim() !== '' && !btn.className.includes('bg-amber-400')) {
+        if (!btn.disabled && !btn.className.includes('bg-amber-400')) {
           await act(async () => {
             fireEvent.click(btn);
           });
@@ -113,25 +113,65 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     // Pass 1: South Bank forage + Troll gatekeeper
     const entityIds = Array.from(document.querySelectorAll('[data-testid^="entity-"]'))
       .map((el) => el.getAttribute('data-testid'))
-      .filter((id) => id && id !== 'entity-raft_dock' && id !== 'entity-timber_tree' && id !== 'entity-troll');
+      .filter((id) => id && id !== 'entity-raft_dock' && !id.startsWith('entity-timber_tree') && id !== 'entity-troll');
 
     for (const testId of entityIds.filter(id => id.startsWith('entity-forage_'))) {
       await clickEntity(testId);
     }
-    for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
-      await clickEntity(testId);
+    const riverFishEl = document.querySelector('.animate-fish-swim');
+    if (riverFishEl) {
+      await act(async () => {
+        fireEvent.click(riverFishEl);
+        vi.advanceTimersByTime(1500);
+      });
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
+        await clickEntity(testId);
+      }
     }
     await clickEntity('entity-troll');
 
-    // Pass 2: North Bank traders + Timber Pine -> Raft Dock
-    for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
-      await clickEntity(testId);
+    // Pass 2: North Bank traders + 4 Timber Pines (reusable Axe!) -> Raft Dock
+    for (let pass = 0; pass < 2; pass++) {
+      for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
+        await clickEntity(testId);
+      }
     }
-    await clickEntity('entity-timber_tree');
-    await clickEntity('entity-raft_dock');
+    const treeIds = Array.from(document.querySelectorAll('[data-testid^="entity-timber_tree"]'))
+      .map((el) => el.getAttribute('data-testid'))
+      .filter(Boolean);
+    expect(treeIds).toHaveLength(4);
 
-    // Victory celebration should announce Raft Built, World Map button, and Replay on Normal
-    expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
+    for (const treeId of treeIds) {
+      await clickEntity(treeId);
+    }
+    expect(document.querySelectorAll('[data-testid="chopped-timber-log"]')).toHaveLength(4);
+    expect(document.body.textContent).toContain('🪓');
+    expect(document.querySelector('[data-sprite-id="rope"]')).toBeTruthy();
+
+    // Complete Raft Dock -> triggers raft build animation -> hero boards & sails away -> Victory (no stars in Campaign mode)
+    await selectAllInventoryItems();
+    const raftEl = document.querySelector('[data-testid="entity-raft_dock"]');
+    expect(raftEl).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(raftEl);
+      vi.advanceTimersByTime(800);
+    });
+    expect(document.querySelector('[data-testid="river-raft-dock"]')?.getAttribute('data-raft-stage')).toBe('building');
+
+    await act(async () => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(document.querySelector('[data-testid="sailing-raft-vessel"]')).toBeTruthy();
+
+    await act(async () => {
+      vi.advanceTimersByTime(2200);
+    });
+
+    // Victory celebration should show Sail Away title (no spinning stars), Raft Built, World Map button, and Replay on Normal
+    expect(screen.getByText(STRINGS.en.sailAwayTitle)).toBeDefined();
+    expect(document.querySelectorAll('.animate-star-burst-infinite')).toHaveLength(0);
     expect(screen.getByText(STRINGS.en.campaignRaftJustBuilt)).toBeDefined();
     expect(screen.getByTestId('victory-primary-btn')).toBeDefined();
     expect(screen.getByTestId('victory-replay-btn').textContent).toContain(STRINGS.en.presets.normal);

@@ -109,12 +109,12 @@ export const BRIDGE_GATE_NODE: MapNode = {
   unlocksZones: [2]
 };
 
-export const NORTH_TREE_NODE: MapNode = {
-  x: 27,
-  y: 22,
-  zone: 2,
-  id: 'timber_tree'
-};
+export const NORTH_TREE_NODES: readonly MapNode[] = [
+  { x: 24, y: 23, zone: 2, id: 'timber_tree_0' },
+  { x: 37, y: 17, zone: 2, id: 'timber_tree_1' },
+  { x: 62, y: 17, zone: 2, id: 'timber_tree_2' },
+  { x: 87, y: 27, zone: 2, id: 'timber_tree_3' }
+];
 
 export const NORTH_TRADER_NODES: readonly MapNode[] = [
   { x: 25, y: 38, zone: 2 },
@@ -144,11 +144,10 @@ export const sceneryNodes: SceneryNode[] = [
   { x: 9, y: 72, e: '🏡', s: 'text-3xl' },
   { x: 70, y: 88, e: '🌻', s: 'text-2xl' },
   { x: 8, y: 92, e: '🌾', s: 'text-2xl' },
-  { x: 20, y: 17, e: '🌲', s: 'text-3xl' },
-  { x: 37, y: 15, e: '🌲', s: 'text-4xl' },
-  { x: 63, y: 15, e: '🌲', s: 'text-3xl' },
-  { x: 88, y: 19, e: '🌲', s: 'text-4xl' },
-  { x: 91, y: 32, e: '🪨', s: 'text-2xl' }
+  { x: 18, y: 14, e: '🌲', s: 'text-3xl' },
+  { x: 48, y: 14, e: '🌲', s: 'text-3xl' },
+  { x: 78, y: 14, e: '🌲', s: 'text-3xl' },
+  { x: 92, y: 34, e: '🪨', s: 'text-2xl' }
 ];
 
 // === Solid River, Mountain Cliff & Sea Estuary Geometry ===

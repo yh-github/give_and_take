@@ -749,7 +749,9 @@ export function solvePuzzle(
 
         const consumedResult = consumeRequiredItems(curr.inv, entity.requires || []);
         const hasAll = consumedResult !== null;
-        const tempInv = consumedResult ? consumedResult.remaining : [...curr.inv];
+        const keepSet = new Set(entity.keepRequires || []);
+        const keptBack = consumedResult ? consumedResult.consumed.filter(id => keepSet.has(id)) : [];
+        const tempInv = consumedResult ? [...consumedResult.remaining, ...keptBack] : [...curr.inv];
 
         if (hasAll) {
           const nextInv = [...tempInv];
@@ -822,11 +824,14 @@ export function solvePuzzle(
         }
 
         const uniqueInv = Array.from(new Set(curr.inv));
+        const keepSet = new Set(entity.keepRequires || []);
         for (let i = 0; i < uniqueInv.length; i++) {
           const itemId = uniqueInv[i];
           if ((entity.requires || []).includes(itemId)) {
             const newInv = [...curr.inv];
-            newInv.splice(newInv.indexOf(itemId), 1);
+            if (!keepSet.has(itemId)) {
+              newInv.splice(newInv.indexOf(itemId), 1);
+            }
             let nextTransformed = curr.transformed;
             let nextUnlocked = curr.unlockedMerman;
             let nextHasTreasure = curr.hasTreasure;
