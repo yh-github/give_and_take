@@ -2389,14 +2389,19 @@ export function GameInstance({
   useEffect(() => {
     if (!puzzle || isDemonstrating || isAnimatingLoot) return;
     const currentPos = pathHistory[pathHistory.length - 1];
+    const screensY = level.mechanics.useIsotropicCoords ? 1 : (level.mechanics.screens || 1);
+    const screensX = level.mechanics.useIsotropicCoords ? 1 : (level.mechanics.screensX || 1);
     const diggersToBury = puzzle.puzzleEntities.filter(ent => {
       if (isClamEntity(ent)) return false;
       const isDigger = level.specialEntityTemplate && ent.id?.startsWith(level.specialEntityTemplate) && !ent.isGoal;
       const isVisibleToPlayer = level.mechanics.darknessType !== 'radial' || (visibleEntitiesSet && visibleEntitiesSet.has(ent.id));
+      const isNearOnScreen = level.mechanics.darknessType === 'radial'
+        ? true
+        : (!currentPos || (Math.abs(currentPos.y - ent.y) * screensY <= 45 && Math.hypot((currentPos.x - ent.x) * screensX, (currentPos.y - ent.y) * screensY) <= 62));
       const isZoneAccessible = level.mechanics.hasTransformation
         ? (ent.zone <= 2 || (isTransformed && currentPos && currentPos.y >= 70))
         : unlockedZones.includes(ent.zone);
-      return isDigger && isVisibleToPlayer && isZoneAccessible && pathHistory.length > 1 && !buriedEntities.includes(ent.id) && !animatingEntities.includes(ent.id) && !defeated.includes(ent.id);
+      return isDigger && isVisibleToPlayer && isNearOnScreen && isZoneAccessible && pathHistory.length > 1 && !buriedEntities.includes(ent.id) && !animatingEntities.includes(ent.id) && !defeated.includes(ent.id);
     });
 
     diggersToBury.forEach(ent => {
@@ -4974,6 +4979,14 @@ export function GameInstance({
           }
           return;
         }
+        if (level.id === 'river_crossing' && !unlockedZones.includes(2) && targetZone === 2) {
+          const trollEnt = puzzle.puzzleEntities.find(e => e.id === 'troll');
+          if (trollEnt) {
+            setSelectedEntityId('troll');
+            setAlertEntityId('troll');
+            scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+          }
+        }
         if (level.mechanics.hasWalls || level.mechanics.isCaveType) {
           showClickIndicator(targetX, targetY, false);
         }
@@ -5394,7 +5407,12 @@ export function GameInstance({
         }
       } else {
         setSelectedRockSegment(null);
+        const wasAlreadySelected = selectedEntityId === entity.id;
         setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
+        if (entity.isGatekeeper && !defeated.includes(entity.id) && wasAlreadySelected) {
+          setAlertEntityId(entity.id);
+          scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+        }
       }
       return;
     }

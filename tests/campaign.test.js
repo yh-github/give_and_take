@@ -215,6 +215,17 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
         if (ent.reward) {
           expect(ent.requires).not.toContain(ent.reward);
         }
+        // Lantern & Pickaxe must never appear randomly in River Crossing; Rope & Axe only on their dedicated slots
+        expect(ent.reward).not.toBe('lantern');
+        expect(ent.reward).not.toBe('pickaxe');
+        expect(ent.requires || []).not.toContain('lantern');
+        expect(ent.requires || []).not.toContain('pickaxe');
+        if (ent.id !== 'raft_dock') {
+          expect(ent.requires || []).not.toContain('rope');
+        }
+        if (!ent.id.startsWith('timber_tree_')) {
+          expect(ent.requires || []).not.toContain('axe');
+        }
       }
     }
   });

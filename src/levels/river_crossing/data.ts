@@ -24,7 +24,6 @@ export const items: ItemDefinition[] = [
   { id: 'bone', name: 'Bone', emoji: '🦴' },
   // Travel Gear, Woods & Rare Curios
   { id: 'rope', name: 'Rope', emoji: '🪢' },
-  { id: 'lantern', name: 'Lantern', emoji: '🏮' },
   { id: 'gold', name: 'Gold', emoji: '🪙' },
   { id: 'map', name: 'Map', emoji: '🗺️' },
   { id: 'flute', name: 'Flute', emoji: '🪈' },
@@ -60,10 +59,10 @@ export const NORTH_RARE_TRADER_IDS = [
 export const entities: EntityTemplate[] = [
   // South Bank — Village Folk & Hound
   { id: 'baker', name: 'Baker', emoji: '👨‍🍳', allowedReqs: ['apple', 'honey', 'egg', 'flower', 'gold', 'cheese'] },
-  { id: 'farmer', name: 'Farmer', emoji: '👩‍🌾', allowedReqs: ['flower', 'apple', 'bread', 'rope', 'gold', 'egg'] },
-  { id: 'fisherman', name: 'Pier Fisherman', emoji: '🎣', allowedReqs: ['bread', 'cheese', 'rope', 'gold', 'apple', 'fish'] },
+  { id: 'farmer', name: 'Farmer', emoji: '👩‍🌾', allowedReqs: ['flower', 'apple', 'bread', 'gold', 'egg'] },
+  { id: 'fisherman', name: 'Pier Fisherman', emoji: '🎣', allowedReqs: ['bread', 'cheese', 'gold', 'apple', 'fish'] },
   { id: 'weaver', name: 'Village Weaver', emoji: '🧵', allowedReqs: ['flower', 'honey', 'egg', 'apple', 'gold', 'flute'] },
-  { id: 'carpenter', name: 'Village Carpenter', emoji: '🧑‍🔧', allowedReqs: ['gold', 'wood', 'rope', 'bread', 'cheese', 'lantern'] },
+  { id: 'carpenter', name: 'Village Carpenter', emoji: '🧑‍🔧', allowedReqs: ['gold', 'wood', 'bread', 'cheese', 'map'] },
   { id: 'merchant', name: 'Peddler', emoji: '🧳', allowedReqs: ['honey', 'cheese', 'fish', 'flower', 'map', 'gold', 'flute'] },
   { id: 'dog', name: 'Hound', emoji: '🐕', allowedReqs: ['bone', 'fish', 'bread', 'cheese', 'egg'] },
 
@@ -71,13 +70,13 @@ export const entities: EntityTemplate[] = [
   { id: 'troll', name: 'Bridge Troll', emoji: '🧌', allowedReqs: ['bread', 'fish', 'cheese', 'honey', 'gold', 'bone', 'flute'] },
 
   // North Bank — Wild Woods & Rare Folklore
-  { id: 'woodcutter', name: 'Woodcutter', emoji: '🧔', allowedReqs: ['bread', 'apple', 'cheese', 'fish', 'honey', 'rope'] },
-  { id: 'nomad', name: 'Nomad', emoji: '👳‍♂️', allowedReqs: ['map', 'lantern', 'flute', 'gold', 'cheese', 'honey', 'bread'] },
+  { id: 'woodcutter', name: 'Woodcutter', emoji: '🧔', allowedReqs: ['bread', 'apple', 'cheese', 'fish', 'honey'] },
+  { id: 'nomad', name: 'Nomad', emoji: '👳‍♂️', allowedReqs: ['map', 'flute', 'gold', 'cheese', 'honey', 'bread'] },
   { id: 'bear', name: 'Bear', emoji: '🐻', allowedReqs: ['fish', 'honey', 'apple', 'cheese', 'egg'] },
-  { id: 'miner', name: 'Dwarf Prospector', emoji: '👷', allowedReqs: ['lantern', 'rope', 'bread', 'map', 'gold', 'cheese'] },
+  { id: 'miner', name: 'Dwarf Prospector', emoji: '👷', allowedReqs: ['bread', 'map', 'gold', 'cheese', 'honey'] },
   { id: 'fairy', name: 'Forest Fairy', emoji: '🧚‍♀️', allowedReqs: ['flower', 'honey', 'flute', 'apple'] },
   { id: 'knight', name: 'Wandering Knight', emoji: '🤺', allowedReqs: ['bread', 'cheese', 'gold', 'map', 'apple'] },
-  { id: 'wizard', name: 'Hermit Wizard', emoji: '🧙‍♂️', allowedReqs: ['lantern', 'map', 'flute', 'honey', 'flower'] },
+  { id: 'wizard', name: 'Hermit Wizard', emoji: '🧙‍♂️', allowedReqs: ['map', 'flute', 'honey', 'flower', 'gold'] },
 
   // North Bank — Timber Chop & Downstream Raft Goal
   { id: 'timber_tree', name: 'Timber Pine', emoji: '🌲', allowedReqs: ['axe'] },

@@ -131,7 +131,9 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
         await clickEntity(testId);
       }
     }
+    expect(document.querySelector('[data-testid="troll-toll-barrier"]')).toBeTruthy();
     await clickEntity('entity-troll');
+    expect(document.querySelector('[data-testid="troll-toll-barrier"]')).toBeNull();
 
     // Pass 2: North Bank traders + 4 Timber Pines (reusable Axe!) -> Raft Dock
     for (let pass = 0; pass < 2; pass++) {

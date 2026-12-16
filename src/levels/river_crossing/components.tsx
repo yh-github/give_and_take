@@ -1,8 +1,18 @@
 import React from 'react';
 
-export const BridgeSVG = () => (
+export const BridgeSVG = ({
+  isBlocking = true,
+  isAlerting = false
+}: {
+  isBlocking?: boolean;
+  isAlerting?: boolean;
+} = {}) => (
   <svg
-    className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[16cqw] h-[28cqw] min-w-24 min-h-36 -z-10 drop-shadow-lg"
+    data-testid="river-bridge-prop"
+    data-blocking={isBlocking ? 'true' : 'false'}
+    className={`absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[16cqw] h-[28cqw] min-w-24 min-h-36 -z-10 drop-shadow-lg ${
+      isAlerting ? 'animate-troll-mad' : ''
+    }`}
     viewBox="0 0 80 120"
     aria-hidden="true"
   >
@@ -33,6 +43,22 @@ export const BridgeSVG = () => (
     <circle cx="66.5" cy="12" r="5" fill="#78716c" stroke="#292524" strokeWidth="1.5" />
     <circle cx="13.5" cy="108" r="5" fill="#78716c" stroke="#292524" strokeWidth="1.5" />
     <circle cx="66.5" cy="108" r="5" fill="#78716c" stroke="#292524" strokeWidth="1.5" />
+
+    {/* Visual Toll Barrier Boom when the Bridge Troll is blocking passage */}
+    {isBlocking && (
+      <g data-testid="troll-toll-barrier">
+        <rect x="7" y="80" width="66" height="8" rx="3" fill="#dc2626" stroke="#450a0a" strokeWidth="1.8" />
+        {[12, 26, 40, 54, 64].map((sx) => (
+          <polygon
+            key={sx}
+            points={`${sx},81 ${sx + 6},81 ${sx + 3},87 ${sx - 3},87`}
+            fill="#fef2f2"
+          />
+        ))}
+        <circle cx="40" cy="84" r="8" fill="#991b1b" stroke="#fecaca" strokeWidth="1.6" />
+        <text x="40" y="88" textAnchor="middle" fontSize="10">🚫</text>
+      </g>
+    )}
   </svg>
 );
 
@@ -71,14 +97,16 @@ export const RiverBackground = () => (
       </linearGradient>
     </defs>
 
-    {/* Base Biome Zones: North Woods (top 0..108) -> Uphill Slope & Market & Wild Fields (108..350) */}
+    {/* Base Biome Zones: North Woods (0..112) -> Hill Path (112..196) -> Village Market (196..272) -> Wild Fields (272..350) */}
     <rect x="0" y="0" width="100" height="112" fill="url(#rc-north-woods)" />
-    <rect x="0" y="112" width="100" height="238" fill="url(#rc-hill-slope)" />
+    <rect x="0" y="112" width="100" height="84" fill="#3f6212" />
+    <rect x="0" y="196" width="100" height="76" fill="#65a30d" />
+    <rect x="0" y="272" width="100" height="78" fill="#84cc16" />
 
-    {/* Hillside Terraces & Contour Ridges conveying uphill climb */}
-    <path d="M 0 138 Q 28 128 56 135 T 100 130 L 100 144 Q 68 148 44 143 T 0 148 Z" fill="#3f6212" opacity="0.45" />
-    <path d="M 0 184 Q 32 174 62 182 T 100 176 L 100 194 Q 64 198 34 192 T 0 198 Z" fill="#4d7c0f" opacity="0.42" />
-    <path d="M 0 268 Q 30 258 64 266 T 100 262 L 100 278 Q 62 282 30 276 T 0 280 Z" fill="#65a30d" opacity="0.48" />
+    {/* Distinct Stone Retaining Steps & Hillside Cliff Ridges Separating Each Tier */}
+    <path d="M 0 194 Q 30 186 58 192 T 86 190 L 86 200 Q 58 202 30 198 T 0 202 Z" fill="#57534e" opacity="0.72" />
+    <path d="M 0 270 Q 32 263 64 269 T 88 267 L 88 276 Q 60 278 30 274 T 0 277 Z" fill="#78716c" opacity="0.68" />
+    <path d="M 0 138 Q 28 128 56 135 T 86 131 L 86 144 Q 68 148 44 143 T 0 148 Z" fill="#365314" opacity="0.55" />
 
     {/* Snow-Capped Mountain Ridge at Top (Origin of the River) */}
     <rect x="0" y="0" width="100" height="30" fill="url(#rc-sky-mountain)" />

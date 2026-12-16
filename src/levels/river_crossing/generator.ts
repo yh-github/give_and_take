@@ -35,9 +35,10 @@ const VILLAGE_GOODS = [
   'bone',
   'gold',
   'map',
-  'flute',
-  'lantern'
+  'flute'
 ] as const;
+
+const RESERVED_RIVER_TOOLS = new Set<string>(['lantern', 'rope', 'axe', 'pickaxe', 'wood']);
 
 function getTemplate(level: LevelDefinition, id: string): EntityTemplate {
   return level.entities.find(e => e.id === id) || level.entities[0];
@@ -71,7 +72,7 @@ function pickNextGroundedItem(
   forTemplate: EntityTemplate | null,
   excludeItem?: string
 ): string {
-  const preferred = forTemplate?.allowedReqs || pool;
+  const preferred = (forTemplate?.allowedReqs || pool).filter(id => !RESERVED_RIVER_TOOLS.has(id));
   const freshPreferred = pool.find(
     id => !usedItems.has(id) && id !== excludeItem && preferred.includes(id)
   );
@@ -365,7 +366,7 @@ function buildRiverAttempt(
     goodsPool.filter(id => !essentialRewards.has(id)),
     rng
   );
-  const rawDecoyInputs = [...VILLAGE_GOODS, ...SOUTH_FORAGE_ITEM_IDS, 'fish', 'wood'];
+  const rawDecoyInputs = [...VILLAGE_GOODS, ...SOUTH_FORAGE_ITEM_IDS, 'fish'];
   const isBeginner = safeSteps <= 8;
   const decoyInputPool = shuffle(
     isBeginner ? rawDecoyInputs.filter(id => !essentialInputs.has(id)) : rawDecoyInputs,
@@ -387,9 +388,9 @@ function buildRiverAttempt(
       safeDecoyRewardPool[decoyCursor % Math.max(1, safeDecoyRewardPool.length)] ||
       goodsPool[decoyCursor % goodsPool.length];
     decoyCursor++;
-    const safeAllowed = isBeginner
-      ? (tpl.allowedReqs || []).filter(r => !essentialInputs.has(r))
-      : (tpl.allowedReqs || decoyInputPool);
+    const safeAllowed = (tpl.allowedReqs || decoyInputPool).filter(
+      r => !RESERVED_RIVER_TOOLS.has(r) && (!isBeginner || !essentialInputs.has(r))
+    );
     const req = pickValidReplacementReq(reward, safeAllowed, decoyInputPool, decoyCursor);
     return {
       id: `${tpl.id}_dec_${suffix}`,

@@ -531,7 +531,9 @@ export const GameEntity = memo(function GameEntity({
         )}
 
         <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} ${inInkFog ? 'opacity-20 blur-[2px]' : ''}`}>
-          {ent.isGatekeeper && !isRock && !isChasm && !isCurrent && GatekeeperProp && <GatekeeperProp />}
+          {ent.isGatekeeper && !isRock && !isChasm && !isCurrent && GatekeeperProp && (
+            <GatekeeperProp isBlocking={!isDefeated} isAlerting={isAlerting} />
+          )}
 
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated && ent.id !== 'marooned_spirit') 
@@ -663,7 +665,7 @@ export const GameEntity = memo(function GameEntity({
               ) : isCurrent && !isDefeated ? (
                 <div className={`text-[12cqw] animate-spin-slow ${isAlerting ? 'animate-troll-mad text-red-500' : 'text-cyan-400'}`}>🌀</div>
               ) : (
-                <div className={`${ent.filterClass || ''} ${isFlipped ? 'scale-x-[-1]' : ''} ${isAnimating ? 'animate-dog-dig' : ''}`}>
+                <div className={`${ent.filterClass || ''} ${isFlipped ? 'scale-x-[-1]' : ''} ${isAnimating ? 'animate-dog-dig' : ''} ${isAlerting && !ent.isPreset ? 'animate-troll-mad' : ''}`}>
                   {isAlerting && !ent.isPreset && !isSearchableContainer ? (
                     alertReason === 'inventory_full' ? '🎒' :
                     (ent.id.startsWith('mermaid') ? '🥺' : '😡')
@@ -1006,8 +1008,11 @@ export const GameEntity = memo(function GameEntity({
           </div>
         </div>
         {ent.isGatekeeper && isAlerting && alertReason !== 'squeeze' && (
-          <div className="absolute -bottom-5 bg-red-700 text-white text-xs font-bold px-2 py-0.5 rounded border border-red-900 shadow-md scale-110 z-30">
-            {dict.blocked}
+          <div
+            data-testid="gatekeeper-blocked-badge"
+            className="absolute -bottom-5 bg-red-700 text-white text-sm font-black px-2 py-0.5 rounded-full border-2 border-red-200 shadow-md scale-110 z-30"
+          >
+            🚫
           </div>
         )}
         {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && level.id !== 'waterfall_cove' && !isAquaticLevel && level.id !== 'ninja_garden' && (
