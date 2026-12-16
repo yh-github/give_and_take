@@ -469,7 +469,8 @@ describe('GUI Component & Integration Tests', () => {
     const rewardOffset = within(entityRoot).getByTestId('guarded-reward-offset');
     expect(rewardCenter.className).toContain('-translate-x-1/2');
     expect(rewardCenter.className).toContain('-translate-y-1/2');
-    expect(rewardCenter.className).toContain('z-20');
+    expect(rewardCenter.className).toContain('z-0');
+    expect(entityRoot.querySelector('.relative.z-10')).toBeTruthy();
     expect(rewardOffset.className).toContain('translate-x-[7.2cqw]');
     expect(rewardOffset.className).not.toContain('-translate-x-1/2');
     expect(rewardOffset.className).not.toContain('-translate-y-1/2');
@@ -525,7 +526,7 @@ describe('GUI Component & Integration Tests', () => {
     const rewardCenter = within(entityRoot).getByTestId('guarded-reward-center');
     const rewardOffsetIdle = within(entityRoot).getByTestId('guarded-reward-offset');
     expect(rewardCenter.className).toContain('-translate-x-1/2');
-    expect(rewardCenter.className).toContain('z-20');
+    expect(rewardCenter.className).toContain('z-0');
     expect(rewardOffsetIdle.className).toContain('-translate-x-[5.8cqw]');
     expect(rewardOffsetIdle.className).toContain('translate-y-[0.5cqw]');
 
@@ -816,5 +817,48 @@ describe('GUI Component & Integration Tests', () => {
     attachPwaRegistration(regWithWaiting, '/sw.js');
     expect(postMessageMock).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     expect(getPwaUpdateState().status).toBe('updating');
+  });
+
+  it('River Crossing timber trees do not render a floating guarded log item', () => {
+    const riverLevel = LEVEL_REGISTRY.river_crossing;
+    const timberTree = {
+      id: 'timber_tree_0',
+      name: 'Timber Pine',
+      emoji: '🌲',
+      requires: ['axe'],
+      keepRequires: ['axe'],
+      reqType: 'AND',
+      reward: 'wood',
+      rewardCount: 1,
+      zone: 2,
+      x: 24,
+      y: 23
+    };
+    render(
+      <GameEntity
+        ent={timberTree}
+        puzzle={{ startItems: [], goalEntityId: 'raft_dock', puzzleEntities: [timberTree] }}
+        level={riverLevel}
+        defeated={[]}
+        alertEntityId={null}
+        alertReason={null}
+        selectedEntityId={null}
+        animatingEntities={[]}
+        buriedEntities={[]}
+        inkFogEntities={new Set()}
+        unlockedZones={[1, 2]}
+        visibleEntitiesSet={null}
+        wallSegments={[]}
+        displayPlayerPos={{ x: 24, y: 26 }}
+        breakingRockIds={[]}
+        getCustomEntityMovement={() => null}
+        handleInteract={() => {}}
+        dict={STRINGS.en}
+      />
+    );
+
+    const entityRoot = screen.getByTestId('entity-timber_tree_0');
+    expect(within(entityRoot).queryByTestId('guarded-reward-center')).toBeNull();
+    expect(within(entityRoot).getByTestId('standing-timber-tree')).toBeTruthy();
   });
 });

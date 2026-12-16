@@ -24,6 +24,16 @@ describe('Waterfall Rapids & Plunge Cove Suite', () => {
     render(<WaterfallRapidsMiniGame dict={STRINGS.en} onComplete={onComplete} />);
 
     expect(screen.getByTestId('waterfall-rapids-minigame')).toBeDefined();
+    // Wordless UI: no instructional paragraph or "Clean Run" text
+    expect(screen.queryByText(/Steer with/i)).toBeNull();
+    expect(screen.queryByText(/Clean Run/i)).toBeNull();
+
+    const getHeroRaftY = () => {
+      const tf = screen.getByTestId('rapids-hero-raft').getAttribute('transform') || '';
+      const m = tf.match(/translate\([^,]+,\s*([0-9.]+)\)/);
+      return m ? Number(m[1]) : NaN;
+    };
+    const startY = getHeroRaftY();
 
     // Object 2 (driftwood) is lane 0 at yAtStart=38% (~3230ms); steer left early to lane 0
     await act(async () => {
@@ -32,6 +42,8 @@ describe('Waterfall Rapids & Plunge Cove Suite', () => {
     await act(async () => {
       vi.advanceTimersByTime(3800);
     });
+    const midY = getHeroRaftY();
+    expect(midY).toBeGreaterThan(startY);
 
     // Object 5 (rope) is lane 2 at yAtStart=76% (~6460ms); steer right twice from lane 0 -> lane 2
     await act(async () => {
@@ -41,6 +53,8 @@ describe('Waterfall Rapids & Plunge Cove Suite', () => {
     await act(async () => {
       vi.advanceTimersByTime(3600);
     });
+    const lateY = getHeroRaftY();
+    expect(lateY).toBeGreaterThan(midY);
 
     // Finish rapids -> enter plunge splash -> complete callback fires
     await act(async () => {

@@ -539,7 +539,7 @@ export const GameEntity = memo(function GameEntity({
                 : ''
           }`}>
 
-            {(!isAquaticLevel || isCrab || (level.id === 'shipwreck_v2' && ent.id.startsWith('octopus'))) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && (
+            {(!isAquaticLevel || isCrab || (level.id === 'shipwreck_v2' && ent.id.startsWith('octopus'))) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && !ent.id.startsWith('timber_tree') && (
               isClam ? (
                 (!isDefeated && rewardItem && isBuried && isSelected) ? (
                   <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-[7cqw] drop-shadow-md pointer-events-none z-20 animate-bounce">❓</div>
@@ -552,7 +552,7 @@ export const GameEntity = memo(function GameEntity({
               ) : (!isDefeated && rewardItem && !isBuried) ? (
                 <div
                   data-testid="guarded-reward-center"
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-20"
+                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-0"
                 >
                   <div
                     data-testid="guarded-reward-offset"
@@ -574,7 +574,7 @@ export const GameEntity = memo(function GameEntity({
                           {rewardCount > 1 && (
                             <span
                               data-testid="reward-count-badge"
-                              className="absolute -bottom-1 -right-3 bg-amber-500 text-stone-950 border border-stone-900 rounded-full px-1.5 py-0 text-[10px] sm:text-xs font-black leading-tight shadow"
+                              className={`absolute -bottom-1 ${rewardSide === 'left' ? '-left-3' : '-right-3'} bg-amber-500 text-stone-950 border border-stone-900 rounded-full px-1.5 py-0 text-[10px] sm:text-xs font-black leading-tight shadow`}
                             >
                               x{rewardCount}
                             </span>

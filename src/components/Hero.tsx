@@ -56,7 +56,7 @@ export const Hero = memo(function Hero({
 
   return (
     <div 
-      data-testid={isDrowning ? 'drowned-hero' : undefined}
+      data-testid={isDrowning ? 'drowned-hero' : 'hero-sprite'}
       className={`absolute transform transition-[left,top,transform,opacity] ${playerTransition} pointer-events-none flex items-center justify-center ${playerScale} ${playerFilter}`} 
       style={{ 
         left: `${playerVisualXPct ?? playerVisualX}%`, 

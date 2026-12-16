@@ -134,6 +134,8 @@ export function WaterfallRapidsMiniGame({
     });
   };
 
+  const heroY = phase === 'plunge' ? 348 : 34 + (progress / 100) * 282;
+
   return (
     <div
       data-testid="waterfall-rapids-minigame"
@@ -141,24 +143,22 @@ export function WaterfallRapidsMiniGame({
     >
       <div className="w-full max-w-md bg-stone-900/95 border-2 border-cyan-500/70 rounded-3xl shadow-2xl p-3 sm:p-4 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base sm:text-xl font-black text-cyan-200 tracking-wide">
-            {dict.waterfallRapidsTitle || '🌊 Waterfall Rapids'}
-          </h2>
+          <div className="flex items-center gap-1.5 text-lg" aria-hidden="true">
+            <span>⛵</span>
+            <span>🌊</span>
+          </div>
           <button
             type="button"
             data-testid="rapids-skip-btn"
+            aria-label={dict.waterfallSkipToCove || 'Skip'}
             onClick={handleSkip}
-            className="px-3 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs font-sans font-bold text-amber-200 cursor-pointer"
+            className="px-3 py-1 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-sm font-bold text-amber-200 cursor-pointer"
           >
-            {dict.waterfallSkipToCove || 'Skip to Cove ⏩'}
+            ⏩
           </button>
         </div>
 
-        <p className="text-xs font-sans text-cyan-100/80 leading-snug">
-          {dict.waterfallRapidsHint || 'Steer with ◀ ▶ or tap left/right — dodge boulders and snag floating flotsam before the drop!'}
-        </p>
-
-        {/* Live Rushing River Viewport */}
+        {/* Live Rushing River Viewport (Top -> Bottom Downstream) */}
         <div
           className={`relative w-full aspect-[320/360] rounded-2xl overflow-hidden border-2 border-cyan-700/80 bg-[#083344] ${
             shakeTick > 0 ? 'animate-troll-mad' : ''
@@ -178,7 +178,7 @@ export function WaterfallRapidsMiniGame({
             <rect width="320" height="360" fill="#334155" />
             <rect x="26" y="0" width="268" height="360" fill="url(#rapids-water)" />
 
-            {/* Moving Foam Streaks */}
+            {/* Moving Foam Streaks Flowing Top -> Bottom */}
             {[64, 128, 192, 256].map((fx, i) => (
               <line
                 key={fx}
@@ -195,20 +195,16 @@ export function WaterfallRapidsMiniGame({
               />
             ))}
 
-            {/* Approaching Waterfall Horizon Rim in final 20% */}
-            {progress >= 72 && (
-              <g>
-                <rect x="26" y="318" width="268" height="42" fill="#e0f2fe" opacity="0.72" />
-                <line x1="26" y1="318" x2="294" y2="318" stroke="#f8fafc" strokeWidth="6" strokeDasharray="14 10" />
-              </g>
-            )}
+            {/* Waterfall Horizon Rim at Bottom */}
+            <g>
+              <rect x="26" y="318" width="268" height="42" fill="#e0f2fe" opacity="0.72" />
+              <line x1="26" y1="318" x2="294" y2="318" stroke="#f8fafc" strokeWidth="6" strokeDasharray="14 10" />
+            </g>
 
-            {/* Incoming Boulders & Flotsam */}
+            {/* Downstream Boulders & Flotsam */}
             {COURSE_OBJECTS.map((obj) => {
               if (hitIds.has(obj.id)) return null;
-              const relDelta = obj.yAtStart - progress;
-              if (relDelta < -12 || relDelta > 34) return null;
-              const screenY = 265 - relDelta * 8.2;
+              const screenY = 34 + (obj.yAtStart / 100) * 282;
               const cx = LANE_X[obj.lane];
               return (
                 <g key={obj.id} transform={`translate(${cx}, ${screenY})`}>
@@ -229,16 +225,17 @@ export function WaterfallRapidsMiniGame({
               );
             })}
 
-            {/* Hero on Raft */}
+            {/* Hero on Raft Traveling Top -> Bottom */}
             <g
-              transform={`translate(${LANE_X[lane]}, ${phase === 'plunge' ? 328 : 265})`}
-              style={{ transition: 'transform 160ms ease-out' }}
+              data-testid="rapids-hero-raft"
+              transform={`translate(${LANE_X[lane]}, ${heroY})`}
+              style={{ transition: 'transform 140ms ease-out' }}
             >
-              <ellipse cx="0" cy="14" rx="28" ry="10" fill="#bae6fd" opacity="0.55" />
-              <rect x="-24" y="-8" width="48" height="32" rx="6" fill="#92400e" stroke="#451a03" strokeWidth="2.5" />
-              <line x1="-12" y1="-8" x2="-12" y2="24" stroke="#fcd34d" strokeWidth="2.5" />
-              <line x1="12" y1="-8" x2="12" y2="24" stroke="#fcd34d" strokeWidth="2.5" />
-              <text x="0" y="13" textAnchor="middle" fontSize="24">🤠</text>
+              <ellipse cx="0" cy="-12" rx="24" ry="8" fill="#bae6fd" opacity="0.5" />
+              <rect x="-24" y="-12" width="48" height="32" rx="6" fill="#92400e" stroke="#451a03" strokeWidth="2.5" />
+              <line x1="-12" y1="-12" x2="-12" y2="20" stroke="#fcd34d" strokeWidth="2.5" />
+              <line x1="12" y1="-12" x2="12" y2="20" stroke="#fcd34d" strokeWidth="2.5" />
+              <text x="0" y="9" textAnchor="middle" fontSize="24">🤠</text>
             </g>
           </svg>
 
@@ -273,17 +270,16 @@ export function WaterfallRapidsMiniGame({
               data-testid="rapids-plunge-phase"
               className="absolute inset-0 bg-cyan-950/75 backdrop-blur-[2px] flex flex-col items-center justify-center text-center p-4"
             >
-              <div className="text-5xl animate-bounce">💦</div>
-              <div className="mt-2 text-lg font-black text-white">🌊 OVER THE FALLS! 🌊</div>
+              <div className="text-6xl animate-bounce">💦</div>
             </div>
           )}
         </div>
 
-        {/* Bottom Progress & Bonus Loot HUD */}
-        <div className="flex items-center justify-between gap-2 text-xs font-sans">
+        {/* Bottom Icon-Only Progress & Bonus Loot HUD */}
+        <div className="flex items-center justify-between gap-2 text-sm">
           <div className="flex items-center gap-1.5 text-amber-200 font-bold">
             <span>{caughtBonusItems.length > 0 ? caughtBonusItems.map((i) => (i === 'driftwood' ? '🪵' : '🪢')).join(' ') : '⛵'}</span>
-            <span>{bumpCount > 0 ? `💥 ${bumpCount}` : '✓ Clean Run'}</span>
+            {bumpCount > 0 && <span>{Array.from({ length: Math.min(3, bumpCount) }, () => '💥').join('')}</span>}
           </div>
           <div className="flex-1 h-2 rounded-full bg-stone-800 overflow-hidden border border-stone-700">
             <div
@@ -291,7 +287,7 @@ export function WaterfallRapidsMiniGame({
               style={{ width: `${Math.round(progress)}%` }}
             />
           </div>
-          <span className="text-cyan-200 font-mono font-bold">{Math.round(progress)}%</span>
+          <span aria-hidden="true">🌊</span>
         </div>
       </div>
     </div>

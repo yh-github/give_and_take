@@ -1163,14 +1163,14 @@ export function WorldViewport({
 
       {level.id === 'river_crossing' && riverRaftCutsceneStage === 'sailing' && (
         <div
-          className="absolute pointer-events-none"
+          data-testid="sailing-raft-wrapper"
+          className={`absolute pointer-events-none transition-[left,top,transform,opacity] ${playerTransition}`}
           style={{
             left: `${toCssX(playerVisualX)}%`,
             top: `${toCssY(playerVisualY)}%`,
-            transform: 'translate(-50%, -22%)',
+            transform: 'translate(-50%, -24%)',
             zIndex: Math.max(10, playerZ - 1),
-            transition: playerTransition,
-            transitionDuration: playerTransitionDuration || '1000ms'
+            transitionDuration: playerTransitionDuration || '800ms'
           }}
         >
           <SailingRaftSVG />

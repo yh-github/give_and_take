@@ -339,22 +339,11 @@ const App = ({
       dict.presets[lastVictoryResult.nextReplayDifficulty] ||
       lastVictoryResult.nextReplayDifficulty;
 
-    const wfClearedExits = campaignProgress.nodes.waterfall_cove?.clearedExits || [];
     const waterfallTitleOverride =
       activeCampaignNodeId === 'waterfall_cove' && lastVictoryResult.waterfallExit === 'cave'
         ? dict.waterfallCaveVictoryTitle
         : activeCampaignNodeId === 'waterfall_cove' && lastVictoryResult.waterfallExit === 'sea'
           ? dict.waterfallSeaVictoryTitle
-          : null;
-    const waterfallHintBanner =
-      activeCampaignNodeId === 'waterfall_cove' &&
-      lastVictoryResult.waterfallExit === 'sea' &&
-      !wfClearedExits.includes('cave')
-        ? dict.waterfallHintCave
-        : activeCampaignNodeId === 'waterfall_cove' &&
-            lastVictoryResult.waterfallExit === 'cave' &&
-            !wfClearedExits.includes('sea')
-          ? dict.waterfallHintSea
           : null;
 
     victoryActions = {
@@ -367,7 +356,7 @@ const App = ({
         lastVictoryResult.newlyUnlocked.length > 0
           ? dict.campaignUnlockedNew.replace('{names}', unlockedNames)
           : null,
-      hintBanner: waterfallHintBanner,
+      hintBanner: null,
       primaryLabel: `🗺️ ${dict.worldMap}`,
       onPrimary: handleReturnToMap,
       secondaryLabel: nextStoryId

@@ -160,11 +160,25 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
       vi.advanceTimersByTime(800);
     });
     expect(document.querySelector('[data-testid="river-raft-dock"]')?.getAttribute('data-raft-stage')).toBe('building');
+    expect(document.querySelector('[data-testid="sailing-raft-vessel"]')).toBeNull();
 
+    // Hero boards stationary built raft before sailing begins
     await act(async () => {
-      vi.advanceTimersByTime(1600);
+      vi.advanceTimersByTime(800);
     });
-    expect(document.querySelector('[data-testid="sailing-raft-vessel"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="river-raft-dock"]')?.getAttribute('data-raft-stage')).toBe('boarding');
+    expect(document.querySelector('[data-testid="sailing-raft-vessel"]')).toBeNull();
+
+    // Once sailing starts, Hero and SailingRaft share the exact same coordinates
+    await act(async () => {
+      vi.advanceTimersByTime(800);
+    });
+    const sailingWrapper = document.querySelector('[data-testid="sailing-raft-wrapper"]');
+    const heroSprite = document.querySelector('[data-testid="hero-sprite"]');
+    expect(sailingWrapper).toBeTruthy();
+    expect(heroSprite).toBeTruthy();
+    expect(sailingWrapper.style.left).toBe(heroSprite.style.left);
+    expect(sailingWrapper.style.top).toBe(heroSprite.style.top);
 
     await act(async () => {
       vi.advanceTimersByTime(2200);

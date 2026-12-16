@@ -477,7 +477,6 @@ export function GameInstance({
   const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>('idle');
   const [riverRaftCutsceneStage, setRiverRaftCutsceneStage] = useState<RiverRaftBuildStage>('idle');
   const [waterfallRapidsActive, setWaterfallRapidsActive] = useState<boolean>(() => level.id === 'waterfall_cove' && !savedState);
-  const [waterfallPlungeNotice, setWaterfallPlungeNotice] = useState<string | null>(null);
   const [waterfallOutcome, setWaterfallOutcome] = useState<'sea' | 'cave' | null>(null);
   const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle' || waterfallRapidsActive;
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
@@ -1118,7 +1117,6 @@ export function GameInstance({
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
       setWaterfallRapidsActive(false);
-      setWaterfallPlungeNotice(null);
       setWaterfallOutcome(null);
       setDrowningFloatPos(null);
       setFishingCatch(null);
@@ -1195,7 +1193,6 @@ export function GameInstance({
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
       setWaterfallRapidsActive(level.id === 'waterfall_cove');
-      setWaterfallPlungeNotice(null);
       setWaterfallOutcome(null);
       setDrowningFloatPos(null);
       setFishingCatch(null);
@@ -1505,11 +1502,7 @@ export function GameInstance({
         }))
       ]);
     }
-    setWaterfallPlungeNotice(dict.waterfallPlungeBanner || '💦 Splashdown in the Plunge Cove!');
-    scheduleTimeout(() => {
-      setWaterfallPlungeNotice(null);
-    }, 4500);
-  }, [dict.waterfallPlungeBanner, level.campPos.x, level.campPos.y, scheduleTimeout]);
+  }, [level.campPos.x, level.campPos.y]);
 
   const triggerUnderwaterGoalVictory = useCallback(() => {
     if (level.id === 'underwater') {
@@ -1643,44 +1636,61 @@ export function GameInstance({
     setCinematicZoom({
       scale: 1.38,
       worldX: 84,
-      worldY: 48,
+      worldY: 45,
       durationMs: 1200
     });
 
+    // Step 1: Hero boards the stationary built raft at the dock
     scheduleTimeout(() => {
       setRiverRaftCutsceneStage('boarding');
-      setMoveDurationMs(650);
-      setTempPlayerPos({ x: 87, y: 50, zone: 2 });
+      setMoveDurationMs(550);
+      setTempPlayerPos({ x: 82, y: 41.5, zone: 2 });
       setCinematicZoom({
-        scale: 1.32,
-        worldX: 89,
-        worldY: 66,
-        durationMs: 1100
+        scale: 1.34,
+        worldX: 85,
+        worldY: 50,
+        durationMs: 700
       });
-    }, 1350);
+    }, 1400);
 
+    // Step 2: Mount SailingRaftSVG directly under the Hero BEFORE moving so both launch together
     scheduleTimeout(() => {
       setRiverRaftCutsceneStage('sailing');
-      setMoveDurationMs(1000);
-      setTempPlayerPos({ x: 91, y: 74, zone: 2 });
+    }, 2000);
+
+    // Step 3: Hero and raft glide downstream together along the river channel
+    scheduleTimeout(() => {
+      setMoveDurationMs(700);
+      setTempPlayerPos({ x: 88, y: 54, zone: 2 });
       setCinematicZoom({
-        scale: 1.25,
-        worldX: 91,
-        worldY: 86,
-        durationMs: 1800
+        scale: 1.28,
+        worldX: 89,
+        worldY: 66,
+        durationMs: 1400
       });
-    }, 2100);
+    }, 2060);
 
     scheduleTimeout(() => {
-      setMoveDurationMs(1000);
+      setMoveDurationMs(800);
+      setTempPlayerPos({ x: 91, y: 74, zone: 2 });
+      setCinematicZoom({
+        scale: 1.22,
+        worldX: 91,
+        worldY: 86,
+        durationMs: 1600
+      });
+    }, 2760);
+
+    scheduleTimeout(() => {
+      setMoveDurationMs(800);
       setTempPlayerPos({ x: 93, y: 96, zone: 2 });
-    }, 3100);
+    }, 3560);
 
     scheduleTimeout(() => {
       setCinematicZoom(null);
       setIsAnimatingLoot(false);
       triggerVictory();
-    }, 4200);
+    }, 4450);
   }, [scheduleTimeout, triggerVictory]);
 
   const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
@@ -2503,7 +2513,6 @@ export function GameInstance({
     setHeroEnteredShip(false);
     setRiverRaftCutsceneStage('idle');
     setWaterfallRapidsActive(level.id === 'waterfall_cove');
-    setWaterfallPlungeNotice(null);
     setWaterfallOutcome(null);
     setDrowningFloatPos(null);
     setFishingCatch(null);
@@ -6953,16 +6962,6 @@ export function GameInstance({
               dict={dict}
               onComplete={handleWaterfallRapidsComplete}
             />
-          )}
-
-          {level.id === 'waterfall_cove' && waterfallPlungeNotice && !waterfallRapidsActive && (
-            <div
-              data-testid="waterfall-plunge-notice"
-              dir={lang === 'he' ? 'rtl' : 'ltr'}
-              className="absolute top-16 inset-x-4 z-[205] mx-auto max-w-md bg-cyan-950/95 border-2 border-cyan-400 text-cyan-100 px-4 py-2.5 rounded-xl shadow-2xl text-center text-xs sm:text-sm font-sans font-bold"
-            >
-              {waterfallPlungeNotice}
-            </div>
           )}
 
           <VictoryCelebration
