@@ -186,15 +186,15 @@
 
 /* === Fish === */
 @keyframes fishSwim {
-  0% { left: 20%; top: 50%; opacity: 0; transform: translate(-50%, -50%) scaleX(-1); }
-  8% { left: 24%; top: 50.5%; opacity: 1; transform: translate(-50%, -50%) scaleX(-1); }
-  26% { left: 48%; top: 52%; opacity: 1; transform: translate(-50%, -50%) scaleX(-1); }
-  45% { left: 76%; top: 53%; opacity: 1; transform: translate(-50%, -50%) scaleX(-1); }
-  50% { left: 78%; top: 53%; opacity: 0; transform: translate(-50%, -50%) scaleX(1); }
-  55% { left: 76%; top: 53%; opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
-  74% { left: 48%; top: 52%; opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
-  92% { left: 24%; top: 50.5%; opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
-  100% { left: 20%; top: 50%; opacity: 0; transform: translate(-50%, -50%) scaleX(-1); }
+  0% { left: 20%; top: var(--fish-y, 50%); opacity: 0; transform: translate(-50%, -50%) scaleX(-1); }
+  8% { left: 24%; top: calc(var(--fish-y, 50%) + 0.5%); opacity: 1; transform: translate(-50%, -50%) scaleX(-1); }
+  26% { left: 48%; top: calc(var(--fish-y, 50%) + 2%); opacity: 1; transform: translate(-50%, -50%) scaleX(-1); }
+  45% { left: 76%; top: calc(var(--fish-y, 50%) + 3%); opacity: 1; transform: translate(-50%, -50%) scaleX(-1); }
+  50% { left: 78%; top: calc(var(--fish-y, 50%) + 3%); opacity: 0; transform: translate(-50%, -50%) scaleX(1); }
+  55% { left: 76%; top: calc(var(--fish-y, 50%) + 3%); opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  74% { left: 48%; top: calc(var(--fish-y, 50%) + 2%); opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  92% { left: 24%; top: calc(var(--fish-y, 50%) + 0.5%); opacity: 1; transform: translate(-50%, -50%) scaleX(1); }
+  100% { left: 20%; top: var(--fish-y, 50%); opacity: 0; transform: translate(-50%, -50%) scaleX(-1); }
 }
 .animate-fish-swim { animation: fishSwim 18s linear infinite; }
 

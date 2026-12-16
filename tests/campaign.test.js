@@ -220,40 +220,52 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
   });
 
   it('enforces river/mountain obstacle collision until the Bridge Troll unlocks Zone 2', () => {
-    const polys = getRiverObstaclePolygons(2);
-    const lockedSegs = getRiverObstacleSegments([], [1], [], 2);
+    const s = riverCrossing.mechanics.screens;
+    const polys = getRiverObstaclePolygons(s);
+    const lockedSegs = getRiverObstacleSegments([], [1], [], s);
     const lockedPath = findGlobalPath(
-      { x: 36, y: 90 * 2 },
-      { x: 50, y: 30 * 2 },
+      { x: 28, y: 69 * s },
+      { x: 50, y: 20 * s },
       lockedSegs,
-      { width: 100, height: 200 },
+      { width: 100, height: 100 * s },
       polys
     );
     expect(lockedPath).toEqual([]);
 
-    const unlockedSegs = getRiverObstacleSegments([], [1, 2], ['troll'], 2);
+    const unlockedSegs = getRiverObstacleSegments([], [1, 2], ['troll'], s);
     const unlockedPath = findGlobalPath(
-      { x: 36, y: 90 * 2 },
-      { x: 81, y: 41 * 2 },
+      { x: 28, y: 69 * s },
+      { x: 81, y: 24 * s },
       unlockedSegs,
-      { width: 100, height: 200 },
+      { width: 100, height: 100 * s },
       polys
     );
     expect(unlockedPath.length).toBeGreaterThan(0);
   });
 
-  it('generates deterministic, dual-exit solvable Waterfall Cove puzzles across all presets and seals Zone 2 until ledge unlocked', () => {
+  it('generates deterministic, dual-exit solvable Waterfall Cove puzzles across all presets and seals Zone 2 until waterfall entered', () => {
     for (const [presetId, preset] of Object.entries(WATERFALL_PRESETS)) {
       const p1 = generateWaterfallCovePuzzle(waterfallCove, preset.targetSteps, preset.numDiggers, `wf-${presetId}-seed`);
       const p2 = generateWaterfallCovePuzzle(waterfallCove, preset.targetSteps, preset.numDiggers, `wf-${presetId}-seed`);
 
       expect(p1).toBeTruthy();
-      expect(p1.startItems).toEqual([]);
+      expect(p1.startItems).toEqual(['axe']);
       expect(p1.goalEntityId).toBe('hidden_cavern');
       expect(p1.solution).toEqual(p2.solution);
 
-      const caveSolved = solvePuzzle([], p1.puzzleEntities, 'hidden_cavern', waterfallCove);
-      const seaSolved = solvePuzzle([], p1.puzzleEntities, 'raft_outlet', waterfallCove);
+      const ledge = p1.puzzleEntities.find(e => e.id === 'waterfall_ledge');
+      const dwarf = p1.puzzleEntities.find(e => e.id === 'cave_dwarf');
+      const cavern = p1.puzzleEntities.find(e => e.id === 'hidden_cavern');
+      expect(ledge?.requires).toEqual([]);
+      expect(ledge?.unlocksZones).toEqual([2]);
+      expect(dwarf?.zone).toBe(2);
+      expect(dwarf?.requires).toEqual(['axe']);
+      expect(dwarf?.reward).toBe('lantern');
+      expect(cavern?.zone).toBe(2);
+      expect(cavern?.requires).toEqual(['lantern']);
+
+      const caveSolved = solvePuzzle(p1.startItems, p1.puzzleEntities, 'hidden_cavern', waterfallCove);
+      const seaSolved = solvePuzzle(p1.startItems, p1.puzzleEntities, 'raft_outlet', waterfallCove);
       expect(caveSolved).toBeTruthy();
       expect(seaSolved).toBeTruthy();
     }

@@ -176,6 +176,7 @@ export const GameEntity = memo(function GameEntity({
   if (level.id === 'ninja_garden' && ent.id.startsWith('ninja_') && !ninjaFoundIds.includes(ent.id) && !isDefeated) {
     return null;
   }
+  if (level.id === 'waterfall_cove' && ent.id === 'waterfall_ledge' && isDefeated) return null;
   if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
@@ -979,8 +980,9 @@ export const GameEntity = memo(function GameEntity({
                     />
                   ) : level.id === 'waterfall_cove' && ent.id === 'hidden_cavern' ? (
                     <HiddenCavernSVG
-                      isRevealed={unlockedZones.includes(2)}
+                      isRevealed={unlockedZones.includes(2) && (inventory.includes('lantern') || defeated.includes('cave_dwarf') || isDefeated)}
                       isSelected={isSelected}
+                      exitLabel={dict.exit || 'EXIT'}
                     />
                   ) : level.id === 'waterfall_cove' && ent.id === 'raft_outlet' ? (
                     <DamagedRaftOutletSVG

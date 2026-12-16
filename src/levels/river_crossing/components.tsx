@@ -39,23 +39,25 @@ export const BridgeSVG = () => (
 export const RiverBackground = () => (
   <svg
     className="absolute inset-0 w-full h-full pointer-events-none z-0"
-    viewBox="0 0 100 200"
+    viewBox="0 0 100 350"
     preserveAspectRatio="none"
     aria-hidden="true"
   >
     <defs>
       <linearGradient id="rc-sky-mountain" x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stopColor="#334155" />
-        <stop offset="50%" stopColor="#1e293b" />
+        <stop offset="55%" stopColor="#1e293b" />
         <stop offset="100%" stopColor="#14532d" stopOpacity="0" />
       </linearGradient>
       <linearGradient id="rc-north-woods" x1="0%" y1="0%" x2="0%" y2="100%">
         <stop offset="0%" stopColor="#1e3a2f" />
-        <stop offset="100%" stopColor="#365314" />
+        <stop offset="100%" stopColor="#2f4f1c" />
       </linearGradient>
-      <linearGradient id="rc-south-meadow" x1="0%" y1="0%" x2="0%" y2="100%">
-        <stop offset="0%" stopColor="#4d7c0f" />
-        <stop offset="100%" stopColor="#65a30d" />
+      <linearGradient id="rc-hill-slope" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stopColor="#365314" />
+        <stop offset="45%" stopColor="#4d7c0f" />
+        <stop offset="80%" stopColor="#65a30d" />
+        <stop offset="100%" stopColor="#84cc16" />
       </linearGradient>
       <linearGradient id="rc-water-grad" x1="0%" y1="0%" x2="100%" y2="100%">
         <stop offset="0%" stopColor="#7dd3fc" />
@@ -69,34 +71,79 @@ export const RiverBackground = () => (
       </linearGradient>
     </defs>
 
-    {/* Base Biome Zones: North Woods (top half) & South Village Meadow (bottom half) */}
-    <rect x="0" y="0" width="100" height="104" fill="url(#rc-north-woods)" />
-    <rect x="0" y="104" width="100" height="96" fill="url(#rc-south-meadow)" />
+    {/* Base Biome Zones: North Woods (top 0..108) -> Uphill Slope & Market & Wild Fields (108..350) */}
+    <rect x="0" y="0" width="100" height="112" fill="url(#rc-north-woods)" />
+    <rect x="0" y="112" width="100" height="238" fill="url(#rc-hill-slope)" />
+
+    {/* Hillside Terraces & Contour Ridges conveying uphill climb */}
+    <path d="M 0 138 Q 28 128 56 135 T 100 130 L 100 144 Q 68 148 44 143 T 0 148 Z" fill="#3f6212" opacity="0.45" />
+    <path d="M 0 184 Q 32 174 62 182 T 100 176 L 100 194 Q 64 198 34 192 T 0 198 Z" fill="#4d7c0f" opacity="0.42" />
+    <path d="M 0 268 Q 30 258 64 266 T 100 262 L 100 278 Q 62 282 30 276 T 0 280 Z" fill="#65a30d" opacity="0.48" />
 
     {/* Snow-Capped Mountain Ridge at Top (Origin of the River) */}
-    <rect x="0" y="0" width="100" height="24" fill="url(#rc-sky-mountain)" />
-    <polygon points="-4,26 12,2 30,26" fill="#475569" stroke="#1e293b" strokeWidth="0.6" />
-    <polygon points="5,11 12,2 19,11 15,13 12,10 9,13" fill="#f8fafc" />
-    <polygon points="22,26 42,5 62,26" fill="#334155" stroke="#1e293b" strokeWidth="0.6" />
-    <polygon points="34,14 42,5 50,14 46,16 42,13 38,16" fill="#e2e8f0" />
-    <polygon points="54,26 75,4 96,26" fill="#475569" stroke="#1e293b" strokeWidth="0.6" />
-    <polygon points="67,13 75,4 83,13 79,15 75,12 71,15" fill="#f1f5f9" />
-    <polygon points="84,26 98,8 106,26" fill="#334155" />
+    <rect x="0" y="0" width="100" height="30" fill="url(#rc-sky-mountain)" />
+    <polygon points="-4,30 12,3 30,30" fill="#475569" stroke="#1e293b" strokeWidth="0.6" />
+    <polygon points="5,14 12,3 19,14 15,16 12,13 9,16" fill="#f8fafc" />
+    <polygon points="22,30 42,6 62,30" fill="#334155" stroke="#1e293b" strokeWidth="0.6" />
+    <polygon points="34,17 42,6 50,17 46,19 42,16 38,19" fill="#e2e8f0" />
+    <polygon points="54,30 75,5 96,30" fill="#475569" stroke="#1e293b" strokeWidth="0.6" />
+    <polygon points="67,16 75,5 83,16 79,18 75,15 71,18" fill="#f1f5f9" />
+    <polygon points="84,30 98,10 106,30" fill="#334155" />
+
+    {/* a) Wild Fields Sunlit Meadow & Pasture Fence (Bottom Screen: y = 274..350) */}
+    <ellipse cx="32" cy="316" rx="28" ry="22" fill="#a3e635" opacity="0.22" />
+    <ellipse cx="62" cy="306" rx="18" ry="14" fill="#bef264" opacity="0.22" />
+    <g stroke="#78350f" strokeWidth="0.8" opacity="0.55">
+      <line x1="6" y1="278" x2="26" y2="274" />
+      <line x1="48" y1="275" x2="74" y2="278" />
+      {[8, 16, 24, 50, 59, 68].map((fx) => (
+        <line key={fx} x1={fx} y1="272" x2={fx} y2="279" strokeWidth="1.1" />
+      ))}
+    </g>
+
+    {/* b) Village Outskirts Market Plaza, Cobblestones, Well & Awning Stalls (y = 196..268) */}
+    <ellipse cx="46" cy="234" rx="34" ry="26" fill="#d6d3d1" opacity="0.46" />
+    <ellipse cx="46" cy="234" rx="29" ry="21" fill="#e7e5e4" opacity="0.34" />
+    {/* Cobblestone hints */}
+    <g fill="#a8a29e" opacity="0.42">
+      <ellipse cx="36" cy="228" rx="3" ry="1.8" />
+      <ellipse cx="52" cy="238" rx="3.5" ry="2" />
+      <ellipse cx="43" cy="246" rx="3" ry="1.7" />
+      <ellipse cx="61" cy="226" rx="2.8" ry="1.7" />
+    </g>
+    {/* Village Market Awning Stalls */}
+    <g opacity="0.9">
+      {/* Stall West */}
+      <rect x="12" y="205" width="14" height="7" rx="1.2" fill="#dc2626" stroke="#7f1d1d" strokeWidth="0.6" />
+      <rect x="16" y="205" width="3" height="7" fill="#fef3c7" />
+      <rect x="22" y="205" width="3" height="7" fill="#fef3c7" />
+      {/* Stall Center */}
+      <rect x="40" y="212" width="15" height="7" rx="1.2" fill="#0284c7" stroke="#0c4a6e" strokeWidth="0.6" />
+      <rect x="44" y="212" width="3.2" height="7" fill="#fef3c7" />
+      <rect x="50" y="212" width="3.2" height="7" fill="#fef3c7" />
+      {/* Stall East */}
+      <rect x="61" y="229" width="14" height="7" rx="1.2" fill="#d97706" stroke="#78350f" strokeWidth="0.6" />
+      <rect x="65" y="229" width="3" height="7" fill="#fef3c7" />
+      <rect x="71" y="229" width="3" height="7" fill="#fef3c7" />
+      {/* Village Stone Well */}
+      <circle cx="37" cy="251" r="4.5" fill="#78716c" stroke="#44403c" strokeWidth="0.9" />
+      <circle cx="37" cy="251" r="2.6" fill="#0369a1" />
+    </g>
 
     {/* Coastal Sea Estuary & Sandy Shore at Bottom-Right */}
     <path
-      d="M 73 200 Q 75 180 86 172 L 100 172 L 100 200 Z"
+      d="M 73 350 Q 75 326 86 314 L 100 314 L 100 350 Z"
       fill="#fde68a"
-      opacity="0.7"
+      opacity="0.72"
     />
     <path
-      d="M 76 200 Q 78 183 89 175 L 100 175 L 100 200 Z"
+      d="M 76 350 Q 78 329 89 318 L 100 318 L 100 350 Z"
       fill="url(#rc-sea-estuary)"
     />
 
     {/* Rocky Gorge Banks framing the River */}
     <path
-      d="M 7 14 C 7 50 9 82 14 96 C 28 101 74 101 87 104 C 92 126 92 160 93 200"
+      d="M 7 24 C 7 58 9 88 14 106 C 28 111 74 111 87 115 C 92 162 92 250 93 350"
       fill="none"
       stroke="#78716c"
       strokeWidth="15"
@@ -107,7 +154,7 @@ export const RiverBackground = () => (
 
     {/* Main River Flowing from Mountain Top -> Waterfall -> Gorge -> Sea */}
     <path
-      d="M 10 12 C 9 48 10 82 14 97 C 28 103 74 102 88 106 C 92 132 92 162 93 200"
+      d="M 10 22 C 9 56 10 88 14 107 C 28 113 74 112 88 117 C 92 168 92 255 93 350"
       fill="none"
       stroke="url(#rc-water-grad)"
       strokeWidth="11.5"
@@ -116,7 +163,7 @@ export const RiverBackground = () => (
     />
     {/* Animated Current Highlights */}
     <path
-      d="M 10 12 C 9 48 10 82 14 97 C 28 103 74 102 88 106 C 92 132 92 162 93 200"
+      d="M 10 22 C 9 56 10 88 14 107 C 28 113 74 112 88 117 C 92 168 92 255 93 350"
       fill="none"
       stroke="#bae6fd"
       strokeWidth="2.2"
@@ -128,27 +175,33 @@ export const RiverBackground = () => (
     />
 
     {/* Mountain Spring Waterfall Splash */}
-    <ellipse cx="10" cy="24" rx="5.5" ry="2.2" fill="#e0f2fe" opacity="0.8" />
-    <ellipse cx="10.5" cy="48" rx="4.5" ry="1.8" fill="#bae6fd" opacity="0.65" />
+    <ellipse cx="10" cy="29" rx="5.5" ry="2.2" fill="#e0f2fe" opacity="0.82" />
+    <ellipse cx="10.5" cy="56" rx="4.5" ry="1.8" fill="#bae6fd" opacity="0.65" />
 
-    {/* Village Dirt Footpaths (South Bank) */}
-    <g fill="none" stroke="#d97706" strokeWidth="3.2" strokeLinecap="round" opacity="0.34">
-      <path d="M 36 180 Q 38 158 41 154 Q 48 136 50 112" />
-      <path d="M 36 180 Q 22 176 15 174" />
-      <path d="M 36 180 Q 52 172 63 168" />
-      <path d="M 41 154 Q 24 152 16 152" />
-      <path d="M 41 154 Q 60 148 74 134" />
+    {/* Uphill Footpaths: Wild Fields -> Village Outskirts Market -> Hill Path -> Troll Bridge */}
+    <g fill="none" stroke="#d97706" strokeWidth="3.2" strokeLinecap="round" opacity="0.4">
+      <path d="M 16 315 Q 20 296 24 283 Q 27 265 28 242" />
+      <path d="M 60 311 Q 56 286 52 259 Q 48 245 47 224" />
+      <path d="M 28 242 Q 46 238 67 241" />
+      <path d="M 47 224 Q 36 196 35 171 Q 49 156 61 143 Q 56 126 50 112" />
     </g>
 
-    {/* North Woods Trails -> Timber Pine & Downstream Raft Dock */}
-    <g fill="none" stroke="#a16207" strokeWidth="2.8" strokeLinecap="round" opacity="0.36">
-      <path d="M 50 92 Q 48 80 46 74 Q 36 75 25 76" />
-      <path d="M 46 74 Q 64 72 81 82" />
-      <path d="M 46 74 Q 48 52 50 42 Q 35 44 27 44" />
-      <path d="M 50 42 Q 66 43 74 44" />
+    {/* Uphill Stone Trail Steps on Hill Path */}
+    <g fill="#a8a29e" opacity="0.55">
+      {[184, 176, 166, 152, 136, 126].map((sy, idx) => (
+        <ellipse key={sy} cx={idx % 2 === 0 ? 41 : 54} cy={sy} rx="3.4" ry="1.4" />
+      ))}
     </g>
 
-    {/* Wooden Raft Dock Pier jutting toward the Downstream River Bend (81, 41) */}
+    {/* North Woods Trails -> Timber Pines & Downstream Raft Dock */}
+    <g fill="none" stroke="#a16207" strokeWidth="2.8" strokeLinecap="round" opacity="0.38">
+      <path d="M 50 96 Q 47 84 45 77 Q 34 78 24 80" />
+      <path d="M 45 77 Q 63 75 81 84" />
+      <path d="M 45 77 Q 47 56 49 46 Q 34 45 22 52" />
+      <path d="M 49 46 Q 66 47 74 49" />
+    </g>
+
+    {/* Wooden Raft Dock Pier jutting toward the Downstream River Bend (81, 24) */}
     <g>
       <rect x="77" y="83" width="9" height="12" rx="1" fill="#78350f" stroke="#451a03" strokeWidth="0.6" />
       {[85, 88, 91, 94].map((py) => (
@@ -159,7 +212,29 @@ export const RiverBackground = () => (
 );
 
 export const CampIcon = () => (
-  <div className="text-5xl sm:text-6xl drop-shadow-lg -translate-y-3 select-none">⛺</div>
+  <div className="w-14 h-14 sm:w-16 sm:h-16 -translate-y-2 select-none drop-shadow-lg" aria-label="Village Hut">
+    <svg viewBox="0 0 80 80" className="w-full h-full overflow-visible">
+      <ellipse cx="40" cy="70" rx="28" ry="6" fill="#14532d" opacity="0.38" />
+      {/* Chimney & gentle smoke */}
+      <rect x="52" y="14" width="8" height="18" rx="1.5" fill="#78716c" stroke="#292524" strokeWidth="2" />
+      <circle cx="56" cy="9" r="3" fill="#e7e5e4" opacity="0.75" />
+      <circle cx="59" cy="4" r="2.2" fill="#f5f5f4" opacity="0.55" />
+      {/* Timber & plaster cottage walls */}
+      <rect x="18" y="38" width="44" height="30" rx="3" fill="#fef3c7" stroke="#451a03" strokeWidth="2.2" />
+      {/* Timber framing beams */}
+      <line x1="18" y1="48" x2="62" y2="48" stroke="#78350f" strokeWidth="2" />
+      {/* Wooden arched doorway */}
+      <path d="M 27 68 L 27 52 C 27 46 39 46 39 52 L 39 68 Z" fill="#92400e" stroke="#451a03" strokeWidth="2" />
+      <circle cx="36" cy="59" r="1.4" fill="#fde68a" />
+      {/* Warm glowing window */}
+      <rect x="44" y="51" width="12" height="10" rx="2" fill="#fbbf24" stroke="#451a03" strokeWidth="1.8" />
+      <line x1="50" y1="51" x2="50" y2="61" stroke="#451a03" strokeWidth="1.4" />
+      <line x1="44" y1="56" x2="56" y2="56" stroke="#451a03" strokeWidth="1.4" />
+      {/* Cozy thatched/shingled pitched roof */}
+      <path d="M 10 42 L 40 16 L 70 42 L 64 45 L 40 24 L 16 45 Z" fill="#b45309" stroke="#451a03" strokeWidth="2.2" strokeLinejoin="round" />
+      <polygon points="14,41 40,18 66,41" fill="#d97706" stroke="#451a03" strokeWidth="2" strokeLinejoin="round" />
+    </svg>
+  </div>
 );
 
 export interface TimberTreeSVGProps {

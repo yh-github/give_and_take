@@ -187,6 +187,7 @@ export interface WorldViewportProps {
   onPortalCloseInspect?: () => void;
   isPortalSucking?: boolean;
   riverRaftCutsceneStage?: RiverRaftBuildStage;
+  waterfallRaftSailing?: boolean;
   shipwreckChestClicks?: number;
   isChestShaking?: boolean;
   onStrongroomChestClick?: (e: MouseEvent) => void;
@@ -579,6 +580,7 @@ export function WorldViewport({
   onPortalCloseInspect,
   isPortalSucking = false,
   riverRaftCutsceneStage = 'idle',
+  waterfallRaftSailing = false,
   shipwreckChestClicks = 0,
   isChestShaking = false,
   onStrongroomChestClick,
@@ -861,7 +863,11 @@ export function WorldViewport({
       })}
 
       {level.mechanics.hasFish && envItemState === 'active' && (
-        <div className="absolute cursor-pointer text-3xl animate-fish-swim hover:scale-125 transition-transform" style={{ zIndex: 25 }} onClick={handleCatchRiverFish}>
+        <div
+          className="absolute cursor-pointer text-3xl animate-fish-swim hover:scale-125 transition-transform"
+          style={{ zIndex: 25, '--fish-y': level.id === 'river_crossing' ? '29%' : '50%' } as CSSCustomProperties}
+          onClick={handleCatchRiverFish}
+        >
           <SpriteIcon id="fish" emoji="🐟" />
         </div>
       )}
@@ -1161,7 +1167,7 @@ export function WorldViewport({
         )
       ))}
 
-      {level.id === 'river_crossing' && riverRaftCutsceneStage === 'sailing' && (
+      {((level.id === 'river_crossing' && riverRaftCutsceneStage === 'sailing') || (level.id === 'waterfall_cove' && waterfallRaftSailing)) && (
         <div
           data-testid="sailing-raft-wrapper"
           className={`absolute pointer-events-none transition-[left,top,transform,opacity] ${playerTransition}`}
@@ -1359,7 +1365,13 @@ export function WorldViewport({
       )}
 
       {level.id === 'waterfall_cove' && !isLevelEditor && (
-        <WaterfallCurtainOverlay zone2Unlocked={unlockedZones.includes(2)} />
+        <WaterfallCurtainOverlay
+          zone2Unlocked={unlockedZones.includes(2)}
+          onCurtainClick={(e) => {
+            const ledgeEnt = puzzle?.puzzleEntities.find((ent) => ent.id === 'waterfall_ledge');
+            if (ledgeEnt) handleInteract(ledgeEnt, e);
+          }}
+        />
       )}
 
       {showTrophy && (

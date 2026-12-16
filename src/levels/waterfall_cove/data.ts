@@ -11,12 +11,14 @@ export const WATERFALL_SCREENS = 1.5;
 export const WATERFALL_CAMP_POS: Point2D = { x: 71, y: 78 };
 
 export const items: ItemDefinition[] = [
+  // Carried from River Crossing
+  { id: 'axe', name: 'Axe', emoji: '🪓' },
   // Free Cove Wash-Ups & Pool Catch
   { id: 'driftwood', name: 'Driftwood', emoji: '🪵' },
   { id: 'shell', name: 'Conch Shell', emoji: '🐚' },
   { id: 'berry', name: 'Mist Berries', emoji: '🫐' },
   { id: 'fish', name: 'River Trout', emoji: '🐟' },
-  // Cove Goods, Repair Parts & Secret-Ledge Gear
+  // Cove Goods, Repair Parts & Cave Lantern
   { id: 'glowcap', name: 'Glowcap Shroom', emoji: '🍄' },
   { id: 'resin', name: 'Pine Pitch', emoji: '🫙' },
   { id: 'oar', name: 'Ash Oar', emoji: '🚣' },
@@ -43,8 +45,8 @@ export const COVE_TRADER_NODES: readonly MapNode[] = [
 ];
 
 export const WATERFALL_LEDGE_NODE: MapNode = {
-  x: 27,
-  y: 29,
+  x: 36,
+  y: 30,
   zone: 1,
   isGatekeeper: true,
   gkIdx: 0,
@@ -52,9 +54,16 @@ export const WATERFALL_LEDGE_NODE: MapNode = {
   id: 'waterfall_ledge'
 };
 
-export const HIDDEN_CAVERN_NODE: MapNode = {
-  x: 52,
+export const CAVE_DWARF_NODE: MapNode = {
+  x: 39,
   y: 20,
+  zone: 2,
+  id: 'cave_dwarf'
+};
+
+export const HIDDEN_CAVERN_NODE: MapNode = {
+  x: 59,
+  y: 18,
   zone: 2,
   isGoal: true,
   id: 'hidden_cavern'
@@ -74,14 +83,16 @@ export const entities: EntityTemplate[] = [
   { id: 'beaver', name: 'Cliff Beaver', emoji: '🦫', allowedReqs: ['driftwood', 'berry', 'resin', 'shell'] },
   { id: 'miner', name: 'Dwarf Scout', emoji: '👷', allowedReqs: ['gold', 'glowcap', 'resin', 'crystal', 'fish'] },
   { id: 'fairy', name: 'Mist Sprite', emoji: '🧚‍♀️', allowedReqs: ['glowcap', 'shell', 'berry', 'crystal'] },
-  { id: 'waterfall_ledge', name: 'Slick Spray Ledge', emoji: '🪨', allowedReqs: ['lantern', 'rope'] },
-  { id: 'hidden_cavern', name: 'Hidden Cavern', emoji: '🕳️', allowedReqs: ['pickaxe', 'lantern'] },
+  { id: 'cave_dwarf', name: 'Cave Dwarf', emoji: '👷', spriteId: 'miner', allowedReqs: ['axe'] },
+  { id: 'waterfall_ledge', name: 'Waterfall Curtain', emoji: '🌊', allowedReqs: [] },
+  { id: 'hidden_cavern', name: 'Hidden Cavern', emoji: '🕳️', allowedReqs: ['lantern'] },
   { id: 'raft_outlet', name: 'Damaged Raft', emoji: '⛵', allowedReqs: ['driftwood', 'rope'] }
 ];
 
 export const mapNodes: MapNode[] = [
   ...COVE_TRADER_NODES,
   WATERFALL_LEDGE_NODE,
+  CAVE_DWARF_NODE,
   HIDDEN_CAVERN_NODE,
   RAFT_OUTLET_NODE
 ];

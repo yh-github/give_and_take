@@ -476,9 +476,10 @@ export function GameInstance({
   const [ninjaWalkOffs, setNinjaWalkOffs] = useState<NinjaWalkOffState[]>([]);
   const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>('idle');
   const [riverRaftCutsceneStage, setRiverRaftCutsceneStage] = useState<RiverRaftBuildStage>('idle');
+  const [waterfallRaftSailing, setWaterfallRaftSailing] = useState(false);
   const [waterfallRapidsActive, setWaterfallRapidsActive] = useState<boolean>(() => level.id === 'waterfall_cove' && !savedState);
   const [waterfallOutcome, setWaterfallOutcome] = useState<'sea' | 'cave' | null>(null);
-  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle' || waterfallRapidsActive;
+  const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle' || waterfallRaftSailing || waterfallRapidsActive;
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
   const [lightingSettings, setLightingSettings] = useState<LightingSettings>(() => savedState?.lightingSettings || DEFAULT_LIGHTING);
 
@@ -1116,6 +1117,7 @@ export function GameInstance({
       setWitchCameoPhase('idle');
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
+      setWaterfallRaftSailing(false);
       setWaterfallRapidsActive(false);
       setWaterfallOutcome(null);
       setDrowningFloatPos(null);
@@ -1192,6 +1194,7 @@ export function GameInstance({
       setWitchCameoPhase('idle');
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
+      setWaterfallRaftSailing(false);
       setWaterfallRapidsActive(level.id === 'waterfall_cove');
       setWaterfallOutcome(null);
       setDrowningFloatPos(null);
@@ -1492,15 +1495,28 @@ export function GameInstance({
   const handleWaterfallRapidsComplete = useCallback((result: RapidsResult) => {
     setWaterfallRapidsActive(false);
     if (result.caughtBonusItems.length > 0) {
-      setCampItems((prev) => [
-        ...prev,
-        ...result.caughtBonusItems.map((itemId, idx) => ({
-          uid: `rapids-flotsam-${idx}-${Date.now()}`,
-          id: itemId,
-          x: Math.min(92, level.campPos.x + 5 + idx * 5),
-          y: Math.min(93, level.campPos.y + 4)
-        }))
-      ]);
+      const nextInv = [...inventoryRef.current];
+      const overflow: string[] = [];
+      for (const itemId of result.caughtBonusItems) {
+        if (canFitInInventory(nextInv, [], itemId).fits) {
+          nextInv.push(itemId);
+        } else {
+          overflow.push(itemId);
+        }
+      }
+      inventoryRef.current = nextInv;
+      setInventory(nextInv);
+      if (overflow.length > 0) {
+        setCampItems((prev) => [
+          ...prev,
+          ...overflow.map((itemId, idx) => ({
+            uid: `rapids-flotsam-${idx}-${Date.now()}`,
+            id: itemId,
+            x: Math.min(92, level.campPos.x + 5 + idx * 5),
+            y: Math.min(93, level.campPos.y + 4)
+          }))
+        ]);
+      }
     }
   }, [level.campPos.x, level.campPos.y]);
 
@@ -1636,7 +1652,7 @@ export function GameInstance({
     setCinematicZoom({
       scale: 1.38,
       worldX: 84,
-      worldY: 45,
+      worldY: 26,
       durationMs: 1200
     });
 
@@ -1644,11 +1660,11 @@ export function GameInstance({
     scheduleTimeout(() => {
       setRiverRaftCutsceneStage('boarding');
       setMoveDurationMs(550);
-      setTempPlayerPos({ x: 82, y: 41.5, zone: 2 });
+      setTempPlayerPos({ x: 82, y: 24.5, zone: 2 });
       setCinematicZoom({
         scale: 1.34,
-        worldX: 85,
-        worldY: 50,
+        worldX: 86,
+        worldY: 34,
         durationMs: 700
       });
     }, 1400);
@@ -1661,29 +1677,29 @@ export function GameInstance({
     // Step 3: Hero and raft glide downstream together along the river channel
     scheduleTimeout(() => {
       setMoveDurationMs(700);
-      setTempPlayerPos({ x: 88, y: 54, zone: 2 });
+      setTempPlayerPos({ x: 89, y: 36, zone: 2 });
       setCinematicZoom({
-        scale: 1.28,
-        worldX: 89,
-        worldY: 66,
+        scale: 1.26,
+        worldX: 90,
+        worldY: 54,
         durationMs: 1400
       });
     }, 2060);
 
     scheduleTimeout(() => {
       setMoveDurationMs(800);
-      setTempPlayerPos({ x: 91, y: 74, zone: 2 });
+      setTempPlayerPos({ x: 92, y: 64, zone: 2 });
       setCinematicZoom({
-        scale: 1.22,
-        worldX: 91,
-        worldY: 86,
+        scale: 1.2,
+        worldX: 92,
+        worldY: 82,
         durationMs: 1600
       });
     }, 2760);
 
     scheduleTimeout(() => {
       setMoveDurationMs(800);
-      setTempPlayerPos({ x: 93, y: 96, zone: 2 });
+      setTempPlayerPos({ x: 93, y: 95, zone: 2 });
     }, 3560);
 
     scheduleTimeout(() => {
@@ -2512,6 +2528,7 @@ export function GameInstance({
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
     setRiverRaftCutsceneStage('idle');
+    setWaterfallRaftSailing(false);
     setWaterfallRapidsActive(level.id === 'waterfall_cove');
     setWaterfallOutcome(null);
     setDrowningFloatPos(null);
@@ -5901,6 +5918,21 @@ export function GameInstance({
             } else {
               handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
             }
+            if (level.id === 'waterfall_cove' && entity.id === 'cave_dwarf') {
+              const cavernEnt = puzzle.puzzleEntities.find((e) => e.id === 'hidden_cavern');
+              if (cavernEnt) {
+                setDefeated((prev) => (prev.includes(cavernEnt.id) ? prev : [...prev, cavernEnt.id]));
+                setIsAnimatingLoot(true);
+                setWaterfallOutcome('cave');
+                setMoveDurationMs(420);
+                setTempPlayerPos({ x: cavernEnt.x, y: cavernEnt.y, zone: 2 });
+                scheduleTimeout(() => {
+                  setIsAnimatingLoot(false);
+                  triggerVictory('cave');
+                }, 480);
+                return;
+              }
+            }
             if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
               if (level.id === 'underwater') triggerUnderwaterGoalVictory();
               else triggerVictory();
@@ -5932,17 +5964,24 @@ export function GameInstance({
           } else if (level.id === 'waterfall_cove' && entity.id === 'raft_outlet') {
             setIsAnimatingLoot(true);
             setWaterfallOutcome('sea');
-            setMoveDurationMs(750);
-            setTempPlayerPos({ x: 91, y: 95, zone: 1 });
+            setMoveDurationMs(280);
+            setTempPlayerPos({ x: entity.x, y: entity.y, zone: 1 });
+            scheduleTimeout(() => {
+              setWaterfallRaftSailing(true);
+            }, 300);
+            scheduleTimeout(() => {
+              setMoveDurationMs(620);
+              setTempPlayerPos({ x: 91, y: 95, zone: 1 });
+            }, 350);
             scheduleTimeout(() => {
               setIsAnimatingLoot(false);
               triggerVictory('sea');
-            }, 800);
+            }, 1020);
           } else if (level.id === 'waterfall_cove' && entity.id === 'hidden_cavern') {
             setIsAnimatingLoot(true);
             setWaterfallOutcome('cave');
             setMoveDurationMs(450);
-            setTempPlayerPos({ x: 52, y: 16, zone: 2 });
+            setTempPlayerPos({ x: entity.x, y: entity.y, zone: 2 });
             scheduleTimeout(() => {
               setIsAnimatingLoot(false);
               triggerVictory('cave');
@@ -6893,6 +6932,7 @@ export function GameInstance({
               onPortalCloseInspect={handleClosePortalInspect}
               isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
               riverRaftCutsceneStage={riverRaftCutsceneStage}
+              waterfallRaftSailing={waterfallRaftSailing}
               showTrophy={showTrophy}
               onCellClick={(e) => {
                 if (!innerMapRef.current) return;
@@ -6960,6 +7000,7 @@ export function GameInstance({
           {level.id === 'waterfall_cove' && waterfallRapidsActive && !isLevelEditor && (
             <WaterfallRapidsMiniGame
               dict={dict}
+              isHardMode={activeGameSettings.steps >= 6}
               onComplete={handleWaterfallRapidsComplete}
             />
           )}

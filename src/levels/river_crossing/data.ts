@@ -7,8 +7,8 @@ import type {
   SceneryNode
 } from '../../types/index.ts';
 
-export const RIVER_SCREENS = 2.0;
-export const RIVER_CAMP_POS: Point2D = { x: 36, y: 90 };
+export const RIVER_SCREENS = 3.5;
+export const RIVER_CAMP_POS: Point2D = { x: 28, y: 69 };
 
 // === River Crossing: Curated Grounded Items ===
 export const items: ItemDefinition[] = [
@@ -84,25 +84,28 @@ export const entities: EntityTemplate[] = [
   { id: 'raft_dock', name: 'Unfinished Raft', emoji: '🪵', allowedReqs: ['wood', 'rope'] }
 ];
 
-// === River Crossing: 2-Screen Vertical Map Layout ===
+// === River Crossing: 3.5-Screen Uphill Map Layout ===
+// a) Wild Fields (bottom, y ~ 78..96)
 export const SOUTH_FORAGE_NODES: readonly MapNode[] = [
-  { x: 15, y: 87, zone: 1, id: 'forage_meadow' },
-  { x: 63, y: 84, zone: 1, id: 'forage_orchard' },
-  { x: 20, y: 66, zone: 1, id: 'forage_coop' }
+  { x: 16, y: 90, zone: 1, id: 'forage_meadow' },
+  { x: 60, y: 89, zone: 1, id: 'forage_orchard' },
+  { x: 24, y: 81, zone: 1, id: 'forage_coop' }
 ];
 
+// b) Village Outskirts Market (y ~ 58..76) & c) Hill Path (y ~ 38..54)
 export const SOUTH_TRADER_NODES: readonly MapNode[] = [
-  { x: 16, y: 76, zone: 1 },
-  { x: 41, y: 77, zone: 1 },
-  { x: 61, y: 73, zone: 1 },
-  { x: 74, y: 67, zone: 1 },
-  { x: 32, y: 63, zone: 1 },
-  { x: 58, y: 62, zone: 1 }
+  { x: 18, y: 62, zone: 1 },
+  { x: 47, y: 64, zone: 1 },
+  { x: 67, y: 69, zone: 1 },
+  { x: 52, y: 74, zone: 1 },
+  { x: 35, y: 49, zone: 1 },
+  { x: 61, y: 41, zone: 1 }
 ];
 
+// d) River Crossing Gorge Bridge (y ~ 31)
 export const BRIDGE_GATE_NODE: MapNode = {
   x: 50,
-  y: 52,
+  y: 31,
   zone: 1,
   isGatekeeper: true,
   gkIdx: 0,
@@ -110,23 +113,23 @@ export const BRIDGE_GATE_NODE: MapNode = {
 };
 
 export const NORTH_TREE_NODES: readonly MapNode[] = [
-  { x: 24, y: 23, zone: 2, id: 'timber_tree_0' },
-  { x: 37, y: 17, zone: 2, id: 'timber_tree_1' },
-  { x: 62, y: 17, zone: 2, id: 'timber_tree_2' },
-  { x: 87, y: 27, zone: 2, id: 'timber_tree_3' }
+  { x: 22, y: 15, zone: 2, id: 'timber_tree_0' },
+  { x: 37, y: 11, zone: 2, id: 'timber_tree_1' },
+  { x: 62, y: 11, zone: 2, id: 'timber_tree_2' },
+  { x: 85, y: 17, zone: 2, id: 'timber_tree_3' }
 ];
 
 export const NORTH_TRADER_NODES: readonly MapNode[] = [
-  { x: 25, y: 38, zone: 2 },
-  { x: 46, y: 37, zone: 2 },
-  { x: 63, y: 34, zone: 2 },
-  { x: 50, y: 21, zone: 2 },
-  { x: 74, y: 22, zone: 2 }
+  { x: 24, y: 23, zone: 2 },
+  { x: 45, y: 22, zone: 2 },
+  { x: 63, y: 21, zone: 2 },
+  { x: 49, y: 13, zone: 2 },
+  { x: 74, y: 14, zone: 2 }
 ];
 
 export const RAFT_GOAL_NODE: MapNode = {
   x: 81,
-  y: 41,
+  y: 24,
   zone: 2,
   isGoal: true,
   id: 'raft_dock'
@@ -141,41 +144,45 @@ export const mapNodes: MapNode[] = [
 
 // === River Crossing: Scenery ===
 export const sceneryNodes: SceneryNode[] = [
-  { x: 9, y: 72, e: '🏡', s: 'text-3xl' },
-  { x: 70, y: 88, e: '🌻', s: 'text-2xl' },
-  { x: 8, y: 92, e: '🌾', s: 'text-2xl' },
-  { x: 18, y: 14, e: '🌲', s: 'text-3xl' },
-  { x: 48, y: 14, e: '🌲', s: 'text-3xl' },
-  { x: 78, y: 14, e: '🌲', s: 'text-3xl' },
-  { x: 92, y: 34, e: '🪨', s: 'text-2xl' }
+  { x: 9, y: 62, e: '🏡', s: 'text-3xl' },
+  { x: 74, y: 61, e: '🧺', s: 'text-2xl' },
+  { x: 70, y: 92, e: '🌻', s: 'text-2xl' },
+  { x: 8, y: 94, e: '🌾', s: 'text-2xl' },
+  { x: 42, y: 87, e: '🌼', s: 'text-xl' },
+  { x: 21, y: 45, e: '🌲', s: 'text-2xl' },
+  { x: 74, y: 47, e: '🪨', s: 'text-2xl' },
+  { x: 17, y: 9, e: '🌲', s: 'text-3xl' },
+  { x: 48, y: 9, e: '🌲', s: 'text-3xl' },
+  { x: 77, y: 9, e: '🌲', s: 'text-3xl' },
+  { x: 92, y: 20, e: '🪨', s: 'text-2xl' }
 ];
 
 // === Solid River, Mountain Cliff & Sea Estuary Geometry ===
 const MOUNTAIN_TOP_POLY: readonly Point2D[] = [
   { x: 0, y: 0 },
   { x: 100, y: 0 },
-  { x: 100, y: 12 },
-  { x: 0, y: 12 }
+  { x: 100, y: 8 },
+  { x: 0, y: 8 }
 ];
 
 const WEST_WATERFALL_AND_RIVER_POLY: readonly Point2D[] = [
-  { x: 0, y: 11 },
-  { x: 15, y: 11 },
-  { x: 17, y: 45 },
-  { x: 44, y: 46 },
-  { x: 44, y: 57 },
-  { x: 0, y: 56 }
+  { x: 0, y: 7.5 },
+  { x: 14, y: 7.5 },
+  { x: 16, y: 27 },
+  { x: 44, y: 27.5 },
+  { x: 44, y: 34.5 },
+  { x: 0, y: 34 }
 ];
 
 const EAST_RIVER_AND_SEA_POLY: readonly Point2D[] = [
-  { x: 56, y: 47 },
-  { x: 100, y: 47 },
+  { x: 56, y: 27.5 },
+  { x: 100, y: 27.5 },
   { x: 100, y: 100 },
   { x: 76, y: 100 },
-  { x: 76, y: 90 },
-  { x: 85, y: 86 },
-  { x: 85, y: 57 },
-  { x: 56, y: 57 }
+  { x: 76, y: 92 },
+  { x: 85, y: 88 },
+  { x: 85, y: 34.5 },
+  { x: 56, y: 34.5 }
 ];
 
 const RAW_POLYS: ReadonlyArray<readonly Point2D[]> = [
@@ -231,8 +238,8 @@ export function getRiverObstacleSegments(
   const zone2Unlocked = Array.isArray(unlockedZones) && unlockedZones.includes(2);
   if (!zone2Unlocked) {
     segs.push({
-      a: { x: 43, y: Number((48.5 * safeScreens).toFixed(2)) },
-      b: { x: 57, y: Number((48.5 * safeScreens).toFixed(2)) },
+      a: { x: 43, y: Number((29.5 * safeScreens).toFixed(2)) },
+      b: { x: 57, y: Number((29.5 * safeScreens).toFixed(2)) },
       isRock: false,
       blocksSight: false
     });

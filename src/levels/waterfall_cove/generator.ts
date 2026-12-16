@@ -3,6 +3,7 @@ import { sanitizePuzzleEntities } from '../../logic/rules.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import { repairSillyFreeItemPlacements, shouldEnforceAntiSilliness } from '../../logic/antiSilliness.ts';
 import {
+  CAVE_DWARF_NODE,
   COVE_FORAGE_NODES,
   COVE_TRADER_NODES,
   HIDDEN_CAVERN_NODE,
@@ -58,9 +59,10 @@ function buildWaterfallAttempt(
   const clampedDiggers = Math.max(0, Math.min(3, Math.round(numDiggers)));
 
   const traderTemplates = level.entities.filter(
-    (e) => !['waterfall_ledge', 'hidden_cavern', 'raft_outlet'].includes(e.id)
+    (e) => !['waterfall_ledge', 'cave_dwarf', 'hidden_cavern', 'raft_outlet'].includes(e.id)
   );
-  const ledgeTemplate = getFallbackTemplate(level, 'waterfall_ledge', 'Slick Spray Ledge', '🪨');
+  const ledgeTemplate = getFallbackTemplate(level, 'waterfall_ledge', 'Waterfall Curtain', '🌊');
+  const dwarfTemplate = getFallbackTemplate(level, 'cave_dwarf', 'Cave Dwarf', '👷');
   const caveTemplate = getFallbackTemplate(level, 'hidden_cavern', 'Hidden Cavern', '🕳️');
   const raftTemplate = getFallbackTemplate(level, 'raft_outlet', 'Damaged Raft', '⛵');
   const beaverTemplate = getFallbackTemplate(level, 'beaver', 'Cliff Beaver', '🦫');
@@ -173,33 +175,9 @@ function buildWaterfallAttempt(
   };
 
   // === Route B: Hidden Cavern Behind the Waterfall ===
-  // Uses `'berry'` (+ `'gold'` / `'glowcap'` / `'crystal'` chain) -> reusable `'lantern'` (plus `'pickaxe'` on Normal+)
-  const caveChainDepth = safeSteps <= 4 ? 1 : safeSteps <= 6 ? 2 : 3;
-  let curCaveItem = 'berry';
-  const chainIntermediates = shuffle(['glowcap', 'crystal', 'gold'], rng);
-  for (let i = 0; i < caveChainDepth; i++) {
-    const isLast = i === caveChainDepth - 1;
-    const out = isLast ? 'lantern' : chainIntermediates[i % chainIntermediates.length];
-    placeTrader(curCaveItem, out, `cave_${i}`);
-    curCaveItem = out;
-  }
-
-  if (safeSteps >= 5 && slotCursor < slots.length) {
-    const pickaxeSeed = safeSteps >= 7 ? seaAltSource : 'fish';
-    if (pickaxeSeed !== ropeSource || safeSteps >= 7) {
-      // Keep pickaxe independent when possible using a clean filler item
-      const seedForPick = forageEntities[1].reward === ropeSource ? 'berry' : forageEntities[1].reward!;
-      if (safeSteps >= 8 && slotCursor + 1 < slots.length) {
-        placeTrader(seedForPick, 'gold', 'pick_mid');
-        placeTrader('gold', 'pickaxe', 'pick');
-      } else {
-        placeTrader(seedForPick, 'pickaxe', 'pick');
-      }
-    } else {
-      placeTrader('glowcap', 'pickaxe', 'pick');
-    }
-  }
-
+  // 1) Click waterfall (`waterfall_ledge`, 0 reqs) -> enter small cave alcove (Zone 2)
+  // 2) Inside alcove: Cave Dwarf (`cave_dwarf`) wants Axe (`axe`) -> gives Old-Fashioned Lantern (`lantern`)
+  // 3) Lantern unblocks `hidden_cavern` entrance -> hero steps inside
   const waterfallLedge: PuzzleEntity = {
     id: ledgeTemplate.id,
     name: ledgeTemplate.name,
@@ -207,8 +185,7 @@ function buildWaterfallAttempt(
     x: WATERFALL_LEDGE_NODE.x,
     y: WATERFALL_LEDGE_NODE.y,
     zone: 1,
-    requires: ['lantern'],
-    keepRequires: ['lantern'],
+    requires: [],
     reqType: 'AND',
     reward: null,
     isGatekeeper: true,
@@ -217,7 +194,21 @@ function buildWaterfallAttempt(
     isGoal: false
   };
 
-  const caveRequires = safeSteps >= 5 ? ['lantern', 'pickaxe'] : ['lantern'];
+  const caveDwarf: PuzzleEntity = {
+    id: dwarfTemplate.id,
+    name: dwarfTemplate.name,
+    emoji: dwarfTemplate.emoji,
+    spriteId: dwarfTemplate.spriteId || 'miner',
+    x: CAVE_DWARF_NODE.x,
+    y: CAVE_DWARF_NODE.y,
+    zone: 2,
+    requires: ['axe'],
+    reqType: 'AND',
+    reward: 'lantern',
+    isGatekeeper: false,
+    isGoal: false
+  };
+
   const hiddenCavern: PuzzleEntity = {
     id: caveTemplate.id,
     name: caveTemplate.name,
@@ -225,7 +216,7 @@ function buildWaterfallAttempt(
     x: HIDDEN_CAVERN_NODE.x,
     y: HIDDEN_CAVERN_NODE.y,
     zone: 2,
-    requires: caveRequires,
+    requires: ['lantern'],
     keepRequires: ['lantern'],
     reqType: 'AND',
     reward: null,
@@ -233,7 +224,19 @@ function buildWaterfallAttempt(
     isGoal: true
   };
 
-  // Mark up to `clampedDiggers` cove traders as burrower critters (`beaver`)
+  // Optional cove curiosity trades filling remaining Zone 1 slots so shores feel lively
+  const fillerSpecs: ReadonlyArray<{ req: string; reward: string }> = [
+    { req: 'berry', reward: 'glowcap' },
+    { req: 'glowcap', reward: 'crystal' },
+    { req: 'crystal', reward: 'gold' }
+  ];
+  let fillerIdx = 0;
+  while (slotCursor < slots.length && fillerIdx < fillerSpecs.length) {
+    const spec = fillerSpecs[fillerIdx++];
+    placeTrader(spec.req, spec.reward, `cove_extra_${fillerIdx}`);
+  }
+
+  // Mark up to `clampedDiggers` Zone 1 cove traders as burrower critters (`beaver`)
   const diggerCandidates = shuffle([...entitiesList], rng);
   for (let d = 0; d < clampedDiggers && d < diggerCandidates.length; d++) {
     const target = diggerCandidates[d];
@@ -244,7 +247,7 @@ function buildWaterfallAttempt(
   }
 
   const allEntities = sanitizePuzzleEntities(
-    [...forageEntities, ...entitiesList, raftOutlet, waterfallLedge, hiddenCavern],
+    [...forageEntities, ...entitiesList, raftOutlet, waterfallLedge, caveDwarf, hiddenCavern],
     level.items
   );
 
@@ -252,13 +255,14 @@ function buildWaterfallAttempt(
     repairSillyFreeItemPlacements(allEntities, level);
   }
 
-  // Verify BOTH exits are independently solvable from empty starting inventory
-  const solvedSea = solvePuzzle([], allEntities, raftOutlet.id, level);
-  const solvedCave = solvePuzzle([], allEntities, hiddenCavern.id, level);
+  // Verify BOTH exits are independently solvable starting with the kept Axe (`['axe']`)
+  const startItems = ['axe'];
+  const solvedSea = solvePuzzle(startItems, allEntities, raftOutlet.id, level);
+  const solvedCave = solvePuzzle(startItems, allEntities, hiddenCavern.id, level);
   if (!solvedSea || !solvedCave) return null;
 
   return {
-    startItems: [],
+    startItems,
     puzzleEntities: allEntities,
     goalEntityId: hiddenCavern.id,
     solution: solvedCave.path,

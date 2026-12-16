@@ -1,6 +1,7 @@
 import type { SpriteAsset } from './types.ts';
 import { LanternfishSprite } from './items/LanternfishSprite.tsx';
 import { GoldNuggetSprite } from './items/GoldNuggetSprite.tsx';
+import { OldLanternSprite } from './items/OldLanternSprite.tsx';
 import {
   SeaCrownSprite,
   EnchantedTridentSprite,
@@ -17,6 +18,11 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     kind: 'image',
     src: './sprites/rope.png',
     alt: 'Rope'
+  },
+  lantern: {
+    kind: 'svg',
+    Component: OldLanternSprite,
+    label: 'Lantern'
   },
   blowfish: {
     kind: 'svg',
