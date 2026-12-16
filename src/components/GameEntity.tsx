@@ -176,6 +176,7 @@ export const GameEntity = memo(function GameEntity({
   if (level.id === 'ninja_garden' && ent.id.startsWith('ninja_') && !ninjaFoundIds.includes(ent.id) && !isDefeated) {
     return null;
   }
+  if (level.id === 'waterfall_cove' && ent.zone === 2 && !unlockedZones.includes(2)) return null;
   if (level.id === 'waterfall_cove' && ent.id === 'waterfall_ledge' && isDefeated) return null;
   if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
 

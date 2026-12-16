@@ -122,11 +122,13 @@ describe('Waterfall Rapids & Plunge Cove Suite', () => {
     expect(onComplete.mock.calls[0][0].caughtBonusItems).toContain('bread');
   });
 
-  it('renders old-fashioned brass Lantern SVG sprite instead of paper lantern emoji', () => {
+  it('renders old-fashioned brass Lantern image sprite instead of paper lantern emoji', () => {
     const { container } = render(<SpriteIcon id="lantern" emoji="🏮" />);
     const iconSpan = container.querySelector('[data-sprite-id="lantern"]');
     expect(iconSpan).toBeTruthy();
-    expect(iconSpan.querySelector('svg')).toBeTruthy();
+    const img = iconSpan.querySelector('img');
+    expect(img).toBeTruthy();
+    expect(img.getAttribute('src')).toBe('./sprites/old_lantern.png');
     expect(iconSpan.textContent).not.toContain('🏮');
   });
 
@@ -172,6 +174,9 @@ describe('Waterfall Rapids & Plunge Cove Suite', () => {
 
     expect(screen.getByTestId('waterfall-curtain-overlay').getAttribute('data-parted')).toBe('false');
     expect(screen.queryByTestId('waterfall-plunge-notice')).toBeNull();
+    // Zone 2 Dwarf & Cave Entrance stay hidden behind the waterfall until clicked
+    expect(screen.queryByTestId('entity-cave_dwarf')).toBeNull();
+    expect(screen.queryByTestId('entity-hidden_cavern')).toBeNull();
 
     // Click the waterfall curtain directly (no item required) to enter the Small Cave Alcove Zone 2
     await act(async () => {
@@ -180,6 +185,7 @@ describe('Waterfall Rapids & Plunge Cove Suite', () => {
     });
 
     expect(screen.getByTestId('waterfall-curtain-overlay').getAttribute('data-parted')).toBe('true');
+    expect(screen.getByTestId('entity-cave_dwarf')).toBeDefined();
     expect(screen.getByTestId('hidden-cavern-exit-sign')).toBeDefined();
     expect(screen.getByTestId('hidden-cavern-exit-sign').textContent).toContain('EXIT');
 

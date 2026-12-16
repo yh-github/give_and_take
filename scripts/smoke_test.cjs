@@ -49,7 +49,7 @@ async function runSmokeTests() {
     // Open Campaign Map and verify archipelago nodes render
     await page.click('[data-testid="main-menu-campaign-btn"]');
     await page.waitForSelector('[data-testid="campaign-archipelago-map"]', { timeout: 4000 });
-    await page.waitForSelector('[data-testid="campaign-node-home_island"]', { timeout: 4000 });
+    await page.waitForSelector('[data-testid="campaign-node-river_crossing"]', { timeout: 4000 });
     await page.click('[data-testid="campaign-back-to-menu"]');
     await page.waitForSelector('[data-testid="main-menu-single-btn"]', { timeout: 4000 });
     console.log('  ✅ Campaign Archipelago Map verified');

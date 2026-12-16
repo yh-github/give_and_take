@@ -129,7 +129,7 @@ export const NORTH_TRADER_NODES: readonly MapNode[] = [
 
 export const RAFT_GOAL_NODE: MapNode = {
   x: 81,
-  y: 24,
+  y: 25,
   zone: 2,
   isGoal: true,
   id: 'raft_dock'

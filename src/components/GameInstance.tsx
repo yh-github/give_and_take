@@ -1660,7 +1660,7 @@ export function GameInstance({
     scheduleTimeout(() => {
       setRiverRaftCutsceneStage('boarding');
       setMoveDurationMs(550);
-      setTempPlayerPos({ x: 82, y: 24.5, zone: 2 });
+      setTempPlayerPos({ x: 82, y: 25.5, zone: 2 });
       setCinematicZoom({
         scale: 1.34,
         worldX: 86,
@@ -5953,6 +5953,10 @@ export function GameInstance({
         if (level.id === 'shipwreck' && entity.id === puzzle.goalEntityId) {
           setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
+        }
+        if (level.id === 'waterfall_cove' && entity.id === 'waterfall_ledge') {
+          setMoveDurationMs(420);
+          setPathHistory(prev => [...prev, { x: 46, y: 23, zone: 2 }]);
         }
         const endsDirectlyOnGoal = !(level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit');
         const isWaterfallDualExit = level.id === 'waterfall_cove' && (entity.id === 'raft_outlet' || entity.id === 'hidden_cavern');

@@ -2,7 +2,7 @@ import React from 'react';
 
 export const BridgeSVG = () => (
   <svg
-    className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-28 h-40 -z-10 drop-shadow-lg"
+    className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-[16cqw] h-[28cqw] min-w-24 min-h-36 -z-10 drop-shadow-lg"
     viewBox="0 0 80 120"
     aria-hidden="true"
   >
@@ -201,10 +201,10 @@ export const RiverBackground = () => (
       <path d="M 49 46 Q 66 47 74 49" />
     </g>
 
-    {/* Wooden Raft Dock Pier jutting toward the Downstream River Bend (81, 24) */}
+    {/* Wooden Raft Dock Pier jutting from North Bank (81, 25) down to River Edge */}
     <g>
-      <rect x="77" y="83" width="9" height="12" rx="1" fill="#78350f" stroke="#451a03" strokeWidth="0.6" />
-      {[85, 88, 91, 94].map((py) => (
+      <rect x="77" y="87" width="9" height="17" rx="1" fill="#78350f" stroke="#451a03" strokeWidth="0.6" />
+      {[90, 94, 98, 102].map((py) => (
         <line key={py} x1="77" y1={py} x2="86" y2={py} stroke="#92400e" strokeWidth="0.7" />
       ))}
     </g>
