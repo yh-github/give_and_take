@@ -5,6 +5,7 @@ import GameInstance from './src/components/GameInstance.tsx';
 import MainMenu from './src/components/MainMenu.tsx';
 import CampaignMap from './src/components/CampaignMap.tsx';
 import SingleLevelMenu from './src/components/SingleLevelMenu.tsx';
+import { RiverPreviewHarness } from './src/levels/home_village/RiverPreviewHarness.tsx';
 import { SpriteIcon } from './src/components/sprites/SpriteIcon.tsx';
 import { getAutoSaveWithStatus, clearAutoSave } from './src/logic/saveState.ts';
 import { getSavedSettingsForLevel, saveSettingsForLevel } from './src/logic/levelSettings.ts';
@@ -48,7 +49,7 @@ interface ActiveCampaignVictoryState {
   waterfallExit?: 'sea' | 'cave' | null;
 }
 
-const App = ({
+const MainApp = ({
   autoResumePrompt = (process.env.NODE_ENV !== 'test'),
   startAtMainMenu = (process.env.NODE_ENV !== 'test')
 }: AppProps) => {
@@ -529,4 +530,18 @@ const App = ({
   );
 };
 
-export default App;
+export default function App(props: AppProps) {
+  const isRiverPreview =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location?.search || '').get('preview') === 'river';
+
+  if (isRiverPreview) {
+    return (
+      <ErrorBoundary>
+        <RiverPreviewHarness />
+      </ErrorBoundary>
+    );
+  }
+
+  return <MainApp {...props} />;
+}
