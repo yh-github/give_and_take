@@ -119,6 +119,13 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     for (const testId of entityIds.filter(id => id.startsWith('entity-forage_'))) {
       await clickEntity(testId);
     }
+    // Orchard Apple Tree stays repeatable on every click (gives a second apple cleanly)
+    expect(document.querySelector('[data-testid="orchard-apple-tree"]')?.getAttribute('data-picked')).toBe('false');
+    await clickEntity('entity-forage_apple');
+    expect(document.querySelector('[data-testid="orchard-apple-tree"]')?.getAttribute('data-picked')).toBe('false');
+    expect(document.querySelector('[data-testid="entity-forage_apple"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid^="entity-weaver"]')).toBeNull();
+    expect(document.querySelector('[data-testid^="entity-merchant"]')).toBeNull();
     const riverFishEl = document.querySelector('.animate-fish-swim');
     if (riverFishEl) {
       await act(async () => {
@@ -141,6 +148,13 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     for (const testId of entityIds.filter(id => id.startsWith('entity-forage_'))) {
       await clickEntity(testId);
     }
+    // Orchard Apple Tree stays repeatable on every click (gives a second apple cleanly)
+    expect(document.querySelector('[data-testid="orchard-apple-tree"]')?.getAttribute('data-picked')).toBe('false');
+    await clickEntity('entity-forage_apple');
+    expect(document.querySelector('[data-testid="orchard-apple-tree"]')?.getAttribute('data-picked')).toBe('false');
+    expect(document.querySelector('[data-testid="entity-forage_apple"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid^="entity-weaver"]')).toBeNull();
+    expect(document.querySelector('[data-testid^="entity-merchant"]')).toBeNull();
     for (let pass = 0; pass < 2; pass++) {
       for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
         await clickEntity(testId);

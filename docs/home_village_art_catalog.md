@@ -39,6 +39,6 @@ Base guarding pose is ready and cut out cleanly in `public/sprites/unused/`:
 
 - **Natural Forage Props:** `orange_tree.png` (for orchard fruit variety), `wildflower_patch.png` (`forage_flower`), `forest_mushrooms.png` (`forage_mushroom` in Zone 2 North Woods), `picked_apple_tree.png` (subtle appleless post-harvest variant).
 - **Wooden Signposts:** `signpost_fields_down.png` (`🌸/🍎 + ⬇️`) and `signpost_bridge_up.png` (`🌉/🧌 + ⬆️`).
-- **Remaining Characters & Scenery Critters:** `dog` (Village Hound), `weaver`, `merchant` (Peddler), `woodcutter`, `bear`, `nomad`, `fairy`, `knight`, `wizard`, plus passive farm critters (`chicken`, `goose`).
+- **Remaining Characters & Scenery Critters:** `dog` (Village Hound), `woodcutter`, `bear`, `nomad`, `fairy`, `knight`, `wizard`, plus passive farm critters (`chicken`, `goose`). *(Dropped emoji-placeholder `weaver`/`merchant` townsfolk — South Bank now uses the 4 painted villagers above + Hound.)*
 - **Inventory & Guarded Items:** `apple`, `orange`, `flower`, `mushroom`, `egg`, `fish`, `bread`, `cheese`, `honey`, `bone`, `gold`, `axe`, `wood`, `flute`.
 - **North Woods Trees & River Raft:** `timber_pine.png` + `timber_stump_log.png`, `raft_dock_vessel.png`.

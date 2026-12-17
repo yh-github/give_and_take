@@ -40,9 +40,7 @@ export const SOUTH_TRADER_IDS = [
   'baker',
   'farmer',
   'fisherman',
-  'weaver',
-  'carpenter',
-  'merchant'
+  'carpenter'
 ] as const;
 
 export const NORTH_COMMON_TRADER_IDS = [
@@ -60,13 +58,11 @@ export const NORTH_RARE_TRADER_IDS = [
 
 // === Home Village: Curated Entity Templates ===
 export const entities: EntityTemplate[] = [
-  // South Bank — Village Folk & Hound
+  // South Bank — Painted Village Folk & Hound
   { id: 'baker', name: 'Baker', emoji: '👨‍🍳', allowedReqs: ['apple', 'honey', 'egg', 'flower', 'gold', 'cheese'] },
   { id: 'farmer', name: 'Farmer', emoji: '👩‍🌾', allowedReqs: ['flower', 'apple', 'bread', 'gold', 'cheese'] },
   { id: 'fisherman', name: 'Pier Fisherman', emoji: '🎣', allowedReqs: ['bread', 'cheese', 'gold', 'apple', 'fish'] },
-  { id: 'weaver', name: 'Village Weaver', emoji: '🧵', allowedReqs: ['flower', 'honey', 'egg', 'apple', 'gold', 'flute'] },
-  { id: 'carpenter', name: 'Village Toolmaker', emoji: '🧑‍🔧', allowedReqs: ['gold', 'wood', 'bread', 'cheese', 'flute'] },
-  { id: 'merchant', name: 'Peddler', emoji: '🧳', allowedReqs: ['honey', 'cheese', 'fish', 'flower', 'gold', 'flute', 'egg'] },
+  { id: 'carpenter', name: 'Village Toolmaker', emoji: '🧑‍🔧', allowedReqs: ['gold', 'wood', 'bread', 'cheese', 'flute', 'egg'] },
   { id: 'dog', name: 'Hound', emoji: '🐕', allowedReqs: ['bone', 'fish', 'bread', 'cheese', 'egg'] },
 
   // Central Gorge Crossing
@@ -98,10 +94,10 @@ function toNormY(screenY: number, totalScreens: number): number {
 export function buildHomeVillageLayout(targetSteps: number = 10): HomeVillageLayout {
   const tier = targetSteps <= 8 ? 'easy' : targetSteps <= 10 ? 'normal' : targetSteps <= 12 ? 'hard' : 'expert';
   const spec = {
-    easy:   { northScreens: 1.00, southScreens: 2.50, treeCount: 8,  northTraderCount: 5,  southTraderCount: 6 },
-    normal: { northScreens: 1.35, southScreens: 2.65, treeCount: 10, northTraderCount: 7,  southTraderCount: 6 },
-    hard:   { northScreens: 1.75, southScreens: 2.85, treeCount: 13, northTraderCount: 9,  southTraderCount: 7 },
-    expert: { northScreens: 2.20, southScreens: 3.00, treeCount: 16, northTraderCount: 10, southTraderCount: 8 }
+    easy:   { northScreens: 1.00, southScreens: 2.50, treeCount: 8,  northTraderCount: 5,  southTraderCount: 4 },
+    normal: { northScreens: 1.35, southScreens: 2.65, treeCount: 10, northTraderCount: 7,  southTraderCount: 5 },
+    hard:   { northScreens: 1.75, southScreens: 2.85, treeCount: 13, northTraderCount: 9,  southTraderCount: 5 },
+    expert: { northScreens: 2.20, southScreens: 3.00, treeCount: 16, northTraderCount: 10, southTraderCount: 6 }
   }[tier];
 
   const screens = Number((spec.northScreens + spec.southScreens).toFixed(2));

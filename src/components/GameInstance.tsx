@@ -5537,7 +5537,7 @@ export function GameInstance({
           setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
         }
         setAnimatingEntities(prev => [...prev, entity.id]);
-        if (!entity.isVent) {
+        if (!entity.isVent && !entity.isRepeatable) {
           setDefeated(prev => {
             const newDef = [...prev, entity.id];
             if (level.mechanics.isVertical && entity.isTreasure) {

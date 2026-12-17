@@ -116,10 +116,13 @@ function buildHomeVillageAttempt(
   const usedNorthIds = new Set<string>();
   const goodsPool = shuffle([...VILLAGE_GOODS], rng);
 
-  // 1. Free natural forage spots (0-item start: South Apple Tree & Wildflowers, North Mushrooms)
-  const southForageOrder = shuffle([...SOUTH_FORAGE_ITEM_IDS], rng);
+  // 1. Free natural forage spots (0-item start: fixed Apple Tree in Orchard, Wildflower Patch in Meadow, Mushrooms in North Woods)
+  const southForageItemByNodeId: Record<string, string> = {
+    forage_apple: 'apple',
+    forage_flower: 'flower'
+  };
   const southForageEntities: PuzzleEntity[] = nodes.southForageNodes.map((node, idx) => {
-    const itemId = southForageOrder[idx % southForageOrder.length];
+    const itemId = southForageItemByNodeId[node.id || ''] || SOUTH_FORAGE_ITEM_IDS[idx % SOUTH_FORAGE_ITEM_IDS.length];
     usedItems.add(itemId);
     const meta = FORAGE_META[itemId] || { name: itemId, emoji: '🌿' };
     return {
@@ -138,6 +141,7 @@ function buildHomeVillageAttempt(
       isGoal: false
     };
   });
+  const southSeedOrder = shuffle(southForageEntities.map(e => e.reward!), rng);
 
   const northForageEntities: PuzzleEntity[] = nodes.northForageNodes.map((node, idx) => {
     const itemId = NORTH_FORAGE_ITEM_IDS[idx % NORTH_FORAGE_ITEM_IDS.length];
@@ -173,14 +177,14 @@ function buildHomeVillageAttempt(
   const northEntities: PuzzleEntity[] = [];
   let southCursor = 0;
   let northCursor = 0;
-  const consumedZeroStepSources = new Set<string>([southForageEntities[0].reward!]);
+  const consumedZeroStepSources = new Set<string>([southSeedOrder[0]]);
 
   // South-Bank barter chain feeding into Bridge Troll
-  let tollItemA = southForageEntities[0].reward!;
+  let tollItemA = southSeedOrder[0];
   const trollReqsPool = shuffle(trollTemplate.allowedReqs || ['bread', 'fish', 'cheese', 'egg'], rng);
 
   if (southChainLen > 0) {
-    let curItem = southForageEntities[0].reward!;
+    let curItem = southSeedOrder[0];
     for (let i = 0; i < southChainLen && southCursor < southSlots.length; i++) {
       const node = southSlots[southCursor++];
       const isLast = i === southChainLen - 1;
@@ -221,7 +225,7 @@ function buildHomeVillageAttempt(
     tollItemB = 'fish';
     consumedZeroStepSources.add('fish');
   } else {
-    const secondForage = southForageEntities[1]?.reward || southForageEntities[0].reward!;
+    const secondForage = southSeedOrder[1] || southSeedOrder[0];
     consumedZeroStepSources.add(secondForage);
     if (safeSteps >= 11 && southCursor < southSlots.length - 1) {
       const node = southSlots[southCursor++];
