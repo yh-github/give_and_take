@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ProceduralGeometry } from '../../types/index.ts';
 import { DEFAULT_HOME_VILLAGE_LAYOUT } from './data.ts';
+import { RiverGorgeCanvas } from './RiverGorgeCanvas.tsx';
 
 export const BridgeSVG = ({
   isBlocking = true,
@@ -76,17 +77,14 @@ export const RiverBackground = ({ geometry }: { geometry?: ProceduralGeometry | 
   const nBendY = Math.max(38, Number((layout.northScreens * 55).toFixed(2)));
   const bridgeCenterY = Number((layout.bridgeS * 100).toFixed(2));
 
-  // Main winding river centerline: NW mountain falls -> pine valley bend -> SE bridge gorge -> East dock bend -> Southern estuary
-  const riverPathD = `M 10 22 C 9 ${nBendY * 0.6}, 12 ${nBendY}, 18 ${rTopY - 8} C 26 ${rY + 2}, 40 ${rY}, 50 ${rY} C 64 ${rY}, 78 ${rY - 4}, 88 ${rY + 10} C 92 ${marketTopY - 18}, 92 ${fieldsTopY - 12}, 93 ${vh}`;
-  const riverStoneBankD = `M 8 24 C 7 ${nBendY * 0.6}, 11 ${nBendY}, 17 ${rTopY - 9} C 26 ${rY + 1}, 40 ${rY - 1}, 50 ${rY - 1} C 64 ${rY - 1}, 79 ${rY - 5}, 87 ${rY + 9} C 92 ${marketTopY - 18}, 92 ${fieldsTopY - 12}, 93 ${vh}`;
-
   return (
-    <svg
-      className="absolute inset-0 w-full h-full pointer-events-none z-0"
-      viewBox={`0 0 100 ${vh}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
+    <div className="absolute inset-0 w-full h-full pointer-events-none z-0" aria-hidden="true">
+      <svg
+        className="absolute inset-0 w-full h-full pointer-events-none z-0"
+        viewBox={`0 0 100 ${vh}`}
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
       <defs>
         <linearGradient id="rc-sky-mountain" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stopColor="#334155" />
@@ -193,49 +191,6 @@ export const RiverBackground = ({ geometry }: { geometry?: ProceduralGeometry | 
         fill="url(#rc-sea-estuary)"
       />
 
-      {/* Rocky Gorge Banks framing the Curved River */}
-      <path
-        d={riverStoneBankD}
-        fill="none"
-        stroke="#78716c"
-        strokeWidth="15.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity="0.65"
-      />
-
-      {/* Main Living River Flowing NW Waterfall -> Bridge Gorge -> Eastern Bend -> Sea */}
-      <path
-        d={riverPathD}
-        fill="none"
-        stroke="url(#rc-water-grad)"
-        strokeWidth="11.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d={riverPathD}
-        fill="none"
-        stroke="#bae6fd"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray="10 18"
-        opacity="0.74"
-        className="animate-river-flow"
-      />
-
-      {/* Floating Leaves & Whitewater Foam Eddies */}
-      <g opacity="0.82">
-        <ellipse cx="10" cy="29" rx="5.5" ry="2.2" fill="#e0f2fe" />
-        <ellipse cx="14" cy={nBendY} rx="4.2" ry="1.6" fill="#bae6fd" opacity="0.75" />
-        <ellipse cx="38" cy={rY + 2} rx="4.2" ry="1.5" fill="#e0f2fe" opacity="0.62" />
-        <ellipse cx="64" cy={rY + 1} rx="4.2" ry="1.5" fill="#e0f2fe" opacity="0.62" />
-        <ellipse cx="28" cy={rY - 2} rx="1.4" ry="0.8" fill="#84cc16" transform={`rotate(22 28 ${rY - 2})`} />
-        <ellipse cx="72" cy={rY - 1} rx="1.4" ry="0.8" fill="#f59e0b" transform={`rotate(-18 72 ${rY - 1})`} />
-        <ellipse cx="90" cy={marketTopY + 12} rx="1.3" ry="0.7" fill="#bef264" transform={`rotate(35 90 ${marketTopY + 12})`} />
-      </g>
-
       {/* Uphill Footpaths: Wild Fields -> Market -> Hill Path -> Troll Bridge */}
       <g fill="none" stroke="#d97706" strokeWidth="3.2" strokeLinecap="round" opacity="0.38">
         <path d={`M 24 ${fieldsTopY + 24} Q 25 ${fieldsTopY} 24 ${marketTopY + 34}`} />
@@ -248,8 +203,18 @@ export const RiverBackground = ({ geometry }: { geometry?: ProceduralGeometry | 
       <g fill="none" stroke="#a16207" strokeWidth="2.8" strokeLinecap="round" opacity="0.38">
         <path d={`M 50 ${rTopY - 6} Q 44 ${rTopY - 22} 36 ${nBendY} Q 56 ${rTopY - 26} 78 ${dockY + 4}`} />
       </g>
+    </svg>
 
-      {/* Wooden Raft Dock Pier jutting from North Bank down to River Edge */}
+    {/* Animated Canvas Rushing River Gorge (Steep Banks, Boulders, Foam & Currents) */}
+    <RiverGorgeCanvas layout={layout} />
+
+    {/* Wooden Raft Dock Pier jutting from North Bank down to River Edge */}
+    <svg
+      className="absolute inset-0 w-full h-full pointer-events-none z-0"
+      viewBox={`0 0 100 ${vh}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <g>
         <rect x="76" y={dockY + 2} width="9" height="17" rx="1" fill="#78350f" stroke="#451a03" strokeWidth="0.6" />
         {[4, 8, 12, 15].map((dy) => (
@@ -257,6 +222,7 @@ export const RiverBackground = ({ geometry }: { geometry?: ProceduralGeometry | 
         ))}
       </g>
     </svg>
+  </div>
   );
 };
 
