@@ -14,7 +14,7 @@ import {
 import {
   RIVER_PRESETS,
   normalizeRiverSettings
-} from '../levels/river_crossing/presets.ts';
+} from '../levels/home_village/presets.ts';
 import {
   WATERFALL_PRESETS,
   normalizeWaterfallSettings
@@ -60,7 +60,7 @@ export function getDefaultSettingsForLevel(levelId: string): ActiveGameSettings 
       deepCaveSettings: null
     };
   }
-  if (levelId === 'river_crossing') {
+  if (levelId === 'home_village') {
     return {
       levelId,
       steps: RIVER_PRESETS.normal.targetSteps,
@@ -140,7 +140,7 @@ export function normalizeSettingsForLevel(
       deepCaveSettings: null
     };
   }
-  if (levelId === 'river_crossing') {
+  if (levelId === 'home_village') {
     const normalized = normalizeRiverSettings({
       targetSteps: raw.steps,
       numDiggers: raw.diggers

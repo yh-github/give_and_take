@@ -95,6 +95,11 @@ export interface SceneryNode {
   s?: string;
   e?: string;
   type?: string;
+  spriteSrc?: string;
+  sizeClass?: string;
+  label?: string;
+  flipX?: boolean;
+  signKind?: 'fields' | 'bridge';
   [key: string]: unknown;
 }
 

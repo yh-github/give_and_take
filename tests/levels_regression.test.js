@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/index.js';
-import riverCrossing from '../src/levels/river_crossing/index.js';
+import riverCrossing from '../src/levels/home_village/index.js';
 import waterfallCove from '../src/levels/waterfall_cove/index.ts';
 import underground from '../src/levels/underground/index.js';
 import underwater from '../src/levels/underwater/index.js';
@@ -18,7 +18,7 @@ describe('Levels Registry & Schema Regression Suite', () => {
   const registeredLevels = [riverCrossing, waterfallCove, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
 
   it('contains all 8 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['river_crossing', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['home_village', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
   });
 
   registeredLevels.forEach(level => {
@@ -149,8 +149,8 @@ describe('Levels Registry & Schema Regression Suite', () => {
       expect(getDefaultSettingsForLevel('deep_cave').deepCaveSettings?.id).toBe('normal');
       expect(getDefaultSettingsForLevel('underwater').steps).toBe(6);
       expect(getDefaultSettingsForLevel('underwater').diggers).toBe(2);
-      expect(getDefaultSettingsForLevel('river_crossing').steps).toBe(9);
-      expect(getDefaultSettingsForLevel('river_crossing').diggers).toBe(1);
+      expect(getDefaultSettingsForLevel('home_village').steps).toBe(10);
+      expect(getDefaultSettingsForLevel('home_village').diggers).toBe(1);
       expect(getDefaultSettingsForLevel('waterfall_cove').steps).toBe(5);
       expect(getDefaultSettingsForLevel('waterfall_cove').diggers).toBe(1);
     });

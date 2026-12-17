@@ -13,9 +13,9 @@ import { generateRiverCrossingPuzzle } from './generator.ts';
 import { DEFAULT_RIVER_SETTINGS, RIVER_PRESETS } from './presets.ts';
 import type { LevelDefinition } from '../../types/index.ts';
 
-const riverCrossing: LevelDefinition = {
-  id: 'river_crossing',
-  name: 'River Crossing',
+const homeVillage: LevelDefinition = {
+  id: 'home_village',
+  name: 'Home Village',
   items,
   entities,
   mapNodes,
@@ -35,10 +35,11 @@ const riverCrossing: LevelDefinition = {
   BackgroundComponent: RiverBackground,
   GatekeeperPropComponent: BridgeSVG,
   CampIcon,
-  getObstaclePolygons: (screens = RIVER_SCREENS) => getRiverObstaclePolygons(screens),
-  getObstacleSegments: (puzzleEntities, unlockedZones, defeated, screens = RIVER_SCREENS) =>
-    getRiverObstacleSegments(puzzleEntities, unlockedZones, defeated, screens),
+  getObstaclePolygons: (screens = RIVER_SCREENS, geometry = null) =>
+    getRiverObstaclePolygons(screens, geometry),
+  getObstacleSegments: (puzzleEntities, unlockedZones, defeated, screens = RIVER_SCREENS, geometry = null) =>
+    getRiverObstacleSegments(puzzleEntities, unlockedZones, defeated, screens, geometry),
   generatePuzzle: generateRiverCrossingPuzzle
 };
 
-export default riverCrossing;
+export default homeVillage;

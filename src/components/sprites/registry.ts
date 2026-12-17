@@ -58,6 +58,31 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     src: './sprites/miner.png',
     alt: 'Dwarven Miner'
   },
+  baker: {
+    kind: 'image',
+    src: './sprites/village_baker.png',
+    alt: 'Baker'
+  },
+  farmer: {
+    kind: 'image',
+    src: './sprites/village_farmer.png',
+    alt: 'Farmer'
+  },
+  fisherman: {
+    kind: 'image',
+    src: './sprites/village_fisherman.png',
+    alt: 'Pier Fisherman'
+  },
+  carpenter: {
+    kind: 'image',
+    src: './sprites/village_toolmaker.png',
+    alt: 'Village Toolmaker'
+  },
+  forage_apple: {
+    kind: 'image',
+    src: './sprites/apple_tree.png',
+    alt: 'Orchard Apple Tree'
+  },
   emerald: {
     kind: 'image',
     src: './sprites/emerald.png',
@@ -165,7 +190,7 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
   }
 };
 
-const ENTITY_SPRITE_PREFIXES = ['miner', 'ninja'] as const;
+const ENTITY_SPRITE_PREFIXES = ['miner', 'ninja', 'baker', 'farmer', 'fisherman', 'carpenter'] as const;
 
 export function resolveSpriteAsset(id?: string | null, spriteSrc?: string | null): SpriteAsset | null {
   if (spriteSrc) {

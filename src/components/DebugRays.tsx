@@ -24,10 +24,12 @@ export function DebugRays({
 }: DebugRaysProps) {
   if (!debugMode || !level.mechanics.hasDarkness) return null;
 
-  const screens = level.mechanics.screens || 1;
   const effectiveWidth = worldWidth ?? 100;
-  const effectiveHeight = worldHeight ?? (100 * screens);
-  const effectiveYScale = yScale ?? (level.mechanics.useIsotropicCoords ? 1 : screens);
+  const effectiveScreens = (worldHeight && !level.mechanics.useIsotropicCoords)
+    ? worldHeight / 100
+    : (level.mechanics.screens || 1);
+  const effectiveHeight = worldHeight ?? (100 * effectiveScreens);
+  const effectiveYScale = yScale ?? (level.mechanics.useIsotropicCoords ? 1 : effectiveScreens);
 
   return (
     <div className="absolute inset-0 pointer-events-none z-[160]">

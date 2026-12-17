@@ -69,7 +69,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
 
     expect(screen.getByTestId('campaign-map-screen')).toBeDefined();
     expect(screen.getByTestId('campaign-archipelago-map')).toBeDefined();
-    expect(screen.getByTestId('campaign-node-river_crossing').getAttribute('data-unlocked')).toBe('true');
+    expect(screen.getByTestId('campaign-node-home_village').getAttribute('data-unlocked')).toBe('true');
     expect(screen.getByTestId('campaign-node-waterfall_cove').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-underground').getAttribute('data-unlocked')).toBe('false');
     expect(screen.getByTestId('campaign-node-underwater').getAttribute('data-unlocked')).toBe('false');
@@ -135,7 +135,12 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     await clickEntity('entity-troll');
     expect(document.querySelector('[data-testid="troll-toll-barrier"]')).toBeNull();
 
-    // Pass 2: North Bank traders + 4 Timber Pines (reusable Axe!) -> Raft Dock
+    expect(document.querySelector('[data-testid="orchard-apple-tree"]')).toBeTruthy();
+
+    // Pass 2: North Bank forage (mushrooms) + traders + 4 Timber Pines from forest (reusable Axe!) -> Raft Dock
+    for (const testId of entityIds.filter(id => id.startsWith('entity-forage_'))) {
+      await clickEntity(testId);
+    }
     for (let pass = 0; pass < 2; pass++) {
       for (const testId of entityIds.filter(id => !id.startsWith('entity-forage_'))) {
         await clickEntity(testId);
@@ -144,9 +149,9 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     const treeIds = Array.from(document.querySelectorAll('[data-testid^="entity-timber_tree"]'))
       .map((el) => el.getAttribute('data-testid'))
       .filter(Boolean);
-    expect(treeIds).toHaveLength(4);
+    expect(treeIds.length).toBeGreaterThanOrEqual(8);
 
-    for (const treeId of treeIds) {
+    for (const treeId of treeIds.slice(0, 4)) {
       await clickEntity(treeId);
     }
     expect(document.querySelectorAll('[data-testid="chopped-timber-log"]')).toHaveLength(4);
@@ -207,7 +212,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
 
     // River Crossing should now recommend Normal after clearing Easy
     await act(async () => {
-      fireEvent.click(screen.getByTestId('campaign-node-river_crossing'));
+      fireEvent.click(screen.getByTestId('campaign-node-home_village'));
     });
     expect(screen.getByTestId('campaign-diff-normal').getAttribute('aria-checked')).toBe('true');
     expect(localStorage.getItem(CAMPAIGN_STORAGE_KEY)).toBeTruthy();
@@ -264,7 +269,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
 
     expect(screen.getByTestId('single-level-menu')).toBeDefined();
     await act(async () => {
-      fireEvent.click(screen.getByTestId('single-level-card-river_crossing'));
+      fireEvent.click(screen.getByTestId('single-level-card-home_village'));
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId('single-level-play-btn'));

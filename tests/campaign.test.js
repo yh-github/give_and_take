@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import riverCrossing from '../src/levels/river_crossing/index.ts';
+import riverCrossing from '../src/levels/home_village/index.ts';
 import waterfallCove from '../src/levels/waterfall_cove/index.ts';
-import { generateRiverCrossingPuzzle } from '../src/levels/river_crossing/generator.ts';
+import { generateRiverCrossingPuzzle } from '../src/levels/home_village/generator.ts';
 import { generateWaterfallCovePuzzle } from '../src/levels/waterfall_cove/generator.ts';
-import { RIVER_PRESETS } from '../src/levels/river_crossing/presets.ts';
+import { RIVER_PRESETS } from '../src/levels/home_village/presets.ts';
 import { WATERFALL_PRESETS } from '../src/levels/waterfall_cove/presets.ts';
-import { getRiverObstaclePolygons, getRiverObstacleSegments } from '../src/levels/river_crossing/data.ts';
+import { getRiverObstaclePolygons, getRiverObstacleSegments } from '../src/levels/home_village/data.ts';
 import { getWaterfallObstaclePolygons, getWaterfallObstacleSegments } from '../src/levels/waterfall_cove/data.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.ts';
 import { evaluateEntityTrade } from '../src/logic/rules.ts';
@@ -47,30 +47,30 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
     globalThis.window = originalWindow;
   });
 
-  it('starts with only river_crossing unlocked, raftBuilt false, and Normal recommended difficulty', () => {
+  it('starts with only home_village unlocked, raftBuilt false, and Normal recommended difficulty', () => {
     const progress = createInitialCampaignProgress();
     expect(progress.raftBuilt).toBe(false);
-    expect(getUnlockedNodes(progress)).toEqual(['river_crossing']);
+    expect(getUnlockedNodes(progress)).toEqual(['home_village']);
     for (const node of CAMPAIGN_NODES) {
       expect(progress.nodes[node.id].recommendedDifficulty).toBe('normal');
       expect(progress.nodes[node.id].completions).toBe(0);
-      if (node.id !== 'river_crossing') {
+      if (node.id !== 'home_village') {
         expect(isNodeUnlocked(node.id, progress)).toBe(false);
       }
     }
   });
 
-  it('completing river_crossing builds the raft, unlocks waterfall_cove, and steps difficulty up', () => {
+  it('completing home_village builds the raft, unlocks waterfall_cove, and steps difficulty up', () => {
     const initial = createInitialCampaignProgress();
-    const res = recordCampaignVictory(initial, 'river_crossing', 'normal');
+    const res = recordCampaignVictory(initial, 'home_village', 'normal');
 
     expect(res.raftJustBuilt).toBe(true);
     expect(res.progress.raftBuilt).toBe(true);
     expect(res.newlyUnlocked).toEqual(['waterfall_cove']);
     expect(res.nextReplayDifficulty).toBe('hard');
-    expect(res.progress.nodes.river_crossing.recommendedDifficulty).toBe('hard');
-    expect(res.progress.nodes.river_crossing.highestCompleted).toBe('normal');
-    expect(res.progress.nodes.river_crossing.completedDifficulties).toEqual(['normal']);
+    expect(res.progress.nodes.home_village.recommendedDifficulty).toBe('hard');
+    expect(res.progress.nodes.home_village.highestCompleted).toBe('normal');
+    expect(res.progress.nodes.home_village.completedDifficulties).toEqual(['normal']);
     expect(res.progress.selectedNodeId).toBe('waterfall_cove');
     expect(isNodeUnlocked('underground', res.progress)).toBe(false);
     expect(isNodeUnlocked('underwater', res.progress)).toBe(false);
@@ -79,7 +79,7 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
   });
 
   it('branches waterfall_cove unlocks by exit outcome (sea -> underwater+ninja_garden, cave -> underground)', () => {
-    let p = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+    let p = recordCampaignVictory(createInitialCampaignProgress(), 'home_village', 'normal').progress;
 
     const seaRes = recordCampaignVictory(p, 'waterfall_cove', 'easy', 'sea');
     p = seaRes.progress;
@@ -94,7 +94,7 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
   });
 
   it('unlocks underground -> deep_cave and underwater -> shipwreck_v2 chains', () => {
-    let p = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+    let p = recordCampaignVictory(createInitialCampaignProgress(), 'home_village', 'normal').progress;
     p = recordCampaignVictory(p, 'waterfall_cove', 'normal').progress;
 
     const ugRes = recordCampaignVictory(p, 'underground', 'normal');
@@ -120,7 +120,7 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
     expect(stepUpDifficulty('expert', 'expert')).toBe('expert');
 
     expect(getAllowedPresetsForNode('ninja_garden')).toEqual(['easy', 'normal', 'hard', 'expert']);
-    let p1 = recordCampaignVictory(createInitialCampaignProgress(), 'river_crossing', 'normal').progress;
+    let p1 = recordCampaignVictory(createInitialCampaignProgress(), 'home_village', 'normal').progress;
     p1 = recordCampaignVictory(p1, 'waterfall_cove', 'normal', 'sea').progress;
     const ngRes = recordCampaignVictory(p1, 'ninja_garden', 'hard');
     expect(ngRes.nextReplayDifficulty).toBe('expert');
@@ -134,12 +134,12 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
     expect(stepDownDifficulty('easy')).toBe('easy');
 
     const p0 = createInitialCampaignProgress();
-    const r1 = recordCampaignRestartLowerDifficulty(p0, 'river_crossing', 'normal');
+    const r1 = recordCampaignRestartLowerDifficulty(p0, 'home_village', 'normal');
     expect(r1.wasLowered).toBe(true);
     expect(r1.nextDifficulty).toBe('easy');
-    expect(r1.progress.nodes.river_crossing.recommendedDifficulty).toBe('easy');
+    expect(r1.progress.nodes.home_village.recommendedDifficulty).toBe('easy');
 
-    const r2 = recordCampaignRestartLowerDifficulty(r1.progress, 'river_crossing', 'easy');
+    const r2 = recordCampaignRestartLowerDifficulty(r1.progress, 'home_village', 'easy');
     expect(r2.wasLowered).toBe(false);
     expect(r2.nextDifficulty).toBe('easy');
   });
@@ -157,13 +157,13 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
 
   it('persists, reloads, and resets campaign progress in localStorage', () => {
     const initial = createInitialCampaignProgress();
-    const afterStart = recordCampaignVictory(initial, 'river_crossing', 'easy').progress;
+    const afterStart = recordCampaignVictory(initial, 'home_village', 'easy').progress;
     expect(saveCampaignProgress(afterStart)).toBe(true);
     expect(window.localStorage.getItem(CAMPAIGN_STORAGE_KEY)).toBeTruthy();
 
     const loaded = loadCampaignProgress();
     expect(loaded.raftBuilt).toBe(true);
-    expect(loaded.nodes.river_crossing.recommendedDifficulty).toBe('normal');
+    expect(loaded.nodes.home_village.recommendedDifficulty).toBe('normal');
 
     const reset = resetCampaignProgress();
     expect(reset.raftBuilt).toBe(false);
@@ -182,13 +182,19 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
       expect(p1.solution).toEqual(p2.solution);
 
       const trees = p1.puzzleEntities.filter(e => e.id.startsWith('timber_tree_'));
-      expect(trees).toHaveLength(4);
+      const expectedTreeCount = presetId === 'easy' ? 8 : presetId === 'normal' ? 10 : presetId === 'hard' ? 13 : 16;
+      expect(trees).toHaveLength(expectedTreeCount);
       for (const tree of trees) {
         expect(tree.requires).toEqual(['axe']);
         expect(tree.keepRequires).toEqual(['axe']);
         expect(tree.reward).toBe('wood');
         expect(tree.rewardCount).toBe(1);
       }
+      expect(p1.geometry?.screens).toBeGreaterThanOrEqual(3.5);
+      expect(p1.puzzleEntities.some(e => e.id === 'forage_apple' && e.reward === 'apple' && e.requires.length === 0)).toBe(true);
+      expect(p1.puzzleEntities.some(e => e.id === 'forage_flower' && e.reward === 'flower' && e.requires.length === 0)).toBe(true);
+      expect(p1.puzzleEntities.some(e => e.id === 'forage_mushroom' && e.reward === 'mushroom' && e.requires.length === 0 && e.zone === 2)).toBe(true);
+      expect(p1.puzzleEntities.some(e => e.reward === 'egg' && e.requires.length === 0)).toBe(false);
 
       const raftDock = p1.puzzleEntities.find(e => e.id === 'raft_dock');
       expect(raftDock).toBeDefined();
@@ -215,11 +221,13 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
         if (ent.reward) {
           expect(ent.requires).not.toContain(ent.reward);
         }
-        // Lantern & Pickaxe must never appear randomly in River Crossing; Rope & Axe only on their dedicated slots
+        // Lantern, Pickaxe & Map must never appear randomly in Home Village; Rope & Axe only on their dedicated slots
         expect(ent.reward).not.toBe('lantern');
         expect(ent.reward).not.toBe('pickaxe');
+        expect(ent.reward).not.toBe('map');
         expect(ent.requires || []).not.toContain('lantern');
         expect(ent.requires || []).not.toContain('pickaxe');
+        expect(ent.requires || []).not.toContain('map');
         if (ent.id !== 'raft_dock') {
           expect(ent.requires || []).not.toContain('rope');
         }
@@ -231,22 +239,26 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
   });
 
   it('enforces river/mountain obstacle collision until the Bridge Troll unlocks Zone 2', () => {
-    const s = riverCrossing.mechanics.screens;
-    const polys = getRiverObstaclePolygons(s);
-    const lockedSegs = getRiverObstacleSegments([], [1], [], s);
+    const pNormal = generateRiverCrossingPuzzle(riverCrossing, RIVER_PRESETS.normal.targetSteps, RIVER_PRESETS.normal.numDiggers, 'collision-check');
+    const s = pNormal.geometry?.screens || riverCrossing.mechanics.screens;
+    const layout = pNormal.geometry?.homeVillageLayout;
+    const dockGoal = pNormal.puzzleEntities.find(e => e.id === 'raft_dock');
+    const campStart = pNormal.geometry?.campPos || riverCrossing.campPos;
+    const polys = getRiverObstaclePolygons(s, pNormal.geometry);
+    const lockedSegs = getRiverObstacleSegments([], [1], [], s, pNormal.geometry);
     const lockedPath = findGlobalPath(
-      { x: 28, y: 69 * s },
-      { x: 50, y: 20 * s },
+      { x: campStart.x, y: campStart.y * s },
+      { x: 50, y: ((layout?.zoneSplitY || 30) - 8) * s },
       lockedSegs,
       { width: 100, height: 100 * s },
       polys
     );
     expect(lockedPath).toEqual([]);
 
-    const unlockedSegs = getRiverObstacleSegments([], [1, 2], ['troll'], s);
+    const unlockedSegs = getRiverObstacleSegments([], [1, 2], ['troll'], s, pNormal.geometry);
     const unlockedPath = findGlobalPath(
-      { x: 28, y: 69 * s },
-      { x: 81, y: 24 * s },
+      { x: campStart.x, y: campStart.y * s },
+      { x: dockGoal.x, y: dockGoal.y * s },
       unlockedSegs,
       { width: 100, height: 100 * s },
       polys

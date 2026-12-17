@@ -30,7 +30,7 @@ describe('Camp Chest Single Source of Truth', () => {
       expect(getCampChestConfig(LEVEL_REGISTRY.underwater).theme).toBe('raft');
       expect(getCampChestConfig(LEVEL_REGISTRY.shipwreck).theme).toBe('anchor');
       expect(getCampChestConfig(LEVEL_REGISTRY.ninja_garden).theme).toBe('pavilion');
-      expect(getCampChestConfig(LEVEL_REGISTRY.river_crossing).theme).toBe('tent');
+      expect(getCampChestConfig(LEVEL_REGISTRY.home_village).theme).toBe('tent');
       expect(getCampChestConfig(LEVEL_REGISTRY.underground).theme).toBe('tent');
       expect(getCampChestConfig(LEVEL_REGISTRY.deep_cave).theme).toBe('tent');
 
@@ -68,7 +68,7 @@ describe('Camp Chest Single Source of Truth', () => {
       expect(s1.nextCampItems).toHaveLength(2);
       expect(s1.nextCampItems.every(ci => ci.inChest === true)).toBe(true);
 
-      const filtered = getCampChestItems(LEVEL_REGISTRY.river_crossing, [
+      const filtered = getCampChestItems(LEVEL_REGISTRY.home_village, [
         ...s1.nextCampItems,
         { uid: 'floor-1', id: 'key', x: 20, y: 40 }
       ]);
@@ -78,7 +78,7 @@ describe('Camp Chest Single Source of Truth', () => {
       const blocked = takeItemFromCampChest(
         ['bread', 'sword', 'shield', 'key'],
         s1.nextCampItems,
-        'river_crossing',
+        'home_village',
         'apple',
         false
       );
@@ -86,7 +86,7 @@ describe('Camp Chest Single Source of Truth', () => {
       expect(blocked.nextCampItems).toHaveLength(2);
 
       // Taking when backpack has space succeeds
-      const taken = takeItemFromCampChest(['bread'], s1.nextCampItems, 'river_crossing', 'apple', true);
+      const taken = takeItemFromCampChest(['bread'], s1.nextCampItems, 'home_village', 'apple', true);
       expect(taken.ok).toBe(true);
       expect(taken.nextInventory).toEqual(['bread', 'apple', 'apple']);
       expect(taken.nextCampItems).toHaveLength(0);
@@ -104,10 +104,10 @@ describe('Camp Chest Single Source of Truth', () => {
   describe('Cross-level UI integration', () => {
     it('supports tent chest store, take, bag-full check, drag-drop, and floor-drop isolation across levels', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      const river = LEVEL_REGISTRY.river_crossing;
+      const river = LEVEL_REGISTRY.home_village;
       const riverPuzzle = generateLevelPuzzle(river, 4, 0, 'river-chest-seed');
       const savedRiver = createSavePayload({
-        levelId: 'river_crossing',
+        levelId: 'home_village',
         targetSteps: 4,
         numDiggers: 0,
         puzzle: riverPuzzle,
@@ -158,7 +158,7 @@ describe('Camp Chest Single Source of Truth', () => {
     it('renders camp chest button on all 6 registered levels and keeps underground floor drops out of chest', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
 
-      for (const levelId of ['river_crossing', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden']) {
+      for (const levelId of ['home_village', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden']) {
         const level = LEVEL_REGISTRY[levelId];
         const puzzle = generateLevelPuzzle(level, 3, 0, `chest-smoke-${levelId}`);
         const camp = puzzle.geometry?.campPos || level.campPos;
@@ -212,10 +212,10 @@ describe('Camp Chest Single Source of Truth', () => {
 
     it('walks hero back to camp before opening chest when afar and closes modal on Undo back to field', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
-      const river = LEVEL_REGISTRY.river_crossing;
+      const river = LEVEL_REGISTRY.home_village;
       const puzzle = generateLevelPuzzle(river, 4, 0, 'river-walk-chest');
       const saved = createSavePayload({
-        levelId: 'river_crossing',
+        levelId: 'home_village',
         targetSteps: 4,
         numDiggers: 0,
         puzzle,

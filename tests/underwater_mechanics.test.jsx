@@ -682,7 +682,7 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
         <GameEntity
           ent={diggerEnt}
           puzzle={{ puzzleEntities: [diggerEnt], goalEntityId: 'troll', startItems: [], solution: [], steps: 1 }}
-          level={LEVEL_REGISTRY.river_crossing}
+          level={LEVEL_REGISTRY.home_village}
           defeated={[]}
           alertEntityId={null}
           alertReason={null}

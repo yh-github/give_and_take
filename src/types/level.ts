@@ -17,7 +17,7 @@ import type {
  */
 
 export type LevelId =
-  | 'river_crossing'
+  | 'home_village'
   | 'waterfall_cove'
   | 'underground'
   | 'underwater'

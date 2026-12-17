@@ -11,7 +11,7 @@ export type CampaignRegionId = 'river_island' | 'open_sea' | 'mist_island';
 export type CampaignNodeLayer = 'surface' | 'subterranean' | 'underwater';
 
 export type CampaignNodeId =
-  | 'river_crossing'
+  | 'home_village'
   | 'waterfall_cove'
   | 'underground'
   | 'deep_cave'

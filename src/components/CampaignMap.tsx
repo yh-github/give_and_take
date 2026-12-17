@@ -61,14 +61,14 @@ export function CampaignMap({
     : { x: 306, y: 175 };
 
   const getStartButtonLabel = () => {
-    if (selectedNode.id === 'river_crossing') return dict.campaignActionStart;
+    if (selectedNode.id === 'home_village') return dict.campaignActionStart;
     if (selectedNode.layer === 'subterranean') return dict.campaignActionDescend;
     if (selectedNode.layer === 'underwater') return dict.campaignActionDive;
     return dict.campaignActionSail;
   };
 
   const getLockedReason = () => {
-    if (selectedNode.requires.includes('river_crossing') && selectedNode.layer !== 'subterranean' && !progress.raftBuilt) {
+    if (selectedNode.requires.includes('home_village') && selectedNode.layer !== 'subterranean' && !progress.raftBuilt) {
       return dict.raftLockedHint;
     }
     const reqId = selectedNode.requires[0];

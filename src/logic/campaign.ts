@@ -1,7 +1,7 @@
 import { DEEP_CAVE_PRESETS, normalizeDeepCaveSettings } from '../levels/deep_cave/presets.ts';
 import { UNDERGROUND_PRESETS, normalizeUndergroundSettings } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
-import { RIVER_PRESETS } from '../levels/river_crossing/presets.ts';
+import { RIVER_PRESETS } from '../levels/home_village/presets.ts';
 import { WATERFALL_PRESETS } from '../levels/waterfall_cove/presets.ts';
 import { NINJA_GARDEN_PRESETS } from '../levels/ninja_garden/presets.ts';
 import type {
@@ -20,8 +20,8 @@ export const DIFFICULTY_ORDER: readonly CampaignPresetId[] = ['easy', 'normal', 
 
 export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
   {
-    id: 'river_crossing',
-    levelId: 'river_crossing',
+    id: 'home_village',
+    levelId: 'home_village',
     regionId: 'river_island',
     layer: 'surface',
     depthTier: 0,
@@ -30,7 +30,7 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     nextStoryNodeId: 'waterfall_cove',
     maxPreset: 'expert',
     mapPos: { x: 205, y: 158 },
-    icon: '🌉'
+    icon: '🏡'
   },
   {
     id: 'waterfall_cove',
@@ -38,8 +38,8 @@ export const CAMPAIGN_NODES: readonly CampaignNodeDef[] = [
     regionId: 'river_island',
     layer: 'surface',
     depthTier: 0,
-    parentNodeId: 'river_crossing',
-    requires: ['river_crossing'],
+    parentNodeId: 'home_village',
+    requires: ['home_village'],
     nextStoryNodeId: 'underwater',
     maxPreset: 'expert',
     mapPos: { x: 308, y: 175 },
@@ -170,7 +170,7 @@ export function createInitialCampaignProgress(): CampaignProgressState {
   return {
     version: CAMPAIGN_PROGRESS_VERSION,
     raftBuilt: false,
-    selectedNodeId: 'river_crossing',
+    selectedNodeId: 'home_village',
     nodes,
     updatedAt: new Date().toISOString()
   };
@@ -224,10 +224,9 @@ export function normalizeCampaignProgress(raw?: Partial<CampaignProgressState> |
   for (const node of CAMPAIGN_NODES) {
     nodes[node.id] = normalizeNodeProgress(node.id, raw.nodes?.[node.id]);
   }
-  const legacyHomeCompletions = Number((raw.nodes as Record<string, any> | undefined)?.home_island?.completions || 0);
-  const raftBuilt = Boolean(raw.raftBuilt || nodes.river_crossing.completions > 0 || legacyHomeCompletions > 0);
+  const raftBuilt = Boolean(raw.raftBuilt || nodes.home_village.completions > 0);
   const selectedNodeId =
-    raw.selectedNodeId && NODE_MAP[raw.selectedNodeId] ? raw.selectedNodeId : 'river_crossing';
+    raw.selectedNodeId && NODE_MAP[raw.selectedNodeId] ? raw.selectedNodeId : 'home_village';
 
   return {
     version: CAMPAIGN_PROGRESS_VERSION,
@@ -317,7 +316,7 @@ export function recordCampaignVictory(
     if (completedDifficulties.includes(diff)) highestCompleted = diff;
   }
   const nextReplayDifficulty = stepUpDifficulty(safeCompleted, node.maxPreset);
-  const raftJustBuilt = !progress.raftBuilt && nodeId === 'river_crossing';
+  const raftJustBuilt = !progress.raftBuilt && nodeId === 'home_village';
 
   const waterfallExit: 'sea' | 'cave' | null =
     nodeId === 'waterfall_cove'
@@ -341,7 +340,7 @@ export function recordCampaignVictory(
 
   const nextProgressBase: CampaignProgressState = {
     ...progress,
-    raftBuilt: Boolean(progress.raftBuilt || nodeId === 'river_crossing'),
+    raftBuilt: Boolean(progress.raftBuilt || nodeId === 'home_village'),
     nodes: {
       ...progress.nodes,
       [nodeId]: {
@@ -432,10 +431,10 @@ export function buildActiveSettingsForCampaignNode(
   const node = getCampaignNode(nodeId);
   const safePreset = clampPresetForNode(nodeId, presetId);
 
-  if (node.levelId === 'river_crossing') {
+  if (node.levelId === 'home_village') {
     const preset = RIVER_PRESETS[safePreset];
     return {
-      levelId: 'river_crossing',
+      levelId: 'home_village',
       steps: preset.targetSteps,
       diggers: preset.numDiggers,
       deepCaveSettings: null

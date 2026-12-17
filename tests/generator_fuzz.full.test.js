@@ -54,7 +54,7 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
   }, 15000);
 
   it('strictly enforces across all registered levels and 15 seeds that no entity ever asks for the item it guards/rewards', () => {
-    for (const levelId of ['river_crossing', 'underground', 'underwater', 'shipwreck']) {
+    for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
       const level = LEVEL_REGISTRY[levelId];
       for (let s = 1; s <= 15; s++) {
         const seed = `invariant-test-${levelId}-${s}`;
@@ -77,7 +77,7 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
   }, 15000);
 
   it('scales quest chain length with targetSteps (3, 5, 8) and respects numDiggers (0..3) across all 4 levels', () => {
-    for (const levelId of ['river_crossing', 'underground', 'underwater', 'shipwreck']) {
+    for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
       const level = LEVEL_REGISTRY[levelId];
       const easy = generateLevelPuzzle(level, 3, 0, 'scale-seed');
       const medium = generateLevelPuzzle(level, 5, 2, 'scale-seed');

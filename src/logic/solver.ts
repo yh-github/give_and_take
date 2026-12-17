@@ -513,6 +513,7 @@ export function solvePuzzle(
 
     const forcedMoves: SolverResult[] = [];
     const seenUnlockedPresetRewards = new Set<string>();
+    const seenKeepReqRewardKeys = new Set<string>();
 
     for (const entity of puzzleEntities) {
       if (isNonEssentialExtraRock(entity, goalEntityId)) continue;
@@ -679,6 +680,19 @@ export function solvePuzzle(
         if (!entity.reward || !allRequiredItems.has(entity.reward)) {
           continue;
         }
+      }
+
+      // Skip redundant identical reusable-tool resource nodes (e.g. multiple timber trees all needing axe -> wood)
+      if (!entity.isGatekeeper && !entity.isGoal && entity.id !== goalEntityId && entity.keepRequires && entity.keepRequires.length > 0 && entity.reward) {
+        const remainingDemand = countRemainingDemand(entity.reward, curr.def);
+        if (countInInv(curr.inv, entity.reward) >= remainingDemand) {
+          continue;
+        }
+        const keepKey = `${entity.keepRequires.join(',')}=>${entity.reward}`;
+        if (seenKeepReqRewardKeys.has(keepKey)) {
+          continue;
+        }
+        seenKeepReqRewardKeys.add(keepKey);
       }
 
       const isIntermediatePickaxeRock = Boolean(

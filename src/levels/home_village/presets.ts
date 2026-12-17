@@ -1,7 +1,7 @@
 import type { DeepCavePresetId } from '../../types/index.ts';
 
 /**
- * Difficulty Presets & Advanced Knobs for `river_crossing` ("River Crossing").
+ * Difficulty Presets & Advanced Knobs for `home_village` ("Home Village").
  */
 
 export type RiverPresetId = DeepCavePresetId;
@@ -31,23 +31,23 @@ export const RIVER_PRESETS: Record<Exclude<RiverPresetId, 'custom'>, RiverPreset
   },
   normal: {
     id: 'normal',
-    targetSteps: 9,
+    targetSteps: 10,
     numDiggers: 1
   },
   hard: {
     id: 'hard',
-    targetSteps: 10,
+    targetSteps: 12,
     numDiggers: 2
   },
   expert: {
     id: 'expert',
-    targetSteps: 12,
+    targetSteps: 14,
     numDiggers: 3
   }
 };
 
 export const RIVER_KNOB_DEFS: Record<RiverKnobKey, RiverKnobDef> = {
-  targetSteps: { min: 3, max: 12, step: 1 },
+  targetSteps: { min: 3, max: 16, step: 1 },
   numDiggers: { min: 0, max: 3, step: 1 }
 };
 

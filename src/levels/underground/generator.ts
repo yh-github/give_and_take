@@ -53,7 +53,7 @@ const MOLE_TEMPLATE: EntityTemplate = CAVE_ENTITIES.find(e => e.id === 'mole') |
   name: 'Giant Mole',
   emoji: '🐭'
 };
-// Keep traders varied upper-mine denizens; exclude mole (special digger) and troll (reserved for deep_cave / river_crossing)
+// Keep traders varied upper-mine denizens; exclude mole (special digger) and troll (reserved for deep_cave / home_village)
 const TRADER_TEMPLATES: EntityTemplate[] = CAVE_ENTITIES.filter(
   e => e.id !== 'mole' && e.id !== 'troll' && e.id !== 'slime'
 );

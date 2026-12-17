@@ -8,6 +8,7 @@ import type {
   PathHistoryPoint,
   Point2D,
   PuzzleEntity,
+  ProceduralGeometry,
   Waypoint
 } from '../types/index.ts';
 import { getCorridorBounds } from './geometry.ts';
@@ -117,7 +118,8 @@ export const inferTargetZone = (
   level: Pick<LevelDefinition, 'id' | 'mechanics'> | null | undefined,
   targetX: number,
   targetY: number,
-  currentZone = 1
+  currentZone = 1,
+  geometry: ProceduralGeometry | null | undefined = null
 ): number => {
   if (level?.mechanics?.useIsotropicCoords) {
     return currentZone;
@@ -143,8 +145,9 @@ export const inferTargetZone = (
     if (targetX >= 28 && targetX < 54 && targetY <= 80) return 2;
     return 1;
   }
-  if (level?.id === 'river_crossing') {
-    return targetY < 30 ? 2 : 1;
+  if (level?.id === 'home_village') {
+    const splitY = typeof geometry?.zoneSplitY === 'number' ? geometry.zoneSplitY : 30;
+    return targetY < splitY ? 2 : 1;
   }
   if (level?.id === 'shipwreck_v2') {
     return currentZone;

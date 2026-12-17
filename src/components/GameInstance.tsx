@@ -23,7 +23,7 @@ import {
 } from '../constants.ts';
 import STRINGS from '../strings.ts';
 import LEVEL_REGISTRY from '../levels/index.ts';
-import type { RiverRaftBuildStage } from '../levels/river_crossing/components.tsx';
+import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
 import WaterfallRapidsMiniGame, { type RapidsResult } from '../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
 import { generateLevelPuzzle } from '../logic/generator.ts';
 import { generateDeepCaveAsync } from '../levels/deep_cave/workerClient.ts';
@@ -631,7 +631,7 @@ export function GameInstance({
     : (level.mechanics.screensX || 1);
   const screens = useIsotropic
     ? ((puzzle?.geometry?.worldHeight || CANONICAL_SCREEN_HEIGHT) / CANONICAL_SCREEN_HEIGHT)
-    : (level.mechanics.screens || 1);
+    : (puzzle?.geometry?.screens || level.mechanics.screens || 1);
   const yScale = useIsotropic ? 1 : (level.mechanics.yScaleOverride ?? screens);
   const worldHeight = useIsotropic
     ? (puzzle?.geometry?.worldHeight || CANONICAL_SCREEN_HEIGHT)
@@ -1647,12 +1647,19 @@ export function GameInstance({
   }, [scheduleTimeout, triggerVictory]);
 
   const triggerRiverRaftVictory = useCallback(() => {
+    const hvLayout = puzzle?.geometry?.homeVillageLayout;
+    const dockX = hvLayout?.dockX ?? 80;
+    const dockY = hvLayout ? Number(((hvLayout.dockS / hvLayout.screens) * 100).toFixed(2)) : 25.5;
+    const riverY = hvLayout ? Number(((hvLayout.riverCenterS / hvLayout.screens) * 100).toFixed(2)) : 34;
+    const marketRiverY = hvLayout ? Number(((hvLayout.marketStartS / hvLayout.screens) * 100).toFixed(2)) : 64;
+    const estuaryMidY = Math.min(90, Math.round((marketRiverY + 95) * 0.5));
+
     setIsAnimatingLoot(true);
     setRiverRaftCutsceneStage('building');
     setCinematicZoom({
       scale: 1.38,
-      worldX: 84,
-      worldY: 26,
+      worldX: Math.min(92, dockX + 4),
+      worldY: dockY + 0.5,
       durationMs: 1200
     });
 
@@ -1660,11 +1667,11 @@ export function GameInstance({
     scheduleTimeout(() => {
       setRiverRaftCutsceneStage('boarding');
       setMoveDurationMs(550);
-      setTempPlayerPos({ x: 82, y: 25.5, zone: 2 });
+      setTempPlayerPos({ x: dockX + 1.5, y: dockY + 0.2, zone: 2 });
       setCinematicZoom({
         scale: 1.34,
         worldX: 86,
-        worldY: 34,
+        worldY: riverY,
         durationMs: 700
       });
     }, 1400);
@@ -1677,22 +1684,22 @@ export function GameInstance({
     // Step 3: Hero and raft glide downstream together along the river channel
     scheduleTimeout(() => {
       setMoveDurationMs(700);
-      setTempPlayerPos({ x: 89, y: 36, zone: 2 });
+      setTempPlayerPos({ x: 89, y: riverY + 2, zone: 2 });
       setCinematicZoom({
         scale: 1.26,
         worldX: 90,
-        worldY: 54,
+        worldY: Math.min(82, Math.round((riverY + marketRiverY) * 0.55)),
         durationMs: 1400
       });
     }, 2060);
 
     scheduleTimeout(() => {
       setMoveDurationMs(800);
-      setTempPlayerPos({ x: 92, y: 64, zone: 2 });
+      setTempPlayerPos({ x: 92, y: marketRiverY, zone: 2 });
       setCinematicZoom({
         scale: 1.2,
         worldX: 92,
-        worldY: 82,
+        worldY: estuaryMidY,
         durationMs: 1600
       });
     }, 2760);
@@ -1707,7 +1714,7 @@ export function GameInstance({
       setIsAnimatingLoot(false);
       triggerVictory();
     }, 4450);
-  }, [scheduleTimeout, triggerVictory]);
+  }, [puzzle?.geometry?.homeVillageLayout, scheduleTimeout, triggerVictory]);
 
   const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
     const burstSpecs = [
@@ -2389,7 +2396,7 @@ export function GameInstance({
   useEffect(() => {
     if (!puzzle || isDemonstrating || isAnimatingLoot) return;
     const currentPos = pathHistory[pathHistory.length - 1];
-    const screensY = level.mechanics.useIsotropicCoords ? 1 : (level.mechanics.screens || 1);
+    const screensY = level.mechanics.useIsotropicCoords ? 1 : (puzzle?.geometry?.screens || level.mechanics.screens || 1);
     const screensX = level.mechanics.useIsotropicCoords ? 1 : (level.mechanics.screensX || 1);
     const diggersToBury = puzzle.puzzleEntities.filter(ent => {
       if (isClamEntity(ent)) return false;
@@ -3404,7 +3411,7 @@ export function GameInstance({
             setMassFlyingTreasures([]);
           }
         }
-        if (level.id === 'river_crossing') {
+        if (level.id === 'home_village') {
           triggerRiverRaftVictory();
         } else {
           triggerVictory();
@@ -4179,7 +4186,7 @@ export function GameInstance({
     const nudgeDy = towardPos ? Math.max(-1.8, Math.min(1.8, (towardPos.y - baseY) * 0.25)) : 0;
     const anchorZone = 'zone' in anchorPos && typeof anchorPos.zone === 'number'
       ? anchorPos.zone
-      : inferTargetZone(level, baseX, baseY, pathHistory[pathHistory.length - 1]?.zone || 1);
+      : inferTargetZone(level, baseX, baseY, pathHistory[pathHistory.length - 1]?.zone || 1, puzzle?.geometry);
 
     const existing = stateRefs.current.campItems || [];
     const newDrops: CampItemState[] = [];
@@ -4239,7 +4246,7 @@ export function GameInstance({
     const isCaveOrWalled = Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls);
     const lastPos = pathHistory[pathHistory.length - 1];
     const currentZone = lastPos?.zone || 1;
-    const targetZone = campItem.zone ?? inferTargetZone(level, campItem.x, campItem.y, currentZone);
+    const targetZone = campItem.zone ?? inferTargetZone(level, campItem.x, campItem.y, currentZone, puzzle?.geometry);
     let newPath = navigateTo(campItem.x, campItem.y, targetZone, level.campPos.depth || 3, false);
     if (!newPath || newPath.length === 0) {
       if (isCaveOrWalled) {
@@ -4928,7 +4935,7 @@ export function GameInstance({
       setAttachedEntityId(null);
 
       const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
-      const targetZone = inferTargetZone(level, effectiveTargetX, effectiveTargetY, currentZone);
+      const targetZone = inferTargetZone(level, effectiveTargetX, effectiveTargetY, currentZone, puzzle?.geometry);
 
       const startP = pathHistory[pathHistory.length - 1];
       let newPath = directPeekBreach
@@ -4979,7 +4986,7 @@ export function GameInstance({
           }
           return;
         }
-        if (level.id === 'river_crossing' && !unlockedZones.includes(2) && targetZone === 2) {
+        if (level.id === 'home_village' && !unlockedZones.includes(2) && targetZone === 2) {
           const trollEnt = puzzle.puzzleEntities.find(e => e.id === 'troll');
           if (trollEnt) {
             setSelectedEntityId('troll');
@@ -5981,7 +5988,7 @@ export function GameInstance({
         if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && (entity.id === puzzle.goalEntityId || isWaterfallDualExit) && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
           if (level.id === 'ninja_garden' && isFinalPhaseHit) {
             triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
-          } else if (level.id === 'river_crossing') {
+          } else if (level.id === 'home_village') {
             triggerRiverRaftVictory();
           } else if (level.id === 'waterfall_cove' && entity.id === 'raft_outlet') {
             setIsAnimatingLoot(true);

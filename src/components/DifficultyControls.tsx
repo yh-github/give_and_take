@@ -28,7 +28,7 @@ import {
   detectRiverPresetId,
   normalizeRiverSettings,
   type RiverKnobKey
-} from '../levels/river_crossing/presets.ts';
+} from '../levels/home_village/presets.ts';
 import {
   WATERFALL_PRESETS,
   WATERFALL_KNOB_DEFS,
@@ -227,7 +227,7 @@ export function resolveFinalSettingsForSubmit(settings: ActiveGameSettings): Act
     const sea = normalizeSeaSettings({ targetSteps: settings.steps, numDiggers: settings.diggers });
     return { ...settings, steps: sea.targetSteps, diggers: sea.numDiggers, deepCaveSettings: null };
   }
-  if (levelId === 'river_crossing') {
+  if (levelId === 'home_village') {
     const river = normalizeRiverSettings({ targetSteps: settings.steps, numDiggers: settings.diggers });
     return { ...settings, steps: river.targetSteps, diggers: river.numDiggers, deepCaveSettings: null };
   }

@@ -350,7 +350,7 @@ const App = ({
       headline: lastVictoryResult.raftJustBuilt ? dict.campaignRaftJustBuilt : null,
       titleOverride: waterfallTitleOverride,
       hideStars:
-        activeCampaignNodeId === 'river_crossing' ||
+        activeCampaignNodeId === 'home_village' ||
         (activeCampaignNodeId === 'waterfall_cove' && lastVictoryResult.waterfallExit === 'sea'),
       unlockBanner:
         lastVictoryResult.newlyUnlocked.length > 0

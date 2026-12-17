@@ -49,7 +49,7 @@ async function runSmokeTests() {
     // Open Campaign Map and verify archipelago nodes render
     await page.click('[data-testid="main-menu-campaign-btn"]');
     await page.waitForSelector('[data-testid="campaign-archipelago-map"]', { timeout: 4000 });
-    await page.waitForSelector('[data-testid="campaign-node-river_crossing"]', { timeout: 4000 });
+    await page.waitForSelector('[data-testid="campaign-node-home_village"]', { timeout: 4000 });
     await page.click('[data-testid="campaign-back-to-menu"]');
     await page.waitForSelector('[data-testid="main-menu-single-btn"]', { timeout: 4000 });
     console.log('  ✅ Campaign Archipelago Map verified');
@@ -252,7 +252,7 @@ async function runSmokeTests() {
     });
     await new Promise(r => setTimeout(r, 400));
 
-    await page.select('select', 'river_crossing');
+    await page.select('select', 'home_village');
     await new Promise(r => setTimeout(r, 300));
 
     await page.evaluate(() => {
@@ -266,7 +266,7 @@ async function runSmokeTests() {
       return btns.some(b => b.textContent.includes('⚙️'));
     }, { timeout: 8000 });
 
-    console.log('  ✅ Switched to River Crossing level successfully');
+    console.log('  ✅ Switched to Home Village level successfully');
 
     // 5b. Switch to Deep Cave (The Abyssal Descent) & test presets, async Web Worker generation, movement & compact autosave hydration
     console.log('🧪 Test 5b: Testing Deep Cave (The Abyssal Descent) presets, Web Worker generation, movement & seed hydration...');

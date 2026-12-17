@@ -16,7 +16,7 @@ describe('Gameplay Integration & Mechanics Tests', () => {
 
   it('generates solvable puzzles for all registered levels across step counts', () => {
     const levelIds = Object.keys(LEVEL_REGISTRY);
-    expect(levelIds).toContain('river_crossing');
+    expect(levelIds).toContain('home_village');
     expect(levelIds).toContain('underground');
     expect(levelIds).toContain('underwater');
 
@@ -75,7 +75,7 @@ describe('Gameplay Integration & Mechanics Tests', () => {
 
       const select = screen.getByRole('combobox');
       await act(async () => {
-        fireEvent.change(select, { target: { value: 'river_crossing' } });
+        fireEvent.change(select, { target: { value: 'home_village' } });
       });
 
       const submitGen = screen.getByText(STRINGS.he.genMap);

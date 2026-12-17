@@ -112,9 +112,42 @@ export interface ExtraLightPolygon {
   ambientColor?: string;
 }
 
+export interface HomeVillageLayout {
+  screens: number;
+  northScreens: number;
+  southScreens: number;
+  riverCenterS: number;
+  bridgeS: number;
+  zoneSplitS: number;
+  zoneSplitY: number;
+  dockS: number;
+  dockX: number;
+  campY: number;
+  southStartS: number;
+  marketStartS: number;
+  fieldsStartS: number;
+  treeCount: number;
+  northTraderCount: number;
+  southTraderCount: number;
+}
+
 export interface ProceduralGeometry {
   worldWidth?: number;
   worldHeight?: number;
+  screens?: number;
+  zoneSplitY?: number;
+  homeVillageLayout?: HomeVillageLayout;
+  sceneryNodes?: Array<{
+    x: number;
+    y: number;
+    e?: string;
+    s?: string;
+    spriteSrc?: string;
+    sizeClass?: string;
+    z?: number;
+    label?: string;
+    flipX?: boolean;
+  }>;
   campPos?: Point2D & { depth?: number };
   wallPolylines?: WallPolyline[];
   obstaclePolygons?: Point2D[][];

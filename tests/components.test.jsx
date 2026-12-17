@@ -136,7 +136,7 @@ describe('GUI Component & Integration Tests', () => {
     // River Crossing also uses 1-4 star presets with other options under Advanced Settings
     const levelSelect = screen.getByRole('combobox');
     await act(async () => {
-      fireEvent.change(levelSelect, { target: { value: 'river_crossing' } });
+      fireEvent.change(levelSelect, { target: { value: 'home_village' } });
     });
     expect(screen.getByTestId('river-preset-easy')).toBeDefined();
     expect(screen.getByTestId('river-preset-expert')).toBeDefined();
@@ -665,7 +665,7 @@ describe('GUI Component & Integration Tests', () => {
       { id: 'underwater', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
       { id: 'shipwreck', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
       { id: 'shipwreck_v2', prefix: 'sea-preset', customBadge: 'sea-custom-badge' },
-      { id: 'river_crossing', prefix: 'river-preset', customBadge: 'river-custom-badge' },
+      { id: 'home_village', prefix: 'river-preset', customBadge: 'river-custom-badge' },
       { id: 'ninja_garden', prefix: 'ninja-preset', customBadge: 'ninja-custom-badge' }
     ];
 
@@ -820,7 +820,7 @@ describe('GUI Component & Integration Tests', () => {
   });
 
   it('River Crossing timber trees do not render a floating guarded log item', () => {
-    const riverLevel = LEVEL_REGISTRY.river_crossing;
+    const riverLevel = LEVEL_REGISTRY.home_village;
     const timberTree = {
       id: 'timber_tree_0',
       name: 'Timber Pine',

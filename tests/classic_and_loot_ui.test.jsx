@@ -30,7 +30,7 @@ describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
         lang="en"
         setLang={() => {}}
         levelDictionary={LEVEL_REGISTRY}
-        initialSettings={{ levelId: 'river_crossing', steps: 5, diggers: 1, deepCaveSettings: null }}
+        initialSettings={{ levelId: 'home_village', steps: 5, diggers: 1, deepCaveSettings: null }}
         onStartLevel={onStartLevel}
         onLaunchClassic={onLaunchClassic}
         onBackToMainMenu={() => {}}
@@ -78,7 +78,7 @@ describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
         lang="en"
         setLang={() => {}}
         levelDictionary={LEVEL_REGISTRY}
-        menuSettings={{ levelId: 'river_crossing', steps: 5, diggers: 1, deepCaveSettings: null }}
+        menuSettings={{ levelId: 'home_village', steps: 5, diggers: 1, deepCaveSettings: null }}
         setMenuSettings={() => {}}
         onReplay={() => {}}
         onShowSolution={() => {}}
@@ -101,7 +101,7 @@ describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
           flickerIntensity: 1
         }}
         setLightingSettings={() => {}}
-        currentLevelId="river_crossing"
+        currentLevelId="home_village"
       />
     );
     expect(gameMenuContainer.querySelector('a[href*="classic"]')).toBeNull();
@@ -109,9 +109,9 @@ describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
 
   it('spawns multiple staggered flying loot icons when collecting an entity with rewardCount > 1', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const level = LEVEL_REGISTRY.river_crossing;
+    const level = LEVEL_REGISTRY.home_village;
     const saved = createSavePayload({
-      levelId: 'river_crossing',
+      levelId: 'home_village',
       targetSteps: 3,
       numDiggers: 0,
       inventory: [],

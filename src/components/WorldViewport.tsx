@@ -16,7 +16,7 @@ import {
 } from '../logic/campChest.ts';
 import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
-import { SailingRaftSVG, type RiverRaftBuildStage } from '../levels/river_crossing/components.tsx';
+import { SailingRaftSVG, SignpostSVG, type RiverRaftBuildStage } from '../levels/home_village/components.tsx';
 import { WaterfallCurtainOverlay } from '../levels/waterfall_cove/components.tsx';
 import { CaptainsTreasureSVG, ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
 import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
@@ -605,12 +605,13 @@ export function WorldViewport({
   const worldWidth = (useIsotropic && puzzle?.geometry?.worldWidth)
     ? puzzle.geometry.worldWidth
     : 100;
+  const activeScreens = puzzle?.geometry?.screens ?? level.mechanics.screens ?? 1;
   const worldHeight = (useIsotropic && puzzle?.geometry?.worldHeight)
     ? puzzle.geometry.worldHeight
     : (level.mechanics.yScaleOverride != null
         ? 100 * level.mechanics.yScaleOverride
-        : (level.mechanics.screens || 1) * 100);
-  const yScale = useIsotropic ? 1 : (level.mechanics.yScaleOverride ?? (level.mechanics.screens || 1));
+        : activeScreens * 100);
+  const yScale = useIsotropic ? 1 : (level.mechanics.yScaleOverride ?? activeScreens);
   const toCssX = useCallback((x: number): number => (useIsotropic ? (x / worldWidth) * 100 : x), [useIsotropic, worldWidth]);
   const toCssY = useCallback((y: number): number => (useIsotropic ? (y / worldHeight) * 100 : y), [useIsotropic, worldHeight]);
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
@@ -805,7 +806,7 @@ export function WorldViewport({
           exploredPolygons={exploredPolygons}
           darknessMode={caveDarknessMode}
           gameTime={gameTime}
-          screens={level.mechanics.screens || 1}
+          screens={activeScreens}
           worldWidth={caveVisibilityWorldWidth}
           worldHeight={caveVisibilityWorldHeight}
           yScale={yScale}
@@ -833,10 +834,27 @@ export function WorldViewport({
       <HeroBubbleBursts bursts={heroBubbleBursts} toCssX={toCssX} toCssY={toCssY} />
       <WaterSplashBursts splashes={waterSplashes} toCssX={toCssX} toCssY={toCssY} />
 
-      {level.sceneryNodes?.map((sc, i) => {
+      {(puzzle?.geometry?.sceneryNodes || level.sceneryNodes)?.map((sc, i) => {
         const sDist = level.mechanics.darknessType === 'radial' ? Math.sqrt(Math.pow(sc.x - displayPlayerPos.x, 2) + Math.pow(sc.y - displayPlayerPos.y, 2)) : 100;
         const sZ = sDist < 28 ? 99 : (sc.z || 25);
-        return <div key={`sc-${i}`} className={`absolute transform -translate-x-1/2 -translate-y-1/2 ${sc.s} pointer-events-none`} style={{ left: `${sc.x}%`, top: `${sc.y}%`, zIndex: sZ }}>{sc.e}</div>;
+        return (
+          <div
+            key={`sc-${i}`}
+            className={`absolute transform -translate-x-1/2 -translate-y-1/2 ${sc.s || ''} pointer-events-none`}
+            style={{ left: `${sc.x}%`, top: `${sc.y}%`, zIndex: sZ }}
+          >
+            {sc.signKind ? (
+              <SignpostSVG kind={sc.signKind} />
+            ) : sc.spriteSrc ? (
+              <img
+                src={sc.spriteSrc}
+                alt={sc.label || ''}
+                className={`${sc.sizeClass || 'w-16 h-16'} object-contain drop-shadow-lg ${sc.flipX ? '-scale-x-100' : ''}`}
+                draggable={false}
+              />
+            ) : sc.e}
+          </div>
+        );
       })}
 
       {level.id === 'underwater' && !isLevelEditor && reefKelpHabitats.map((habitat) => {
@@ -865,7 +883,12 @@ export function WorldViewport({
       {level.mechanics.hasFish && envItemState === 'active' && (
         <div
           className="absolute cursor-pointer text-3xl animate-fish-swim hover:scale-125 transition-transform"
-          style={{ zIndex: 25, '--fish-y': level.id === 'river_crossing' ? '29%' : '50%' } as CSSCustomProperties}
+          style={{
+            zIndex: 25,
+            '--fish-y': puzzle?.geometry?.homeVillageLayout
+              ? `${Number(((puzzle.geometry.homeVillageLayout.riverCenterS / puzzle.geometry.homeVillageLayout.screens) * 100).toFixed(2))}%`
+              : (level.id === 'home_village' ? '29%' : '50%')
+          } as CSSCustomProperties}
           onClick={handleCatchRiverFish}
         >
           <SpriteIcon id="fish" emoji="🐟" />
@@ -1167,7 +1190,7 @@ export function WorldViewport({
         )
       ))}
 
-      {((level.id === 'river_crossing' && riverRaftCutsceneStage === 'sailing') || (level.id === 'waterfall_cove' && waterfallRaftSailing)) && (
+      {((level.id === 'home_village' && riverRaftCutsceneStage === 'sailing') || (level.id === 'waterfall_cove' && waterfallRaftSailing)) && (
         <div
           data-testid="sailing-raft-wrapper"
           className={`absolute pointer-events-none transition-[left,top,transform,opacity] ${playerTransition}`}

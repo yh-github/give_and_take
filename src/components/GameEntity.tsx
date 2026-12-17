@@ -23,10 +23,11 @@ import {
   CaptainsTreasureSVG
 } from '../levels/shipwreck/components.tsx';
 import {
+  OrchardTreeSVG,
   RaftDockSVG,
   TimberTreeSVG,
   type RiverRaftBuildStage
-} from '../levels/river_crossing/components.tsx';
+} from '../levels/home_village/components.tsx';
 import {
   DamagedRaftOutletSVG,
   HiddenCavernSVG,
@@ -178,7 +179,8 @@ export const GameEntity = memo(function GameEntity({
   }
   if (level.id === 'waterfall_cove' && ent.zone === 2 && !unlockedZones.includes(2)) return null;
   if (level.id === 'waterfall_cove' && ent.id === 'waterfall_ledge' && isDefeated) return null;
-  if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && isDefeated) return null;
+  const isOrchardAppleTree = level.id === 'home_village' && ent.id === 'forage_apple';
+  if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && !isOrchardAppleTree && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
   const rewardItem = ent.reward ? level.items.find(i => i.id === ent.reward) : null;
@@ -538,7 +540,7 @@ export const GameEntity = memo(function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated && ent.id !== 'marooned_spirit') 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && ent.id !== 'raft_dock' && ent.id !== 'waterfall_ledge' && ent.id !== 'hidden_cavern' && ent.id !== 'raft_outlet') 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && !isOrchardAppleTree && ent.id !== 'raft_dock' && ent.id !== 'waterfall_ledge' && ent.id !== 'hidden_cavern' && ent.id !== 'raft_outlet') 
                 ? 'opacity-50 grayscale' 
                 : ''
           }`}>
@@ -963,13 +965,19 @@ export const GameEntity = memo(function GameEntity({
                       reflectionIntensity={ninjaReflectionState?.intensity ?? 0}
                       adaptRatio={ninjaAdaptRatio}
                     />
-                  ) : level.id === 'river_crossing' && ent.id.startsWith('timber_tree') ? (
+                  ) : level.id === 'home_village' && ent.id === 'forage_apple' ? (
+                    <OrchardTreeSVG
+                      isPicked={isDefeated}
+                      isSelected={isSelected}
+                      isAnimating={isAnimating}
+                    />
+                  ) : level.id === 'home_village' && ent.id.startsWith('timber_tree') ? (
                     <TimberTreeSVG
                       isDefeated={isDefeated}
                       isSelected={isSelected}
                       isAnimating={isAnimating}
                     />
-                  ) : level.id === 'river_crossing' && ent.id === 'raft_dock' ? (
+                  ) : level.id === 'home_village' && ent.id === 'raft_dock' ? (
                     <RaftDockSVG
                       buildStage={riverRaftBuildStage}
                       isDefeated={isDefeated}
@@ -999,6 +1007,7 @@ export const GameEntity = memo(function GameEntity({
                         id={entitySpriteId}
                         spriteSrc={entitySpriteSrc}
                         emoji={ent.emoji || rewardItem?.emoji}
+                        sizeClassName={level.id === 'home_village' && !ent.isPreset ? 'w-[1.45em] h-[1.45em]' : undefined}
                       />
                     </div>
                   )}
@@ -1015,7 +1024,7 @@ export const GameEntity = memo(function GameEntity({
             🚫
           </div>
         )}
-        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'river_crossing' && level.id !== 'waterfall_cove' && !isAquaticLevel && level.id !== 'ninja_garden' && (
+        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'home_village' && level.id !== 'waterfall_cove' && !isAquaticLevel && level.id !== 'ninja_garden' && (
           <div className="absolute -bottom-6 left-1/2 transform -translate-x-1/2 text-purple-950 font-black tracking-widest text-lg drop-shadow-md z-30 bg-amber-100/80 px-2 rounded">
             {dict.exit}
           </div>
