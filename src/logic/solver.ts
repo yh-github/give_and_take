@@ -650,6 +650,11 @@ export function solvePuzzle(
       if (entity.isPreset && entity.reqType === 'AND' && (!entity.requires || entity.requires.length === 0)) {
         if (!entity.reward && !entity.isGoal) continue;
         if (entity.reward && !entity.isGoal && !allRequiredItems.has(entity.reward)) continue;
+        if (entity.isRepeatable && entity.reward) {
+          if (curr.inv.includes(entity.reward)) continue;
+          const remainingDemand = countRemainingDemand(entity.reward, curr.def);
+          if (remainingDemand <= 0) continue;
+        }
         // Canonicalize identical free single-item preset pickups (e.g. mushrooms or surface ration crates) in unlocked zones to prevent N! BFS branching
         if (entity.reward && (!entity.rewardCount || entity.rewardCount === 1) && (!entity.unlocksZones || entity.unlocksZones.length === 0)) {
           if (seenUnlockedPresetRewards.has(entity.reward)) continue;
@@ -659,7 +664,7 @@ export function solvePuzzle(
         if (fits) {
           const nextState: SolverResult = {
             inv: nextInventory.sort(),
-            def: [...curr.def, entity.id],
+            def: entity.isRepeatable ? curr.def : [...curr.def, entity.id],
             path: [...curr.path, { entityId: entity.id, usedItems: [], reqType: 'AND' }],
             steps: curr.steps,
             transformed: curr.transformed,

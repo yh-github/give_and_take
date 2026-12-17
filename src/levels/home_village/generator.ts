@@ -133,6 +133,7 @@ function buildHomeVillageAttempt(
       reqType: 'AND',
       reward: itemId,
       isPreset: true,
+      isRepeatable: itemId === 'apple',
       isGatekeeper: false,
       isGoal: false
     };

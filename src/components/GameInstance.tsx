@@ -5881,7 +5881,7 @@ export function GameInstance({
       }
 
       setDefeated(prev => {
-        if ((entity.id === 'sea_witch' && level.id === 'underwater') || entity.id === 'dolphin_1') return prev;
+        if ((entity.id === 'sea_witch' && level.id === 'underwater') || entity.id === 'dolphin_1' || entity.isRepeatable) return prev;
         const newDef = [...prev, entity.id];
         if (entity.isGatekeeper && entity.unlocksZones) {
           setUnlockedZones(uz => computeUnlockedZones(uz, entity));

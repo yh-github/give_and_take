@@ -191,7 +191,7 @@ describe('Campaign Progression Logic & River Crossing Stage 1 Generator', () => 
         expect(tree.rewardCount).toBe(1);
       }
       expect(p1.geometry?.screens).toBeGreaterThanOrEqual(3.5);
-      expect(p1.puzzleEntities.some(e => e.id === 'forage_apple' && e.reward === 'apple' && e.requires.length === 0)).toBe(true);
+      expect(p1.puzzleEntities.some(e => e.id === 'forage_apple' && e.reward === 'apple' && e.requires.length === 0 && e.isRepeatable === true)).toBe(true);
       expect(p1.puzzleEntities.some(e => e.id === 'forage_flower' && e.reward === 'flower' && e.requires.length === 0)).toBe(true);
       expect(p1.puzzleEntities.some(e => e.id === 'forage_mushroom' && e.reward === 'mushroom' && e.requires.length === 0 && e.zone === 2)).toBe(true);
       expect(p1.puzzleEntities.some(e => e.reward === 'egg' && e.requires.length === 0)).toBe(false);
