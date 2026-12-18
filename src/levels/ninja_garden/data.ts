@@ -24,7 +24,25 @@ export const MOONLIGHT_ORIGIN: Point2D = { x: 18, y: -38 };
 export const MOONLIGHT_RADIUS = 460;
 
 export const SHINY_STONE_IDS = ['pyrite_cluster', 'quartz_cluster', 'geode_half'] as const;
-export const MATTE_STONE_IDS = ['banded_basalt', 'ammonite_fossil', 'hagstone'] as const;
+export const MATTE_STONE_IDS = ['banded_basalt', 'ammonite_fossil', 'hagstone', 'hagstone_jade', 'hagstone_rose'] as const;
+
+/**
+ * Look-alike stones: identical shape, differing only in color. In the dark (night vision is greyscale)
+ * they are indistinguishable, so each also carries a subtle light-only shimmer signature on its portal
+ * socket (color tint + motion style) that stays readable for colorblind players.
+ */
+export const STONE_LOOKALIKE_FAMILY = ['hagstone', 'hagstone_jade', 'hagstone_rose'] as const;
+
+export type StoneShimmerStyle = 'pulse' | 'sparkle' | 'sweep';
+export interface StoneLightSignature {
+  tint: string;
+  shimmer: StoneShimmerStyle;
+}
+export const STONE_LIGHT_SIGNATURES: Readonly<Record<string, StoneLightSignature>> = {
+  hagstone: { tint: 'rgba(214,176,110,0.55)', shimmer: 'pulse' },
+  hagstone_jade: { tint: 'rgba(52,211,153,0.55)', shimmer: 'sparkle' },
+  hagstone_rose: { tint: 'rgba(244,114,182,0.55)', shimmer: 'sweep' }
+};
 export const PORTAL_STONE_IDS = [...SHINY_STONE_IDS, ...MATTE_STONE_IDS] as const;
 export const THEMATIC_BARTER_IDS = ['gold_koban', 'shinobi_scroll', 'pond_lily'] as const;
 
@@ -130,6 +148,8 @@ export const items: ItemDefinition[] = [
   { id: 'banded_basalt', name: 'Banded Basalt', emoji: '🪨', isShiny: false, isStone: true },
   { id: 'ammonite_fossil', name: 'Ammonite Fossil', emoji: '🐚', isShiny: false, isStone: true },
   { id: 'hagstone', name: 'Hagstone', emoji: '🪨', isShiny: false, isStone: true },
+  { id: 'hagstone_jade', name: 'Jade Hagstone', emoji: '🪨', isShiny: false, isStone: true },
+  { id: 'hagstone_rose', name: 'Rose Hagstone', emoji: '🪨', isShiny: false, isStone: true },
   { id: 'gold_koban', name: 'Gold Koban', emoji: '🪙', isShiny: true, isStone: false },
   { id: 'shinobi_scroll', name: 'Shinobi Scroll', emoji: '📜', isShiny: false, isStone: false },
   { id: 'pond_lily', name: 'Moonlit Pond Lily', emoji: '🪷', isShiny: false, isStone: false }

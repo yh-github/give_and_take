@@ -18,3 +18,26 @@ describe('ninja walk cycle', () => {
     expect(idle.leanDeg).toBe(0);
   });
 });
+
+import { STONE_LIGHT_SIGNATURES, STONE_LOOKALIKE_FAMILY, PORTAL_STONE_IDS } from '../src/levels/ninja_garden/data.ts';
+import { generateNinjaGardenPuzzle } from '../src/levels/ninja_garden/generator.ts';
+import LEVEL_REGISTRY from '../src/levels/index.ts';
+
+describe('colorblind-friendly look-alike stones', () => {
+  it('gives every look-alike a distinct shimmer style and tint, and registers them as portal stones', () => {
+    const sigs = STONE_LOOKALIKE_FAMILY.map(id => STONE_LIGHT_SIGNATURES[id]);
+    expect(new Set(sigs.map(s => s.shimmer)).size).toBe(STONE_LOOKALIKE_FAMILY.length);
+    expect(new Set(sigs.map(s => s.tint)).size).toBe(STONE_LOOKALIKE_FAMILY.length);
+    for (const id of STONE_LOOKALIKE_FAMILY) expect(PORTAL_STONE_IDS).toContain(id);
+  });
+
+  it('includes at least two look-alikes in portals of 3+ sockets', () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const puzzle = generateNinjaGardenPuzzle(LEVEL_REGISTRY.ninja_garden, 7, 1, seed);
+      const stones = (puzzle.portalSections || []).map(s => s.requiredItem);
+      if (stones.length >= 3) {
+        expect(stones.filter(id => STONE_LOOKALIKE_FAMILY.includes(id)).length).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+});

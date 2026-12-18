@@ -187,7 +187,7 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
 
       // Pure-geology stone roster & no legacy/out-of-theme remnants
       expect(SHINY_STONE_IDS).toEqual(['pyrite_cluster', 'quartz_cluster', 'geode_half']);
-      expect(MATTE_STONE_IDS).toEqual(['banded_basalt', 'ammonite_fossil', 'hagstone']);
+      expect(MATTE_STONE_IDS).toEqual(['banded_basalt', 'ammonite_fossil', 'hagstone', 'hagstone_jade', 'hagstone_rose']);
       const allIds = puzzle.puzzleEntities.map(e => `${e.id}:${e.reward || ''}`);
       expect(allIds.join(',')).not.toMatch(
         /stone_token|brass_mirror|smoke_pouch|moon_shard|amber_drop|river_pebble|stone_seal|jade_magatama|emerald/

@@ -133,6 +133,16 @@ export const SPRITE_REGISTRY: Record<string, SpriteAsset> = {
     src: './sprites/hagstone.png',
     alt: 'Hagstone'
   },
+  hagstone_jade: {
+    kind: 'image',
+    src: './sprites/hagstone_jade.png',
+    alt: 'Jade Hagstone'
+  },
+  hagstone_rose: {
+    kind: 'image',
+    src: './sprites/hagstone_rose.png',
+    alt: 'Rose Hagstone'
+  },
   moon_shard: {
     kind: 'image',
     src: './sprites/unused/moon_shard.png',

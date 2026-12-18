@@ -25,6 +25,7 @@ import {
   HIDING_SPOTS,
   LOW_COVER_PROPS,
   PORTAL_STONE_IDS,
+  STONE_LOOKALIKE_FAMILY,
   SANCTUARY_SPECS,
   SHINY_ITEM_IDS,
   TEA_PAVILION_CAMP,
@@ -99,13 +100,26 @@ function buildProceduralRecipe(
   const totalTraders = ninjaCount + shrineCount;
 
   // Choose `portalCount` distinct stones for the Moon-Gate's shape-matched sockets
-  const portalStones = shuffle([...PORTAL_STONE_IDS], rng).slice(0, portalCount);
+  const shuffledStones = shuffle([...PORTAL_STONE_IDS], rng);
+  const portalStones = shuffledStones.slice(0, portalCount);
+  // Guarantee at least two same-shape, different-color look-alikes so color (seen only in light) matters.
+  if (portalCount >= 3) {
+    const inFamily = (id: string) => (STONE_LOOKALIKE_FAMILY as readonly string[]).includes(id);
+    const missing = shuffledStones.slice(portalCount).filter(inFamily);
+    let familyCount = portalStones.filter(inFamily).length;
+    for (let i = portalStones.length - 1; i >= 0 && familyCount < 2 && missing.length > 0; i--) {
+      if (!inFamily(portalStones[i])) {
+        portalStones[i] = missing.shift() as string;
+        familyCount++;
+      }
+    }
+  }
   const portalSet = new Set(portalStones);
   const nonPortalStones = shuffle(
     PORTAL_STONE_IDS.filter(id => !portalSet.has(id)),
     rng
   );
-  // Since portalCount <= 5 and PORTAL_STONE_IDS.length === 6, nonPortalStones always has >= 1 stone
+  // Since portalCount <= 5 and PORTAL_STONE_IDS.length === 8, nonPortalStones always has >= 1 stone
   const workStone = nonPortalStones[0] || portalStones[portalStones.length - 1];
   const decoyStone =
     nonPortalStones.length >= 2
@@ -574,6 +588,7 @@ export function generateNinjaGardenPuzzle(
 
     // 1. Place Ninjas and Stone Sanctuaries from the unified topological plan
     let shadowAssigned = false;
+    let cushionTooFar = false;
     let ninjaIdx = 0;
     for (const plan of traderPlans) {
       if (plan.kind === 'ninja') {
@@ -583,6 +598,7 @@ export function generateNinjaGardenPuzzle(
         chosenSpotIds.add(spot.id);
         const cushion = pickNearbyMeditationPos(spot, occupiedMeditatePositions);
         occupiedMeditatePositions.push(cushion);
+        if (Math.hypot(cushion.x - spot.x, cushion.y - spot.y) > 10.5) cushionTooFar = true;
 
         puzzleEntities.push({
           id: `ninja_${ninjaIdx + 1}`,
@@ -623,6 +639,9 @@ export function generateNinjaGardenPuzzle(
         });
       }
     }
+
+    // A mat that ended up far from its hiding spot reads as arbitrary: reroll the layout.
+    if (cushionTooFar && attempt < 9) continue;
 
     // 2. Place Shiny & Matte Floor Collectibles cleanly on each terrace (never next to whoever needs them)
     const usedPickupIds = new Set<string>();

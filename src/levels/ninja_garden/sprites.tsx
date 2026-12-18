@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import { resolveSpriteAsset } from '../../components/sprites/registry.ts';
 import type { PortalSectionSpec, PortalStoneOrientation } from '../../types/index.ts';
-import { SHINY_STONE_IDS, type GardenPropSpec, type WindFoliageSpec } from './data.ts';
+import { SHINY_STONE_IDS, STONE_LIGHT_SIGNATURES, type GardenPropSpec, type WindFoliageSpec } from './data.ts';
 import {
   DEFAULT_PORTAL_ORIENTATION,
   computeGardenWindDelaySec,
@@ -62,14 +62,15 @@ function SilhouetteItemImg({
   lit?: boolean;
 }) {
   const asset = resolveSpriteAsset(itemId);
+  const signature = lit ? STONE_LIGHT_SIGNATURES[itemId] : undefined;
   if (asset?.kind === 'image') {
     return (
+      <span className="relative inline-flex items-center justify-center" style={{ transform }}>
       <img
         src={asset.src}
         alt=""
         className={`${className} object-contain select-none pointer-events-none transition-[filter,opacity] duration-300`}
         style={{
-          transform,
           filter: lit
             ? 'brightness(0.08) contrast(1.45) drop-shadow(0 -1.5px 0 rgba(0,0,0,0.85)) drop-shadow(0 1.2px 0 rgba(251,191,36,0.45))'
             : 'brightness(0.08) contrast(1.3) blur(0.55px) drop-shadow(0 1px 0 rgba(148,163,184,0.22))',
@@ -77,6 +78,26 @@ function SilhouetteItemImg({
         }}
         draggable={false}
       />
+      {signature && (
+        <span
+          aria-hidden="true"
+          data-testid="stone-light-signature"
+          data-shimmer={signature.shimmer}
+          className={`absolute inset-0 pointer-events-none garden-stone-shimmer garden-stone-shimmer-${signature.shimmer}`}
+          style={{
+            backgroundColor: signature.tint,
+            WebkitMaskImage: `url(${asset.src})`,
+            maskImage: `url(${asset.src})`,
+            WebkitMaskSize: 'contain',
+            maskSize: 'contain',
+            WebkitMaskRepeat: 'no-repeat',
+            maskRepeat: 'no-repeat',
+            WebkitMaskPosition: 'center',
+            maskPosition: 'center'
+          }}
+        />
+      )}
+      </span>
     );
   }
   return (
