@@ -1519,7 +1519,7 @@ export const CaveRockSVG = memo(({
                       12,
                       boulder.paletteIdx ?? idx,
                       isVaultBoulder,
-                      heroPos,
+                      heroPos ?? { x: 50, y: 50 },
                       yScale,
                       4
                     )}
@@ -1786,7 +1786,7 @@ export const CaveRockSVG = memo(({
               16,
               boulders[0]?.paletteIdx ?? 0,
               isVaultBoulder,
-              heroPos,
+              heroPos ?? { x: 50, y: 50 },
               yScale,
               9
             )}

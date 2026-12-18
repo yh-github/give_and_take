@@ -16,9 +16,9 @@ import type {
   LevelDefinition,
   MapNode,
   PuzzleData,
-  PuzzleEntity,
-  SeedInput
+  PuzzleEntity
 } from '../../types/index.ts';
+import type { SeedInput } from '../../logic/rng.ts';
 
 function pickTemplateAccepting(
   candidates: readonly EntityTemplate[],
@@ -295,7 +295,7 @@ export function generateWaterfallCovePuzzle(
   for (let attempt = 0; attempt < 24; attempt++) {
     const candidate = buildWaterfallAttempt(level, resolved.targetSteps, resolved.numDiggers, rng);
     if (!candidate) continue;
-    const diff = Math.abs(candidate.steps - resolved.targetSteps);
+    const diff = Math.abs((candidate.steps ?? 0) - resolved.targetSteps);
     if (diff === 0) return { ...candidate, seed: resolvedSeed };
     if (diff < bestDiff) {
       bestDiff = diff;

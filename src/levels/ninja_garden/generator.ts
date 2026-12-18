@@ -101,7 +101,7 @@ function buildProceduralRecipe(
 
   // Choose `portalCount` distinct stones for the Moon-Gate's shape-matched sockets
   const shuffledStones = shuffle([...PORTAL_STONE_IDS], rng);
-  const portalStones = shuffledStones.slice(0, portalCount);
+  const portalStones: string[] = shuffledStones.slice(0, portalCount);
   // Guarantee at least two same-shape, different-color look-alikes so color (seen only in light) matters.
   if (portalCount >= 3) {
     const inFamily = (id: string) => (STONE_LOOKALIKE_FAMILY as readonly string[]).includes(id);

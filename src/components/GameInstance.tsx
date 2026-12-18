@@ -243,6 +243,7 @@ import type {
   RoamingBoatState,
   SavePayload,
   SchoolFishState,
+  SolutionStep,
   SerializedHistoryEntry,
   WaterSplashState,
   Waypoint
@@ -4987,7 +4988,7 @@ export function GameInstance({
           return;
         }
         if (level.id === 'home_village' && !unlockedZones.includes(2) && targetZone === 2) {
-          const trollEnt = puzzle.puzzleEntities.find(e => e.id === 'troll');
+          const trollEnt = puzzle?.puzzleEntities.find(e => e.id === 'troll');
           if (trollEnt) {
             setSelectedEntityId('troll');
             setAlertEntityId('troll');

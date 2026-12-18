@@ -888,7 +888,7 @@ export function WorldViewport({
             '--fish-y': puzzle?.geometry?.homeVillageLayout
               ? `${Number(((puzzle.geometry.homeVillageLayout.riverCenterS / puzzle.geometry.homeVillageLayout.screens) * 100).toFixed(2))}%`
               : (level.id === 'home_village' ? '29%' : '50%')
-          } as CSSCustomProperties}
+          } as React.CSSProperties}
           onClick={handleCatchRiverFish}
         >
           <SpriteIcon id="fish" emoji="🐟" />

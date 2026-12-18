@@ -147,7 +147,9 @@ export interface ProceduralGeometry {
     z?: number;
     label?: string;
     flipX?: boolean;
+    signKind?: 'bridge' | 'fields';
   }>;
+  chestPos?: Point2D;
   campPos?: Point2D & { depth?: number };
   wallPolylines?: WallPolyline[];
   obstaclePolygons?: Point2D[][];
