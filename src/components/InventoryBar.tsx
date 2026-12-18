@@ -20,6 +20,8 @@ export interface InventoryBarProps {
   isCampChestOpen?: boolean;
   onChestDropToBackpack?: (itemId: string) => void;
   onStoreAllToChest?: (itemId: string) => void;
+  /** Dark-adapted night vision with no light: colors are invisible, so items render greyscale. */
+  isGreyscale?: boolean;
 }
 
 export function InventoryBar({
@@ -38,7 +40,8 @@ export function InventoryBar({
   onDropItemInWater,
   isCampChestOpen = false,
   onChestDropToBackpack,
-  onStoreAllToChest
+  onStoreAllToChest,
+  isGreyscale = false
 }: InventoryBarProps) {
   const uniqueInventoryItems = Array.from(new Set(inventory));
   const uniqueCount = uniqueInventoryItems.length;
@@ -185,7 +188,11 @@ export function InventoryBar({
                     : 'bg-stone-700/50 border-[0.8cqw] border-stone-700 border-dashed cursor-default'
               } ${isDemonstrating || isAnimatingLoot ? 'cursor-default' : ''}`}
             >
-              <span className="text-[7cqw] drop-shadow-md emoji-shadow flex items-center justify-center">
+              <span
+              data-greyscale={isGreyscale ? 'true' : 'false'}
+              className="text-[7cqw] drop-shadow-md emoji-shadow flex items-center justify-center transition-[filter] duration-700"
+              style={isGreyscale ? { filter: 'grayscale(1)' } : undefined}
+            >
                 {item ? (
                   <SpriteIcon
                     id={item.spriteId || item.id}

@@ -114,6 +114,29 @@ export function NinjaGardenBackground() {
   );
 }
 
+/** Returns -1 when the hero stands left of the ninja (sprites natively face/lean right), else 1. */
+export function getNinjaFacingScaleX(ninjaX: number, heroX: number): 1 | -1 {
+  return heroX < ninjaX - 0.5 ? -1 : 1;
+}
+
+/** Distance (in scaled garden units) covered by one footfall. */
+export const NINJA_STRIDE_UNITS = 10;
+
+/**
+ * Walk cycle driven by distance traveled so footfalls stay in step with movement
+ * (feet stop when the ninja stops). Bob peaks mid-step; slight forward lean while moving.
+ */
+export function computeNinjaWalkCycle(
+  distanceTraveled: number,
+  moving: boolean
+): { frame: 1 | 2; bobPct: number; leanDeg: number } {
+  if (!moving) return { frame: 1, bobPct: 0, leanDeg: 0 };
+  const steps = Math.max(0, distanceTraveled) / NINJA_STRIDE_UNITS;
+  const frame = Math.floor(steps) % 2 === 0 ? 1 : 2;
+  const phase = steps - Math.floor(steps);
+  return { frame, bobPct: -Math.sin(phase * Math.PI) * 6, leanDeg: 4 };
+}
+
 export interface NinjaSurrenderOfferState {
   ninjaId: string;
   x: number;
@@ -695,6 +718,7 @@ export function NinjaGardenOverlay({
                 src="./sprites/ninja_revealed.png"
                 alt="Stepping Out Ninja"
                 className="relative w-full h-full object-contain select-none drop-shadow-[0_0_14px_rgba(251,191,36,0.75)]"
+                style={{ transform: `scaleX(${getNinjaFacingScaleX(surrenderOffer.x, heroPos.x)})` }}
                 draggable={false}
               />
             </div>
@@ -717,11 +741,14 @@ export function NinjaGardenOverlay({
                 src="./sprites/ninja_surrender_bow.png"
                 alt="Bowing Ninja"
                 className="w-full h-full object-contain select-none drop-shadow-[0_4px_14px_rgba(34,211,238,0.55)] transition-transform duration-300 group-hover:scale-105"
+                data-facing={getNinjaFacingScaleX(surrenderOffer.x, heroPos.x) < 0 ? 'left' : 'right'}
+                style={{ scale: `${getNinjaFacingScaleX(surrenderOffer.x, heroPos.x)} 1` }}
                 draggable={false}
               />
               {surrenderOffer.isDirectGift && surrenderOffer.reward ? (
                 <div
                   data-testid={`ninja-offer-gift-${surrenderOffer.ninjaId}`}
+                  style={isDarkAdapted ? { filter: 'grayscale(1)' } : undefined}
                   className="absolute -top-[34%] left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none"
                 >
                   <div className="relative flex items-center justify-center w-[5.8cqw] h-[5.8cqw] rounded-full bg-slate-950/90 border-2 border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.9)] animate-bounce">
@@ -736,6 +763,7 @@ export function NinjaGardenOverlay({
               ) : (
                 <div
                   data-testid={`ninja-offer-trade-preview-${surrenderOffer.ninjaId}`}
+                  style={isDarkAdapted ? { filter: 'grayscale(1)' } : undefined}
                   className="absolute -top-[30%] left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/92 border-2 border-amber-300/85 shadow-[0_0_16px_rgba(251,191,36,0.5)] pointer-events-none whitespace-nowrap animate-bounce"
                 >
                   {(surrenderOffer.requires || []).map((reqId, rIdx) => (
@@ -798,8 +826,10 @@ export function NinjaGardenOverlay({
           segDx = b.x - a.x;
         }
         const walkingFlip = segDx < 0 ? -1 : 1;
-        const walkFrame = Math.floor(elapsed / 200) % 2 === 0 ? './sprites/ninja_walk_1.png' : './sprites/ninja_walk_2.png';
-        const walkBob = rawT < 1 ? -Math.abs(Math.sin(elapsed * 0.015)) * 5 : 0;
+        const walkAnim = computeNinjaWalkCycle(totalLen * easeT, rawT < 1);
+        const walkFrame = walkAnim.frame === 1 ? './sprites/ninja_walk_1.png' : './sprites/ninja_walk_2.png';
+        const walkBob = walkAnim.bobPct;
+        const walkLean = walkAnim.leanDeg * walkingFlip;
 
         return (
           <div
@@ -818,7 +848,7 @@ export function NinjaGardenOverlay({
               src={walkFrame}
               alt="Walking Ninja"
               className="w-[10.2cqw] h-[10.2cqw] object-contain select-none drop-shadow-md"
-              style={{ transform: `translateY(${walkBob}%) scaleX(${walkingFlip})` }}
+              style={{ transform: `translateY(${walkBob}%) rotate(${walkLean}deg) scaleX(${walkingFlip})`, transformOrigin: '50% 90%' }}
               draggable={false}
             />
           </div>

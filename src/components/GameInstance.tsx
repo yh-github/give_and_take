@@ -6398,6 +6398,11 @@ export function GameInstance({
       ? 'ease-out'
       : 'ease-in-out';
 
+  const isNinjaNightVision =
+    level.id === 'ninja_garden' &&
+    !isPointInBrazierLight(ninjaSweepOrigin, ninjaBrazierPolys, GARDEN_SCREENS) &&
+    ninjaAdaptationMoves >= Math.max(0, resolvedNinjaGardenSettings.adaptMoves);
+
   const memoizedNinjaGardenProps = useMemo(() => {
     if (level.id !== 'ninja_garden' || !puzzle) return null;
     return {
@@ -7173,6 +7178,7 @@ export function GameInstance({
         </div>
 
         <InventoryBar 
+          isGreyscale={isNinjaNightVision}
           inventory={inventory}
           selectedItemTypes={selectedItemTypes}
           toggleInventoryType={toggleInventoryType}
