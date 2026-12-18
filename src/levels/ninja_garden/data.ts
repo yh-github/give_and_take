@@ -213,15 +213,15 @@ export interface GardenRectBounds {
  * Movement blocks across them so heroes and caught ninjas route through the staircases.
  */
 export const GARDEN_RETAINING_WALLS: readonly GardenRectBounds[] = [
-  { id: 'wall_upper_left', minX: 0, maxX: 39.5, minY: 17.2, maxY: 26.8 },
-  { id: 'wall_upper_right', minX: 60.5, maxX: 100, minY: 17.2, maxY: 26.8 },
-  { id: 'wall_lower_left', minX: 0, maxX: 37.5, minY: 55.4, maxY: 65.4 },
-  { id: 'wall_lower_right', minX: 62.5, maxX: 100, minY: 55.4, maxY: 65.4 }
+  { id: 'wall_upper_left', minX: 0, maxX: 14.5, minY: 17.2, maxY: 26.8 },
+  { id: 'wall_upper_right', minX: 85.5, maxX: 100, minY: 17.2, maxY: 26.8 },
+  { id: 'wall_lower_left', minX: 0, maxX: 14.5, minY: 55.4, maxY: 65.4 },
+  { id: 'wall_lower_right', minX: 85.5, maxX: 100, minY: 55.4, maxY: 65.4 }
 ];
 
 export const GARDEN_STAIR_RECTS: readonly GardenRectBounds[] = [
-  { id: 'stairs_upper', minX: 39.5, maxX: 60.5, minY: 17.2, maxY: 29.0 },
-  { id: 'stairs_lower', minX: 37.5, maxX: 62.5, minY: 55.4, maxY: 68.4 }
+  { id: 'stairs_upper', minX: 14.5, maxX: 85.5, minY: 17.2, maxY: 29.0 },
+  { id: 'stairs_lower', minX: 14.5, maxX: 85.5, minY: 55.4, maxY: 68.4 }
 ];
 
 export const GARDEN_KOI_POND_ELLIPSE = {
@@ -310,7 +310,7 @@ export const GARDEN_BRAZIERS: readonly GardenBrazierSpec[] = [
   { id: 'toro_pond_west', name: 'Koi Bank Tōrō', kind: 'toro', terrace: 2, x: 12.5, y: 49.2, zone: 2, radius: 34 },
   { id: 'toro_gallery_mid', name: 'Terrace Bridge Tōrō', kind: 'toro', terrace: 2, x: 52, y: 49.8, zone: 2, radius: 35 },
   { id: 'toro_gallery_east', name: 'East Terrace Tōrō', kind: 'toro', terrace: 2, x: 80.0, y: 40.2, zone: 2, radius: 35 },
-  { id: 'toro_stairs_top', name: 'Upper Landing Tōrō', kind: 'toro', terrace: 2, x: 35, y: 28.2, zone: 2, radius: 34 },
+  { id: 'toro_stairs_top', name: 'Upper Landing Tōrō', kind: 'toro', terrace: 2, x: 35, y: 31.2, zone: 2, radius: 34 },
   { id: 'toro_summit_west', name: 'West Obelisk Tōrō', kind: 'toro', terrace: 3, x: 22.5, y: 13.0, zone: 3, radius: 34 },
   { id: 'toro_summit_east', name: 'East Obelisk Tōrō', kind: 'toro', terrace: 3, x: 77.5, y: 13.0, zone: 3, radius: 34 }
 ];

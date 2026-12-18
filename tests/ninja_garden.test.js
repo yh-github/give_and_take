@@ -560,10 +560,17 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(isWalkableGardenGround(seat, { allowStairs: false, checkProps: true })).toBe(true);
     }
 
-    // Hero pathing routes from Terrace 1 to Terrace 2 through the Lower Staircase (x in [37.5, 62.5])
+    // The wide staircases span almost the full width: hero can walk straight up from x=20 with no detour,
+    // and the path never enters a retaining wall.
     const crossPath = computeGardenWalkPath({ x: 20, y: 78 }, { x: 20, y: 50 }, GARDEN_SCREENS);
-    expect(crossPath.length).toBeGreaterThanOrEqual(2);
-    expect(crossPath.some(wp => wp.x >= 36 && wp.x <= 64 && wp.y >= 54 && wp.y <= 70)).toBe(true);
+    expect(crossPath.length).toBeGreaterThanOrEqual(1);
+    const crossEnd = crossPath[crossPath.length - 1];
+    expect(Math.hypot(crossEnd.x - 20, (crossEnd.y - 50) * GARDEN_SCREENS)).toBeLessThan(1);
+    expect(crossPath.every(wp => !isPointInGardenWallOrPond(wp))).toBe(true);
+    // Edge strips of retaining wall remain (a little stumbling in the dark)
+    expect(isPointInGardenWallOrPond({ x: 5, y: 60 })).toBe(true);
+    expect(isPointInGardenWallOrPond({ x: 95, y: 22 })).toBe(true);
+    expect(isPointInGardenWallOrPond({ x: 20, y: 60 })).toBe(false);
 
     // Dark step clamp never terminates inside a retaining wall, pond, or prop blocker
     const clampedFromT1 = clampGardenDarkStep({ x: 20, y: 50 }, { x: 20, y: 78 }, [], null, 0, 3, false, GARDEN_SCREENS);

@@ -218,7 +218,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       expect(heroToken.style.left).toBe(leftBefore);
       expect(heroToken.style.top).toBe(topBefore);
       await act(async () => {
-        fireEvent.click(worldSurface, { clientX: 200, clientY: Math.round(0.60 * 2140) });
+        fireEvent.click(worldSurface, { clientX: 50, clientY: Math.round(0.60 * 2140) });
         vi.advanceTimersByTime(100);
       });
       expect(heroToken.style.left).toBe(leftBefore);
