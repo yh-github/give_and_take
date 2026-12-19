@@ -8,6 +8,7 @@ import deepCave from '../src/levels/deep_cave/index.js';
 import shipwreck from '../src/levels/shipwreck/index.js';
 import shipwreckV2 from '../src/levels/shipwreck_v2/index.ts';
 import ninjaGarden from '../src/levels/ninja_garden/index.js';
+import sweetAlienPlanet from '../src/levels/sweet_alien_planet/index.ts';
 import {
   getDefaultSettingsForLevel,
   getSavedSettingsForLevel,
@@ -15,10 +16,10 @@ import {
 } from '../src/logic/levelSettings.ts';
 
 describe('Levels Registry & Schema Regression Suite', () => {
-  const registeredLevels = [riverCrossing, waterfallCove, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden];
+  const registeredLevels = [riverCrossing, waterfallCove, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden, sweetAlienPlanet];
 
-  it('contains all 8 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['home_village', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden']);
+  it('contains all 9 registered levels in LEVEL_REGISTRY', () => {
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['home_village', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden', 'sweet_alien_planet']);
   });
 
   registeredLevels.forEach(level => {

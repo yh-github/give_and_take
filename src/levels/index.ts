@@ -6,6 +6,7 @@ import deepCave from './deep_cave/index.ts';
 import shipwreck from './shipwreck/index.ts';
 import shipwreckV2 from './shipwreck_v2/index.ts';
 import ninjaGarden from './ninja_garden/index.ts';
+import sweetAlienPlanet from './sweet_alien_planet/index.ts';
 import type { LevelRegistry } from '../types/index.ts';
 
 /**
@@ -22,6 +23,7 @@ const LEVEL_REGISTRY: LevelRegistry = {
   [shipwreck.id]: shipwreck,
   [shipwreckV2.id]: shipwreckV2,
   [ninjaGarden.id]: ninjaGarden,
+  [sweetAlienPlanet.id]: sweetAlienPlanet,
 };
 
 export default LEVEL_REGISTRY;

@@ -25,6 +25,7 @@ export type LevelId =
   | 'shipwreck'
   | 'shipwreck_v2'
   | 'ninja_garden'
+  | 'sweet_alien_planet'
   | (string & {});
 
 export type DarknessType = 'horizontal' | 'radial';

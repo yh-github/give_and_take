@@ -33,6 +33,7 @@ import {
   HiddenCavernSVG,
   WaterfallLedgeSVG
 } from '../levels/waterfall_cove/components.tsx';
+import { SweetAlienSprite } from '../levels/sweet_alien_planet/components.tsx';
 import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   getEntityMaxPhases,
@@ -999,6 +1000,13 @@ export const GameEntity = memo(function GameEntity({
                     <DamagedRaftOutletSVG
                       isRepaired={isDefeated}
                       isSelected={isSelected}
+                    />
+                  ) : level.id === 'sweet_alien_planet' ? (
+                    <SweetAlienSprite
+                      entityId={ent.id}
+                      emoji={ent.emoji || rewardItem?.emoji}
+                      isGoal={isGoal}
+                      isDefeated={isDefeated}
                     />
                   ) : (
                     <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>

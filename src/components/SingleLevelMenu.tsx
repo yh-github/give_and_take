@@ -23,7 +23,8 @@ const LEVEL_ICONS: Record<string, string> = {
   underwater: '🤿',
   shipwreck: '🚢',
   shipwreck_v2: '⚓',
-  ninja_garden: '🥷'
+  ninja_garden: '🥷',
+  sweet_alien_planet: '🍬'
 };
 
 const CLASSIC_LEVEL_ID = 'classic_river';
