@@ -321,10 +321,10 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(isPointInBrazierLight(pSpot, allLitPolys, GARDEN_SCREENS), `${pSpot.id} should be clearly lit with all Tōrōs ON`).toBe(true);
     }
 
-    // Preset adaptMoves scale 2 / 3 / 3 / 4
-    expect(NINJA_GARDEN_PRESETS.easy.adaptMoves).toBe(2);
-    expect(NINJA_GARDEN_PRESETS.normal.adaptMoves).toBe(3);
-    expect(NINJA_GARDEN_PRESETS.hard.adaptMoves).toBe(3);
+    // Preset adaptMoves currently set to 4 across all presets (previously 2 / 3 / 3 / 4)
+    expect(NINJA_GARDEN_PRESETS.easy.adaptMoves).toBe(4);
+    expect(NINJA_GARDEN_PRESETS.normal.adaptMoves).toBe(4);
+    expect(NINJA_GARDEN_PRESETS.hard.adaptMoves).toBe(4);
     expect(NINJA_GARDEN_PRESETS.expert.adaptMoves).toBe(4);
 
     // Darkness click reachability

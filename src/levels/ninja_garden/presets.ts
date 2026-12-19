@@ -23,6 +23,10 @@ export interface NinjaGardenKnobDef {
   step: number;
 }
 
+// NOTE: Experimenting with full 4-stage dark adaptation on all difficulties.
+// Previous values (to revert if desired):
+//   easy: 2, normal: 3, hard: 3, expert: 4
+//   custom: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2
 export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettings> = {
   easy: {
     presetId: 'easy',
@@ -31,7 +35,7 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     ninjaCount: 3,
     shrineCount: 2,
     critterCount: 1,
-    adaptMoves: 2,
+    adaptMoves: 4,
     windIntensity: 0.4,
     glintDurationMs: 1150,
     glintIntervalMs: 2500,
@@ -44,7 +48,7 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     ninjaCount: 5,
     shrineCount: 2,
     critterCount: 2,
-    adaptMoves: 3,
+    adaptMoves: 4,
     windIntensity: 0.7,
     glintDurationMs: 900,
     glintIntervalMs: 3000,
@@ -57,7 +61,7 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     ninjaCount: 6,
     shrineCount: 3,
     critterCount: 3,
-    adaptMoves: 3,
+    adaptMoves: 4,
     windIntensity: 0.9,
     glintDurationMs: 750,
     glintIntervalMs: 3400,
@@ -146,7 +150,8 @@ export function normalizeNinjaGardenSettings(
     critterCount,
     targetSteps: Math.max(3, portalSections + Math.max(1, Math.floor(ninjaCount / 2))),
     shrineCount: portalSections >= 5 ? 4 : portalSections >= 4 ? 3 : 2,
-    adaptMoves: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2,
+    // Previous formula (to revert): portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2
+    adaptMoves: 4,
     hasKawarimiDecoy: ninjaCount >= 6 || portalSections >= 4
   };
 }

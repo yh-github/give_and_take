@@ -249,8 +249,8 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       expect(shadowLayer.getAttribute('data-night-vision')).toBe('adapting');
     }
 
-    // 1 more dark step reaches `2/2` (`scotopic` on Easy)
-    for (let step = 0; step < 2; step++) {
+    // Remaining dark steps reach `4/4` (`scotopic`)
+    for (let step = 0; step < 4; step++) {
       if (shadowLayer.getAttribute('data-night-vision') === 'scotopic') break;
       const curX = parseFloat(heroToken.style.left);
       const curY = parseFloat(heroToken.style.top);
