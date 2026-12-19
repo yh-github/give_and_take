@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import {
   DEEP_CAVE_PRESETS,
   DEEP_CAVE_KNOB_DEFS,
@@ -45,6 +45,12 @@ import {
   type NinjaGardenKnobKey,
   type NinjaGardenPresetId
 } from '../levels/ninja_garden/presets.ts';
+import {
+  readSavedNinjaEyeStyle,
+  toggleNinjaEyeStyle,
+  writeSavedNinjaEyeStyle,
+  type EyeStyleId
+} from '../levels/ninja_garden/eyeOverlays.tsx';
 import type {
   ActiveGameSettings,
   DeepCaveKnobKey,
@@ -158,6 +164,7 @@ export interface AdvancedSettingsAccordionProps {
   onToggle: () => void;
   toggleTestId: string;
   knobs: KnobItem[];
+  children?: ReactNode;
 }
 
 export function AdvancedSettingsAccordion({
@@ -165,7 +172,8 @@ export function AdvancedSettingsAccordion({
   isOpen,
   onToggle,
   toggleTestId,
-  knobs
+  knobs,
+  children
 }: AdvancedSettingsAccordionProps) {
   return (
     <div className="border-t border-stone-700/80 pt-2">
@@ -199,6 +207,7 @@ export function AdvancedSettingsAccordion({
               />
             </label>
           ))}
+          {children}
         </div>
       )}
     </div>
@@ -209,6 +218,8 @@ export interface LevelDifficultyEditorProps {
   settings: ActiveGameSettings;
   onChange: (next: ActiveGameSettings) => void;
   dict: TranslationDictionary;
+  ninjaEyeStyle?: EyeStyleId;
+  onToggleNinjaEyeStyle?: () => void;
 }
 
 export function resolveFinalSettingsForSubmit(settings: ActiveGameSettings): ActiveGameSettings {
@@ -243,12 +254,31 @@ export function resolveFinalSettingsForSubmit(settings: ActiveGameSettings): Act
   return settings;
 }
 
-export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficultyEditorProps) {
+export function LevelDifficultyEditor({
+  settings,
+  onChange,
+  dict,
+  ninjaEyeStyle,
+  onToggleNinjaEyeStyle
+}: LevelDifficultyEditorProps) {
   const [showAdvancedDeepCave, setShowAdvancedDeepCave] = useState(false);
   const [showAdvancedUnderground, setShowAdvancedUnderground] = useState(false);
   const [showAdvancedSea, setShowAdvancedSea] = useState(false);
   const [showAdvancedRiver, setShowAdvancedRiver] = useState(false);
   const [showAdvancedNinja, setShowAdvancedNinja] = useState(false);
+  const [localNinjaEyeStyle, setLocalNinjaEyeStyle] = useState<EyeStyleId>(() => readSavedNinjaEyeStyle());
+  const effectiveNinjaEyeStyle = ninjaEyeStyle ?? localNinjaEyeStyle;
+  const handleToggleNinjaEyeStyle = () => {
+    if (onToggleNinjaEyeStyle) {
+      onToggleNinjaEyeStyle();
+      return;
+    }
+    setLocalNinjaEyeStyle((prev) => {
+      const next = toggleNinjaEyeStyle(prev);
+      writeSavedNinjaEyeStyle(next);
+      return next;
+    });
+  };
 
   const fourTierPresetOptions = (ids: string[]): PresetOption[] =>
     ids.map((id) => ({ id, label: dict.presets?.[id] || id }));
@@ -500,7 +530,63 @@ export function LevelDifficultyEditor({ settings, onChange, dict }: LevelDifficu
               }
             })
           )}
-        />
+        >
+          {(() => {
+            const isGoogly = effectiveNinjaEyeStyle === 'googly';
+            const eyeStyleTooltip = isGoogly
+              ? (dict.gardenEyeStyleGoogly || 'Eye style: Googly eyes (tap for realistic glint)')
+              : (dict.gardenEyeStyleGlint || 'Eye style: Realistic glint (tap for googly eyes)');
+            return (
+              <div className="sm:col-span-2 pt-2 border-t border-stone-700/70 flex items-center justify-between gap-3">
+                <span className="text-xs font-bold text-stone-300">
+                  {eyeStyleTooltip}
+                </span>
+                <button
+                  type="button"
+                  data-testid="ninja-eye-style-toggle"
+                  data-eye-style={effectiveNinjaEyeStyle}
+                  aria-pressed={isGoogly}
+                  title={eyeStyleTooltip}
+                  aria-label={eyeStyleTooltip}
+                  onClick={handleToggleNinjaEyeStyle}
+                  className={`shrink-0 min-w-[44px] min-h-[32px] px-2.5 py-1.5 rounded-full border text-xs font-bold shadow-md flex items-center justify-center transition-colors cursor-pointer ${
+                    isGoogly
+                      ? 'bg-cyan-950/90 hover:bg-cyan-900/90 border-cyan-300/80 text-cyan-100'
+                      : 'bg-slate-900/85 hover:bg-slate-800/90 border-slate-600 text-amber-200'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 12"
+                    width="20"
+                    height="10"
+                    className="pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    {isGoogly ? (
+                      <>
+                        <circle cx="6.5" cy="6" r="5" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
+                        <circle cx="7.8" cy="5.4" r="2.2" fill="#090d16" />
+                        <circle cx="7.0" cy="4.6" r="0.7" fill="#ffffff" />
+                        <circle cx="17.5" cy="6" r="5" fill="#ffffff" stroke="#0f172a" strokeWidth="1.2" />
+                        <circle cx="18.8" cy="5.4" r="2.2" fill="#090d16" />
+                        <circle cx="18.0" cy="4.6" r="0.7" fill="#ffffff" />
+                      </>
+                    ) : (
+                      <>
+                        <ellipse cx="6.5" cy="6" rx="5.2" ry="2.6" fill="rgba(251, 191, 36, 0.35)" />
+                        <path d="M2 6 Q6.5 3.3 11 6 Q6.5 8.4 2 6 Z" fill="#fef9c3" />
+                        <circle cx="7.3" cy="5.4" r="0.7" fill="#ffffff" />
+                        <ellipse cx="17.5" cy="6" rx="5.2" ry="2.6" fill="rgba(251, 191, 36, 0.35)" />
+                        <path d="M13 6 Q17.5 3.3 22 6 Q17.5 8.4 13 6 Z" fill="#fef9c3" />
+                        <circle cx="18.3" cy="5.4" r="0.7" fill="#ffffff" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
+            );
+          })()}
+        </AdvancedSettingsAccordion>
       </div>
     );
   }

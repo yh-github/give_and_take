@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
+import STRINGS from '../src/strings.ts';
 
 async function holdToggleLantern(btn, options = {}) {
   const { expectDeferWhileWalking = false } = options;
@@ -52,12 +53,8 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
       vi.advanceTimersByTime(100);
     });
 
-    // HUD & Plane 1 ground shadow viewBox alignment (`0 0 100 214`)
-    const hud = screen.getByTestId('ninja-garden-hud');
-    expect(hud).toBeTruthy();
-    expect(hud.textContent).not.toContain('Lantern');
-    expect(hud.textContent).not.toContain('Gong');
-    expect(hud.textContent).toContain('🗿');
+    // Ninja Garden HUD removed; Plane 1 ground shadow viewBox alignment (`0 0 100 214`)
+    expect(screen.queryByTestId('ninja-garden-hud')).toBeNull();
     expect(screen.queryByTestId('ninja-gong-button')).toBeNull();
     expect(screen.queryByTestId('ninja-sweep-button')).toBeNull();
     expect(screen.getByTestId('ninja-garden-painted-backdrop')).toBeTruthy();
@@ -159,8 +156,17 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(screen.getByTestId('garden-buffalo-buffalo_1').getAttribute('data-lit')).toBe('true');
     expect(screen.getByTestId('garden-buffalo-eyes-buffalo_1').getAttribute('data-eye-opacity')).toBe('0.00');
 
-    // Live eye-style toggle switches immediately between 'glint' and 'googly' without restarting the level
+    // Live eye-style toggle inside Advanced Settings switches immediately between 'glint' and 'googly' without restarting the level
     const heroPosBeforeToggle = `${heroToken.style.left},${heroToken.style.top}`;
+    await act(async () => {
+      fireEvent.click(screen.getByText('⚙️'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.en.generateMap));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('toggle-ninja-advanced-settings'));
+    });
     const eyeToggleBtn = screen.getByTestId('ninja-eye-style-toggle');
     expect(eyeToggleBtn.getAttribute('data-eye-style')).toBe('glint');
     expect(eyeToggleBtn.getAttribute('aria-pressed')).toBe('false');
@@ -182,6 +188,12 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(eyeToggleBtn.getAttribute('data-eye-style')).toBe('glint');
     expect(localStorage.getItem('give_and_take_ninja_eye_style')).toBe('glint');
     expect(`${heroToken.style.left},${heroToken.style.top}`).toBe(heroPosBeforeToggle);
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.en.back));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText(STRINGS.en.resume));
+    });
 
     await act(async () => {
       vi.advanceTimersByTime(1400);
@@ -334,7 +346,6 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     await catchNinjaInStealth('ninja_1', 'ninja_2');
     await catchNinjaInStealth('ninja_2', 'ninja_3');
     await catchNinjaInStealth('ninja_3', null);
-    expect(screen.getByTestId('ninja-progress-badge').textContent).toContain('3/3');
 
     // Light lanterns to collect all pickups and complete the trade chain
     for (const tid of ['toro_pavilion', 'toro_gate_east', 'toro_pond_west', 'toro_gallery_mid', 'toro_gallery_east']) {

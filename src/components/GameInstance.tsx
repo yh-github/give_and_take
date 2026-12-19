@@ -159,7 +159,6 @@ import {
   takeItemFromCampChest
 } from '../logic/campChest.ts';
 import {
-  NinjaGardenHud,
   gardenYToZ,
   readSavedNinjaEyeStyle,
   toggleNinjaEyeStyle,
@@ -6527,6 +6526,8 @@ export function GameInstance({
           campaignDifficulty={campaignDifficulty}
           onReturnToMap={onReturnToMap ? () => { setIsMenuOpen(false); onReturnToMap(); } : null}
           onReturnToMainMenu={onReturnToMainMenu ? () => { setIsMenuOpen(false); onReturnToMainMenu(); } : null}
+          ninjaEyeStyle={ninjaEyeStyle}
+          onToggleNinjaEyeStyle={handleToggleNinjaEyeStyle}
         />
       </div>
     );
@@ -7005,33 +7006,6 @@ export function GameInstance({
             onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
           />
 
-          {level.id === 'ninja_garden' && !isLevelEditor && puzzle && (() => {
-            const prog = computeNinjaGardenProgress(puzzle.puzzleEntities, defeated, ninjaFoundIds);
-            const heroInLight = isPointInBrazierLight(displayPlayerPos, ninjaBrazierPolys, GARDEN_SCREENS);
-            const isExpertBlind =
-              resolvedNinjaGardenSettings.presetId === 'expert' && !defeated.includes('zen_cairn');
-            return (
-              <NinjaGardenHud
-                adaptationMoves={ninjaAdaptationMoves}
-                requiredAdaptMoves={resolvedNinjaGardenSettings.adaptMoves}
-                foundCount={prog.foundNinjaCount}
-                totalNinjas={prog.totalNinjas}
-                restoredShrines={prog.restoredShrineCount}
-                totalShrines={prog.totalShrines}
-                cairnPhases={isExpertBlind ? Object.keys(ninjaPortalPlaced).length : prog.cairnCompletedPhases}
-                maxCairnPhases={prog.totalCairnPhases}
-                heroInLight={heroInLight}
-                sweepActive={ninjaSweepActive}
-                sweepCoolingDown={ninjaSweepCoolingDown}
-                debugMode={debugMode}
-                eyeStyle={ninjaEyeStyle}
-                onTriggerSweep={handleTriggerGardenSweep}
-                onToggleEyeStyle={handleToggleNinjaEyeStyle}
-                dict={dict}
-              />
-            );
-          })()}
-
           {level.id === 'waterfall_cove' && waterfallRapidsActive && !isLevelEditor && (
             <WaterfallRapidsMiniGame
               dict={dict}
@@ -7233,6 +7207,8 @@ export function GameInstance({
         campaignDifficulty={campaignDifficulty}
         onReturnToMap={onReturnToMap ? () => { setIsMenuOpen(false); onReturnToMap(); } : null}
         onReturnToMainMenu={onReturnToMainMenu ? () => { setIsMenuOpen(false); onReturnToMainMenu(); } : null}
+        ninjaEyeStyle={ninjaEyeStyle}
+        onToggleNinjaEyeStyle={handleToggleNinjaEyeStyle}
       />
     </div>
   );

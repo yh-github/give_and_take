@@ -28,6 +28,7 @@ import {
 import {
   resolveNinjaGardenSettings
 } from '../levels/ninja_garden/presets.ts';
+import type { EyeStyleId } from '../levels/ninja_garden/eyeOverlays.tsx';
 import { stepDownDifficulty } from '../logic/campaign.ts';
 import {
   getSavedSettingsForLevel,
@@ -145,6 +146,8 @@ export interface GameMenuProps {
   campaignDifficulty?: CampaignPresetId | null;
   onReturnToMap?: (() => void) | null;
   onReturnToMainMenu?: (() => void) | null;
+  ninjaEyeStyle?: EyeStyleId;
+  onToggleNinjaEyeStyle?: () => void;
 }
 
 export function GameMenu({
@@ -177,7 +180,9 @@ export function GameMenu({
   gameMode = 'single',
   campaignDifficulty = null,
   onReturnToMap = null,
-  onReturnToMainMenu = null
+  onReturnToMainMenu = null,
+  ninjaEyeStyle,
+  onToggleNinjaEyeStyle
 }: GameMenuProps) {
   const [copied, setCopied] = useState(false);
   const [exportString, setExportString] = useState('');
@@ -564,6 +569,8 @@ export function GameMenu({
                 settings={menuSettings}
                 onChange={setMenuSettings}
                 dict={dict}
+                ninjaEyeStyle={ninjaEyeStyle}
+                onToggleNinjaEyeStyle={onToggleNinjaEyeStyle}
               />
             </div>
 
