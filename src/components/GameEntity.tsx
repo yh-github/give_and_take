@@ -565,7 +565,7 @@ export const GameEntity = memo(function GameEntity({
                     data-testid="guarded-reward-offset"
                     className={`drop-shadow-md transition-all duration-500 ease-out ${rewardOffsetClass} ${isSelected ? '-translate-y-[2.2cqw] rotate-12 scale-110' : 'translate-y-[0.5cqw] rotate-0 scale-90 opacity-95'}`}
                   >
-                    <div className={(isSelected || isCrab) ? '' : 'animate-bob'}>
+                    <div className={`${(isSelected || isCrab) ? '' : 'animate-bob'} ${level.id === 'sweet_alien_planet' && ent.id === 'water_alien' ? 'translate-y-[26px]' : ''}`}>
                       {isMurkyFar ? (
                         <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
                           ❓
@@ -1022,6 +1022,33 @@ export const GameEntity = memo(function GameEntity({
                 </div>
               )}
             </div>
+            {level.id === 'sweet_alien_planet' && ent.id === 'water_alien' && (
+              <div
+                data-testid="water-alien-submersion-overlay"
+                aria-hidden="true"
+                className="absolute left-[-46px] right-[-46px] top-[52%] bottom-[-12px] pointer-events-none z-20 rounded-b-full overflow-hidden"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(165, 243, 252, 0.42) 0%, rgba(56, 189, 248, 0.56) 35%, rgba(2, 132, 199, 0.62) 100%)',
+                  borderTop: '2.5px solid rgba(255, 255, 255, 0.72)',
+                  backdropFilter: 'blur(0.6px)',
+                  boxShadow: 'inset 0 2px 6px rgba(255, 255, 255, 0.35)'
+                }}
+              >
+                <div
+                  className="absolute top-[18%] left-1/2 -translate-x-1/2 w-[78%] h-[10px] rounded-full"
+                  style={{
+                    borderTop: '1.5px solid rgba(255, 255, 255, 0.55)'
+                  }}
+                />
+                <div
+                  className="absolute top-[50%] left-1/2 -translate-x-1/2 w-[54%] h-[8px] rounded-full"
+                  style={{
+                    borderTop: '1.5px solid rgba(255, 255, 255, 0.38)'
+                  }}
+                />
+              </div>
+            )}
           </div>
         </div>
         {ent.isGatekeeper && isAlerting && alertReason !== 'squeeze' && (

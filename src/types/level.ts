@@ -61,6 +61,7 @@ export interface LevelMechanics {
   hasAir?: boolean;
   maxAir?: number;
   hasWalls?: boolean;
+  allowFreeMovement?: boolean;
   hasMurkyWater?: boolean;
   heroBobs?: boolean;
   screens?: number;

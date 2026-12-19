@@ -42,8 +42,8 @@ export const ALIEN_SPRITE_CONFIGS: Record<string, AlienSpriteConfig> = {
   common_alien: {
     id: 'common_alien',
     spriteSrc: './sprites/alien_planet/common.png',
-    widthPx: 92,
-    heightPx: 147,
+    widthPx: 70,
+    heightPx: 112,
     alt: 'Common Alien',
     description:
       'The common creature on this planet, like humans on Earth.'
@@ -51,8 +51,8 @@ export const ALIEN_SPRITE_CONFIGS: Record<string, AlienSpriteConfig> = {
   water_alien: {
     id: 'water_alien',
     spriteSrc: './sprites/alien_planet/water_alien.png',
-    widthPx: 122,
-    heightPx: 133,
+    widthPx: 90,
+    heightPx: 98,
     alt: 'Water Alien',
     description:
       'Swims in water, or relaxes and floats on water (partially submerged). The weird growth on her head is her alien "hair".'
@@ -78,8 +78,8 @@ export const ALIEN_SPRITE_CONFIGS: Record<string, AlienSpriteConfig> = {
   splitter: {
     id: 'splitter',
     spriteSrc: './sprites/alien_planet/splitter.png',
-    widthPx: 74,
-    heightPx: 158,
+    widthPx: 54,
+    heightPx: 115,
     alt: 'Splitter Alien',
     description:
       'A gelatinous alien that can split off smaller versions of itself to go scout and fetch items.'

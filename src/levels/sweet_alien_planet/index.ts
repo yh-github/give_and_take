@@ -23,6 +23,7 @@ const sweetAlienPlanet: LevelDefinition = {
   defaultSettings: DEFAULT_SWEET_ALIEN_SETTINGS,
   mechanics: {
     hasWalls: false,
+    allowFreeMovement: true,
     hasCampChest: false,
     screens: SWEET_ALIEN_SCREENS
   },

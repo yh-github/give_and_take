@@ -9,8 +9,11 @@ import { entities, mapNodes } from './data.ts';
 
 /**
  * First-pass deterministic puzzle generator for Sweet Alien Planet.
- * Places all 5 friendly aliens statically on a single screen with a cozy,
- * guaranteed-solvable sweet-treat trading chain ending at `spirits_alien`.
+ * Places all 5 friendly aliens statically on a single screen:
+ * - Each of the 4 aliens (`ice_cream_girl`, `common_alien`, `water_alien`, `splitter`)
+ *   trades a starting sweet for one of the 4 treats that `spirits_alien` wants.
+ * - `spirits_alien` is the final boss / EXIT (rendered as the tall totem-pole alien,
+ *   NOT a downward hole exit) and requires all 4 items.
  */
 export function generateSweetAlienPlanetPuzzle(
   level: LevelDefinition,
@@ -25,9 +28,17 @@ export function generateSweetAlienPlanetPuzzle(
     rng
   );
 
-  // Pick 6 distinct sweet treats for a clean linear/friendly chain:
-  // start with treats[0] & treats[1] -> trade through aliens -> finish at spirits_alien
-  const [startA, startB, rewardIceCream, rewardCommon, rewardWater, rewardSplitter] = treats;
+  // 4 starter treats -> traded 1-to-1 with the 4 friendly aliens -> 4 treats for spirits_alien
+  const [
+    startA,
+    startB,
+    startC,
+    startD,
+    rewardIceCream,
+    rewardCommon,
+    rewardWater,
+    rewardSplitter
+  ] = treats;
 
   const byId = (id: string) => entities.find((e) => e.id === id)!;
 
@@ -44,7 +55,7 @@ export function generateSweetAlienPlanetPuzzle(
     {
       ...byId('common_alien'),
       ...mapNodes[1],
-      requires: [rewardIceCream],
+      requires: [startB],
       reqType: 'OR',
       reward: rewardCommon,
       isGatekeeper: false,
@@ -53,7 +64,7 @@ export function generateSweetAlienPlanetPuzzle(
     {
       ...byId('water_alien'),
       ...mapNodes[2],
-      requires: [startB],
+      requires: [startC],
       reqType: 'OR',
       reward: rewardWater,
       isGatekeeper: false,
@@ -62,7 +73,7 @@ export function generateSweetAlienPlanetPuzzle(
     {
       ...byId('splitter'),
       ...mapNodes[3],
-      requires: [rewardWater],
+      requires: [startD],
       reqType: 'OR',
       reward: rewardSplitter,
       isGatekeeper: false,
@@ -71,16 +82,16 @@ export function generateSweetAlienPlanetPuzzle(
     {
       ...byId('spirits_alien'),
       ...mapNodes[4],
-      requires: [rewardCommon, rewardSplitter],
+      requires: [rewardIceCream, rewardCommon, rewardWater, rewardSplitter],
       reqType: 'AND',
       reward: null,
       isGatekeeper: false,
       isGoal: true,
-      isExit: true
+      isExit: false
     }
   ];
 
-  const startItems = [startA, startB];
+  const startItems = [startA, startB, startC, startD];
   const goalEntityId = 'spirits_alien';
 
   const solved = solvePuzzle(startItems, puzzleEntities, goalEntityId, level);
@@ -94,6 +105,6 @@ export function generateSweetAlienPlanetPuzzle(
     steps: solution.length,
     levelId: level.id,
     seed: seed ?? null,
-    generatorVersion: 1
+    generatorVersion: 2
   };
 }

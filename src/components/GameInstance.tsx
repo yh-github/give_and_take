@@ -4793,7 +4793,7 @@ export function GameInstance({
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
 
-    if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden') {
+    if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden' || level.mechanics.allowFreeMovement) {
       const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
       let isValidClick = true;
       let effectiveTargetX = targetX;
