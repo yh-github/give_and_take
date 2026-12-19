@@ -729,12 +729,12 @@ export function FloorPickupSVG({
   const filter = isDirectLit
     ? 'brightness(1.1) saturate(1.06) drop-shadow(0 2px 6px rgba(251,191,36,0.38))'
     : isNearHero
-      ? `brightness(0.92) saturate(${isShiny ? 0.92 : 0.72}) blur(0.15px) ${subtleRim}`.trim()
+      ? `brightness(0.92) saturate(${isShiny && effectiveTint ? 0.92 : 0}) blur(0.15px) ${subtleRim}`.trim()
       : isShiny
         ? (effectiveTint
             ? `brightness(1.12) ${subtleRim}`
-            : 'brightness(0.38) saturate(0.28) blur(0.6px)')
-        : `brightness(${(0.32 + effectiveAdapt * 0.56).toFixed(2)}) saturate(${(0.24 + effectiveAdapt * 0.18).toFixed(2)}) blur(${Math.max(0.25, 0.95 - effectiveAdapt * 0.7).toFixed(2)}px)`;
+            : 'brightness(0.38) saturate(0) blur(0.6px)')
+        : `brightness(${(0.32 + effectiveAdapt * 0.56).toFixed(2)}) saturate(0) blur(${Math.max(0.25, 0.95 - effectiveAdapt * 0.7).toFixed(2)}px)`;
 
   return (
     <div

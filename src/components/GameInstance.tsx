@@ -6400,8 +6400,7 @@ export function GameInstance({
 
   const isNinjaNightVision =
     level.id === 'ninja_garden' &&
-    !isPointInBrazierLight(ninjaSweepOrigin, ninjaBrazierPolys, GARDEN_SCREENS) &&
-    ninjaAdaptationMoves >= Math.max(0, resolvedNinjaGardenSettings.adaptMoves);
+    !isPointInBrazierLight(ninjaSweepOrigin, ninjaBrazierPolys, GARDEN_SCREENS);
 
   const memoizedNinjaGardenProps = useMemo(() => {
     if (level.id !== 'ninja_garden' || !puzzle) return null;

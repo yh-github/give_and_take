@@ -31,12 +31,21 @@ describe('colorblind-friendly look-alike stones', () => {
     for (const id of STONE_LOOKALIKE_FAMILY) expect(PORTAL_STONE_IDS).toContain(id);
   });
 
-  it('includes at least two look-alikes in portals of 3+ sockets', () => {
+  it('includes at least two look-alikes on 3+ stars (Hard/Expert) and prevents them on 1-2 stars (Easy/Normal)', () => {
+    const getPortalStones = (puzzle) =>
+      (puzzle.puzzleEntities.find(e => e.id === 'zen_cairn')?.portalSections || []).map(s => s.requiredItem);
+
     for (let seed = 1; seed <= 25; seed++) {
-      const puzzle = generateNinjaGardenPuzzle(LEVEL_REGISTRY.ninja_garden, 7, 1, seed);
-      const stones = (puzzle.portalSections || []).map(s => s.requiredItem);
-      if (stones.length >= 3) {
-        expect(stones.filter(id => STONE_LOOKALIKE_FAMILY.includes(id)).length).toBeGreaterThanOrEqual(2);
+      const hardPuzzle = generateNinjaGardenPuzzle(LEVEL_REGISTRY.ninja_garden, 7, 1, seed);
+      const hardStones = getPortalStones(hardPuzzle);
+      expect(hardStones.length).toBeGreaterThanOrEqual(4);
+      expect(hardStones.filter(id => STONE_LOOKALIKE_FAMILY.includes(id)).length).toBeGreaterThanOrEqual(2);
+
+      for (const steps of [3, 5]) {
+        const easyOrNormal = generateNinjaGardenPuzzle(LEVEL_REGISTRY.ninja_garden, steps, 1, seed);
+        const stones = getPortalStones(easyOrNormal);
+        expect(stones.length).toBeGreaterThanOrEqual(2);
+        expect(stones.filter(id => STONE_LOOKALIKE_FAMILY.includes(id)).length).toBeLessThanOrEqual(1);
       }
     }
   });

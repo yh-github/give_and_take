@@ -748,7 +748,7 @@ export function NinjaGardenOverlay({
               {surrenderOffer.isDirectGift && surrenderOffer.reward ? (
                 <div
                   data-testid={`ninja-offer-gift-${surrenderOffer.ninjaId}`}
-                  style={isDarkAdapted ? { filter: 'grayscale(1)' } : undefined}
+                  style={!heroInLight ? { filter: 'grayscale(1)' } : undefined}
                   className="absolute -top-[34%] left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none"
                 >
                   <div className="relative flex items-center justify-center w-[5.8cqw] h-[5.8cqw] rounded-full bg-slate-950/90 border-2 border-cyan-300 shadow-[0_0_16px_rgba(34,211,238,0.9)] animate-bounce">
@@ -763,7 +763,7 @@ export function NinjaGardenOverlay({
               ) : (
                 <div
                   data-testid={`ninja-offer-trade-preview-${surrenderOffer.ninjaId}`}
-                  style={isDarkAdapted ? { filter: 'grayscale(1)' } : undefined}
+                  style={!heroInLight ? { filter: 'grayscale(1)' } : undefined}
                   className="absolute -top-[30%] left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/92 border-2 border-amber-300/85 shadow-[0_0_16px_rgba(251,191,36,0.5)] pointer-events-none whitespace-nowrap animate-bounce"
                 >
                   {(surrenderOffer.requires || []).map((reqId, rIdx) => (

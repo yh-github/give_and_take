@@ -1033,8 +1033,12 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     expect(stages[3].moonlightMaskFill).not.toBe(stages[4].moonlightMaskFill);
     expect(stages[3].phospheneOpacity).toBeGreaterThan(stages[4].phospheneOpacity + 0.2);
 
-    // 4/4 dark-adapted stays strongly desaturated (shades of gray), keeps distant regions dim, and preserves subtle phosphene drift
-    expect(stages[4].scotopicDesaturateOpacity).toBeGreaterThanOrEqual(0.9);
+    // Immediate full B&W desaturation whenever out of light, even at 0/4 adaptation (while noise/phosphenes still adapt)
+    for (const s of stages) {
+      expect(s.scotopicDesaturateOpacity).toBe(1);
+    }
+    // 4/4 dark-adapted keeps distant regions dim and preserves subtle phosphene drift
+    expect(stages[4].scotopicDesaturateOpacity).toBe(1);
     expect(stages[4].baseDarkOpacity).toBeGreaterThanOrEqual(0.74);
     expect(stages[4].phospheneOpacity).toBeGreaterThanOrEqual(0.1);
     const lightningVisuals = computeDarkAdaptationVisuals({

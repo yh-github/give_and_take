@@ -262,7 +262,7 @@ export function computeDarkAdaptationVisuals({
       ? 0.15
       : heroInLight
         ? 0.58
-        : Number((0.72 + effectiveAdapt * 0.24).toFixed(2));
+        : 1;
   const shadowMaskFill = clamped >= 1
     ? '#d2d4dc'
     : clamped >= 0.75

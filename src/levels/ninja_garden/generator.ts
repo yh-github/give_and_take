@@ -99,13 +99,30 @@ function buildProceduralRecipe(
   const shrineCount = Math.max(2, Math.min(SANCTUARY_SPECS.length, settings.shrineCount));
   const totalTraders = ninjaCount + shrineCount;
 
-  // Choose `portalCount` distinct stones for the Moon-Gate's shape-matched sockets
+  // Choose `portalCount` distinct stones for the Moon-Gate's shape-matched sockets.
+  // Same-shape, different-color look-alikes are reserved for Hard (3★) and Expert (4★).
+  const inFamily = (id: string) => (STONE_LOOKALIKE_FAMILY as readonly string[]).includes(id);
+  const allowLookAlikes =
+    settings.presetId === 'hard' ||
+    settings.presetId === 'expert' ||
+    (settings.presetId === 'custom' && portalCount >= 4);
   const shuffledStones = shuffle([...PORTAL_STONE_IDS], rng);
-  const portalStones: string[] = shuffledStones.slice(0, portalCount);
-  // Guarantee at least two same-shape, different-color look-alikes so color (seen only in light) matters.
-  if (portalCount >= 3) {
-    const inFamily = (id: string) => (STONE_LOOKALIKE_FAMILY as readonly string[]).includes(id);
-    const missing = shuffledStones.slice(portalCount).filter(inFamily);
+  let stonePool: string[];
+  if (allowLookAlikes) {
+    stonePool = shuffledStones;
+  } else {
+    let keptFamily = false;
+    stonePool = shuffledStones.filter((id) => {
+      if (!inFamily(id)) return true;
+      if (keptFamily) return false;
+      keptFamily = true;
+      return true;
+    });
+  }
+  const portalStones: string[] = stonePool.slice(0, portalCount);
+  // Guarantee at least two same-shape, different-color look-alikes on 3★+ so color (seen only in light) matters.
+  if (allowLookAlikes && portalCount >= 3) {
+    const missing = stonePool.slice(portalCount).filter(inFamily);
     let familyCount = portalStones.filter(inFamily).length;
     for (let i = portalStones.length - 1; i >= 0 && familyCount < 2 && missing.length > 0; i--) {
       if (!inFamily(portalStones[i])) {
@@ -115,10 +132,7 @@ function buildProceduralRecipe(
     }
   }
   const portalSet = new Set(portalStones);
-  const nonPortalStones = shuffle(
-    PORTAL_STONE_IDS.filter(id => !portalSet.has(id)),
-    rng
-  );
+  const nonPortalStones = stonePool.filter(id => !portalSet.has(id));
   // Since portalCount <= 5 and PORTAL_STONE_IDS.length === 8, nonPortalStones always has >= 1 stone
   const workStone = nonPortalStones[0] || portalStones[portalStones.length - 1];
   const decoyStone =
