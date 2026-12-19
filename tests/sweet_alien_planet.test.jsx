@@ -47,11 +47,9 @@ describe('Sweet Alien Planet (first pass)', () => {
       expect(fs.existsSync(fullPath), `Missing sprite: ${fullPath}`).toBe(true);
     }
 
-    // spirits_alien is the longest/tallest alien
     expect(ALIEN_SPRITE_CONFIGS.spirits_alien.heightPx).toBeGreaterThan(
       ALIEN_SPRITE_CONFIGS.ice_cream_girl.heightPx
     );
-    // common_alien, water_alien, and splitter are smaller than ice_cream_girl and spirits_alien
     for (const smallerId of ['common_alien', 'water_alien', 'splitter']) {
       expect(ALIEN_SPRITE_CONFIGS[smallerId].heightPx).toBeLessThan(
         ALIEN_SPRITE_CONFIGS.ice_cream_girl.heightPx
@@ -59,12 +57,18 @@ describe('Sweet Alien Planet (first pass)', () => {
     }
   });
 
-  it('generates a solvable single-screen puzzle where spirits_alien is the non-hole goal requiring 4 items', () => {
+  it('generates a solvable multi-item trading puzzle where traders give 2x rewards and spirits_alien requires 4 items', () => {
     const level = LEVEL_REGISTRY.sweet_alien_planet;
     const puzzle = generateLevelPuzzle(level, 4, 0, 'test-seed');
     expect(puzzle).toBeDefined();
+    expect(puzzle.startItems).toHaveLength(2);
     expect(puzzle.goalEntityId).toBe('spirits_alien');
     expect(puzzle.puzzleEntities).toHaveLength(5);
+
+    const traders = puzzle.puzzleEntities.filter((e) => e.id !== 'spirits_alien');
+    for (const trader of traders) {
+      expect(trader.rewardCount).toBe(2);
+    }
 
     const spirits = puzzle.puzzleEntities.find((e) => e.id === 'spirits_alien');
     expect(spirits.isGoal).toBe(true);
@@ -78,7 +82,7 @@ describe('Sweet Alien Planet (first pass)', () => {
     expect(puzzle.solution.length).toBeGreaterThan(0);
   });
 
-  it('renders static alien sprites without bobbing animation and a repeating non-stretched background', () => {
+  it('renders a clean text-free pink/purple gradient bg and bobs only water_alien', () => {
     const { container, getByTestId } = render(
       <div>
         <SweetAlienPlanetBackground />
@@ -89,10 +93,17 @@ describe('Sweet Alien Planet (first pass)', () => {
     );
 
     const bg = getByTestId('sweet-alien-planet-bg');
-    expect(bg.style.backgroundRepeat).toBe('repeat');
+    expect(bg.textContent).toBe('');
+    expect(bg.style.background).toContain('linear-gradient');
+
     for (const id of Object.keys(ALIEN_SPRITE_CONFIGS)) {
       const el = getByTestId(`sweet-alien-sprite-${id}`);
-      expect(el.className).not.toContain('animate-bob');
+      const img = el.querySelector('img');
+      if (id === 'water_alien') {
+        expect(img.className).toContain('animate-bob');
+      } else {
+        expect(img.className).not.toContain('animate-bob');
+      }
     }
     expect(container.querySelectorAll('img')).toHaveLength(5);
   });
