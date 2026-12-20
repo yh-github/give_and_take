@@ -604,14 +604,15 @@
 }
 
 /* === Deep Cave: Chasm Abyss & Rope Bridge === */
+/* On a box 2 map units tall centred on the wisp: 100% = 2 units, so this rises 2 → -4 units. */
 @keyframes chasmMistRise {
-  0%, 100% { transform: translateY(2px) scale(0.92); opacity: 0.16; }
-  50% { transform: translateY(-4px) scale(1.08); opacity: 0.36; }
+  0%, 100% { transform: translateY(100%) scale(0.92); opacity: 0.16; }
+  50% { transform: translateY(-200%) scale(1.08); opacity: 0.36; }
 }
 .animate-chasm-mist {
-  transform-box: fill-box;
-  transform-origin: center;
   animation: chasmMistRise 4.2s ease-in-out infinite;
+  /* Without the hint Chrome still restyles the page ~30 times a second for these GPU-run loops. */
+  will-change: transform, opacity;
 }
 
 @keyframes chasmFissureGlow {
@@ -620,6 +621,12 @@
 }
 .animate-chasm-fissure {
   animation: chasmFissureGlow 3.2s ease-in-out infinite;
+  will-change: opacity;
+}
+/* A chasm still hidden in the dark is invisible: Chrome would tick its loops on the main thread for nothing. */
+.invisible .animate-chasm-mist,
+.invisible .animate-chasm-fissure {
+  animation-play-state: paused;
 }
 
 @keyframes pebbleFall {

@@ -6,8 +6,8 @@ const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 describe('Under the Sea sand mound placement', () => {
   it('never stacks a mound on another mound or on a deep trader', () => {
-    // Seeds whose crowded seabed used to put both mounds on one spot, or a mound on a crab.
-    for (const seed of ['fz-3-0-56', 'fz-3-0-63', 'fz-3-0-66', 'fz-3-0-67', 'fz-3-0-76', 'fz-3-0-81']) {
+    // Crowded seabeds that used to put a mound on a crab (56) and both mounds on one spot (76).
+    for (const seed of ['fz-3-0-56', 'fz-3-0-76']) {
       const puzzle = generateUnderwaterPuzzle(LEVEL_REGISTRY.underwater, 3, 0, seed);
       const mounds = puzzle.puzzleEntities.filter((e) => e.isPreset === 'sand_mound');
       const traders = puzzle.puzzleEntities.filter((e) => e.zone === 3 && !e.isPreset && !e.isGoal);

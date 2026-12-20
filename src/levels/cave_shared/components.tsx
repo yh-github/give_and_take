@@ -599,6 +599,17 @@ export interface ChasmSVGProps {
   yScale?: number;
 }
 
+/** Lays the 160x88 horizontal chasm frame over a vertical chasm, as the SVG's `translate(88, 0) rotate(90)` does. */
+const VERTICAL_CHASM_FRAME: React.CSSProperties = {
+  left: '100%',
+  right: 'auto',
+  bottom: 'auto',
+  width: `${(160 / 88) * 100}%`,
+  height: `${(88 / 160) * 100}%`,
+  transformOrigin: '0 0',
+  transform: 'rotate(90deg)'
+};
+
 /**
  * Chasm / Abyssal Fissure Gatekeeper Visual.
  * Contextual geometry-aware canyon wedged into the flanking cave walls; consuming 1 `rope`
@@ -658,218 +669,265 @@ export const ChasmSVG = memo(({
   const coilX = geom.ropeAnchorX - 8;
   const coilY = heroOnTopSide ? geom.topAnchorY - 2.5 : geom.botAnchorY + 2.5;
 
+  const viewBox = isVertical ? '0 0 88 160' : '0 0 160 88';
+  const rotation = isVertical ? 'translate(88, 0) rotate(90)' : undefined;
+  // Lower and upper SVG layers; the glow and mist animate between them on plain boxes so the
+  // compositor runs them (animating SVG children, or anything under a CSS filter, runs on the main thread).
+  const lowerLayer = (
+    <>
+      <path d={geom.lipD} fill="#1f1814" opacity="0.74" />
+      <polygon points={geom.leftAbutmentPts} fill="#1b1411" opacity="0.88" />
+      <polygon points={geom.rightAbutmentPts} fill="#1b1411" opacity="0.88" />
+
+      {geom.floorCracks.map((crackD, i) => (
+        <path
+          key={`crack-${i}`}
+          d={crackD}
+          stroke="#0f0b09"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+
+      <path
+        d={geom.rimD}
+        fill="#141012"
+        stroke={isAlerting ? '#ef4444' : isSelected ? '#f59e0b' : '#4a3a30'}
+        strokeWidth={isAlerting || isSelected ? '2.2' : '1.4'}
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+
+      <path d={geom.topWallBandD} fill={topWallFill} opacity="0.92" />
+      <path d={geom.botWallBandD} fill={botWallFill} opacity="0.92" />
+
+      <path d={geom.tier1D} fill="#130f18" stroke="#08060a" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+      <path d={geom.tier2D} fill="#0c0811" stroke="#040306" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+
+      {geom.cliffRibs.map((rib, idx) => (
+        <g key={`rib-${idx}`} opacity="0.55">
+          <path d={rib.topD} stroke={heroOnTopSide ? '#0a0709' : '#785a46'} strokeWidth="1.1" fill="none" vectorEffect="non-scaling-stroke" />
+          <path d={rib.botD} stroke={heroOnTopSide ? '#785a46' : '#0a0709'} strokeWidth="1.1" fill="none" vectorEffect="non-scaling-stroke" />
+        </g>
+      ))}
+
+      <path d={geom.abyssD} fill={`url(#${geom.uid}_abyss)`} />
+    </>
+  );
+  const upperLayer = (
+    <>
+      <path
+        d={geom.topRimD}
+        stroke={topLipGlow}
+        strokeWidth={isAlerting || isSelected ? '2' : '1.3'}
+        strokeOpacity={isAlerting || isSelected ? '0.85' : '0.55'}
+        strokeLinejoin="round"
+        fill="none"
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d={geom.botRimD}
+        stroke={botLipGlow}
+        strokeWidth={isAlerting || isSelected ? '2' : '1.3'}
+        strokeOpacity={isAlerting || isSelected ? '0.85' : '0.55'}
+        strokeLinejoin="round"
+        fill="none"
+        vectorEffect="non-scaling-stroke"
+      />
+
+      {geom.scree.map((pts, idx) => (
+        <polygon
+          key={`scree-${idx}`}
+          points={pts}
+          fill="#57473d"
+          stroke="#1a1410"
+          strokeWidth="0.9"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+
+      {isAlerting && !isDefeated && geom.fallingPebbles.map((p, idx) => (
+        <polygon
+          key={`peb-${idx}`}
+          points={`${p.cx - 1.5},${p.cy} ${p.cx + 0.4},${p.cy - 1.6} ${p.cx + 1.8},${p.cy + 0.3} ${p.cx - 0.2},${p.cy + 1.6}`}
+          fill="#a8a29e"
+          stroke="#292524"
+          strokeWidth="0.7"
+          className="animate-pebble-fall"
+          style={{ '--px': p.px, '--py': p.py, animationDelay: p.delay } as CSSCustomProperties}
+        />
+      ))}
+
+      {isDefeated && (
+        <g>
+          <path
+            d={geom.ropeShadowD}
+            stroke="#030205"
+            strokeWidth="5"
+            strokeLinecap="round"
+            fill="none"
+            opacity="0.55"
+          />
+          <g opacity="0.92" className={isBridging ? 'animate-bridge-rope' : undefined}>
+            <ellipse cx={coilX} cy={coilY} rx="5.5" ry="3.2" fill="none" stroke="#78350f" strokeWidth="2.4" />
+            <ellipse cx={coilX} cy={coilY} rx="4.0" ry="2.2" fill="none" stroke="#d97706" strokeWidth="1.5" />
+            <ellipse cx={coilX + 0.5} cy={coilY - 0.3} rx="2.4" ry="1.3" fill="none" stroke="#f59e0b" strokeWidth="1.1" />
+            <path
+              d={`M ${(coilX + 4.5).toFixed(1)} ${coilY.toFixed(1)} Q ${((coilX + geom.ropeAnchorX) * 0.5).toFixed(1)} ${coilY.toFixed(1)} ${geom.ropeAnchorX.toFixed(1)} ${(heroOnTopSide ? geom.topAnchorY : geom.botAnchorY).toFixed(1)}`}
+              stroke="#b45309"
+              strokeWidth="2.2"
+              fill="none"
+              strokeLinecap="round"
+            />
+          </g>
+          {[geom.topAnchorY, geom.botAnchorY].map((ay, idx) => (
+            <g key={`piton-${idx}`}>
+              <ellipse cx={geom.ropeAnchorX} cy={ay + 1.1} rx="4.4" ry="2.2" fill="#090706" opacity="0.75" />
+              <rect
+                x={(geom.ropeAnchorX - 4.2).toFixed(1)}
+                y={(ay - 2.6).toFixed(1)}
+                width="8.4"
+                height="5.2"
+                rx="1.2"
+                fill="#44403c"
+                stroke="#1c1917"
+                strokeWidth="1.1"
+              />
+              <circle cx={geom.ropeAnchorX} cy={ay} r="2.0" fill="#a8a29e" stroke="#292524" strokeWidth="0.9" />
+            </g>
+          ))}
+          <path
+            d={geom.ropePathD}
+            stroke="#451a03"
+            strokeWidth="4.6"
+            strokeLinecap="round"
+            fill="none"
+            className={isBridging ? 'animate-bridge-rope' : undefined}
+          />
+          <path
+            d={geom.ropePathD}
+            stroke="#b45309"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+            fill="none"
+            className={isBridging ? 'animate-bridge-rope' : undefined}
+          />
+          <path
+            d={geom.ropePathD}
+            stroke="#f59e0b"
+            strokeWidth="1.5"
+            strokeDasharray="3.2 2.4"
+            strokeLinecap="round"
+            fill="none"
+          />
+          {geom.ropeKnots.map((knot, idx) => (
+            <g
+              key={`knot-${knot.id}`}
+              transform={`rotate(${knot.rot.toFixed(1)} ${knot.cx.toFixed(1)} ${knot.cy.toFixed(1)})`}
+              className={isBridging ? 'animate-bridge-plank' : undefined}
+              style={isBridging ? { animationDelay: `${idx * 65}ms` } : undefined}
+            >
+              <rect
+                x={(knot.cx - knot.width * 0.5).toFixed(1)}
+                y={(knot.cy - knot.height * 0.5).toFixed(1)}
+                width={knot.width}
+                height={knot.height}
+                rx="2.1"
+                fill="#92400e"
+                stroke="#3b1806"
+                strokeWidth="1.1"
+              />
+              <line
+                x1={(knot.cx - 1.6).toFixed(1)}
+                y1={(knot.cy - 1.1).toFixed(1)}
+                x2={(knot.cx + 1.6).toFixed(1)}
+                y2={(knot.cy + 1.1).toFixed(1)}
+                stroke="#fbbf24"
+                strokeWidth="0.9"
+                strokeLinecap="round"
+                opacity="0.85"
+              />
+            </g>
+          ))}
+        </g>
+      )}
+    </>
+  );
+
   return (
     <div className="w-full h-full relative pointer-events-none flex items-center justify-center">
-      <svg
-        viewBox={isVertical ? '0 0 88 160' : '0 0 160 88'}
-        className={`${isVertical ? 'h-full w-auto max-w-none' : 'w-full h-auto'} overflow-visible select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]`}
-      >
-        <defs>
-          <radialGradient id={`${geom.uid}_abyss`} cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stopColor="#040206" stopOpacity="1" />
-            <stop offset="70%" stopColor="#0a0710" stopOpacity="0.98" />
-            <stop offset="100%" stopColor="#16101b" stopOpacity="0.95" />
-          </radialGradient>
-        </defs>
-
-        <g transform={isVertical ? 'translate(88, 0) rotate(90)' : undefined}>
-          <path d={geom.lipD} fill="#1f1814" opacity="0.74" />
-          <polygon points={geom.leftAbutmentPts} fill="#1b1411" opacity="0.88" />
-          <polygon points={geom.rightAbutmentPts} fill="#1b1411" opacity="0.88" />
-
-          {geom.floorCracks.map((crackD, i) => (
-            <path
-              key={`crack-${i}`}
-              d={crackD}
-              stroke="#0f0b09"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              fill="none"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-
-          <path
-            d={geom.rimD}
-            fill="#141012"
-            stroke={isAlerting ? '#ef4444' : isSelected ? '#f59e0b' : '#4a3a30'}
-            strokeWidth={isAlerting || isSelected ? '2.2' : '1.4'}
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-
-          <path d={geom.topWallBandD} fill={topWallFill} opacity="0.92" />
-          <path d={geom.botWallBandD} fill={botWallFill} opacity="0.92" />
-
-          <path d={geom.tier1D} fill="#130f18" stroke="#08060a" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-          <path d={geom.tier2D} fill="#0c0811" stroke="#040306" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-
-          {geom.cliffRibs.map((rib, idx) => (
-            <g key={`rib-${idx}`} opacity="0.55">
-              <path d={rib.topD} stroke={heroOnTopSide ? '#0a0709' : '#785a46'} strokeWidth="1.1" fill="none" vectorEffect="non-scaling-stroke" />
-              <path d={rib.botD} stroke={heroOnTopSide ? '#785a46' : '#0a0709'} strokeWidth="1.1" fill="none" vectorEffect="non-scaling-stroke" />
+      <div className={`relative select-none ${isVertical ? 'h-full aspect-[88/160]' : 'w-full aspect-[160/88]'}`}>
+        {/* The chasm's drop shadow, drawn once from a static copy so nothing animated sits under a filter. */}
+        <div aria-hidden="true" className="absolute inset-0" style={{ filter: `url(#${geom.uid}_shadow)` }}>
+          <svg viewBox={viewBox} className="block w-full h-full overflow-visible">
+            <g transform={rotation}>
+              {lowerLayer}
+              {upperLayer}
             </g>
-          ))}
-
-          <path d={geom.abyssD} fill={`url(#${geom.uid}_abyss)`} />
-
-          <g className="animate-chasm-fissure">
-            <path d={geom.fissureD} stroke="#ea580c" strokeWidth="4.5" strokeLinecap="round" fill="none" opacity="0.28" />
-            <path d={geom.fissureD} stroke="#fb923c" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.72" />
-            <path d={geom.fissureD} stroke="#fef08a" strokeWidth="0.8" strokeLinecap="round" fill="none" opacity="0.65" />
-          </g>
-
+          </svg>
+        </div>
+        <svg viewBox={viewBox} className="relative block w-full h-full overflow-visible">
+          <defs>
+            <radialGradient id={`${geom.uid}_abyss`} cx="50%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#040206" stopOpacity="1" />
+              <stop offset="70%" stopColor="#0a0710" stopOpacity="0.98" />
+              <stop offset="100%" stopColor="#16101b" stopOpacity="0.95" />
+            </radialGradient>
+            <filter
+              id={`${geom.uid}_shadow`}
+              x="-100%"
+              y="-100%"
+              width="300%"
+              height="300%"
+              colorInterpolationFilters="sRGB"
+            >
+              <feGaussianBlur in="SourceAlpha" stdDeviation="14" />
+              <feOffset dy="6" result="shadowBlur" />
+              <feFlood floodColor="#000000" floodOpacity="0.85" />
+              <feComposite in2="shadowBlur" operator="in" />
+            </filter>
+          </defs>
+          <g transform={rotation}>{lowerLayer}</g>
+        </svg>
+        <div className="absolute inset-0" style={isVertical ? VERTICAL_CHASM_FRAME : undefined}>
+          <div className="absolute inset-0 animate-chasm-fissure">
+            <svg viewBox="0 0 160 88" className="block w-full h-full overflow-visible">
+              <path d={geom.fissureD} stroke="#ea580c" strokeWidth="4.5" strokeLinecap="round" fill="none" opacity="0.28" />
+              <path d={geom.fissureD} stroke="#fb923c" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.72" />
+              <path d={geom.fissureD} stroke="#fef08a" strokeWidth="0.8" strokeLinecap="round" fill="none" opacity="0.65" />
+            </svg>
+          </div>
           {geom.mistWisps.map((m, idx) => (
-            <ellipse
+            <div
               key={`mist-${idx}`}
-              cx={m.cx}
-              cy={m.cy}
-              rx={m.rx}
-              ry={m.ry}
-              fill={idx % 2 === 0 ? '#4c1d95' : '#7c2d12'}
-              opacity="0.2"
-              className="animate-chasm-mist"
-              style={{ animationDelay: m.delay }}
-            />
+              data-testid="chasm-mist"
+              className="absolute animate-chasm-mist"
+              style={{
+                // A box 2 units tall centred on the wisp, so the keyframes' % shifts equal the old 2-unit rise.
+                left: `${((m.cx - m.rx) / 160) * 100}%`,
+                top: `${((m.cy - 1) / 88) * 100}%`,
+                width: `${((m.rx * 2) / 160) * 100}%`,
+                height: `${(2 / 88) * 100}%`,
+                opacity: 0.2,
+                animationDelay: m.delay
+              }}
+            >
+              <svg
+                viewBox={`${m.cx - m.rx} ${m.cy - m.ry} ${m.rx * 2} ${m.ry * 2}`}
+                className="absolute left-0 w-full overflow-visible"
+                style={{ top: `${50 - m.ry * 50}%`, height: `${m.ry * 100}%` }}
+              >
+                <ellipse cx={m.cx} cy={m.cy} rx={m.rx} ry={m.ry} fill={idx % 2 === 0 ? '#4c1d95' : '#7c2d12'} />
+              </svg>
+            </div>
           ))}
-
-          <path
-            d={geom.topRimD}
-            stroke={topLipGlow}
-            strokeWidth={isAlerting || isSelected ? '2' : '1.3'}
-            strokeOpacity={isAlerting || isSelected ? '0.85' : '0.55'}
-            strokeLinejoin="round"
-            fill="none"
-            vectorEffect="non-scaling-stroke"
-          />
-          <path
-            d={geom.botRimD}
-            stroke={botLipGlow}
-            strokeWidth={isAlerting || isSelected ? '2' : '1.3'}
-            strokeOpacity={isAlerting || isSelected ? '0.85' : '0.55'}
-            strokeLinejoin="round"
-            fill="none"
-            vectorEffect="non-scaling-stroke"
-          />
-
-          {geom.scree.map((pts, idx) => (
-            <polygon
-              key={`scree-${idx}`}
-              points={pts}
-              fill="#57473d"
-              stroke="#1a1410"
-              strokeWidth="0.9"
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-
-          {isAlerting && !isDefeated && geom.fallingPebbles.map((p, idx) => (
-            <polygon
-              key={`peb-${idx}`}
-              points={`${p.cx - 1.5},${p.cy} ${p.cx + 0.4},${p.cy - 1.6} ${p.cx + 1.8},${p.cy + 0.3} ${p.cx - 0.2},${p.cy + 1.6}`}
-              fill="#a8a29e"
-              stroke="#292524"
-              strokeWidth="0.7"
-              className="animate-pebble-fall"
-              style={{ '--px': p.px, '--py': p.py, animationDelay: p.delay } as CSSCustomProperties}
-            />
-          ))}
-
-          {isDefeated && (
-            <g>
-              <path
-                d={geom.ropeShadowD}
-                stroke="#030205"
-                strokeWidth="5"
-                strokeLinecap="round"
-                fill="none"
-                opacity="0.55"
-              />
-              <g opacity="0.92" className={isBridging ? 'animate-bridge-rope' : undefined}>
-                <ellipse cx={coilX} cy={coilY} rx="5.5" ry="3.2" fill="none" stroke="#78350f" strokeWidth="2.4" />
-                <ellipse cx={coilX} cy={coilY} rx="4.0" ry="2.2" fill="none" stroke="#d97706" strokeWidth="1.5" />
-                <ellipse cx={coilX + 0.5} cy={coilY - 0.3} rx="2.4" ry="1.3" fill="none" stroke="#f59e0b" strokeWidth="1.1" />
-                <path
-                  d={`M ${(coilX + 4.5).toFixed(1)} ${coilY.toFixed(1)} Q ${((coilX + geom.ropeAnchorX) * 0.5).toFixed(1)} ${coilY.toFixed(1)} ${geom.ropeAnchorX.toFixed(1)} ${(heroOnTopSide ? geom.topAnchorY : geom.botAnchorY).toFixed(1)}`}
-                  stroke="#b45309"
-                  strokeWidth="2.2"
-                  fill="none"
-                  strokeLinecap="round"
-                />
-              </g>
-              {[geom.topAnchorY, geom.botAnchorY].map((ay, idx) => (
-                <g key={`piton-${idx}`}>
-                  <ellipse cx={geom.ropeAnchorX} cy={ay + 1.1} rx="4.4" ry="2.2" fill="#090706" opacity="0.75" />
-                  <rect
-                    x={(geom.ropeAnchorX - 4.2).toFixed(1)}
-                    y={(ay - 2.6).toFixed(1)}
-                    width="8.4"
-                    height="5.2"
-                    rx="1.2"
-                    fill="#44403c"
-                    stroke="#1c1917"
-                    strokeWidth="1.1"
-                  />
-                  <circle cx={geom.ropeAnchorX} cy={ay} r="2.0" fill="#a8a29e" stroke="#292524" strokeWidth="0.9" />
-                </g>
-              ))}
-              <path
-                d={geom.ropePathD}
-                stroke="#451a03"
-                strokeWidth="4.6"
-                strokeLinecap="round"
-                fill="none"
-                className={isBridging ? 'animate-bridge-rope' : undefined}
-              />
-              <path
-                d={geom.ropePathD}
-                stroke="#b45309"
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                fill="none"
-                className={isBridging ? 'animate-bridge-rope' : undefined}
-              />
-              <path
-                d={geom.ropePathD}
-                stroke="#f59e0b"
-                strokeWidth="1.5"
-                strokeDasharray="3.2 2.4"
-                strokeLinecap="round"
-                fill="none"
-              />
-              {geom.ropeKnots.map((knot, idx) => (
-                <g
-                  key={`knot-${knot.id}`}
-                  transform={`rotate(${knot.rot.toFixed(1)} ${knot.cx.toFixed(1)} ${knot.cy.toFixed(1)})`}
-                  className={isBridging ? 'animate-bridge-plank' : undefined}
-                  style={isBridging ? { animationDelay: `${idx * 65}ms` } : undefined}
-                >
-                  <rect
-                    x={(knot.cx - knot.width * 0.5).toFixed(1)}
-                    y={(knot.cy - knot.height * 0.5).toFixed(1)}
-                    width={knot.width}
-                    height={knot.height}
-                    rx="2.1"
-                    fill="#92400e"
-                    stroke="#3b1806"
-                    strokeWidth="1.1"
-                  />
-                  <line
-                    x1={(knot.cx - 1.6).toFixed(1)}
-                    y1={(knot.cy - 1.1).toFixed(1)}
-                    x2={(knot.cx + 1.6).toFixed(1)}
-                    y2={(knot.cy + 1.1).toFixed(1)}
-                    stroke="#fbbf24"
-                    strokeWidth="0.9"
-                    strokeLinecap="round"
-                    opacity="0.85"
-                  />
-                </g>
-              ))}
-            </g>
-          )}
-        </g>
-      </svg>
+        </div>
+        <svg viewBox={viewBox} className="absolute inset-0 block w-full h-full overflow-visible">
+          <g transform={rotation}>{upperLayer}</g>
+        </svg>
+      </div>
     </div>
   );
 });
