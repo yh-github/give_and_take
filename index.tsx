@@ -29,16 +29,20 @@ import type {
   CampaignProgressState,
   GameMode,
   LanguageCode,
+  LevelId,
   LevelRegistry,
   SavePayload,
   VictoryActionConfig
 } from './src/types/index.ts';
 
 const LEVEL_DICTIONARY: LevelRegistry = LEVEL_REGISTRY;
+const DEFAULT_START_LEVEL_ID: LevelId = 'underground';
 
 export interface AppProps {
   autoResumePrompt?: boolean;
   startAtMainMenu?: boolean;
+  defaultLevelId?: LevelId;
+  initialSavedState?: SavePayload | null;
 }
 
 interface ActiveCampaignVictoryState {
@@ -51,7 +55,9 @@ interface ActiveCampaignVictoryState {
 
 const MainApp = ({
   autoResumePrompt = (process.env.NODE_ENV !== 'test'),
-  startAtMainMenu = (process.env.NODE_ENV !== 'test')
+  startAtMainMenu = (process.env.NODE_ENV !== 'test'),
+  defaultLevelId = DEFAULT_START_LEVEL_ID,
+  initialSavedState = null
 }: AppProps) => {
   const isEditor =
     typeof window !== 'undefined' &&
@@ -95,20 +101,22 @@ const MainApp = ({
     null
   );
 
+  const bootState = pendingResumeState || initialSavedState || null;
+
   const [activeSettings, setActiveSettings] = useState<ActiveGameSettings>(() => {
-    if (pendingResumeState) {
+    if (bootState) {
       return {
-        levelId: pendingResumeState.levelId,
-        steps: pendingResumeState.targetSteps,
-        diggers: pendingResumeState.numDiggers,
-        deepCaveSettings: pendingResumeState.settings || null
+        levelId: bootState.levelId,
+        steps: bootState.targetSteps,
+        diggers: bootState.numDiggers,
+        deepCaveSettings: bootState.settings || null
       };
     }
-    return getSavedSettingsForLevel('underground');
+    return getSavedSettingsForLevel(defaultLevelId);
   });
   const [gameKey, setGameKey] = useState(0);
   const [lang, setLang] = useState<LanguageCode>('he');
-  const [savedState, setSavedState] = useState<SavePayload | null>(() => pendingResumeState);
+  const [savedState, setSavedState] = useState<SavePayload | null>(() => bootState);
 
   const dict = STRINGS[lang] || STRINGS.en;
 

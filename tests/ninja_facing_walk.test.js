@@ -21,7 +21,7 @@ describe('ninja walk cycle', () => {
 
 import { STONE_LIGHT_SIGNATURES, STONE_LOOKALIKE_FAMILY, PORTAL_STONE_IDS } from '../src/levels/ninja_garden/data.ts';
 import { generateNinjaGardenPuzzle } from '../src/levels/ninja_garden/generator.ts';
-import LEVEL_REGISTRY from '../src/levels/index.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 
 describe('colorblind-friendly look-alike stones', () => {
   it('gives every look-alike a distinct shimmer style and tint, and registers them as portal stones', () => {

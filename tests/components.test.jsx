@@ -11,6 +11,8 @@ import { GAME_VERSION, GameMenu } from '../src/components/GameMenu.tsx';
 import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
 import { SpriteIcon, SvgEmbeddedSprite } from '../src/components/sprites/SpriteIcon.tsx';
 import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
+import { UNDERGROUND_PRESETS } from '../src/levels/cave_shared/presets.ts';
+import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 import { getDefaultSettingsForLevel, getSavedSettingsForLevel } from '../src/logic/levelSettings.ts';
 import {
   attachPwaRegistration,
@@ -38,7 +40,15 @@ describe('GUI Component & Integration Tests', () => {
   });
 
   it('renders App, inventory/undo, lighting modal, settings, and language toggle', async () => {
-    const { container } = render(<App />);
+    const { container } = render(
+      <App
+        initialSavedState={makeFrozenSavePayload('underground', {
+          targetSteps: UNDERGROUND_PRESETS.normal.targetSteps,
+          numDiggers: UNDERGROUND_PRESETS.normal.numDiggers,
+          settings: UNDERGROUND_PRESETS.normal
+        })}
+      />
+    );
     expect(container).toBeDefined();
 
     // Advance past puzzle generation timer (150ms)
@@ -170,7 +180,7 @@ describe('GUI Component & Integration Tests', () => {
     });
     expect(screen.queryByText(STRINGS.he.settings)).toBeNull();
     expect(screen.queryByText(STRINGS.he.menu)).toBeNull();
-  }, 35000);
+  });
 
   it('renders visual backpack capacity pill and full alert banner', () => {
     const level = LEVEL_REGISTRY.underground;

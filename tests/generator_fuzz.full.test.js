@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import deepCave from '../src/levels/deep_cave/index.js';
+import deepCave from '../src/levels/deep_cave/definition.ts';
 import { generateDeepCavePuzzle } from '../src/levels/deep_cave/generator.js';
 import { DEEP_CAVE_PRESETS } from '../src/levels/deep_cave/presets.js';
 import {
@@ -7,7 +7,7 @@ import {
   DEEP_CAVE_MIN_ENTITY_DIST,
   DEEP_CAVE_MIN_WALL_MARGIN
 } from '../src/constants.js';
-import LEVEL_REGISTRY from '../src/levels/index.js';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.js';
 import { isValidEntityTrade, validateEntitySpacing } from '../src/logic/rules.js';
 import { getProceduralObstacleSegments } from '../src/logic/visibility.js';

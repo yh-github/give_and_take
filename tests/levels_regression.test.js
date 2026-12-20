@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import LEVEL_REGISTRY from '../src/levels/index.js';
-import riverCrossing from '../src/levels/home_village/index.js';
-import waterfallCove from '../src/levels/waterfall_cove/index.ts';
-import underground from '../src/levels/underground/index.js';
-import underwater from '../src/levels/underwater/index.js';
-import deepCave from '../src/levels/deep_cave/index.js';
-import shipwreck from '../src/levels/shipwreck/index.js';
-import shipwreckV2 from '../src/levels/shipwreck_v2/index.ts';
-import ninjaGarden from '../src/levels/ninja_garden/index.js';
-import sweetAlienPlanet from '../src/levels/sweet_alien_planet/index.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
+import riverCrossing from '../src/levels/home_village/definition.ts';
+import waterfallCove from '../src/levels/waterfall_cove/definition.ts';
+import underground from '../src/levels/underground/definition.ts';
+import underwater from '../src/levels/underwater/definition.ts';
+import deepCave from '../src/levels/deep_cave/definition.ts';
+import shipwreck from '../src/levels/shipwreck/definition.ts';
+import shipwreckV2 from '../src/levels/shipwreck_v2/definition.ts';
+import ninjaGarden from '../src/levels/ninja_garden/definition.ts';
+import sweetAlienPlanet from '../src/levels/sweet_alien_planet/definition.ts';
 import {
   getDefaultSettingsForLevel,
   getSavedSettingsForLevel,
@@ -89,7 +89,7 @@ describe('Levels Registry & Schema Regression Suite', () => {
 
   describe('Underground specific geometry integrity', () => {
     it('has valid CAVE_WALL_VERTICES with left, right, and central pillar walls', async () => {
-      const { CAVE_WALL_VERTICES } = await import('../src/levels/underground/components.jsx');
+      const { CAVE_WALL_VERTICES } = await import('../src/levels/underground/geometry.ts');
       expect(CAVE_WALL_VERTICES.leftWall.length).toBeGreaterThan(10);
       expect(CAVE_WALL_VERTICES.rightWall.length).toBeGreaterThan(10);
       expect(CAVE_WALL_VERTICES.centralPillar.length).toBeGreaterThan(10);

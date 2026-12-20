@@ -1,0 +1,261 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "ninja_garden",
+  "targetSteps": 3,
+  "numDiggers": 0,
+  "seed": "fixture-ninja-garden-v1",
+  "puzzle": {
+    "startItems": [],
+    "puzzleEntities": [
+      {
+        "id": "shrine_monolith",
+        "name": "Stone Kitsune",
+        "emoji": "🦊",
+        "requires": [
+          "pyrite_cluster"
+        ],
+        "reqType": "AND",
+        "reward": "hagstone_jade",
+        "rewardCount": 1,
+        "x": 24,
+        "y": 81.3,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "ninja_1",
+        "name": "Shadow Ninja",
+        "emoji": "🥷",
+        "spriteId": "ninja_revealed",
+        "requires": [
+          "pyrite_cluster"
+        ],
+        "reqType": "AND",
+        "reward": "ammonite_fossil",
+        "rewardCount": 1,
+        "x": 74.2,
+        "y": 71.3,
+        "meditateX": 74.2,
+        "meditateY": 71.3,
+        "zone": 1,
+        "isGatekeeper": false,
+        "hidingSpotId": "spot_t1_shadow_boulder",
+        "hidingKind": "shadow",
+        "hidingMethod": "ground_shadow",
+        "honorIndex": 0
+      },
+      {
+        "id": "ninja_2",
+        "name": "Shadow Ninja",
+        "emoji": "🥷",
+        "spriteId": "ninja_revealed",
+        "requires": [
+          "shinobi_scroll"
+        ],
+        "reqType": "AND",
+        "reward": "quartz_cluster",
+        "rewardCount": 1,
+        "x": 70.6,
+        "y": 37.5,
+        "meditateX": 70.6,
+        "meditateY": 37.5,
+        "zone": 1,
+        "isGatekeeper": false,
+        "hidingSpotId": "spot_t2_shadow_bridge",
+        "hidingKind": "shadow",
+        "hidingMethod": "ground_shadow",
+        "honorIndex": 1
+      },
+      {
+        "id": "ninja_3",
+        "name": "Shadow Ninja",
+        "emoji": "🥷",
+        "spriteId": "ninja_revealed",
+        "requires": [
+          "gold_koban"
+        ],
+        "reqType": "AND",
+        "reward": "pyrite_cluster",
+        "rewardCount": 2,
+        "x": 41.8,
+        "y": 16,
+        "meditateX": 41.8,
+        "meditateY": 16,
+        "zone": 1,
+        "isGatekeeper": false,
+        "hidingSpotId": "spot_t3_top_boulder",
+        "hidingKind": "behind",
+        "hidingMethod": "top_peek",
+        "honorIndex": 2
+      },
+      {
+        "id": "shrine_koi_basin",
+        "name": "Stone Turtle Spirit",
+        "emoji": "🐢",
+        "requires": [
+          "pond_lily"
+        ],
+        "reqType": "AND",
+        "reward": "banded_basalt",
+        "rewardCount": 1,
+        "x": 38.5,
+        "y": 76.5,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "pickup_1_gold_koban",
+        "name": "Gold Koban",
+        "emoji": "🪙",
+        "isPreset": "floor_pickup",
+        "isShiny": true,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "gold_koban",
+        "rewardCount": 1,
+        "x": 75.5,
+        "y": 84.2,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "pickup_2_pond_lily",
+        "name": "Moonlit Pond Lily",
+        "emoji": "🪷",
+        "isPreset": "floor_pickup",
+        "isShiny": false,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "pond_lily",
+        "rewardCount": 1,
+        "x": 18.5,
+        "y": 74.2,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "pickup_3_shinobi_scroll",
+        "name": "Shinobi Scroll",
+        "emoji": "📜",
+        "isPreset": "floor_pickup",
+        "isShiny": false,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "shinobi_scroll",
+        "rewardCount": 1,
+        "x": 49.5,
+        "y": 54,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "zen_cairn",
+        "name": "Moon-Gate Portal",
+        "emoji": "⛩️",
+        "spriteId": "zen_cairn",
+        "requires": [
+          "hagstone_jade",
+          "ammonite_fossil"
+        ],
+        "reqType": "AND",
+        "maxPhases": 2,
+        "portalSections": [
+          {
+            "index": 0,
+            "requiredItem": "hagstone_jade",
+            "targetRotation": 180,
+            "targetFlipped": false,
+            "allowFlip": false
+          },
+          {
+            "index": 1,
+            "requiredItem": "ammonite_fossil",
+            "targetRotation": 90,
+            "targetFlipped": false,
+            "allowFlip": false
+          }
+        ],
+        "reward": null,
+        "x": 50,
+        "y": 7.4,
+        "zone": 1,
+        "isGoal": true,
+        "isGatekeeper": false
+      }
+    ],
+    "goalEntityId": "zen_cairn",
+    "solution": [
+      {
+        "entityId": "pickup_1_gold_koban",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "pickup_2_pond_lily",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "pickup_3_shinobi_scroll",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "ninja_3",
+        "usedItems": [
+          "gold_koban"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "shrine_monolith",
+        "usedItems": [
+          "pyrite_cluster"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "zen_cairn",
+        "segmentIndex": 0,
+        "usedItems": [
+          "hagstone_jade"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "ninja_1",
+        "usedItems": [
+          "pyrite_cluster"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "zen_cairn",
+        "segmentIndex": 1,
+        "usedItems": [
+          "ammonite_fossil"
+        ],
+        "reqType": "AND"
+      }
+    ],
+    "steps": 4,
+    "levelId": "ninja_garden",
+    "seed": "fixture-ninja-garden-v1",
+    "settings": {
+      "presetId": "easy",
+      "targetSteps": 3,
+      "portalSections": 2,
+      "ninjaCount": 3,
+      "shrineCount": 2,
+      "critterCount": 1,
+      "adaptMoves": 4,
+      "windIntensity": 0.4,
+      "glintDurationMs": 1150,
+      "glintIntervalMs": 2500,
+      "hasKawarimiDecoy": false
+    }
+  }
+}

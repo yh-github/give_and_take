@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import App from '../index.jsx';
 import STRINGS from '../src/strings.js';
+import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 
 describe('Gameplay Actions & State Regression Suite', () => {
   beforeEach(() => {
@@ -17,7 +18,7 @@ describe('Gameplay Actions & State Regression Suite', () => {
   });
 
   it('renders camp icon and inventory dock for underground level', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -33,7 +34,7 @@ describe('Gameplay Actions & State Regression Suite', () => {
   });
 
   it('allows storing a selected item in the camp chest and taking it back up', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -84,7 +85,7 @@ describe('Gameplay Actions & State Regression Suite', () => {
   });
 
   it('restores previous game state when clicking Undo button', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -128,7 +129,7 @@ describe('Gameplay Actions & State Regression Suite', () => {
   });
 
   it('triggers replay and restarts game state cleanly from menu', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);

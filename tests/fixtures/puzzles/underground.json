@@ -1,0 +1,1829 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "underground",
+  "targetSteps": 7,
+  "numDiggers": 0,
+  "seed": "fixture-underground-v1",
+  "puzzle": {
+    "startItems": [
+      "apple",
+      "flower",
+      "bread"
+    ],
+    "puzzleEntities": [
+      {
+        "x": 36,
+        "y": 22,
+        "zone": 1,
+        "isGatekeeper": true,
+        "id": "rock_left_1",
+        "emoji": "🪨",
+        "unlocksZones": [
+          2
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 36,
+        "y": 46,
+        "zone": 2,
+        "isGatekeeper": true,
+        "id": "rock_left_2",
+        "emoji": "🪨",
+        "unlocksZones": [
+          4
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1,
+            "reward": "emerald"
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 36,
+        "y": 68,
+        "zone": 4,
+        "isGatekeeper": true,
+        "id": "rock_left_3",
+        "emoji": "🪨",
+        "unlocksZones": [
+          6
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 76,
+        "y": 23,
+        "zone": 1,
+        "isGatekeeper": true,
+        "id": "rock_right_1",
+        "emoji": "🪨",
+        "unlocksZones": [
+          3
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 76,
+        "y": 46,
+        "zone": 3,
+        "isGatekeeper": true,
+        "id": "rock_right_2",
+        "emoji": "🪨",
+        "unlocksZones": [
+          92
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 76,
+        "y": 68,
+        "zone": 5,
+        "isGatekeeper": true,
+        "id": "rock_right_3",
+        "emoji": "🪨",
+        "unlocksZones": [
+          6
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 68,
+        "y": 83,
+        "zone": 6,
+        "isGatekeeper": true,
+        "id": "rock_final_1",
+        "emoji": "🪨",
+        "unlocksZones": [
+          7
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 70,
+        "y": 88,
+        "zone": 7,
+        "isGatekeeper": true,
+        "id": "rock_final_2",
+        "emoji": "🪨",
+        "unlocksZones": [
+          8
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "x": 68,
+        "y": 95.3,
+        "zone": 85,
+        "isGatekeeper": true,
+        "id": "vault_rock",
+        "emoji": "🪨",
+        "unlocksZones": [
+          9
+        ],
+        "name": "Rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "vault_rock_outer",
+        "name": "Rock",
+        "emoji": "🪨",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "x": 68,
+        "y": 92.8,
+        "zone": 8,
+        "isGatekeeper": true,
+        "unlocksZones": [
+          85
+        ],
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "rock_b_dense",
+        "name": "Rock",
+        "emoji": "🪨",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "gateType": "rock",
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "x": 76,
+        "y": 48.2,
+        "zone": 92,
+        "isGatekeeper": true,
+        "unlocksZones": [
+          5
+        ],
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "preset_mush_38_58",
+        "name": "Mushroom",
+        "emoji": "🍄",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "x": 40.7,
+        "y": 58.5,
+        "zone": 4,
+        "isGatekeeper": false,
+        "isPreset": "mushroom"
+      },
+      {
+        "id": "preset_mush_75_76",
+        "name": "Mushroom",
+        "emoji": "🍄",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "x": 76.2,
+        "y": 75.2,
+        "zone": 6,
+        "isGatekeeper": false,
+        "isPreset": "mushroom"
+      },
+      {
+        "id": "deep_cave_exit",
+        "name": "Deeper Cave",
+        "emoji": "🕳️",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 68,
+        "y": 97.8,
+        "zone": 9,
+        "isGatekeeper": false,
+        "isPreset": "cave_exit",
+        "isExit": true,
+        "isGoal": true
+      },
+      {
+        "id": "preset_pick_74_5",
+        "name": "Pickaxe Crate",
+        "emoji": "⛏️",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "x": 71.5,
+        "y": 5,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isPreset": "pickaxe",
+        "containerType": "crate"
+      },
+      {
+        "id": "preset_pick_50_14",
+        "name": "Pickaxe Crate",
+        "emoji": "⛏️",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "x": 45.1,
+        "y": 12.1,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isPreset": "pickaxe",
+        "containerType": "crate"
+      },
+      {
+        "id": "preset_pick_34_15",
+        "name": "Pickaxe Crate",
+        "emoji": "⛏️",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "x": 31.7,
+        "y": 16,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isPreset": "pickaxe",
+        "containerType": "crate"
+      },
+      {
+        "id": "preset_pick_52_78",
+        "name": "Pickaxe Crate",
+        "emoji": "⛏️",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "rewardCount": 2,
+        "x": 52.7,
+        "y": 79.7,
+        "zone": 6,
+        "isGatekeeper": false,
+        "isPreset": "pickaxe",
+        "containerType": "crate"
+      },
+      {
+        "id": "preset_mush_74_34",
+        "name": "Mushroom",
+        "emoji": "🍄",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "x": 71,
+        "y": 32.6,
+        "zone": 3,
+        "isGatekeeper": false,
+        "isPreset": "mushroom"
+      },
+      {
+        "id": "preset_mush_30_31",
+        "name": "Mushroom",
+        "emoji": "🍄",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "x": 32.9,
+        "y": 30.7,
+        "zone": 2,
+        "isGatekeeper": false,
+        "isPreset": "mushroom"
+      },
+      {
+        "id": "preset_mush_75_54",
+        "name": "Mushroom",
+        "emoji": "🍄",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "x": 75.3,
+        "y": 52.9,
+        "zone": 5,
+        "isGatekeeper": false,
+        "isPreset": "mushroom"
+      },
+      {
+        "id": "preset_crate_apple_1",
+        "name": "Apple",
+        "emoji": "🍎",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "x": 30.4,
+        "y": 7.9,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isPreset": "apple",
+        "containerType": "crate"
+      },
+      {
+        "id": "miner_core_1",
+        "name": "Miner",
+        "emoji": "👷",
+        "allowedReqs": [
+          "rope",
+          "mushroom",
+          "gold_nugget",
+          "crystal",
+          "gem",
+          "bone"
+        ],
+        "requires": [
+          "apple",
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "rewardCount": 3,
+        "x": 28,
+        "y": 41,
+        "zone": 2,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "miner_core_2",
+        "name": "Miner",
+        "emoji": "👷",
+        "allowedReqs": [
+          "rope",
+          "mushroom",
+          "gold_nugget",
+          "crystal",
+          "gem",
+          "bone"
+        ],
+        "requires": [
+          "flower"
+        ],
+        "reqType": "OR",
+        "reward": "pickaxe",
+        "rewardCount": 4,
+        "x": 72,
+        "y": 36,
+        "zone": 3,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "snail_core_3",
+        "name": "Giant Snail",
+        "emoji": "🐌",
+        "allowedReqs": [
+          "relic",
+          "mushroom",
+          "bone",
+          "crystal",
+          "rope",
+          "gold_nugget"
+        ],
+        "requires": [
+          "bread"
+        ],
+        "reqType": "OR",
+        "reward": "ring",
+        "x": 28,
+        "y": 27,
+        "zone": 2,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "miner_core_4",
+        "name": "Miner",
+        "emoji": "👷",
+        "allowedReqs": [
+          "rope",
+          "mushroom",
+          "gold_nugget",
+          "crystal",
+          "gem",
+          "bone"
+        ],
+        "requires": [
+          "ring",
+          "mushroom",
+          "mushroom",
+          "mushroom"
+        ],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "rewardCount": 4,
+        "x": 72,
+        "y": 62,
+        "zone": 5,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "miner_core_5",
+        "name": "Miner",
+        "emoji": "👷",
+        "allowedReqs": [
+          "rope",
+          "mushroom",
+          "gold_nugget",
+          "crystal",
+          "gem",
+          "bone"
+        ],
+        "requires": [
+          "emerald"
+        ],
+        "reqType": "OR",
+        "reward": "pickaxe",
+        "rewardCount": 3,
+        "x": 62,
+        "y": 73,
+        "zone": 6,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "ghost_trap_1px_6",
+        "name": "Miner Ghost",
+        "emoji": "👻",
+        "allowedReqs": [
+          "gold_nugget",
+          "bone",
+          "emerald",
+          "rope",
+          "crystal"
+        ],
+        "requires": [
+          "flower"
+        ],
+        "reqType": "AND",
+        "reward": "pickaxe",
+        "x": 64,
+        "y": 42,
+        "zone": 3,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "ghost_rh_7",
+        "name": "Miner Ghost",
+        "emoji": "👻",
+        "allowedReqs": [
+          "gold_nugget",
+          "bone",
+          "emerald",
+          "rope",
+          "crystal"
+        ],
+        "requires": [
+          "lantern"
+        ],
+        "reqType": "OR",
+        "reward": "gold_nugget",
+        "x": 42,
+        "y": 74,
+        "zone": 6,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "scorpion_rh_8",
+        "name": "Scorpion",
+        "emoji": "🦂",
+        "allowedReqs": [
+          "bone",
+          "crystal",
+          "gold_nugget",
+          "emerald",
+          "gem",
+          "rope"
+        ],
+        "requires": [
+          "compass"
+        ],
+        "reqType": "OR",
+        "reward": "relic",
+        "x": 38,
+        "y": 34,
+        "zone": 2,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "spider_rh_9",
+        "name": "Giant Spider",
+        "emoji": "🕷️",
+        "allowedReqs": [
+          "rope",
+          "bone",
+          "emerald",
+          "relic",
+          "mushroom"
+        ],
+        "requires": [
+          "scroll"
+        ],
+        "reqType": "OR",
+        "reward": "bone",
+        "x": 66,
+        "y": 55,
+        "zone": 5,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "ghost_rh_10",
+        "name": "Miner Ghost",
+        "emoji": "👻",
+        "allowedReqs": [
+          "gold_nugget",
+          "bone",
+          "emerald",
+          "rope",
+          "crystal"
+        ],
+        "requires": [
+          "chalice"
+        ],
+        "reqType": "OR",
+        "reward": "gem",
+        "x": 62,
+        "y": 6,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "scorpion_rh_11",
+        "name": "Scorpion",
+        "emoji": "🦂",
+        "allowedReqs": [
+          "bone",
+          "crystal",
+          "gold_nugget",
+          "emerald",
+          "gem",
+          "rope"
+        ],
+        "requires": [
+          "lantern"
+        ],
+        "reqType": "OR",
+        "reward": "gold_nugget",
+        "x": 65,
+        "y": 30,
+        "zone": 3,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "spider_rh_12",
+        "name": "Giant Spider",
+        "emoji": "🕷️",
+        "allowedReqs": [
+          "rope",
+          "bone",
+          "emerald",
+          "relic",
+          "mushroom"
+        ],
+        "requires": [
+          "compass"
+        ],
+        "reqType": "OR",
+        "reward": "relic",
+        "x": 27,
+        "y": 63,
+        "zone": 4,
+        "isGatekeeper": false,
+        "isPreset": false
+      },
+      {
+        "id": "empty_crate_1",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 60,
+        "y": 87,
+        "zone": 7,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_2",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 23.2,
+        "y": 52,
+        "zone": 4,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_3",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 74,
+        "y": 87,
+        "zone": 7,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_4",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 73.1,
+        "y": 13.4,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_5",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 42.3,
+        "y": 41.8,
+        "zone": 2,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_6",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 61.6,
+        "y": 63.4,
+        "zone": 5,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_7",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 76.6,
+        "y": 28.2,
+        "zone": 3,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "empty_crate_8",
+        "name": "Supply Crate",
+        "emoji": "📦",
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "x": 29.7,
+        "y": 73.2,
+        "zone": 6,
+        "isGatekeeper": false,
+        "isPreset": "empty_crate",
+        "containerType": "crate"
+      },
+      {
+        "id": "bottom_rock_0",
+        "name": "Rock",
+        "emoji": "🪨",
+        "x": 68,
+        "y": 102,
+        "zone": 9,
+        "isGatekeeper": false,
+        "isExtraRock": true,
+        "gateType": "rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "bottom_rock_1",
+        "name": "Rock",
+        "emoji": "🪨",
+        "x": 68,
+        "y": 105,
+        "zone": 9,
+        "isGatekeeper": false,
+        "isExtraRock": true,
+        "gateType": "rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "bottom_rock_2",
+        "name": "Rock",
+        "emoji": "🪨",
+        "x": 68,
+        "y": 108,
+        "zone": 9,
+        "isGatekeeper": false,
+        "isExtraRock": true,
+        "gateType": "rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "bottom_rock_3",
+        "name": "Rock",
+        "emoji": "🪨",
+        "x": 68,
+        "y": 111,
+        "zone": 9,
+        "isGatekeeper": false,
+        "isExtraRock": true,
+        "gateType": "rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      },
+      {
+        "id": "bottom_rock_4",
+        "name": "Rock",
+        "emoji": "🪨",
+        "x": 68,
+        "y": 114,
+        "zone": 9,
+        "isGatekeeper": false,
+        "isExtraRock": true,
+        "gateType": "rock",
+        "requires": [
+          "pickaxe"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "maxPhases": 1,
+        "requiredAdjacent": 2,
+        "rockSegments": [
+          {
+            "index": 0
+          },
+          {
+            "index": 1
+          },
+          {
+            "index": 2
+          },
+          {
+            "index": 3
+          }
+        ]
+      }
+    ],
+    "goalEntityId": "vault_rock",
+    "solution": [
+      {
+        "entityId": "preset_pick_74_5",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_pick_50_14",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_right_1",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_right_1",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_mush_74_34",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "miner_core_2",
+        "itemId": "flower",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "rock_left_1",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_left_1",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_left_2",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_left_2",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_mush_38_58",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_mush_30_31",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_crate_apple_1",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "miner_core_1",
+        "usedItems": [
+          "apple",
+          "apple"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "rock_left_3",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_left_3",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_mush_75_76",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_pick_34_15",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_right_3",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_right_3",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_mush_75_54",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_pick_52_78",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_final_1",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_final_1",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "snail_core_3",
+        "itemId": "bread",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "miner_core_4",
+        "usedItems": [
+          "ring",
+          "mushroom",
+          "mushroom",
+          "mushroom"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "rock_final_2",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "rock_final_2",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "vault_rock_outer",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "vault_rock_outer",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "miner_core_5",
+        "itemId": "emerald",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "vault_rock",
+        "segmentIndex": 1,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "vault_rock",
+        "segmentIndex": 2,
+        "usedItems": [
+          "pickaxe"
+        ],
+        "reqType": "AND"
+      }
+    ],
+    "steps": 7,
+    "levelId": "underground",
+    "seed": "fixture-underground-v1",
+    "settings": {
+      "targetSteps": 7,
+      "numDiggers": 0,
+      "decoyCount": 1,
+      "pickaxeSurplus": 1,
+      "torchRadius": 52,
+      "preset": "normal"
+    },
+    "difficulty": {
+      "solvable": true,
+      "steps": 7,
+      "score": 136,
+      "tier": "hard",
+      "greedySolvable": false,
+      "greedyTrapCount": 2,
+      "fatalTrapCount": 1,
+      "suboptimalTrapCount": 0,
+      "choiceForkCount": 20,
+      "backtrackCount": 11,
+      "maxBacktrackRows": 2.7,
+      "remoteDepCount": 23,
+      "multiReqGateCount": 11,
+      "peakInventory": 4
+    },
+    "geometry": {
+      "campPos": {
+        "x": 50,
+        "y": 2
+      },
+      "braziers": [],
+      "landmarks": [
+        {
+          "id": "ug_lm_timber_z1l",
+          "kind": "mine_timbers",
+          "x": 38.3,
+          "y": 50.6,
+          "scale": 1.03,
+          "rotation": 1
+        },
+        {
+          "id": "ug_lm_timber_z1r",
+          "kind": "mine_timbers",
+          "x": 44.5,
+          "y": 44.9,
+          "scale": 0.98,
+          "rotation": 0
+        },
+        {
+          "id": "ug_lm_rubble_z2",
+          "kind": "rubble_pile",
+          "x": 24.2,
+          "y": 94.7,
+          "scale": 0.94,
+          "rotation": 11
+        },
+        {
+          "id": "ug_lm_rubble_z3",
+          "kind": "rubble_pile",
+          "x": 73.5,
+          "y": 89,
+          "scale": 0.88,
+          "rotation": 10
+        },
+        {
+          "id": "ug_lm_timber_z6",
+          "kind": "mine_timbers",
+          "x": 37.2,
+          "y": 179,
+          "scale": 1.07,
+          "rotation": 9
+        },
+        {
+          "id": "ug_lm_rubble_z7",
+          "kind": "rubble_pile",
+          "x": 59.1,
+          "y": 222.3,
+          "scale": 0.8,
+          "rotation": 9
+        },
+        {
+          "id": "ug_lm_urn_z1",
+          "kind": "broken_urn",
+          "x": 26.7,
+          "y": 31.6,
+          "scale": 0.86,
+          "rotation": 1
+        },
+        {
+          "id": "ug_lm_debris_z4",
+          "kind": "ruin_debris",
+          "x": 71.5,
+          "y": 135.6,
+          "scale": 0.86,
+          "rotation": -1
+        },
+        {
+          "id": "ug_lm_urn_z5",
+          "kind": "broken_urn",
+          "x": 28.6,
+          "y": 150.8,
+          "scale": 0.79,
+          "rotation": 0
+        },
+        {
+          "id": "ug_lm_debris_z8",
+          "kind": "ruin_debris",
+          "x": 81.6,
+          "y": 215.5,
+          "scale": 0.87,
+          "rotation": 0
+        },
+        {
+          "id": "ug_lm_exit_z9",
+          "kind": "abyss_exit_sanctum",
+          "x": 68,
+          "y": 244.5,
+          "scale": 1
+        }
+      ],
+      "obstaclePolygons": [
+        [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 20,
+            "y": 0
+          },
+          {
+            "x": 18,
+            "y": 10
+          },
+          {
+            "x": 20,
+            "y": 20
+          },
+          {
+            "x": 18,
+            "y": 30
+          },
+          {
+            "x": 14,
+            "y": 40
+          },
+          {
+            "x": 16,
+            "y": 50
+          },
+          {
+            "x": 20,
+            "y": 55
+          },
+          {
+            "x": 17,
+            "y": 62.5
+          },
+          {
+            "x": 20,
+            "y": 75
+          },
+          {
+            "x": 18,
+            "y": 90
+          },
+          {
+            "x": 21,
+            "y": 105
+          },
+          {
+            "x": 20,
+            "y": 115
+          },
+          {
+            "x": 18,
+            "y": 130
+          },
+          {
+            "x": 22,
+            "y": 150
+          },
+          {
+            "x": 19,
+            "y": 162.5
+          },
+          {
+            "x": 20,
+            "y": 170
+          },
+          {
+            "x": 18,
+            "y": 177.5
+          },
+          {
+            "x": 20,
+            "y": 185
+          },
+          {
+            "x": 26,
+            "y": 192.5
+          },
+          {
+            "x": 36,
+            "y": 198.75
+          },
+          {
+            "x": 48,
+            "y": 202.5
+          },
+          {
+            "x": 48,
+            "y": 212.5
+          },
+          {
+            "x": 52,
+            "y": 217.5
+          },
+          {
+            "x": 55,
+            "y": 225
+          },
+          {
+            "x": 52,
+            "y": 232.5
+          },
+          {
+            "x": 50,
+            "y": 240
+          },
+          {
+            "x": 52,
+            "y": 245
+          },
+          {
+            "x": 50,
+            "y": 250
+          },
+          {
+            "x": 48.5,
+            "y": 258.75
+          },
+          {
+            "x": 51,
+            "y": 267.5
+          },
+          {
+            "x": 49,
+            "y": 276.25
+          },
+          {
+            "x": 50.5,
+            "y": 286.25
+          },
+          {
+            "x": 49.5,
+            "y": 295
+          },
+          {
+            "x": 0,
+            "y": 295
+          }
+        ],
+        [
+          {
+            "x": 100,
+            "y": 0
+          },
+          {
+            "x": 80,
+            "y": 0
+          },
+          {
+            "x": 82,
+            "y": 10
+          },
+          {
+            "x": 80,
+            "y": 20
+          },
+          {
+            "x": 82,
+            "y": 30
+          },
+          {
+            "x": 86,
+            "y": 40
+          },
+          {
+            "x": 84,
+            "y": 50
+          },
+          {
+            "x": 80,
+            "y": 62.5
+          },
+          {
+            "x": 83,
+            "y": 70
+          },
+          {
+            "x": 80,
+            "y": 80
+          },
+          {
+            "x": 82,
+            "y": 95
+          },
+          {
+            "x": 79,
+            "y": 102.5
+          },
+          {
+            "x": 80,
+            "y": 107.5
+          },
+          {
+            "x": 82,
+            "y": 125
+          },
+          {
+            "x": 78,
+            "y": 150
+          },
+          {
+            "x": 81,
+            "y": 162.5
+          },
+          {
+            "x": 80,
+            "y": 177.5
+          },
+          {
+            "x": 85,
+            "y": 185
+          },
+          {
+            "x": 87,
+            "y": 192.5
+          },
+          {
+            "x": 88,
+            "y": 202.5
+          },
+          {
+            "x": 88,
+            "y": 212.5
+          },
+          {
+            "x": 85,
+            "y": 220
+          },
+          {
+            "x": 88,
+            "y": 227.5
+          },
+          {
+            "x": 86,
+            "y": 235
+          },
+          {
+            "x": 88,
+            "y": 242.5
+          },
+          {
+            "x": 86,
+            "y": 250
+          },
+          {
+            "x": 88,
+            "y": 258.75
+          },
+          {
+            "x": 85.5,
+            "y": 267.5
+          },
+          {
+            "x": 87.5,
+            "y": 276.25
+          },
+          {
+            "x": 86,
+            "y": 286.25
+          },
+          {
+            "x": 87.5,
+            "y": 295
+          },
+          {
+            "x": 100,
+            "y": 295
+          }
+        ],
+        [
+          {
+            "x": 50,
+            "y": 50
+          },
+          {
+            "x": 52,
+            "y": 55
+          },
+          {
+            "x": 53,
+            "y": 62.5
+          },
+          {
+            "x": 50,
+            "y": 75
+          },
+          {
+            "x": 47,
+            "y": 95
+          },
+          {
+            "x": 52,
+            "y": 115
+          },
+          {
+            "x": 49,
+            "y": 130
+          },
+          {
+            "x": 53,
+            "y": 150
+          },
+          {
+            "x": 51,
+            "y": 162.5
+          },
+          {
+            "x": 55,
+            "y": 170
+          },
+          {
+            "x": 52,
+            "y": 175
+          },
+          {
+            "x": 48,
+            "y": 175
+          },
+          {
+            "x": 47,
+            "y": 167.5
+          },
+          {
+            "x": 49,
+            "y": 165
+          },
+          {
+            "x": 47,
+            "y": 152.5
+          },
+          {
+            "x": 51,
+            "y": 127.5
+          },
+          {
+            "x": 48,
+            "y": 107.5
+          },
+          {
+            "x": 53,
+            "y": 90
+          },
+          {
+            "x": 50,
+            "y": 77.5
+          },
+          {
+            "x": 47,
+            "y": 62.5
+          },
+          {
+            "x": 48,
+            "y": 55
+          },
+          {
+            "x": 50,
+            "y": 50
+          }
+        ]
+      ],
+      "torchRadius": 52
+    },
+    "diagnostics": {
+      "visitsBothWings": true,
+      "routeMode": "loop_wins",
+      "vaultRows": 2,
+      "vaultPhases": 2,
+      "peekVerified": true,
+      "oreVeinCount": 1,
+      "rockGemCount": 1,
+      "segmentedRockCount": 11,
+      "doublePickaxeTraders": 5,
+      "peekableRocks": 0,
+      "crateCount": 13,
+      "emptyCrateCount": 8,
+      "difficultyScore": 136,
+      "difficultyTier": "hard"
+    }
+  }
+}

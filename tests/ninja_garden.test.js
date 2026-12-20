@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
-import LEVEL_REGISTRY from '../src/levels/index.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import STRINGS from '../src/strings.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { assessPuzzleDifficulty } from '../src/logic/solver.ts';

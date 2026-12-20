@@ -5,7 +5,7 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import App from '../index.jsx';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import STRINGS from '../src/strings.js';
-import { generateLevelPuzzle } from '../src/logic/generator.js';
+import { loadFrozenPuzzle, makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 import {
   createSavePayload,
   validateSaveState,
@@ -32,8 +32,7 @@ describe('Save & Auto-Save System', () => {
 
   describe('saveState logic unit tests', () => {
     it('creates a valid save payload and validates it successfully', () => {
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       expect(puzzle).toBeDefined();
 
       const payload = createSavePayload({
@@ -57,8 +56,7 @@ describe('Save & Auto-Save System', () => {
     });
 
     it('preserves hasUnlockedMerman on underwater saves and rejects legacy v1 underwater saves as incompatible', () => {
-      const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateLevelPuzzle(underwater, 4, 0, 'save-v2-uw');
+      const puzzle = loadFrozenPuzzle('underwater');
       const v2Payload = createSavePayload({
         levelId: 'underwater',
         targetSteps: 4,
@@ -87,8 +85,7 @@ describe('Save & Auto-Save System', () => {
     });
 
     it('saves to and reads from localStorage via autosave functions', () => {
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       const payload = createSavePayload({
         levelId: 'underground',
         targetSteps: 5,
@@ -110,8 +107,7 @@ describe('Save & Auto-Save System', () => {
     });
 
     it('exports to and imports from JSON string correctly', () => {
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       const payload = createSavePayload({
         levelId: 'underground',
         targetSteps: 5,
@@ -137,7 +133,7 @@ describe('Save & Auto-Save System', () => {
 
   describe('GameMenu Export & Import UI tests', () => {
     it('allows opening export view, copying state, and returning to menu', async () => {
-      render(<App autoResumePrompt={false} />);
+      render(<App autoResumePrompt={false} initialSavedState={makeFrozenSavePayload('underground')} />);
 
       await act(async () => {
         vi.advanceTimersByTime(500);
@@ -176,7 +172,7 @@ describe('Save & Auto-Save System', () => {
     });
 
     it('handles import state with valid and invalid JSON', async () => {
-      render(<App autoResumePrompt={false} />);
+      render(<App autoResumePrompt={false} initialSavedState={makeFrozenSavePayload('underground')} />);
 
       await act(async () => {
         vi.advanceTimersByTime(500);
@@ -204,8 +200,7 @@ describe('Save & Auto-Save System', () => {
       expect(screen.getByText(/⚠️/)).toBeDefined();
 
       // Now create valid JSON and import
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       const validPayload = createSavePayload({
         levelId: 'underground',
         targetSteps: 5,
@@ -226,7 +221,7 @@ describe('Save & Auto-Save System', () => {
     });
 
     it('allows loading game state by uploading a JSON file', async () => {
-      render(<App autoResumePrompt={false} />);
+      render(<App autoResumePrompt={false} initialSavedState={makeFrozenSavePayload('underground')} />);
 
       await act(async () => {
         vi.advanceTimersByTime(500);
@@ -249,8 +244,7 @@ describe('Save & Auto-Save System', () => {
       const fileInput = document.querySelector('input[type="file"]');
       expect(fileInput).toBeDefined();
 
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       const validPayload = createSavePayload({
         levelId: 'underground',
         targetSteps: 5,
@@ -279,8 +273,7 @@ describe('Save & Auto-Save System', () => {
 
   describe('Auto-save & Resume Prompt tests', () => {
     it('prompts the user to continue when an auto-save exists upon re-entering the game', async () => {
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       const payload = createSavePayload({
         levelId: 'underground',
         targetSteps: 5,
@@ -317,8 +310,7 @@ describe('Save & Auto-Save System', () => {
     });
 
     it('clears autosave and starts new game when user declines resume prompt', async () => {
-      const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0);
+      const puzzle = loadFrozenPuzzle('underground');
       const payload = createSavePayload({
         levelId: 'underground',
         targetSteps: 5,
@@ -330,7 +322,7 @@ describe('Save & Auto-Save System', () => {
 
       saveToAutoSave(payload);
 
-      render(<App autoResumePrompt={true} />);
+      render(<App autoResumePrompt={true} defaultLevelId="home_village" />);
 
       await act(async () => {
         vi.advanceTimersByTime(500);

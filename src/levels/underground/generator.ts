@@ -21,7 +21,7 @@ import {
   CAVE_WALL_VERTICES,
   getUndergroundObstaclePolygons,
   UNDERGROUND_BRAZIERS
-} from './components.tsx';
+} from './geometry.ts';
 import { mapNodes as DEFAULT_MAP_NODES } from './data.ts';
 import type {
   ContainerType,

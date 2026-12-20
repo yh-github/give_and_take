@@ -1,0 +1,248 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "shipwreck",
+  "targetSteps": 3,
+  "numDiggers": 0,
+  "seed": "fixture-shipwreck-v1",
+  "puzzle": {
+    "startItems": [],
+    "puzzleEntities": [
+      {
+        "id": "preset_kelp_0",
+        "name": "Glowing Kelp",
+        "emoji": "🌿",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "sea_kelp",
+        "x": 20,
+        "y": 54,
+        "zone": 1,
+        "isPreset": "kelp",
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_starfish_1",
+        "name": "Starfish",
+        "emoji": "⭐",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "starfish",
+        "x": 46,
+        "y": 90,
+        "zone": 1,
+        "isPreset": "starfish",
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_doubloon_2",
+        "name": "Gold Doubloon",
+        "emoji": "🪙",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "doubloon",
+        "x": 47,
+        "y": 73,
+        "zone": 2,
+        "isPreset": "doubloon",
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_spyglass_3",
+        "name": "Brass Spyglass",
+        "emoji": "🔭",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "spyglass",
+        "x": 55,
+        "y": 65,
+        "zone": 3,
+        "isPreset": "spyglass",
+        "isGatekeeper": false
+      },
+      {
+        "id": "sea_witch",
+        "name": "Sea Witch",
+        "emoji": "😈",
+        "allowedReqs": [
+          "pearl",
+          "chalice",
+          "trident",
+          "gem",
+          "abyssal_pearl",
+          "compass"
+        ],
+        "requires": [
+          "pearl",
+          "compass"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "x": 11,
+        "y": 69,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "crab_deck_1",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "shell",
+          "pearl"
+        ],
+        "requires": [
+          "sea_kelp"
+        ],
+        "reqType": "OR",
+        "reward": "pearl",
+        "x": 64,
+        "y": 63,
+        "zone": 3,
+        "isGatekeeper": false
+      },
+      {
+        "id": "octopus_deck_0",
+        "name": "Octopus",
+        "emoji": "🐙",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "shell",
+          "pearl",
+          "trident"
+        ],
+        "requires": [
+          "starfish"
+        ],
+        "reqType": "OR",
+        "reward": "compass",
+        "x": 46,
+        "y": 56,
+        "zone": 2,
+        "isGatekeeper": false
+      },
+      {
+        "id": "crab_deck_2",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "shell",
+          "pearl"
+        ],
+        "requires": [
+          "doubloon"
+        ],
+        "reqType": "OR",
+        "reward": "anchor_key",
+        "x": 56,
+        "y": 22,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "crab_deck_6",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "shell",
+          "pearl"
+        ],
+        "requires": [
+          "spyglass"
+        ],
+        "reqType": "OR",
+        "reward": "shell",
+        "x": 35,
+        "y": 36,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "captains_chest",
+        "name": "Captain's Treasure",
+        "emoji": "🧰",
+        "allowedReqs": [
+          "anchor_key",
+          "compass",
+          "spyglass"
+        ],
+        "requires": [
+          "anchor_key"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "x": 81,
+        "y": 23,
+        "zone": 5,
+        "isGatekeeper": false,
+        "isGoal": true,
+        "requiresHuman": true
+      }
+    ],
+    "goalEntityId": "captains_chest",
+    "solution": [
+      {
+        "entityId": "preset_kelp_0",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_starfish_1",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_doubloon_2",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "crab_deck_1",
+        "itemId": "sea_kelp",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "octopus_deck_0",
+        "itemId": "starfish",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "sea_witch",
+        "usedItems": [
+          "pearl",
+          "compass"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": true
+      },
+      {
+        "entityId": "crab_deck_2",
+        "itemId": "doubloon",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "captains_chest",
+        "usedItems": [
+          "anchor_key"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      }
+    ],
+    "steps": 5
+  }
+}

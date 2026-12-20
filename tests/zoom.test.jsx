@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import App from '../index.jsx';
+import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 import {
   MIN_ZOOM,
   MAX_ZOOM,
@@ -108,7 +109,7 @@ describe('GameInstance mouse wheel zoom', () => {
   });
 
   it('zooms in on mouse wheel up, shows reset button, and resets on click or wheel down', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
     await act(async () => {
       vi.advanceTimersByTime(500);
     });

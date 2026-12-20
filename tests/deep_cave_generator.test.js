@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import deepCave from '../src/levels/deep_cave/index.js';
+import deepCave from '../src/levels/deep_cave/definition.ts';
 import { generateDeepCavePuzzle } from '../src/levels/deep_cave/generator.js';
 import { DEEP_CAVE_PRESETS } from '../src/levels/deep_cave/presets.js';
 import {

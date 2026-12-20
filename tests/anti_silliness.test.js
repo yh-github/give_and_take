@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import LEVEL_REGISTRY from '../src/levels/index.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import {
   findSillyFreeItemPairs,
   repairSillyFreeItemPlacements,

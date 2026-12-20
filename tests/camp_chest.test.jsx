@@ -4,8 +4,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
-import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { createSavePayload } from '../src/logic/saveState.ts';
+import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 import {
   getCampChestConfig,
   getCampChestItems,
@@ -105,7 +105,7 @@ describe('Camp Chest Single Source of Truth', () => {
     it('supports tent chest store, take, bag-full check, drag-drop, and floor-drop isolation across levels', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const river = LEVEL_REGISTRY.home_village;
-      const riverPuzzle = generateLevelPuzzle(river, 4, 0, 'river-chest-seed');
+      const riverPuzzle = loadFrozenPuzzle('home_village');
       const savedRiver = createSavePayload({
         levelId: 'home_village',
         targetSteps: 4,
@@ -160,7 +160,7 @@ describe('Camp Chest Single Source of Truth', () => {
 
       for (const levelId of ['home_village', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden']) {
         const level = LEVEL_REGISTRY[levelId];
-        const puzzle = generateLevelPuzzle(level, 3, 0, `chest-smoke-${levelId}`);
+        const puzzle = loadFrozenPuzzle(levelId);
         const camp = puzzle.geometry?.campPos || level.campPos;
         const floorDrop = levelId === 'underground'
           ? [{ uid: 'floor-gem', id: 'gem', x: camp.x + 8, y: camp.y + 8, zone: 1 }]
@@ -213,7 +213,7 @@ describe('Camp Chest Single Source of Truth', () => {
     it('walks hero back to camp before opening chest when afar and closes modal on Undo back to field', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const river = LEVEL_REGISTRY.home_village;
-      const puzzle = generateLevelPuzzle(river, 4, 0, 'river-walk-chest');
+      const puzzle = loadFrozenPuzzle('home_village');
       const saved = createSavePayload({
         levelId: 'home_village',
         targetSteps: 4,

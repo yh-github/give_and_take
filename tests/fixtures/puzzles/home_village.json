@@ -1,0 +1,602 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "home_village",
+  "targetSteps": 4,
+  "numDiggers": 0,
+  "seed": "fixture-home-village-v1",
+  "puzzle": {
+    "startItems": [],
+    "puzzleEntities": [
+      {
+        "id": "forage_apple",
+        "name": "Orchard Apple Tree",
+        "emoji": "🍎",
+        "x": 63,
+        "y": 87.91,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "forage_flower",
+        "name": "Wildflower Patch",
+        "emoji": "🌸",
+        "x": 24,
+        "y": 89.6,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "isPreset": true,
+        "isRepeatable": false,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "forage_mushroom",
+        "name": "Forest Mushrooms",
+        "emoji": "🍄",
+        "x": 24,
+        "y": 16.91,
+        "zone": 2,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "isPreset": true,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fisherman_dec_s0",
+        "name": "Pier Fisherman",
+        "emoji": "🎣",
+        "x": 34,
+        "y": 44.34,
+        "zone": 1,
+        "requires": [
+          "cheese"
+        ],
+        "reqType": "OR",
+        "reward": "gold",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "carpenter_dec_s1",
+        "name": "Village Toolmaker",
+        "emoji": "🧑‍🔧",
+        "x": 52,
+        "y": 71.86,
+        "zone": 1,
+        "requires": [
+          "cheese"
+        ],
+        "reqType": "OR",
+        "reward": "flute",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "farmer_dec_s2",
+        "name": "Farmer",
+        "emoji": "👩‍🌾",
+        "x": 69,
+        "y": 64.04,
+        "zone": 1,
+        "requires": [
+          "bread"
+        ],
+        "reqType": "OR",
+        "reward": "egg",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "baker_dec_s3",
+        "name": "Baker",
+        "emoji": "👨‍🍳",
+        "x": 46,
+        "y": 59.61,
+        "zone": 1,
+        "requires": [
+          "honey"
+        ],
+        "reqType": "OR",
+        "reward": "bread",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "troll",
+        "name": "Bridge Troll",
+        "emoji": "🧌",
+        "x": 50,
+        "y": 29.71,
+        "zone": 1,
+        "isGatekeeper": true,
+        "gkIdx": 0,
+        "unlocksZones": [
+          2
+        ],
+        "requires": [
+          "flower",
+          "fish"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGoal": false
+      },
+      {
+        "id": "bear_na0",
+        "name": "Bear",
+        "emoji": "🐻",
+        "x": 47,
+        "y": 17.17,
+        "zone": 2,
+        "requires": [
+          "mushroom"
+        ],
+        "reqType": "OR",
+        "reward": "axe",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "woodcutter_nr0",
+        "name": "Woodcutter",
+        "emoji": "🧔",
+        "x": 28,
+        "y": 13.31,
+        "zone": 2,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "OR",
+        "reward": "rope",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "miner_dec_n2",
+        "name": "Dwarf Prospector",
+        "emoji": "👷",
+        "x": 60,
+        "y": 20,
+        "zone": 2,
+        "requires": [
+          "cheese"
+        ],
+        "reqType": "OR",
+        "reward": "honey",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "nomad_dec_n3",
+        "name": "Nomad",
+        "emoji": "👳‍♂️",
+        "x": 71,
+        "y": 16.4,
+        "zone": 2,
+        "requires": [
+          "gold"
+        ],
+        "reqType": "OR",
+        "reward": "bone",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "woodcutter_dec_n4",
+        "name": "Woodcutter",
+        "emoji": "🧔",
+        "x": 34,
+        "y": 20.51,
+        "zone": 2,
+        "requires": [
+          "honey"
+        ],
+        "reqType": "OR",
+        "reward": "cheese",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_0",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 21,
+        "y": 21.03,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_1",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 22,
+        "y": 15.11,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_2",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 41,
+        "y": 14.34,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_3",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 76,
+        "y": 14.34,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_4",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 62,
+        "y": 18.2,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_5",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 48,
+        "y": 12.03,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_6",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 24,
+        "y": 10.49,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_7",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 74,
+        "y": 10.49,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "rewardCount": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "raft_dock",
+        "name": "Unfinished Raft",
+        "emoji": "🪵",
+        "x": 80,
+        "y": 21.71,
+        "zone": 2,
+        "requires": [
+          "wood",
+          "wood",
+          "wood",
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGoal": true,
+        "isGatekeeper": false
+      }
+    ],
+    "goalEntityId": "raft_dock",
+    "solution": [
+      {
+        "isEnvironmentAction": true,
+        "itemId": "fish"
+      },
+      {
+        "entityId": "forage_apple",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_flower",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "troll",
+        "usedItems": [
+          "flower",
+          "fish"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "forage_mushroom",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "bear_na0",
+        "itemId": "mushroom",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "woodcutter_nr0",
+        "itemId": "apple",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "timber_tree_0",
+        "usedItems": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "timber_tree_1",
+        "usedItems": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "timber_tree_2",
+        "usedItems": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "timber_tree_3",
+        "usedItems": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      },
+      {
+        "entityId": "raft_dock",
+        "usedItems": [
+          "wood",
+          "wood",
+          "wood",
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      }
+    ],
+    "steps": 8,
+    "levelId": "home_village",
+    "geometry": {
+      "screens": 3.5,
+      "zoneSplitY": 27.14,
+      "campPos": {
+        "x": 22,
+        "y": 67.69
+      },
+      "homeVillageLayout": {
+        "screens": 3.5,
+        "northScreens": 1,
+        "southScreens": 2.5,
+        "riverCenterS": 1,
+        "bridgeS": 1.04,
+        "zoneSplitS": 0.95,
+        "zoneSplitY": 27.14,
+        "dockS": 0.76,
+        "dockX": 80,
+        "campY": 67.69,
+        "southStartS": 1.22,
+        "marketStartS": 1.8584,
+        "fieldsStartS": 2.7704000000000004,
+        "treeCount": 8,
+        "northTraderCount": 5,
+        "southTraderCount": 4
+      },
+      "sceneryNodes": [
+        {
+          "x": 38,
+          "y": 54.66,
+          "z": 22,
+          "e": "🎪",
+          "s": "text-3xl",
+          "spriteSrc": "./sprites/market_stall_red.png",
+          "sizeClass": "w-20 h-20 sm:w-24 sm:h-24",
+          "label": "Market Stall"
+        },
+        {
+          "x": 68,
+          "y": 57.27,
+          "z": 22,
+          "e": "🛒",
+          "s": "text-3xl",
+          "spriteSrc": "./sprites/market_cart_blue.png",
+          "sizeClass": "w-20 h-20 sm:w-24 sm:h-24",
+          "label": "Market Cart"
+        },
+        {
+          "x": 13,
+          "y": 73.94,
+          "z": 22,
+          "e": "🛻",
+          "s": "text-3xl",
+          "spriteSrc": "./sprites/farm_wagon.png",
+          "sizeClass": "w-20 h-16 sm:w-24 sm:h-20",
+          "label": "Farm Wagon"
+        },
+        {
+          "x": 34,
+          "y": 73.42,
+          "z": 24,
+          "e": "🪧",
+          "s": "text-2xl",
+          "signKind": "fields",
+          "label": "Orchard & Wild Fields Downhill"
+        },
+        {
+          "x": 39,
+          "y": 52.19,
+          "z": 24,
+          "e": "🪧",
+          "s": "text-2xl",
+          "signKind": "bridge",
+          "label": "River Bridge Uphill"
+        },
+        {
+          "x": 47,
+          "y": 84.88,
+          "z": 24,
+          "e": "🐓",
+          "s": "text-xl opacity-90"
+        },
+        {
+          "x": 74,
+          "y": 86.57,
+          "z": 24,
+          "e": "🪿",
+          "s": "text-xl opacity-90"
+        },
+        {
+          "x": 15,
+          "y": 93.3,
+          "z": 24,
+          "e": "🌼",
+          "s": "text-xl"
+        },
+        {
+          "x": 18,
+          "y": 42.52,
+          "z": 22,
+          "e": "🌲",
+          "s": "text-2xl"
+        },
+        {
+          "x": 75,
+          "y": 46.17,
+          "z": 22,
+          "e": "🪨",
+          "s": "text-2xl"
+        },
+        {
+          "x": 17,
+          "y": 6.86,
+          "z": 22,
+          "e": "🌲",
+          "s": "text-3xl"
+        },
+        {
+          "x": 49,
+          "y": 6.57,
+          "z": 22,
+          "e": "🌲",
+          "s": "text-3xl"
+        },
+        {
+          "x": 79,
+          "y": 6.86,
+          "z": 22,
+          "e": "🌲",
+          "s": "text-3xl"
+        }
+      ]
+    },
+    "seed": "fixture-home-village-v1"
+  }
+}

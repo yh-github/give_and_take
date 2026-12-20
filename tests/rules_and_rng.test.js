@@ -3,7 +3,7 @@ import { createRNG, shuffle, createShuffleBag } from '../src/logic/rng.js';
 import { buildFlyingRewardBurst, MAX_VISUAL_FLYING_ITEMS, canFitInInventory, evaluateEntityTrade, computeUnlockedZones, isValidEntityTrade, sanitizePuzzleEntities } from '../src/logic/rules.js';
 import { generateLevelPuzzle } from '../src/logic/generator.js';
 import { importStateFromString } from '../src/logic/saveState.js';
-import LEVEL_REGISTRY from '../src/levels/index.js';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 
 describe('RNG & Shuffle Bag Unit Suite', () => {
   it('generates identical deterministic sequences for identical seeds', () => {

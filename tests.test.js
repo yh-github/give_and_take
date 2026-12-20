@@ -114,7 +114,7 @@ describe('Generator', () => {
 
 describe('Underground Level', () => {
     it('dynamically generates obstacle segments based on node coordinates and corridor bounds', async () => {
-        const underground = (await import('./src/levels/underground/index.js')).default;
+        const underground = (await import('./src/levels/underground/definition.ts')).default;
         
         const puzzleEntities = [
             { id: 'test_rock', isGatekeeper: true, x: 36, y: 22 }
@@ -134,7 +134,7 @@ describe('Underground Level', () => {
 describe('Procedural Geometry & Lighting', () => {
     it('calculates accurate corridor bounds from cave walls', async () => {
         const { getCorridorBounds } = await import('./src/logic/geometry.js');
-        const { CAVE_WALL_VERTICES } = await import('./src/levels/underground/components.jsx');
+        const { CAVE_WALL_VERTICES } = await import('./src/levels/underground/geometry.ts');
 
         const leftBounds = getCorridorBounds(22, CAVE_WALL_VERTICES, false);
         expect(leftBounds.xLeft).toBeCloseTo(20, 0);
@@ -175,7 +175,7 @@ describe('Procedural Geometry & Lighting', () => {
 
     it('proves zero wall overlap: all generated boulder vertices stay strictly inside corridor bounds', async () => {
         const { getCorridorBounds, generateProceduralOrganicRock } = await import('./src/logic/geometry.js');
-        const { CAVE_WALL_VERTICES } = await import('./src/levels/underground/components.jsx');
+        const { CAVE_WALL_VERTICES } = await import('./src/levels/underground/geometry.ts');
         const mapNodes = (await import('./src/levels/underground/mapNodes.json')).default;
 
         const rockNodes = mapNodes.filter(n => n.isGatekeeper || n.isExtraRock);
@@ -198,7 +198,7 @@ describe('Procedural Geometry & Lighting', () => {
 
     it('aligns gatekeeper rock obstacle bounds strictly to corridor bounds', async () => {
         const { getCorridorBounds } = await import('./src/logic/geometry.js');
-        const { CAVE_WALL_VERTICES } = await import('./src/levels/underground/components.jsx');
+        const { CAVE_WALL_VERTICES } = await import('./src/levels/underground/geometry.ts');
         
         // Gatekeeper rock at y=23, x=76 (right channel)
         const boundsRight = getCorridorBounds(23, CAVE_WALL_VERTICES, true);
@@ -214,7 +214,7 @@ describe('Procedural Geometry & Lighting', () => {
 
 describe('Underwater Level & Dolphin Mechanics', () => {
     it('generates underwater level with transport dolphin accepting fish', async () => {
-        const { default: underwaterLevel } = await import('./src/levels/underwater/index.js');
+        const { default: underwaterLevel } = await import('./src/levels/underwater/definition.ts');
         const { generateUnderwaterPuzzle } = await import('./src/levels/underwater/generator.js');
 
         const puzzle = generateUnderwaterPuzzle(underwaterLevel);

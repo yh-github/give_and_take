@@ -1,0 +1,435 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "underwater",
+  "targetSteps": 4,
+  "numDiggers": 0,
+  "seed": "fixture-underwater-v1",
+  "puzzle": {
+    "startItems": [],
+    "boatOfferedItem": "locket",
+    "boatOfferedItems": [
+      "locket",
+      "boot",
+      "comb"
+    ],
+    "boatTradeMap": {
+      "comb": "fish",
+      "boot": "fish",
+      "mirror": "gold_fish",
+      "locket": "gold_fish",
+      "pocket_watch": "blowfish",
+      "music_box": "blowfish"
+    },
+    "safeBoatItems": [
+      "mirror",
+      "pocket_watch",
+      "music_box"
+    ],
+    "puzzleEntities": [
+      {
+        "id": "dolphin_1",
+        "name": "Dolphin",
+        "emoji": "🐬",
+        "allowedReqs": [
+          "fish",
+          "gold_fish",
+          "blowfish"
+        ],
+        "roamClass": "elevator",
+        "requires": [
+          "fish",
+          "gold_fish",
+          "blowfish"
+        ],
+        "reqType": "OR",
+        "reward": null,
+        "isRepeatable": true,
+        "x": 50,
+        "y": 22,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "mermaid_1",
+        "name": "Red Mermaid",
+        "emoji": "🧜🏻‍♀️",
+        "color": "#fb7185",
+        "allowedReqs": [
+          "comb",
+          "boot",
+          "mirror",
+          "locket",
+          "pocket_watch",
+          "music_box",
+          "pearl",
+          "trident",
+          "gem",
+          "abyssal_pearl"
+        ],
+        "requires": [
+          "locket"
+        ],
+        "reqType": "OR",
+        "reward": "mermaid_voice",
+        "x": 30,
+        "y": 28,
+        "zone": 1,
+        "orbit": {
+          "rx": 22,
+          "ry": 7,
+          "duration": 7.5,
+          "delay": 0
+        },
+        "isGatekeeper": false
+      },
+      {
+        "id": "mermaid_2",
+        "name": "Purple Mermaid",
+        "emoji": "🧜🏾‍♀️",
+        "color": "#a855f7",
+        "allowedReqs": [
+          "comb",
+          "boot",
+          "mirror",
+          "locket",
+          "pocket_watch",
+          "music_box",
+          "pearl",
+          "trident",
+          "gem",
+          "abyssal_pearl"
+        ],
+        "requires": [
+          "boot"
+        ],
+        "reqType": "OR",
+        "reward": "mermaid_voice",
+        "x": 70,
+        "y": 39,
+        "zone": 2,
+        "orbit": {
+          "rx": 24,
+          "ry": 7.5,
+          "duration": 8.5,
+          "delay": -2.2
+        },
+        "isGatekeeper": false
+      },
+      {
+        "id": "mermaid_3",
+        "name": "Teal Mermaid",
+        "emoji": "🧜🏽‍♀️",
+        "color": "#2dd4bf",
+        "allowedReqs": [
+          "comb",
+          "boot",
+          "mirror",
+          "locket",
+          "pocket_watch",
+          "music_box",
+          "pearl",
+          "trident",
+          "gem",
+          "abyssal_pearl"
+        ],
+        "requires": [
+          "comb"
+        ],
+        "reqType": "OR",
+        "reward": "mermaid_voice",
+        "x": 32,
+        "y": 48,
+        "zone": 2,
+        "orbit": {
+          "rx": 22,
+          "ry": 7,
+          "duration": 9.2,
+          "delay": -4.5
+        },
+        "isGatekeeper": false
+      },
+      {
+        "id": "sea_witch",
+        "name": "Sea Witch",
+        "emoji": "😈",
+        "allowedReqs": [
+          "mermaid_voice"
+        ],
+        "x": 50,
+        "y": 56,
+        "zone": 2,
+        "requires": [
+          "mermaid_voice",
+          "mermaid_voice",
+          "mermaid_voice"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_sand_mound_0",
+        "name": "Gold Doubloon",
+        "emoji": "🪙",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "doubloon",
+        "x": 28,
+        "y": 96,
+        "zone": 3,
+        "isPreset": "sand_mound",
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_sand_mound_1",
+        "name": "Gold Doubloon",
+        "emoji": "🪙",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "doubloon",
+        "x": 47,
+        "y": 93,
+        "zone": 3,
+        "isPreset": "sand_mound",
+        "isGatekeeper": false
+      },
+      {
+        "id": "crab_z3_0",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "shell",
+          "pearl",
+          "trident"
+        ],
+        "requires": [
+          "fish"
+        ],
+        "reqType": "OR",
+        "reward": "doubloon",
+        "x": 18,
+        "y": 67,
+        "zone": 3,
+        "isGatekeeper": false,
+        "rewardCount": 4
+      },
+      {
+        "id": "crab_z3_3",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "shell",
+          "pearl",
+          "trident"
+        ],
+        "requires": [
+          "boot"
+        ],
+        "reqType": "OR",
+        "reward": "doubloon",
+        "x": 51,
+        "y": 72,
+        "zone": 3,
+        "isGatekeeper": false,
+        "rewardCount": 4
+      },
+      {
+        "id": "crab_z3_2",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "shell",
+          "pearl",
+          "trident"
+        ],
+        "requires": [
+          "gold_fish"
+        ],
+        "reqType": "OR",
+        "reward": "doubloon",
+        "x": 24,
+        "y": 79,
+        "zone": 3,
+        "isGatekeeper": false,
+        "rewardCount": 3
+      },
+      {
+        "id": "crab_z3_1",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "shell",
+          "pearl",
+          "trident"
+        ],
+        "requires": [
+          "fish"
+        ],
+        "reqType": "OR",
+        "reward": "doubloon",
+        "x": 39,
+        "y": 82,
+        "zone": 3,
+        "isGatekeeper": false,
+        "rewardCount": 2
+      },
+      {
+        "id": "crab_z3_4",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "shell",
+          "pearl",
+          "trident"
+        ],
+        "requires": [
+          "gold_fish"
+        ],
+        "reqType": "OR",
+        "reward": "starfish",
+        "x": 14,
+        "y": 96,
+        "zone": 3,
+        "isGatekeeper": false,
+        "rewardCount": 1
+      },
+      {
+        "id": "giant_octopus",
+        "name": "Giant Octopus",
+        "emoji": "🐙",
+        "allowedReqs": [
+          "doubloon"
+        ],
+        "requires": [
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "x": 72,
+        "y": 90,
+        "zone": 3,
+        "isGatekeeper": false,
+        "isGoal": true
+      }
+    ],
+    "goalEntityId": "giant_octopus",
+    "solution": [
+      {
+        "isEnvironmentAction": true,
+        "itemId": "fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "itemId": "fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "itemId": "fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "itemId": "fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "itemId": "gold_fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "isBoatTrade": true,
+        "itemId": "locket",
+        "reqItem": "gold_fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "isBoatTrade": true,
+        "itemId": "boot",
+        "reqItem": "fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "isBoatTrade": true,
+        "itemId": "boot",
+        "reqItem": "fish"
+      },
+      {
+        "isEnvironmentAction": true,
+        "isBoatTrade": true,
+        "itemId": "comb",
+        "reqItem": "fish"
+      },
+      {
+        "entityId": "mermaid_1",
+        "itemId": "locket",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "mermaid_2",
+        "itemId": "boot",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "mermaid_3",
+        "itemId": "comb",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "sea_witch",
+        "usedItems": [
+          "mermaid_voice",
+          "mermaid_voice",
+          "mermaid_voice"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "crab_z3_0",
+        "itemId": "fish",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "crab_z3_3",
+        "itemId": "boot",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "giant_octopus",
+        "usedItems": [
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon",
+          "doubloon"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": false
+      }
+    ],
+    "steps": 7
+  }
+}

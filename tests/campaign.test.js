@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import riverCrossing from '../src/levels/home_village/index.ts';
-import waterfallCove from '../src/levels/waterfall_cove/index.ts';
+import riverCrossing from '../src/levels/home_village/definition.ts';
+import waterfallCove from '../src/levels/waterfall_cove/definition.ts';
 import { generateRiverCrossingPuzzle } from '../src/levels/home_village/generator.ts';
 import { generateWaterfallCovePuzzle } from '../src/levels/waterfall_cove/generator.ts';
 import { RIVER_PRESETS } from '../src/levels/home_village/presets.ts';
