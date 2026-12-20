@@ -59,6 +59,14 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(bg.querySelector('image[href="./sprites/shipwreck_v2_hull.png"]')).not.toBeNull();
     expect(screen.getByTestId('shipwreck-v2-water-overlay')).toBeDefined();
     expect(screen.getByTestId('air-pocket-meniscus')).toBeDefined();
+    // An ancestor CSS filter would force these endless loops onto the main thread every frame.
+    const loops = document.querySelectorAll(
+      '[data-testid^="entity-"] :is(.animate-bob, .animate-kelp-sway, .animate-witch-bob, .animate-witch-aura, .animate-witch-sparkle)'
+    );
+    expect(loops.length).toBeGreaterThan(5);
+    for (const el of loops) {
+      expect(el.parentElement.closest('[class*="drop-shadow"]')).toBeNull();
+    }
     const lanternFishEls = screen.getAllByTestId('school-fish-blowfish');
     expect(lanternFishEls.length).toBe(1);
     const lanternFishBody = screen.getByTestId('school-fish-body-blowfish');

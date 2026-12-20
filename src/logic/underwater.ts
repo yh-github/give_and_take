@@ -577,6 +577,29 @@ export function getSchoolFishPosition(fish: SchoolFishState, nowMs: number): Poi
 }
 
 /**
+ * Samples the rest of a fish's swim path from `fromMs` until it expires, so the whole trajectory can
+ * be handed to the browser as one animation instead of being stepped by JavaScript every frame.
+ * Samples are dense enough for linear interpolation to stay within a fraction of a map unit.
+ * Returns an empty path when the fish has no timeline or has already finished it.
+ */
+export function sampleSchoolFishPath(
+  fish: SchoolFishState,
+  fromMs: number
+): { durationMs: number; points: Array<Point2D & { offset: number }> } {
+  if (fish.spawnTime === undefined) return { durationMs: 0, points: [] };
+  const endMs = fish.spawnTime + Math.max(250, (fish.speed || 10) * 1000);
+  const durationMs = endMs - fromMs;
+  if (durationMs <= 0) return { durationMs: 0, points: [] };
+  const steps = Math.max(1, Math.ceil(durationMs / (fish.isSpooked ? 50 : 100)));
+  const points: Array<Point2D & { offset: number }> = [];
+  for (let i = 0; i <= steps; i++) {
+    const offset = i / steps;
+    points.push({ offset, ...getSchoolFishPosition(fish, fromMs + durationMs * offset) });
+  }
+  return { durationMs, points };
+}
+
+/**
  * Returns whether the school fish is currently swimming rightward at `nowMs`,
  * accounting for turnaround trajectories (`turnaroundX`) and spooked escapes.
  */

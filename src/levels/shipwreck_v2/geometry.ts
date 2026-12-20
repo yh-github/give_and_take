@@ -1,4 +1,4 @@
-import { isPointInPolygon } from '../../logic/geometry.ts';
+import { distToSegment, isPointInPolygon } from '../../logic/geometry.ts';
 import type {
   ObstacleSegment,
   Point2D,
@@ -211,6 +211,21 @@ export const UPRIGHT_HULL_INTERIOR_CLIP_PCT: readonly Point2D[] = [
 
 export const SHIPWRECK_V2_INTERIOR_CLIP_POLYGON: readonly Point2D[] =
   UPRIGHT_HULL_INTERIOR_CLIP_PCT.map((p) => shipPctToWorld(p.x, p.y));
+
+/**
+ * Whether a light (plus `margin` for its blur) can touch the hull interior, the only area where
+ * `CaveVisibility` draws extra lights. Lights that cannot reach it have no visible effect.
+ */
+export function canLightReachShipwreckV2Hull(
+  light: Point2D & { radius: number },
+  margin = 0
+): boolean {
+  const poly = SHIPWRECK_V2_INTERIOR_CLIP_POLYGON;
+  if (isPointInPolygon(light, poly)) return true;
+  return poly.some(
+    (a, i) => distToSegment(light, a, poly[(i + 1) % poly.length]) <= light.radius + margin
+  );
+}
 
 export const SHIPWRECK_V2_OUTER_POLYLINES: readonly (readonly Point2D[])[] =
   UPRIGHT_HULL_WALL_POLYLINES_PCT.map((poly) => poly.map((p) => shipPctToWorld(p.x, p.y)));

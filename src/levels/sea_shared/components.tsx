@@ -55,25 +55,27 @@ export const SeaWitchSVG = ({
   const glowId = `seaWitchGlow-${variant}`;
   const sparkleFill = isEmeraldReady ? '#6ee7b7' : '#e9d5ff';
   const sparkleAccent = isEmeraldReady ? '#fde68a' : '#67e8f9';
+  // In the Ship Wreck levels the idle layers carry the entity drop shadow (see `GameEntity`).
+  const shadowClass = variant === 'shipwreck' && !isCastingMagic ? 'drop-shadow-xl' : '';
 
   return (
     <div data-testid="sea-witch-grotto" className="relative flex flex-col items-center justify-center">
       {/* Soft ambient magical glow in the water (no cauldron or arch backdrop) */}
-      <svg
-        viewBox="0 0 120 120"
-        aria-hidden="true"
-        className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${sizeClass} pointer-events-none -z-10 overflow-visible animate-witch-aura`}
+      <div
+        className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${sizeClass} pointer-events-none -z-10 animate-witch-aura`}
       >
-        <defs>
-          <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={isEmeraldReady ? '#34d399' : '#a855f7'} stopOpacity="0.62" />
-            <stop offset="48%" stopColor={isEmeraldReady ? '#059669' : '#6b21a8'} stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
-          </radialGradient>
-        </defs>
+        <svg viewBox="0 0 120 120" aria-hidden="true" className={`w-full h-full overflow-visible ${shadowClass}`}>
+          <defs>
+            <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={isEmeraldReady ? '#34d399' : '#a855f7'} stopOpacity="0.62" />
+              <stop offset="48%" stopColor={isEmeraldReady ? '#059669' : '#6b21a8'} stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+          </defs>
 
-        <circle cx="60" cy="60" r="56" fill={`url(#${glowId})`} />
-      </svg>
+          <circle cx="60" cy="60" r="56" fill={`url(#${glowId})`} />
+        </svg>
+      </div>
 
       {/* Ambient magical star sparkles drifting around the witch */}
       <div
@@ -87,7 +89,7 @@ export const SeaWitchSVG = ({
             viewBox="0 0 24 24"
             width={s.size}
             height={s.size}
-            className="absolute animate-witch-sparkle"
+            className={`absolute animate-witch-sparkle ${shadowClass}`}
             style={{
               left: s.left,
               top: s.top,
@@ -122,19 +124,21 @@ export const SeaWitchSVG = ({
       )}
 
       <div className={isCastingMagic ? 'z-10' : 'z-10 animate-witch-bob'}>
-        <SpriteIcon
-          id="sea_witch"
-          spriteSrc={spriteSrc}
-          emoji={emoji}
-          alt="Sea Witch"
-          className={`${emojiSizeClass} ${
-            isCastingMagic
-              ? 'animate-witch-cast'
-              : isEmeraldReady
-                ? 'drop-shadow-[0_0_16px_rgba(52,211,153,0.95)]'
-                : 'drop-shadow-[0_0_14px_rgba(168,85,247,0.85)]'
-          }`}
-        />
+        <div className={shadowClass}>
+          <SpriteIcon
+            id="sea_witch"
+            spriteSrc={spriteSrc}
+            emoji={emoji}
+            alt="Sea Witch"
+            className={`${emojiSizeClass} ${
+              isCastingMagic
+                ? 'animate-witch-cast'
+                : isEmeraldReady
+                  ? 'drop-shadow-[0_0_16px_rgba(52,211,153,0.95)]'
+                  : 'drop-shadow-[0_0_14px_rgba(168,85,247,0.85)]'
+            }`}
+          />
+        </div>
       </div>
     </div>
   );
@@ -146,7 +150,16 @@ export interface InteractiveKelpSVGProps {
   fishEmoji?: string;
   fishSpriteSrc?: string | null;
   isRustling?: boolean;
+  /**
+   * Draw the shadows per layer, so no ancestor `filter` pulls the sway onto the main thread. The
+   * plant keeps painting in front of its item badge, as the single filtered group does.
+   */
+  layeredShadow?: boolean;
 }
+
+/** The kelp's own shadow followed by the shared entity shadow (`drop-shadow-xl`). */
+const KELP_LAYERED_SHADOW =
+  'drop-shadow(0 4px 10px rgba(0,0,0,0.6)) drop-shadow(0 9px 7px rgba(0,0,0,0.1))';
 
 /**
  * Kelp fronds sway as their own stacked `<svg>` box (instead of a `<g>`) so the animation runs on the
@@ -163,9 +176,11 @@ export const InteractiveKelpSVG = ({
   fishId = 'fish',
   fishEmoji = '🐟',
   fishSpriteSrc = null,
-  isRustling = false
+  isRustling = false,
+  layeredShadow = false
 }: InteractiveKelpSVGProps) => {
   const isHarvest = variant === 'harvest';
+  const layerStyle = layeredShadow ? { filter: KELP_LAYERED_SHADOW } : undefined;
   return (
     <div
       className={`relative flex flex-col items-center justify-center ${
@@ -173,46 +188,49 @@ export const InteractiveKelpSVG = ({
       }`}
     >
       <div
-        className={`relative ${isHarvest ? 'w-14 h-16' : 'w-16 h-20'} drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]`}
+        className={`relative ${isHarvest ? 'w-14 h-16' : 'w-16 h-20'} ${
+          layeredShadow ? 'z-[1]' : 'drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]'
+        }`}
       >
-      <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible">
-        <defs>
-          <radialGradient id={isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'} cx="50%" cy="65%" r="48%">
-            <stop offset="0%" stopColor={isHarvest ? '#4ade80' : '#2dd4bf'} stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
-          </radialGradient>
-        </defs>
+        <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible" style={layerStyle}>
+          <defs>
+            <radialGradient id={isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'} cx="50%" cy="65%" r="48%">
+              <stop offset="0%" stopColor={isHarvest ? '#4ade80' : '#2dd4bf'} stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
+            </radialGradient>
+          </defs>
 
-        <circle cx="40" cy="60" r="34" fill={`url(#${isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'})`} />
-      </svg>
+          <circle cx="40" cy="60" r="34" fill={`url(#${isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'})`} />
+        </svg>
 
-      <svg
-        viewBox="0 0 80 96"
-        className="absolute inset-0 w-full h-full overflow-visible animate-kelp-sway"
-        style={{ transformOrigin: KELP_SWAY_ORIGIN[variant] }}
-      >
-          <path
-            d="M 32 88 Q 20 64 28 42 Q 36 22 24 8 Q 34 20 38 40 Q 32 62 36 88 Z"
-            fill={isHarvest ? '#22c55e' : '#10b981'}
-            stroke="#a7f3d0"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M 44 88 Q 56 64 48 40 Q 40 22 52 10 Q 46 28 54 48 Q 50 68 48 88 Z"
-            fill={isHarvest ? '#16a34a' : '#059669'}
-            stroke="#6ee7b7"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M 38 88 Q 34 60 40 34 Q 44 18 40 6 Q 48 22 44 46 Q 42 68 42 88 Z"
-            fill="#34d399"
-            opacity="0.85"
-          />
-      </svg>
+        <div
+          className="absolute inset-0 animate-kelp-sway"
+          style={{ transformOrigin: KELP_SWAY_ORIGIN[variant] }}
+        >
+          <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible" style={layerStyle}>
+            <path
+              d="M 32 88 Q 20 64 28 42 Q 36 22 24 8 Q 34 20 38 40 Q 32 62 36 88 Z"
+              fill={isHarvest ? '#22c55e' : '#10b981'}
+              stroke="#a7f3d0"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M 44 88 Q 56 64 48 40 Q 40 22 52 10 Q 46 28 54 48 Q 50 68 48 88 Z"
+              fill={isHarvest ? '#16a34a' : '#059669'}
+              stroke="#6ee7b7"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M 38 88 Q 34 60 40 34 Q 44 18 40 6 Q 48 22 44 46 Q 42 68 42 88 Z"
+              fill="#34d399"
+              opacity="0.85"
+            />
+          </svg>
+        </div>
 
-      <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible">
-        <ellipse cx="40" cy="88" rx="18" ry="5" fill="#1e293b" stroke="#0f172a" strokeWidth="1.2" />
-      </svg>
+        <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible" style={layerStyle}>
+          <ellipse cx="40" cy="88" rx="18" ry="5" fill="#1e293b" stroke="#0f172a" strokeWidth="1.2" />
+        </svg>
       </div>
 
       {variant === 'habitat' ? (
@@ -220,7 +238,7 @@ export const InteractiveKelpSVG = ({
           <SpriteIcon id={fishId} spriteSrc={fishSpriteSrc} emoji={fishEmoji} />
         </div>
       ) : (
-        <div className="-mt-5 bg-emerald-950/90 border border-emerald-300 rounded-full px-1.5 py-0.5 text-base shadow-[0_0_8px_rgba(52,211,153,0.7)]">
+        <div className={`${layeredShadow ? 'drop-shadow-xl' : ''} -mt-5 bg-emerald-950/90 border border-emerald-300 rounded-full px-1.5 py-0.5 text-base shadow-[0_0_8px_rgba(52,211,153,0.7)]`}>
           <SpriteIcon id="sea_kelp" emoji="🌿" />
         </div>
       )}
@@ -426,6 +444,7 @@ const SwMapSlice = ({
   h,
   className = '',
   style,
+  testId,
   children
 }: {
   x: number;
@@ -434,9 +453,11 @@ const SwMapSlice = ({
   h: number;
   className?: string;
   style?: CSSCustomProperties;
+  testId?: string;
   children: ReactNode;
 }) => (
   <svg
+    data-testid={testId}
     className={`absolute overflow-visible ${className}`}
     viewBox={`${x} ${y} ${w} ${h}`}
     preserveAspectRatio="none"
@@ -575,7 +596,6 @@ export const SeaWaterOverlay = memo(({
         <g clipPath="url(#swWaterOnlyClip)">
           <polygon points="15,0 32,0 56,95 28,95" fill="url(#swCausticBand)" />
           <polygon points="52,0 64,0 82,90 60,90" fill="url(#swCausticBand)" />
-
         </g>
 
         {/* Living Multi-Wave Meniscus Across the Air Pocket Waterline */}
@@ -625,24 +645,26 @@ export const SeaWaterOverlay = memo(({
         ))}
       </SwMapSlice>
       {SW_AMBIENT_FISH.map((f, idx) => (
-        <div
+        <SwMapSlice
           key={`amb-fish-${idx}`}
-          data-testid="shipwreck-ambient-fish"
-          className="absolute inset-0 animate-ambient-fish"
+          testId="shipwreck-ambient-fish"
+          x={f.x - 2}
+          y={f.y - 2}
+          w={6}
+          h={4}
+          className="animate-ambient-fish"
           style={{
             animationDuration: f.dur,
             animationDelay: f.delay,
-            transformOrigin: `${f.x + 0.8 * f.scale}% ${f.y}%`
+            transformOrigin: `${((2 + 0.8 * f.scale) / 6) * 100}% 50%`
           }}
         >
-          <SwMapSlice x={f.x - 2} y={f.y - 2} w={6} h={4}>
-            <path
-              d={`M ${f.x} ${f.y} q ${1.3 * f.scale} ${-0.7 * f.scale} ${2.4 * f.scale} 0 q ${-1.1 * f.scale} ${0.7 * f.scale} ${-2.4 * f.scale} 0 l ${-0.8 * f.scale} ${-0.55 * f.scale} l 0 ${1.1 * f.scale} z`}
-              fill="#67e8f9"
-              opacity="0.45"
-            />
-          </SwMapSlice>
-        </div>
+          <path
+            d={`M ${f.x} ${f.y} q ${1.3 * f.scale} ${-0.7 * f.scale} ${2.4 * f.scale} 0 q ${-1.1 * f.scale} ${0.7 * f.scale} ${-2.4 * f.scale} 0 l ${-0.8 * f.scale} ${-0.55 * f.scale} l 0 ${1.1 * f.scale} z`}
+            fill="#67e8f9"
+            opacity="0.45"
+          />
+        </SwMapSlice>
       ))}
 
       {/* True-Circle Rising Bubbles Clipped Strictly Below the Waterline */}

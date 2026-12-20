@@ -316,6 +316,15 @@ export const GameEntity = memo(function GameEntity({
   const isElevator = ent.roamClass?.includes('elevator');
   const isMermaid = Boolean(level.id === 'underwater' && ent.id.startsWith('mermaid'));
   const isWitch = ent.id === 'sea_witch';
+  // A CSS `filter` on an ancestor forces descendant transform animations onto the main thread on every
+  // frame. These idle-animated bodies therefore draw the standard entity shadow inside the moving
+  // element instead of inheriting it from the shared wrapper.
+  const bodyCarriesShadow =
+    (level.id === 'shipwreck' || level.id === 'shipwreck_v2') &&
+    !isAlerting &&
+    ((isWitch && !isMagicAnimating) ||
+      (ent.id === 'marooned_spirit' && !isDefeated) ||
+      Boolean(ent.isPreset && ent.isPreset !== 'sand_mound'));
   const returnRelicId = ent.returnRequires?.[0] || null;
   const returnRelicItem = returnRelicId ? level.items.find(i => i.id === returnRelicId) : null;
   const returnRelicEmoji = returnRelicItem?.emoji || '🔮';
@@ -563,38 +572,40 @@ export const GameEntity = memo(function GameEntity({
                 >
                   <div
                     data-testid="guarded-reward-offset"
-                    className={`drop-shadow-md transition-all duration-500 ease-out ${rewardOffsetClass} ${isSelected ? '-translate-y-[2.2cqw] rotate-12 scale-110' : 'translate-y-[0.5cqw] rotate-0 scale-90 opacity-95'}`}
+                    className={`transition-all duration-500 ease-out ${rewardOffsetClass} ${isSelected ? '-translate-y-[2.2cqw] rotate-12 scale-110' : 'translate-y-[0.5cqw] rotate-0 scale-90 opacity-95'}`}
                   >
                     <div className={`${(isSelected || isCrab) ? '' : 'animate-bob'} ${level.id === 'sweet_alien_planet' && ent.id === 'water_alien' ? 'translate-y-[26px]' : ''}`}>
-                      {isMurkyFar ? (
-                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
-                          ❓
-                        </div>
-                      ) : (
-                        <span className="relative text-[8.2cqw] leading-none flex items-center justify-center">
-                          <SpriteIcon
-                            id={rewardItem.spriteId || rewardItem.id}
-                            spriteSrc={rewardItem.spriteSrc}
-                            emoji={rewardItem.emoji}
-                            alt={dict.items?.[rewardItem.id] || rewardItem.name}
-                          />
-                          {rewardCount > 1 && (
-                            <span
-                              data-testid="reward-count-badge"
-                              className={`absolute -bottom-1 ${rewardSide === 'left' ? '-left-3' : '-right-3'} bg-amber-500 text-stone-950 border border-stone-900 rounded-full px-1.5 py-0 text-[10px] sm:text-xs font-black leading-tight shadow`}
-                            >
-                              x{rewardCount}
-                            </span>
-                          )}
-                        </span>
-                      )}
+                      <div className="drop-shadow-md">
+                        {isMurkyFar ? (
+                          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
+                            ❓
+                          </div>
+                        ) : (
+                          <span className="relative text-[8.2cqw] leading-none flex items-center justify-center">
+                            <SpriteIcon
+                              id={rewardItem.spriteId || rewardItem.id}
+                              spriteSrc={rewardItem.spriteSrc}
+                              emoji={rewardItem.emoji}
+                              alt={dict.items?.[rewardItem.id] || rewardItem.name}
+                            />
+                            {rewardCount > 1 && (
+                              <span
+                                data-testid="reward-count-badge"
+                                className={`absolute -bottom-1 ${rewardSide === 'left' ? '-left-3' : '-right-3'} bg-amber-500 text-stone-950 border border-stone-900 rounded-full px-1.5 py-0 text-[10px] sm:text-xs font-black leading-tight shadow`}
+                              >
+                                x{rewardCount}
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               ) : null
             )}
 
-            <div className={`drop-shadow-xl relative z-10 ${
+            <div className={`${bodyCarriesShadow ? '' : 'drop-shadow-xl'} relative z-10 ${
               ent.emoji === '🧌' 
                 ? 'text-[18cqw]' 
                 : (isRock || isChasm || ent.isExtraRock) 
@@ -807,7 +818,7 @@ export const GameEntity = memo(function GameEntity({
                           <div
                             data-testid="marooned-spirit-glow"
                             aria-hidden="true"
-                            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18cqw] h-[18cqw] rounded-full pointer-events-none -z-10 animate-pulse"
+                            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18cqw] h-[18cqw] rounded-full pointer-events-none -z-10 animate-pulse drop-shadow-xl"
                             style={{
                               background:
                                 'radial-gradient(circle, rgba(186,230,253,0.72) 0%, rgba(103,232,249,0.34) 48%, rgba(34,211,238,0) 76%)'
@@ -815,11 +826,13 @@ export const GameEntity = memo(function GameEntity({
                           />
                         )}
                         <span
-                          className={`inline-block drop-shadow-[0_0_14px_rgba(125,211,252,0.85)] ${
-                            isDefeated ? '' : 'animate-bob'
-                          }`}
+                          className={`inline-block ${isDefeated ? '' : 'animate-bob'}`}
                         >
-                          {ent.emoji || '👻'}
+                          <span className={`inline-block ${bodyCarriesShadow ? 'drop-shadow-xl' : ''}`}>
+                            <span className="inline-block drop-shadow-[0_0_14px_rgba(125,211,252,0.85)]">
+                              {ent.emoji || '👻'}
+                            </span>
+                          </span>
                         </span>
                         {isDefeated && (
                           <>
@@ -856,14 +869,18 @@ export const GameEntity = memo(function GameEntity({
                         isMurkyFar={isMurkyFar}
                       />
                     ) : ent.isPreset === 'kelp' ? (
-                      <InteractiveKelpSVG variant="harvest" />
+                      <InteractiveKelpSVG variant="harvest" layeredShadow={bodyCarriesShadow} />
                     ) : ent.isPreset ? (
-                      <div className="w-11 h-11 rounded-full bg-amber-950/75 border-2 border-amber-300/70 flex items-center justify-center text-2xl shadow-[0_0_12px_rgba(251,191,36,0.5)] animate-bob">
-                        <SpriteIcon
-                          id={entitySpriteId}
-                          spriteSrc={entitySpriteSrc}
-                          emoji={ent.emoji || rewardItem?.emoji}
-                        />
+                      <div className="animate-bob">
+                        <div className={bodyCarriesShadow ? 'drop-shadow-xl' : ''}>
+                          <div className="w-11 h-11 rounded-full bg-amber-950/75 border-2 border-amber-300/70 flex items-center justify-center text-2xl shadow-[0_0_12px_rgba(251,191,36,0.5)]">
+                            <SpriteIcon
+                              id={entitySpriteId}
+                              spriteSrc={entitySpriteSrc}
+                              emoji={ent.emoji || rewardItem?.emoji}
+                            />
+                          </div>
+                        </div>
                       </div>
                     ) : isClam ? (
                       <GiantClamSVG

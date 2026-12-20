@@ -367,6 +367,12 @@
   }
 }
 
+/* Entities hidden in the dark (`invisible`) keep their place in the DOM: hold their ambient loops, which
+   would otherwise keep requesting main-thread frames without drawing anything. */
+.invisible :is(.animate-bob, .animate-kelp-sway, .animate-pulse, .animate-witch-bob, .animate-witch-aura, .animate-witch-sparkle) {
+  animation-play-state: paused;
+}
+
 /* === Underwater: Mermaid === */
 @keyframes mermaidSwim {
   0% { transform: translate(0px, 0px) rotate(-5deg); }
@@ -701,24 +707,25 @@
   animation: ceilingDrip 3.2s ease-in infinite;
 }
 
-/* Runs on a map-sized box, so % offsets are map units; `transform-origin` is the fish, so it turns in place. */
+/* Runs on each fish's own 6% x 4% slice of the map, so 100% is 6 map units across and 4 down (a map-sized
+   box would cost a map-sized GPU layer per fish). `transform-origin` is the fish, so it turns in place. */
 @keyframes ambientFishSwim {
   0% {
-    transform: translate3d(-12%, 0%, 0) scaleX(1);
+    transform: translate3d(-200%, 0%, 0) scaleX(1);
     opacity: 0;
   }
   12% { opacity: 0.55; }
   45% {
-    transform: translate3d(24%, -2%, 0) scaleX(1);
+    transform: translate3d(400%, -50%, 0) scaleX(1);
     opacity: 0.55;
   }
   50% {
-    transform: translate3d(24%, -2%, 0) scaleX(-1);
+    transform: translate3d(400%, -50%, 0) scaleX(-1);
     opacity: 0.55;
   }
   88% { opacity: 0.55; }
   100% {
-    transform: translate3d(-12%, 1%, 0) scaleX(-1);
+    transform: translate3d(-200%, 25%, 0) scaleX(-1);
     opacity: 0;
   }
 }

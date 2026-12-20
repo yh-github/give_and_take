@@ -6,7 +6,8 @@ import {
   getSchoolFishPosition,
   isCampItemFloating,
   isSchoolFishExpired,
-  isSchoolFishFacingRight
+  isSchoolFishFacingRight,
+  sampleSchoolFishPath
 } from '../logic/underwater.ts';
 import {
   CHEST_THEME_STYLES,
@@ -23,7 +24,8 @@ import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
 import {
   SHIPWRECK_V2_CHEST_POS,
   SHIPWRECK_V2_INTERIOR_CLIP_POLYGON,
-  SHIPWRECK_V2_STERN_LIGHT_POLYGON
+  SHIPWRECK_V2_STERN_LIGHT_POLYGON,
+  canLightReachShipwreckV2Hull
 } from '../levels/shipwreck_v2/geometry.ts';
 import {
   NinjaGardenOverlay,
@@ -225,7 +227,7 @@ interface SchoolFishSpriteProps {
   onClick: (e: MouseEvent, fish: SchoolFishState) => void;
 }
 
-const SchoolFishSprite = memo(function SchoolFishSprite({
+export const SchoolFishSprite = memo(function SchoolFishSprite({
   fish,
   level,
   heroPos,
@@ -273,11 +275,31 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
     if (typeof requestAnimationFrame !== 'function') return;
     let rafId = 0;
     let cancelled = false;
-    let lastFacingRight: boolean | null = initFacingRight;
-    let lastGlowOpacity = initGlowOpacity;
-    let lastCanGrab: boolean | null = initGrabbable;
+    // Unknown on purpose: this effect can restart mid-swim, when the DOM no longer shows the initial
+    // facing/glow/ring, so the first tick always writes the current state.
+    let lastFacingRight: boolean | null = null;
+    let lastGlowOpacity = Infinity;
+    let lastCanGrab: boolean | null = null;
     let lastTopPct = initTopPct;
     let lastTransform = '';
+
+    const isotropicTransform = (pos: Point2D) =>
+      `translate3d(${(pos.x - initPos.x).toFixed(2)}cqw, calc(-50% + ${(pos.y - initPos.y).toFixed(2)}cqw), 0)`;
+
+    // Preferred path: hand the whole swim to the compositor, so an idle scene needs no main-thread
+    // frames at all. A slow timer then only updates discrete state (facing, glow, grab ring, expiry).
+    const startedAt = Date.now();
+    const swimPath =
+      useIsotropic && typeof spriteRef.current?.animate === 'function'
+        ? sampleSchoolFishPath(fish, startedAt)
+        : null;
+    const swim = swimPath && swimPath.points.length > 1
+      ? spriteRef.current!.animate(
+          swimPath.points.map((pt) => ({ offset: pt.offset, transform: isotropicTransform(pt) })),
+          { duration: swimPath.durationMs, easing: 'linear', fill: 'forwards' }
+        )
+      : null;
+    let swimTimer: ReturnType<typeof setInterval> | undefined;
 
     const tick = () => {
       if (cancelled) return;
@@ -286,13 +308,18 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
         const now = Date.now();
         if (isSchoolFishExpired(fish, now, 0)) {
           el.style.visibility = 'hidden';
+          clearInterval(swimTimer);
           return;
         }
         const pos = getSchoolFishPosition(fish, now);
-        if (useIsotropic) {
-          const dx = pos.x - initPos.x;
-          const dy = pos.y - initPos.y;
-          const nextTransform = `translate3d(${dx.toFixed(2)}cqw, calc(-50% + ${dy.toFixed(2)}cqw), 0)`;
+        if (swim) {
+          // Game logic runs on wall-clock time; resync if the device slept or the timeline drifted.
+          const elapsed = now - startedAt;
+          if (Math.abs(Number(swim.currentTime ?? 0) - elapsed) > 250) {
+            swim.currentTime = elapsed;
+          }
+        } else if (useIsotropic) {
+          const nextTransform = isotropicTransform(pos);
           if (nextTransform !== lastTransform) {
             lastTransform = nextTransform;
             el.style.transform = nextTransform;
@@ -349,16 +376,23 @@ const SchoolFishSprite = memo(function SchoolFishSprite({
           }
         }
       }
-      rafId = requestAnimationFrame(tick);
+      if (!swim) rafId = requestAnimationFrame(tick);
     };
-    rafId = requestAnimationFrame(tick);
+    if (swim) {
+      tick();
+      swimTimer = setInterval(tick, 50);
+    } else {
+      rafId = requestAnimationFrame(tick);
+    }
     return () => {
       cancelled = true;
+      clearInterval(swimTimer);
+      swim?.cancel();
       if (typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
     };
-  }, [fish, level, showFishGrabHint, toCssX, toCssY, useIsotropic, initPos, initTopPct, initFacingRight, initGlowOpacity, initGrabbable]);
+  }, [fish, level, showFishGrabHint, toCssX, toCssY, useIsotropic, initPos, initTopPct, initGrabbable]);
 
   return (
     <div
@@ -618,7 +652,7 @@ export function WorldViewport({
   const chestConfig = getCampChestConfig(level);
   const chestTheme = CHEST_THEME_STYLES[chestConfig.theme];
   const chestTitle = resolveCampChestTitle(chestConfig, dict);
-  const effectiveCaveLighting = (!debugMode && level.id === 'shipwreck')
+  const effectiveCaveLighting = useMemo(() => (!debugMode && level.id === 'shipwreck')
     ? {
         ...lightingSettings,
         radius: 44,
@@ -642,7 +676,22 @@ export function WorldViewport({
           ambientOpacity: lanternfishLightCount > 0 ? 0.14 : 0,
           flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
         }
-      : lightingSettings;
+      : lightingSettings, [debugMode, level.id, lightingSettings, lanternfishLightCount]);
+
+  // A lanternfish roaming outside the hull moves its light several times a second, but that light is
+  // only drawn inside the hull. Dropping lights that cannot reach it (and keeping the array identity
+  // when nothing visible changed) avoids re-rasterizing the map-sized darkness mask for no effect.
+  const shownExtraLightsRef = useRef<readonly ExtraLightPolygon[]>([]);
+  const shownExtraLightPolygons = useMemo(() => {
+    if (level.id !== 'shipwreck_v2' || debugMode) return extraLightPolygons;
+    const next = extraLightPolygons.filter((light) =>
+      canLightReachShipwreckV2Hull(light, (effectiveCaveLighting.blur ?? 0) * 3)
+    );
+    const prev = shownExtraLightsRef.current;
+    if (prev.length === next.length && prev.every((light, i) => light === next[i])) return prev;
+    shownExtraLightsRef.current = next;
+    return next;
+  }, [level.id, debugMode, extraLightPolygons, effectiveCaveLighting.blur]);
 
   const hullDarknessPolygon = useMemo(() => (
     level.id === 'shipwreck_v2' && !debugMode
@@ -802,7 +851,7 @@ export function WorldViewport({
         <CaveVisibility
           heroPos={displayPlayerPos}
           polygon={polyPoints}
-          extraLightPolygons={extraLightPolygons}
+          extraLightPolygons={shownExtraLightPolygons}
           exploredPolygons={exploredPolygons}
           darknessMode={caveDarknessMode}
           gameTime={gameTime}
