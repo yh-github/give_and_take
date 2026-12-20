@@ -17,7 +17,7 @@ Sweet Alien World has a distinct cast of 5 aliens, a candy/treat item pool (`che
 | **B. Mini-Arc (2–3 Levels)** | e.g., **1.** *Candy Meadow* (Common Alien telepathy + 3-scoop cones) → **2.** *Scoop Shuffle / Berry Lakes* (Bucket shuffle + Splitter + lakes) → **3.** *Spirit Spire* (5-scoop logic tower for Spirits Alien). | Each mechanic gets breathing room and its own teaching beat; natural difficulty curve; aligns well with the campaign format. | More background art and level wiring work up front. |
 | **C. Single Level + Escalating Modes** | One handcrafted layout with `easy / normal / hard` presets that toggle mechanics (e.g., Easy = basic cones, Normal = + bucket shuffle, Hard = + 5-scoop tower & strict telepathy). | High replayability without building multiple maps. | Hardest to communicate clearly in a single layout. |
 
-*Lean:* **Option B (or A with clear spatial zones)** — introducing the **3-scoop cone** before the **5-scoop tower**, and giving the **bucket shuffle** its own clean moment, will make every mechanic feel intentional instead of noisy.
+*Decision:* **Mini-levels first!** We will build and playtest focused mini-levels (one core mechanic per mini-level) and decide later how to combine or connect them into a full arc.
 
 ---
 
@@ -129,7 +129,7 @@ Ice Cream Girl is the star mechanic carrier. She is **high-energy, twitchy, fast
      - *On approach / timer:* Splits automatically as a living world event.
      - *When bumped / given a specific item:* e.g., feed it candy → it grows and divides.
   2. **Do the new ones split themselves?**
-     - Cap depth (e.g., `Large → 2× Medium → 2× Small` = max 4 mini-splitters) so the screen never floods.
+     - *Current favorite idea (deferred):* **Recursive shrinking split** — the newest (and smallest) clone is the one that splits again into an even smaller one, **until you have to zoom in to see them and what they want!** (Fun payoff for the game's zoom support; still needs a sensible max depth / visual floor so it stays readable and fun.)
   3. **How does splitting interact with the trading game?**
      - *Idea A — Multi-target trade:* Splitting breaks one big request into 2 smaller, easier sub-requests (or turns 1 reward into 2 separate mini-trades).
      - *Idea B — Scout / Fetcher:* Mini-splitters wander off to fetch a distant scoop/item and bring it back (matches the original lore note!).
@@ -150,7 +150,7 @@ Ice Cream Girl is the star mechanic carrier. She is **high-energy, twitchy, fast
   | **3. Same-Screen / Zone Coverage** | Being on the same screen or in the same zone as a Common Alien translates everyone there. | Simpler to read than an exact circle; good for multi-screen levels where each zone has its own Common Alien. |
   | **4. Permanent Brain Zap** | Approach or trade with the Common Alien once → fun antenna-zap animation → translation is solved once and for all (for the level, or even the whole planet arc). | Best for keeping cognitive load low once the player reaches the harder cone/tower puzzles. Avoids tedium of re-unlocking. |
 
-- *Interesting hybrid:* A **Permanent Brain Zap** works great for an intro level (instant "aha!" moment), while a **Radius Aura** could return as a twist in a harder zone or mini-game where you have to keep near a roaming Common Alien (or lure/move near it) to read constraints.
+- *Current preference (deferred):* **Radius Aura** — try this first when we build the translation mechanic! (A static or roaming Common Alien emitting a telepathic ring that makes nearby aliens' requests readable.)
 
 ---
 
