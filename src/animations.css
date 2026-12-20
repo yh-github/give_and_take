@@ -110,7 +110,8 @@
   0% { opacity: 0; }
   100% { opacity: 1; }
 }
-.animate-map-appear { animation: mapAppear 0.5s ease-out forwards; }
+/* No `forwards` fill: it would pin a map-sized opacity layer (an extra full-screen GPU pass) forever. */
+.animate-map-appear { animation: mapAppear 0.5s ease-out; }
 
 /* === River / Water & Raft Build === */
 @keyframes riverFlow {
@@ -700,23 +701,24 @@
   animation: ceilingDrip 3.2s ease-in infinite;
 }
 
+/* Runs on a map-sized box, so % offsets are map units; `transform-origin` is the fish, so it turns in place. */
 @keyframes ambientFishSwim {
   0% {
-    transform: translate3d(-12%, 0px, 0) scaleX(1);
+    transform: translate3d(-12%, 0%, 0) scaleX(1);
     opacity: 0;
   }
   12% { opacity: 0.55; }
   45% {
-    transform: translate3d(24%, -2px, 0) scaleX(1);
+    transform: translate3d(24%, -2%, 0) scaleX(1);
     opacity: 0.55;
   }
   50% {
-    transform: translate3d(24%, -2px, 0) scaleX(-1);
+    transform: translate3d(24%, -2%, 0) scaleX(-1);
     opacity: 0.55;
   }
   88% { opacity: 0.55; }
   100% {
-    transform: translate3d(-12%, 1px, 0) scaleX(-1);
+    transform: translate3d(-12%, 1%, 0) scaleX(-1);
     opacity: 0;
   }
 }
@@ -726,8 +728,9 @@
 
 @keyframes waterlineSlosh {
   0%, 100% { transform: translateX(0px); }
-  50% { transform: translateX(-3px); }
+  50% { transform: translateX(var(--slosh-x, -3%)); }
 }
+/* Apply to a CSS box (not an SVG child) so it runs on the compositor; `--slosh-x` is 3 world units. */
 .animate-waterline-slosh {
   animation: waterlineSlosh 4.5s ease-in-out infinite;
 }

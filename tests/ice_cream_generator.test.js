@@ -3,7 +3,7 @@ import {
   generateIceCreamPuzzle,
   verifyIceCreamPuzzle
 } from '../src/levels/sweet_alien_planet/iceCreamGenerator.ts';
-import { hasValidSolution } from '../src/levels/sweet_alien_planet/iceCreamLogic.ts';
+import { hasValidSolution, spendStock } from '../src/levels/sweet_alien_planet/iceCreamLogic.ts';
 
 const DIFFICULTIES = ['easy', 'normal', 'hard', 'expert'];
 
@@ -49,5 +49,43 @@ describe('iceCreamGenerator — deterministic stress test', () => {
     const expert = generateIceCreamPuzzle('expert', 'tight-check-2');
     expect(hard.diagnostics.tightFlavorCount).toBeGreaterThan(0);
     expect(expert.diagnostics.tightFlavorCount).toBeGreaterThan(0);
+  });
+
+  it('never generates a no-brainer forbid_flavor rule for a locked or zero-stock flavor', () => {
+    for (const diff of DIFFICULTIES) {
+      for (let i = 0; i < 10; i++) {
+        const seed = `no-brainer-${diff}-${i}`;
+        const puzzle = generateIceCreamPuzzle(diff, seed);
+        let stock = {
+          flavors: { ...puzzle.initialStock.flavors },
+          toppings: { ...(puzzle.initialStock.toppings ?? {}) }
+        };
+        const locked = new Set(puzzle.initialLockedFlavors);
+
+        for (const cid of puzzle.solutionOrder) {
+          const c = puzzle.customers.find((x) => x.id === cid);
+          for (const rule of c.constraints) {
+            if (rule.type === 'forbid_flavor') {
+              expect(locked.has(rule.flavor), `${seed} ${cid} locked ${rule.flavor}`).toBe(false);
+              expect(
+                stock.flavors[rule.flavor] ?? 0,
+                `${seed} ${cid} zero stock ${rule.flavor}`
+              ).toBeGreaterThan(0);
+            }
+          }
+          stock = spendStock(stock, c.sampleSolution);
+          const nextFlavors = { ...stock.flavors };
+          const nextToppings = { ...(stock.toppings ?? {}) };
+          for (const f of c.unlockFlavors) locked.delete(f);
+          for (const [f, cnt] of Object.entries(c.grantFlavors)) {
+            nextFlavors[f] = (nextFlavors[f] ?? 0) + (cnt ?? 0);
+          }
+          for (const [t, cnt] of Object.entries(c.grantToppings)) {
+            nextToppings[t] = (nextToppings[t] ?? 0) + (cnt ?? 0);
+          }
+          stock = { flavors: nextFlavors, toppings: nextToppings };
+        }
+      }
+    }
   });
 });

@@ -28,6 +28,7 @@ const LEVEL_ICONS: Record<string, string> = {
 };
 
 const CLASSIC_LEVEL_ID = 'classic_river';
+const ICE_CREAM_SHOP_ID = 'ice_cream_shop';
 export const CLASSIC_EDITION_URL = './classic/index.html';
 
 export interface SingleLevelMenuProps {
@@ -38,6 +39,7 @@ export interface SingleLevelMenuProps {
   initialSettings: ActiveGameSettings;
   onStartLevel: (settings: ActiveGameSettings) => void;
   onLaunchClassic?: () => void;
+  onLaunchIceCreamShop?: () => void;
   onBackToMainMenu: () => void;
 }
 
@@ -49,6 +51,7 @@ export function SingleLevelMenu({
   initialSettings,
   onStartLevel,
   onLaunchClassic,
+  onLaunchIceCreamShop,
   onBackToMainMenu
 }: SingleLevelMenuProps) {
   const [settings, setSettings] = useState<ActiveGameSettings>(() =>
@@ -180,6 +183,20 @@ export function SingleLevelMenu({
                   {dict.classicLevelName || dict.classicEdition}
                 </span>
               </button>
+              {onLaunchIceCreamShop && (
+                <button
+                  key={ICE_CREAM_SHOP_ID}
+                  type="button"
+                  data-testid={`single-level-card-${ICE_CREAM_SHOP_ID}`}
+                  onClick={onLaunchIceCreamShop}
+                  className="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer bg-pink-950/55 border-pink-500/60 text-pink-100 hover:border-pink-400 hover:bg-pink-900/70"
+                >
+                  <span className="text-2xl leading-none">🍦</span>
+                  <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
+                    {lang === 'he' ? 'חנות הגלידה' : 'Ice Cream Shop'}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 

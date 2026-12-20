@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { SweetAlienSprite } from './components.tsx';
+import { ScoopSvg, ToppingSvg } from './iceCreamArt.tsx';
 import { IceCreamCounter } from './IceCreamCounter.tsx';
 import {
   generateIceCreamPuzzle,
@@ -332,9 +333,53 @@ export function IceCreamPlaytestSandbox({
 
               <div className="text-xs font-black text-purple-950">{customer.name}</div>
               {!served && (
-                <div className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded-full px-2 py-0.5 max-w-[180px] truncate">
-                  {customer.isFinale ? '👑 Victory!' : `🎁 ${customer.rewardLabel}`}
-                </div>
+                customer.isFinale ? (
+                  <div
+                    className="inline-flex items-center gap-1 text-[10px] font-black text-amber-900 bg-amber-100 border border-amber-400 rounded-full px-2 py-0.5"
+                    title="Victory!"
+                  >
+                    <span>👑</span>
+                  </div>
+                ) : (
+                  <div
+                    data-testid={`reward-icons-${customer.id}`}
+                    title={customer.rewardLabel}
+                    aria-label={customer.rewardLabel}
+                    className="inline-flex flex-wrap items-center justify-center gap-1 bg-amber-50 border border-amber-300 rounded-full px-2 py-0.5"
+                  >
+                    {customer.unlockFlavors.map((f) => (
+                      <span
+                        key={`unlock-${f}`}
+                        className="inline-flex items-center gap-0.5 text-[10px] font-black text-purple-900"
+                      >
+                        <span>🔓</span>
+                        <ScoopSvg flavor={f} size={18} />
+                      </span>
+                    ))}
+                    {Object.entries(customer.grantFlavors).map(([f, cnt]) =>
+                      (cnt ?? 0) > 0 ? (
+                        <span
+                          key={`gf-${f}`}
+                          className="inline-flex items-center text-[10px] font-black text-amber-900"
+                        >
+                          <ScoopSvg flavor={f as FlavorId} size={18} />
+                          <span>+{cnt}</span>
+                        </span>
+                      ) : null
+                    )}
+                    {Object.entries(customer.grantToppings).map(([t, cnt]) =>
+                      (cnt ?? 0) > 0 ? (
+                        <span
+                          key={`gt-${t}`}
+                          className="inline-flex items-center text-[10px] font-black text-amber-900"
+                        >
+                          <ToppingSvg topping={t as ToppingId} size={16} />
+                          <span>+{cnt}</span>
+                        </span>
+                      ) : null
+                    )}
+                  </div>
+                )
               )}
             </button>
           );

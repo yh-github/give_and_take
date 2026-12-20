@@ -85,6 +85,7 @@ const MainApp = ({
     () => Boolean(!shouldStartAtMenu && initialAutoSave.state)
   );
   const [screen, setScreen] = useState<AppScreen>(() => (shouldStartAtMenu ? 'title' : 'playing'));
+  const [showIceCreamShop, setShowIceCreamShop] = useState<boolean>(false);
   const [gameMode, setGameMode] = useState<GameMode>(() =>
     initialAutoSave.state?.gameMode === 'campaign' ? 'campaign' : 'single'
   );
@@ -411,6 +412,10 @@ const MainApp = ({
           onResetProgress={handleResetCampaign}
           onBackToMainMenu={handleReturnToMainMenu}
         />
+      ) : showIceCreamShop ? (
+        <IceCreamPlaytestSandbox
+          onBack={() => setShowIceCreamShop(false)}
+        />
       ) : screen === 'single_setup' ? (
         <SingleLevelMenu
           dict={dict}
@@ -419,6 +424,7 @@ const MainApp = ({
           levelDictionary={LEVEL_DICTIONARY}
           initialSettings={activeSettings}
           onStartLevel={applyAndGenerate}
+          onLaunchIceCreamShop={() => setShowIceCreamShop(true)}
           onBackToMainMenu={handleReturnToMainMenu}
         />
       ) : (

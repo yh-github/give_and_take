@@ -6,6 +6,7 @@ import {
   AIR_POCKET_RIGHT_X,
   AIR_POCKET_Y
 } from '../shipwreck/geometry.ts';
+import type { CSSCustomProperties } from '../../types/index.ts';
 
 const AIR_POCKET_SUBPATH = `${AIR_POCKET_POLYGON.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')} Z`;
 const WATER_OUTSIDE_AIR_POCKET_PATH = `M 0 0 H 100 V 100 H 0 Z ${AIR_POCKET_SUBPATH}`;
@@ -61,7 +62,7 @@ export const SeaWitchSVG = ({
       <svg
         viewBox="0 0 120 120"
         aria-hidden="true"
-        className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${sizeClass} pointer-events-none -z-10 overflow-visible`}
+        className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 ${sizeClass} pointer-events-none -z-10 overflow-visible animate-witch-aura`}
       >
         <defs>
           <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
@@ -71,14 +72,7 @@ export const SeaWitchSVG = ({
           </radialGradient>
         </defs>
 
-        <circle
-          cx="60"
-          cy="60"
-          r="56"
-          fill={`url(#${glowId})`}
-          className="animate-witch-aura"
-          style={{ transformOrigin: '60px 60px' }}
-        />
+        <circle cx="60" cy="60" r="56" fill={`url(#${glowId})`} />
       </svg>
 
       {/* Ambient magical star sparkles drifting around the witch */}
@@ -154,6 +148,16 @@ export interface InteractiveKelpSVGProps {
   isRustling?: boolean;
 }
 
+/**
+ * Kelp fronds sway as their own stacked `<svg>` box (instead of a `<g>`) so the animation runs on the
+ * compositor. The pivot is the fronds' bottom-center (39, 88) in the 80x96 viewBox, expressed in % of
+ * each variant's box after `xMidYMid meet` fitting (56x64 harvest, 64x80 habitat).
+ */
+const KELP_SWAY_ORIGIN = {
+  harvest: `${((56 - 80 * (64 / 96)) / 2 + 39 * (64 / 96)) / 56 * 100}% ${(88 / 96) * 100}%`,
+  habitat: `${(39 / 80) * 100}% ${((80 - 96 * (64 / 80)) / 2 + 88 * (64 / 80)) / 80 * 100}%`
+} as const;
+
 export const InteractiveKelpSVG = ({
   variant = 'habitat',
   fishId = 'fish',
@@ -168,10 +172,10 @@ export const InteractiveKelpSVG = ({
         isRustling ? 'animate-kelp-rustle' : ''
       }`}
     >
-      <svg
-        viewBox="0 0 80 96"
-        className={`${isHarvest ? 'w-14 h-16' : 'w-16 h-20'} overflow-visible drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]`}
+      <div
+        className={`relative ${isHarvest ? 'w-14 h-16' : 'w-16 h-20'} drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]`}
       >
+      <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible">
         <defs>
           <radialGradient id={isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'} cx="50%" cy="65%" r="48%">
             <stop offset="0%" stopColor={isHarvest ? '#4ade80' : '#2dd4bf'} stopOpacity="0.55" />
@@ -180,8 +184,13 @@ export const InteractiveKelpSVG = ({
         </defs>
 
         <circle cx="40" cy="60" r="34" fill={`url(#${isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'})`} />
+      </svg>
 
-        <g className="animate-kelp-sway">
+      <svg
+        viewBox="0 0 80 96"
+        className="absolute inset-0 w-full h-full overflow-visible animate-kelp-sway"
+        style={{ transformOrigin: KELP_SWAY_ORIGIN[variant] }}
+      >
           <path
             d="M 32 88 Q 20 64 28 42 Q 36 22 24 8 Q 34 20 38 40 Q 32 62 36 88 Z"
             fill={isHarvest ? '#22c55e' : '#10b981'}
@@ -199,10 +208,12 @@ export const InteractiveKelpSVG = ({
             fill="#34d399"
             opacity="0.85"
           />
-        </g>
+      </svg>
 
+      <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible">
         <ellipse cx="40" cy="88" rx="18" ry="5" fill="#1e293b" stroke="#0f172a" strokeWidth="1.2" />
       </svg>
+      </div>
 
       {variant === 'habitat' ? (
         <div className=" -mt-6 bg-sky-950/85 border border-emerald-400/70 rounded-full px-1.5 py-0.5 text-sm shadow-md flex items-center gap-0.5">
@@ -397,6 +408,44 @@ export const InkCloudSVG = () => (
   </svg>
 );
 
+const SW_WATERLINE_PATH = `M ${AIR_POCKET_LEFT_X} ${AIR_POCKET_Y} Q 68.5 ${AIR_POCKET_Y - 1.0} 72 ${AIR_POCKET_Y} T 79 ${AIR_POCKET_Y} T 86 ${AIR_POCKET_Y} T ${AIR_POCKET_RIGHT_X} ${AIR_POCKET_Y}`;
+
+const SW_AMBIENT_FISH = [
+  { x: 37, y: 63, dur: '13s', delay: '0s', scale: 1 },
+  { x: 58, y: 49, dur: '16s', delay: '-4s', scale: 0.9 },
+  { x: 74, y: 48, dur: '14s', delay: '-7s', scale: 0.95 },
+  { x: 24, y: 85, dur: '17s', delay: '-2s', scale: 1.1 },
+  { x: 64, y: 74, dur: '15s', delay: '-9s', scale: 0.85 }
+] as const;
+
+/** A small `<svg>` covering just the `[x, y, w, h]` slice (in map %) of the Ship Wreck map. */
+const SwMapSlice = ({
+  x,
+  y,
+  w,
+  h,
+  className = '',
+  style,
+  children
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  className?: string;
+  style?: CSSCustomProperties;
+  children: ReactNode;
+}) => (
+  <svg
+    className={`absolute overflow-visible ${className}`}
+    viewBox={`${x} ${y} ${w} ${h}`}
+    preserveAspectRatio="none"
+    style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, ...style }}
+  >
+    {children}
+  </svg>
+);
+
 export interface SeaWaterOverlayProps {
   variant: 'underwater' | 'shipwreck';
   isTransformed?: boolean;
@@ -527,25 +576,6 @@ export const SeaWaterOverlay = memo(({
           <polygon points="15,0 32,0 56,95 28,95" fill="url(#swCausticBand)" />
           <polygon points="52,0 64,0 82,90 60,90" fill="url(#swCausticBand)" />
 
-          {[
-            { x: 37, y: 63, dur: '13s', delay: '0s', scale: 1 },
-            { x: 58, y: 49, dur: '16s', delay: '-4s', scale: 0.9 },
-            { x: 74, y: 48, dur: '14s', delay: '-7s', scale: 0.95 },
-            { x: 24, y: 85, dur: '17s', delay: '-2s', scale: 1.1 },
-            { x: 64, y: 74, dur: '15s', delay: '-9s', scale: 0.85 }
-          ].map((f, idx) => (
-            <g
-              key={`amb-fish-${idx}`}
-              className="animate-ambient-fish"
-              style={{ animationDuration: f.dur, animationDelay: f.delay }}
-            >
-              <path
-                d={`M ${f.x} ${f.y} q ${1.3 * f.scale} ${-0.7 * f.scale} ${2.4 * f.scale} 0 q ${-1.1 * f.scale} ${0.7 * f.scale} ${-2.4 * f.scale} 0 l ${-0.8 * f.scale} ${-0.55 * f.scale} l 0 ${1.1 * f.scale} z`}
-                fill="#67e8f9"
-                opacity="0.45"
-              />
-            </g>
-          ))}
         </g>
 
         {/* Living Multi-Wave Meniscus Across the Air Pocket Waterline */}
@@ -558,24 +588,28 @@ export const SeaWaterOverlay = memo(({
             fill="#06b6d4"
             opacity="0.34"
           />
-          <g className="animate-waterline-slosh">
-            <path
-              d={`M ${AIR_POCKET_LEFT_X} ${AIR_POCKET_Y} Q 68.5 ${AIR_POCKET_Y - 1.0} 72 ${AIR_POCKET_Y} T 79 ${AIR_POCKET_Y} T 86 ${AIR_POCKET_Y} T ${AIR_POCKET_RIGHT_X} ${AIR_POCKET_Y}`}
-              fill="none"
-              stroke={isTransformed ? '#38bdf8' : '#7dd3fc'}
-              strokeWidth="1.25"
-              strokeLinecap="round"
-            />
-            <path
-              d={`M ${AIR_POCKET_LEFT_X} ${AIR_POCKET_Y} Q 68.5 ${AIR_POCKET_Y - 1.0} 72 ${AIR_POCKET_Y} T 79 ${AIR_POCKET_Y} T 86 ${AIR_POCKET_Y} T ${AIR_POCKET_RIGHT_X} ${AIR_POCKET_Y}`}
-              fill="none"
-              stroke={isTransformed ? '#e0f2fe' : '#fef08a'}
-              strokeWidth="0.55"
-              strokeLinecap="round"
-            />
-          </g>
         </g>
+      </svg>
 
+      {/* Animated waterline & ambient fish live in their own small boxes: animating them inside the
+          map-sized SVG above would repaint all of it every frame. */}
+      <SwMapSlice x={62} y={AIR_POCKET_Y - 4} w={36} h={8} className="animate-waterline-slosh" style={{ '--slosh-x': `${(-3 / 36) * 100}%` } as CSSCustomProperties}>
+        <path
+          d={SW_WATERLINE_PATH}
+          fill="none"
+          stroke={isTransformed ? '#38bdf8' : '#7dd3fc'}
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <path
+          d={SW_WATERLINE_PATH}
+          fill="none"
+          stroke={isTransformed ? '#e0f2fe' : '#fef08a'}
+          strokeWidth="0.55"
+          strokeLinecap="round"
+        />
+      </SwMapSlice>
+      <SwMapSlice x={70} y={AIR_POCKET_Y - 1} w={21} h={2}>
         {[73, 81, 88].map((rx, idx) => (
           <ellipse
             key={`drip-ring-${idx}`}
@@ -589,7 +623,27 @@ export const SeaWaterOverlay = memo(({
             opacity="0.55"
           />
         ))}
-      </svg>
+      </SwMapSlice>
+      {SW_AMBIENT_FISH.map((f, idx) => (
+        <div
+          key={`amb-fish-${idx}`}
+          data-testid="shipwreck-ambient-fish"
+          className="absolute inset-0 animate-ambient-fish"
+          style={{
+            animationDuration: f.dur,
+            animationDelay: f.delay,
+            transformOrigin: `${f.x + 0.8 * f.scale}% ${f.y}%`
+          }}
+        >
+          <SwMapSlice x={f.x - 2} y={f.y - 2} w={6} h={4}>
+            <path
+              d={`M ${f.x} ${f.y} q ${1.3 * f.scale} ${-0.7 * f.scale} ${2.4 * f.scale} 0 q ${-1.1 * f.scale} ${0.7 * f.scale} ${-2.4 * f.scale} 0 l ${-0.8 * f.scale} ${-0.55 * f.scale} l 0 ${1.1 * f.scale} z`}
+              fill="#67e8f9"
+              opacity="0.45"
+            />
+          </SwMapSlice>
+        </div>
+      ))}
 
       {/* True-Circle Rising Bubbles Clipped Strictly Below the Waterline */}
       <div

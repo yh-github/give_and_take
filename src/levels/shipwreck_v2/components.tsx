@@ -1,6 +1,7 @@
-import React, { memo } from 'react';
+import React, { memo, type ReactNode } from 'react';
 import { SeaWitchSVG } from '../sea_shared/components.tsx';
 import { ShipwreckCampIcon } from '../shipwreck/components.tsx';
+import type { CSSCustomProperties } from '../../types/index.ts';
 import {
   AIR_POCKET_LEFT_WORLD,
   AIR_POCKET_POLYGON_V2,
@@ -78,6 +79,124 @@ const STRONGROOM_CORNER_WATER_POINTS = [
 ]
   .map((p) => `${p.x},${p.y}`)
   .join(' ');
+
+interface SailPanelProps {
+  /** Geometry bounds `[x, y, width, height]` of the panel paths in ship-local units (the CSS pivot box). */
+  bounds: readonly [number, number, number, number];
+  billowClass: string;
+  children: ReactNode;
+}
+
+const SailPanel = ({ bounds: [x, y, w, h], billowClass, children }: SailPanelProps) => (
+  <svg
+    className={`absolute overflow-visible ${billowClass}`}
+    viewBox={`${x} ${y} ${w} ${h}`}
+    preserveAspectRatio="none"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+    style={{
+      left: `${((x + SW2_PNG_WIDTH / 2) / SW2_PNG_WIDTH) * 100}%`,
+      top: `${((y + SW2_PNG_HEIGHT / 2) / SW2_PNG_HEIGHT) * 100}%`,
+      width: `${(w / SW2_PNG_WIDTH) * 100}%`,
+      height: `${(h / SW2_PNG_HEIGHT) * 100}%`
+    }}
+  >
+    {children}
+  </svg>
+);
+
+/**
+ * Tattered sails billowing in the underwater current, in the same tilted frame as the hull PNG.
+ *
+ * Each panel is its own small `<svg>` box rather than a `<g>` in the world-sized backdrop SVG:
+ * browsers can only run transform animations on the compositor for CSS boxes, so animating SVG
+ * children re-laid-out and repainted the entire ship backdrop on every frame (even off-screen).
+ */
+const TatteredSails = () => (
+  <div
+    data-testid="sw2-animated-sails"
+    className="absolute"
+    style={{
+      left: `${((SW2_CENTER.x - SW2_PNG_WIDTH / 2) / SW2_WORLD_WIDTH) * 100}%`,
+      top: `${((SW2_CENTER.y - SW2_PNG_HEIGHT / 2) / SW2_WORLD_HEIGHT) * 100}%`,
+      width: `${(SW2_PNG_WIDTH / SW2_WORLD_WIDTH) * 100}%`,
+      height: `${(SW2_PNG_HEIGHT / SW2_WORLD_HEIGHT) * 100}%`,
+      transform: `rotate(${SW2_TILT_DEG}deg)`
+    }}
+  >
+    <svg className="absolute w-0 h-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="sw2SailGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#7b939d" />
+          <stop offset="55%" stopColor="#566c76" />
+          <stop offset="100%" stopColor="#354650" />
+        </linearGradient>
+        <linearGradient id="sw2SailShade" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#657c86" />
+          <stop offset="100%" stopColor="#2e3d47" />
+        </linearGradient>
+      </defs>
+    </svg>
+
+    {/* Main Mast Yardarm: Left Panel */}
+    <SailPanel bounds={[-73.2725, -114, 30.2725, 52]} billowClass="animate-sail-billow-a">
+      <path
+        d="M -73 -114 L -43 -101 C -44 -88 -45 -74 -48 -64 L -54 -75 L -60 -62 L -65 -76 L -71 -68 C -72 -84 -74 -99 -73 -114 Z"
+        fill="url(#sw2SailGrad)"
+        stroke="#0f172a"
+        strokeWidth="1.3"
+        opacity="0.93"
+      />
+      <path d="M -64 -109 Q -61 -90 -62 -76" fill="none" stroke="#1e293b" strokeWidth="0.7" opacity="0.6" />
+      <path d="M -53 -105 Q -51 -86 -53 -74" fill="none" stroke="#94a3b8" strokeWidth="0.65" opacity="0.45" />
+    </SailPanel>
+
+    {/* Main Mast Yardarm: Right Panel */}
+    <SailPanel bounds={[-37, -99, 31, 50]} billowClass="animate-sail-billow-b">
+      <path
+        d="M -37 -99 L -6 -86 C -7 -74 -8 -61 -12 -52 L -18 -64 L -24 -54 L -29 -67 L -35 -60 C -36 -74 -37 -86 -37 -99 Z"
+        fill="url(#sw2SailShade)"
+        stroke="#0f172a"
+        strokeWidth="1.25"
+        opacity="0.9"
+      />
+      <path d="M -27 -94 Q -24 -79 -26 -66" fill="none" stroke="#1e293b" strokeWidth="0.65" opacity="0.55" />
+      {/* Torn tattered strip trailing from outer yardarm tip */}
+      <path
+        d="M -11 -88 C -7 -76 -5 -63 -9 -49 L -13 -61 Z"
+        fill="#475569"
+        stroke="#0f172a"
+        strokeWidth="0.9"
+        opacity="0.85"
+      />
+    </SailPanel>
+
+    {/* Fore Mast Yardarm: Left Panel */}
+    <SailPanel bounds={[22.5858, -104, 29.4142, 48]} billowClass="animate-sail-billow-b">
+      <path
+        d="M 23 -104 L 52 -92 C 51 -79 50 -67 47 -57 L 41 -68 L 35 -56 L 30 -70 L 24 -62 C 23 -76 22 -90 23 -104 Z"
+        fill="url(#sw2SailGrad)"
+        stroke="#0f172a"
+        strokeWidth="1.3"
+        opacity="0.93"
+      />
+      <path d="M 33 -99 Q 36 -82 34 -68" fill="none" stroke="#1e293b" strokeWidth="0.7" opacity="0.6" />
+      <path d="M 43 -95 Q 45 -79 42 -66" fill="none" stroke="#94a3b8" strokeWidth="0.65" opacity="0.45" />
+    </SailPanel>
+
+    {/* Fore Mast Yardarm: Right Panel */}
+    <SailPanel bounds={[58, -90, 31, 40]} billowClass="animate-sail-billow-a">
+      <path
+        d="M 58 -90 L 89 -79 C 88 -68 87 -58 83 -50 L 78 -60 L 72 -52 L 67 -63 L 61 -56 C 59 -68 58 -79 58 -90 Z"
+        fill="url(#sw2SailShade)"
+        stroke="#0f172a"
+        strokeWidth="1.25"
+        opacity="0.9"
+      />
+      <path d="M 69 -86 Q 71 -72 68 -61" fill="none" stroke="#1e293b" strokeWidth="0.65" opacity="0.55" />
+    </SailPanel>
+  </div>
+);
 
 export interface ShipwreckV2BackgroundProps {
   geometry?: ShipwreckV2Geometry | null;
@@ -160,17 +279,6 @@ export const ShipwreckV2Background = memo(({
             <stop offset="0%" stopColor="#5c5240" />
             <stop offset="55%" stopColor="#3b3428" />
             <stop offset="100%" stopColor="#1e222e" />
-          </linearGradient>
-
-          <linearGradient id="sw2SailGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#7b939d" />
-            <stop offset="55%" stopColor="#566c76" />
-            <stop offset="100%" stopColor="#354650" />
-          </linearGradient>
-
-          <linearGradient id="sw2SailShade" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#657c86" />
-            <stop offset="100%" stopColor="#2e3d47" />
           </linearGradient>
 
           <clipPath id="sw2HullClip">
@@ -265,7 +373,7 @@ export const ShipwreckV2Background = memo(({
           <path d="M 192 424 Q 188 412 191 402 Q 194 412 195 424 Z" fill="#0d4a4c" />
         </g>
 
-        {/* 4. Rotated Galleon Outer Hull PNG & Animated Sails */}
+        {/* 4. Rotated Galleon Outer Hull PNG (its animated sails are separate layers, see `TatteredSails`) */}
         <g transform={`translate(${SW2_CENTER.x} ${SW2_CENTER.y}) rotate(${SW2_TILT_DEG})`}>
           <image
             href="./sprites/shipwreck_v2_hull.png"
@@ -276,67 +384,6 @@ export const ShipwreckV2Background = memo(({
             preserveAspectRatio="none"
             style={{ imageRendering: 'auto' }}
           />
-
-          {/* 4b. Animated Tattered Sails Billowing in the Underwater Current */}
-          <g data-testid="sw2-animated-sails" strokeLinejoin="round" strokeLinecap="round">
-            {/* Main Mast Yardarm: Left Panel */}
-            <g className="animate-sail-billow-a">
-              <path
-                d="M -73 -114 L -43 -101 C -44 -88 -45 -74 -48 -64 L -54 -75 L -60 -62 L -65 -76 L -71 -68 C -72 -84 -74 -99 -73 -114 Z"
-                fill="url(#sw2SailGrad)"
-                stroke="#0f172a"
-                strokeWidth="1.3"
-                opacity="0.93"
-              />
-              <path d="M -64 -109 Q -61 -90 -62 -76" fill="none" stroke="#1e293b" strokeWidth="0.7" opacity="0.6" />
-              <path d="M -53 -105 Q -51 -86 -53 -74" fill="none" stroke="#94a3b8" strokeWidth="0.65" opacity="0.45" />
-            </g>
-
-            {/* Main Mast Yardarm: Right Panel */}
-            <g className="animate-sail-billow-b">
-              <path
-                d="M -37 -99 L -6 -86 C -7 -74 -8 -61 -12 -52 L -18 -64 L -24 -54 L -29 -67 L -35 -60 C -36 -74 -37 -86 -37 -99 Z"
-                fill="url(#sw2SailShade)"
-                stroke="#0f172a"
-                strokeWidth="1.25"
-                opacity="0.9"
-              />
-              <path d="M -27 -94 Q -24 -79 -26 -66" fill="none" stroke="#1e293b" strokeWidth="0.65" opacity="0.55" />
-              {/* Torn tattered strip trailing from outer yardarm tip */}
-              <path
-                d="M -11 -88 C -7 -76 -5 -63 -9 -49 L -13 -61 Z"
-                fill="#475569"
-                stroke="#0f172a"
-                strokeWidth="0.9"
-                opacity="0.85"
-              />
-            </g>
-
-            {/* Fore Mast Yardarm: Left Panel */}
-            <g className="animate-sail-billow-b">
-              <path
-                d="M 23 -104 L 52 -92 C 51 -79 50 -67 47 -57 L 41 -68 L 35 -56 L 30 -70 L 24 -62 C 23 -76 22 -90 23 -104 Z"
-                fill="url(#sw2SailGrad)"
-                stroke="#0f172a"
-                strokeWidth="1.3"
-                opacity="0.93"
-              />
-              <path d="M 33 -99 Q 36 -82 34 -68" fill="none" stroke="#1e293b" strokeWidth="0.7" opacity="0.6" />
-              <path d="M 43 -95 Q 45 -79 42 -66" fill="none" stroke="#94a3b8" strokeWidth="0.65" opacity="0.45" />
-            </g>
-
-            {/* Fore Mast Yardarm: Right Panel */}
-            <g className="animate-sail-billow-a">
-              <path
-                d="M 58 -90 L 89 -79 C 88 -68 87 -58 83 -50 L 78 -60 L 72 -52 L 67 -63 L 61 -56 C 59 -68 58 -79 58 -90 Z"
-                fill="url(#sw2SailShade)"
-                stroke="#0f172a"
-                strokeWidth="1.25"
-                opacity="0.9"
-              />
-              <path d="M 69 -86 Q 71 -72 68 -61" fill="none" stroke="#1e293b" strokeWidth="0.65" opacity="0.55" />
-            </g>
-          </g>
         </g>
 
         {/* 5. Shallow Corner Puddle in the Dry Bow Strongroom (lit naturally by the Marooned Spirit) */}
@@ -625,6 +672,8 @@ export const ShipwreckV2Background = memo(({
         </g>
       </svg>
 
+      <TatteredSails />
+
       {/* Animated Ceiling Water Droplets Inside Dry Bow Air Pocket */}
       {airDripSpots.map((drip, idx) => (
         <div
@@ -683,15 +732,16 @@ export const ShipwreckV2WaterOverlay = memo(({ isTransformed = true }: { isTrans
         />
       </svg>
 
-      {/* Living Air Pocket Waterline Meniscus (isolated in tight SVG bounds to avoid full-world repaints) */}
+      {/* Living Air Pocket Waterline Meniscus (animates the tight SVG box itself so it stays on the compositor) */}
       <svg
-        className="absolute overflow-visible pointer-events-none"
+        className="absolute overflow-visible pointer-events-none animate-waterline-slosh"
         style={{
+          '--slosh-x': `${(-3 / MENISCUS_BOX_W) * 100}%`,
           left: `${(MENISCUS_BOX_X / SW2_WORLD_WIDTH) * 100}%`,
           top: `${(MENISCUS_BOX_Y / SW2_WORLD_HEIGHT) * 100}%`,
           width: `${(MENISCUS_BOX_W / SW2_WORLD_WIDTH) * 100}%`,
           height: `${(MENISCUS_BOX_H / SW2_WORLD_HEIGHT) * 100}%`
-        }}
+        } as CSSCustomProperties}
         viewBox={`${MENISCUS_BOX_X} ${MENISCUS_BOX_Y} ${MENISCUS_BOX_W} ${MENISCUS_BOX_H}`}
         preserveAspectRatio="none"
       >
@@ -702,7 +752,6 @@ export const ShipwreckV2WaterOverlay = memo(({ isTransformed = true }: { isTrans
             stroke={isTransformed ? '#38bdf8' : '#7dd3fc'}
             strokeWidth="2.4"
             strokeLinecap="round"
-            className="animate-waterline-slosh"
           />
           <path
             d={`M ${AIR_POCKET_LEFT_WORLD.x} ${AIR_POCKET_Y_V2} Q ${(AIR_POCKET_LEFT_WORLD.x + AIR_POCKET_RIGHT_WORLD.x) / 2} ${AIR_POCKET_Y_V2 - 2.2} ${AIR_POCKET_RIGHT_WORLD.x} ${AIR_POCKET_Y_V2}`}
@@ -710,7 +759,6 @@ export const ShipwreckV2WaterOverlay = memo(({ isTransformed = true }: { isTrans
             stroke={isTransformed ? '#e0f2fe' : '#fef08a'}
             strokeWidth="1.0"
             strokeLinecap="round"
-            className="animate-waterline-slosh"
           />
         </g>
       </svg>

@@ -219,7 +219,8 @@ function pickConstraintsForCone(
   desiredCount: number,
   difficulty: IceCreamDifficulty,
   rng: () => number,
-  mustIncludeFlavor?: FlavorId | null
+  mustIncludeFlavor?: FlavorId | null,
+  forbiddenEligibleFlavors?: readonly FlavorId[]
 ): ConeConstraint[] {
   const candidates: ConeConstraint[] = [];
   const { scoops, topping } = cone;
@@ -241,8 +242,9 @@ function pickConstraintsForCone(
     }
   }
 
-  // 3. Forbidden flavors (absent from target cone)
-  const absentFlavors = availableFlavors.filter((f) => !presentFlavors.includes(f));
+  // 3. Forbidden flavors (absent from target cone, AND must actually be in-stock/playable so it's never a no-brainer!)
+  const forbidPool = forbiddenEligibleFlavors ?? availableFlavors;
+  const absentFlavors = forbidPool.filter((f) => !presentFlavors.includes(f));
   for (const f of absentFlavors) {
     candidates.push({ type: 'forbid_flavor', flavor: f });
   }
@@ -438,6 +440,12 @@ export function generateIceCreamPuzzle(
     toppings.filter((t) => !lockedToppings.includes(t))
   );
 
+  // On Hard/Expert, bias one unlocked flavor as a contested "trading trap" across multiple customers
+  const contestedFlavor: FlavorId | null =
+    (difficulty === 'hard' || difficulty === 'expert') && unlockedStartFlavors.length > 0
+      ? unlockedStartFlavors[0]
+      : null;
+
   const customers: GeneratedIceCreamCustomer[] = [];
   const totalSlotsCount = preset.coneCustomerCount + 1;
 
@@ -450,7 +458,11 @@ export function generateIceCreamPuzzle(
     // Pick a winning cone using only currently unlocked flavors
     const scoops: FlavorId[] = [];
     for (let s = 0; s < targetSlots; s++) {
-      scoops.push(availList[Math.floor(rng() * availList.length)]);
+      if (contestedFlavor && s === 0 && !isFinale && rng() < 0.75) {
+        scoops.push(contestedFlavor);
+      } else {
+        scoops.push(availList[Math.floor(rng() * availList.length)]);
+      }
     }
 
     // Encourage at least one customer (especially finale) to use a freshly unlocked flavor/topping
@@ -470,17 +482,6 @@ export function generateIceCreamPuzzle(
     }
 
     const sampleSolution: ConeState = { scoops, topping };
-    const desiredRules = isFinale ? preset.finaleRules : preset.rulesPerCustomer;
-    const constraints = pickConstraintsForCone(
-      sampleSolution,
-      targetSlots,
-      availList,
-      desiredRules,
-      difficulty,
-      rng,
-      forcedFlavor
-    );
-
     const template = isFinale
       ? { id: 'spirits_alien', entityId: 'spirits_alien', name: 'Spirits Alien' }
       : pickedConeTemplates[i];
@@ -503,7 +504,7 @@ export function generateIceCreamPuzzle(
       name: template.name,
       targetSlots,
       isFinale,
-      constraints,
+      constraints: [],
       unlockFlavors,
       grantFlavors: {},
       grantToppings,
@@ -568,6 +569,50 @@ export function generateIceCreamPuzzle(
         customers[ownerIdx].grantFlavors[f] = (customers[ownerIdx].grantFlavors[f] ?? 0) + bonus;
       }
     }
+  }
+
+  // Now generate each customer's constraints KNOWING the exact live unlocked stock
+  // at that step — guaranteeing NO "forbid_flavor" rule is ever a zero-stock no-brainer!
+  let simStock: SupplyStock = {
+    flavors: { ...initialFlavors },
+    toppings: { ...initialToppings }
+  };
+  const simUnlocked = new Set<FlavorId>(unlockedStartFlavors);
+
+  for (const c of customers) {
+    const availList = [...simUnlocked];
+    const inStockFlavors = availList.filter((f) => (simStock.flavors[f] ?? 0) > 0);
+    const forcedFlavor =
+      c.isFinale && lockedFlavors.length > 0 && availList.includes(lockedFlavors[0])
+        ? lockedFlavors[0]
+        : null;
+    const desiredRules = c.isFinale ? preset.finaleRules : preset.rulesPerCustomer;
+
+    c.constraints = pickConstraintsForCone(
+      c.sampleSolution,
+      c.targetSlots,
+      availList,
+      desiredRules,
+      difficulty,
+      rng,
+      forcedFlavor,
+      inStockFlavors
+    );
+
+    // Advance simulated stock to the next customer
+    simStock = spendStock(simStock, c.sampleSolution);
+    const nextFlavors: FlavorStock = { ...simStock.flavors };
+    const nextToppings: ToppingStock = { ...(simStock.toppings ?? {}) };
+    for (const f of c.unlockFlavors) simUnlocked.add(f);
+    for (const [f, cnt] of Object.entries(c.grantFlavors)) {
+      const fid = f as FlavorId;
+      nextFlavors[fid] = (nextFlavors[fid] ?? 0) + (cnt ?? 0);
+    }
+    for (const [t, cnt] of Object.entries(c.grantToppings)) {
+      const tid = t as ToppingId;
+      nextToppings[tid] = (nextToppings[tid] ?? 0) + (cnt ?? 0);
+    }
+    simStock = { flavors: nextFlavors, toppings: nextToppings };
   }
 
   // Finalize human-readable reward labels
