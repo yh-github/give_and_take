@@ -6,6 +6,7 @@ import MainMenu from './src/components/MainMenu.tsx';
 import CampaignMap from './src/components/CampaignMap.tsx';
 import SingleLevelMenu from './src/components/SingleLevelMenu.tsx';
 import { RiverPreviewHarness } from './src/levels/home_village/RiverPreviewHarness.tsx';
+import { IceCreamPlaytestSandbox } from './src/levels/sweet_alien_planet/IceCreamPlaytestSandbox.tsx';
 import { SpriteIcon } from './src/components/sprites/SpriteIcon.tsx';
 import { getAutoSaveWithStatus, clearAutoSave } from './src/logic/saveState.ts';
 import { getSavedSettingsForLevel, saveSettingsForLevel } from './src/logic/levelSettings.ts';
@@ -539,14 +540,31 @@ const MainApp = ({
 };
 
 export default function App(props: AppProps) {
-  const isRiverPreview =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location?.search || '').get('preview') === 'river';
+  const previewParam =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location?.search || '').get('preview')
+      : null;
 
-  if (isRiverPreview) {
+  if (previewParam === 'river') {
     return (
       <ErrorBoundary>
         <RiverPreviewHarness />
+      </ErrorBoundary>
+    );
+  }
+
+  if (previewParam === 'ice_cream') {
+    return (
+      <ErrorBoundary>
+        <IceCreamPlaytestSandbox
+          onBack={() => {
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('preview');
+              window.location.href = url.toString();
+            }
+          }}
+        />
       </ErrorBoundary>
     );
   }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, afterEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import {
   ALL_FLAVORS,
   ALL_TOPPINGS
@@ -14,6 +14,7 @@ import {
   IceCreamConstraintBubble,
   IceCreamOrderCard
 } from '../src/levels/sweet_alien_planet/IceCreamOrderCard.tsx';
+import { IceCreamPlaytestSandbox } from '../src/levels/sweet_alien_planet/IceCreamPlaytestSandbox.tsx';
 
 describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
   afterEach(cleanup);
@@ -95,5 +96,58 @@ describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
     expect(screen.getByTestId('order-rule-0').getAttribute('data-status')).toBe('pass');
     expect(screen.getByTestId('order-rule-1').getAttribute('data-status')).toBe('fail');
     expect(screen.getByTestId('order-rule-2').getAttribute('data-status')).toBe('pass');
+  });
+
+  it('plays through the full 3-scoop sandbox order chain (unlocking Blueberry & Cherry) to victory', () => {
+    render(<IceCreamPlaytestSandbox />);
+
+    // Blueberry starts locked; Water Alien is selected first
+    expect(screen.getByTestId('tub-blueberry').disabled).toBe(true);
+    expect(screen.getByTestId('tub-count-blueberry').textContent).toBe('🔒');
+
+    // Serve Water Alien: [vanilla, mint, strawberry]
+    fireEvent.click(screen.getByTestId('tub-vanilla'));
+    fireEvent.click(screen.getByTestId('tub-mint'));
+    fireEvent.click(screen.getByTestId('tub-strawberry'));
+    expect(screen.getByTestId('cone-serve-btn').disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('cone-serve-btn'));
+    expect(screen.getByTestId('topping-count-cherry').textContent).toBe('1');
+
+    // Common Alien auto-selected: [chocolate, chocolate, strawberry]
+    fireEvent.click(screen.getByTestId('tub-chocolate'));
+    fireEvent.click(screen.getByTestId('tub-chocolate'));
+    fireEvent.click(screen.getByTestId('tub-strawberry'));
+    fireEvent.click(screen.getByTestId('cone-serve-btn'));
+    // Blueberry unlocked!
+    expect(screen.getByTestId('tub-blueberry').disabled).toBe(false);
+    expect(screen.getByTestId('tub-count-blueberry').textContent).toBe('2');
+
+    // Splitter Alien auto-selected: [mint, strawberry, blueberry] + cherry
+    fireEvent.click(screen.getByTestId('tub-mint'));
+    fireEvent.click(screen.getByTestId('tub-strawberry'));
+    fireEvent.click(screen.getByTestId('tub-blueberry'));
+    fireEvent.click(screen.getByTestId('topping-btn-cherry'));
+    fireEvent.click(screen.getByTestId('cone-serve-btn'));
+
+    expect(screen.getByTestId('sandbox-victory')).toBeTruthy();
+  });
+
+  it('switches to 5-Scoop Tower mode and verifies Spirits Alien winning tower', () => {
+    render(<IceCreamPlaytestSandbox />);
+
+    fireEvent.click(screen.getByTestId('mode-5tower-btn'));
+    expect(screen.getByTestId('customer-spirits_alien')).toBeTruthy();
+
+    // Build [vanilla, blueberry, chocolate, chocolate, strawberry] + drizzle
+    fireEvent.click(screen.getByTestId('tub-vanilla'));
+    fireEvent.click(screen.getByTestId('tub-blueberry'));
+    fireEvent.click(screen.getByTestId('tub-chocolate'));
+    fireEvent.click(screen.getByTestId('tub-chocolate'));
+    fireEvent.click(screen.getByTestId('tub-strawberry'));
+    fireEvent.click(screen.getByTestId('topping-btn-drizzle'));
+
+    expect(screen.getByTestId('cone-serve-btn').disabled).toBe(false);
+    fireEvent.click(screen.getByTestId('cone-serve-btn'));
+    expect(screen.getByTestId('sandbox-victory')).toBeTruthy();
   });
 });
