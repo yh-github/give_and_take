@@ -57,6 +57,8 @@ function getConstraintCaption(constraint: ConeConstraint, targetSlots: number): 
       return 'All same';
     case 'adjacent':
       return `${FLAVOR_META[constraint.a].label} + ${FLAVOR_META[constraint.b].label}`;
+    case 'not_adjacent':
+      return `${FLAVOR_META[constraint.a].label}, ${FLAVOR_META[constraint.b].label} apart`;
     case 'above':
       return `${FLAVOR_META[constraint.top].label} above ${FLAVOR_META[constraint.bottom].label}`;
   }
@@ -164,6 +166,22 @@ function ConstraintGlyph({ constraint, targetSlots, compact }: ConstraintGlyphPr
         >
           <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
           <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} className="-mt-1.5" />
+        </div>
+      );
+    case 'not_adjacent':
+      return (
+        <div
+          className="inline-flex flex-col items-center border-l-2 border-rose-400 border-dashed pl-1"
+          data-testid={`glyph-not-adjacent-${constraint.a}-${constraint.b}`}
+        >
+          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
+          <span
+            aria-hidden="true"
+            className="text-[11px] font-black text-red-600 leading-none -my-1 z-10 bg-white/90 rounded-full px-0.5"
+          >
+            ✕
+          </span>
+          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
         </div>
       );
     case 'above':

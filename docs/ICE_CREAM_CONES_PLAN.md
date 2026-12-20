@@ -79,7 +79,12 @@ Max 1–2 constraints per customer for 3-scoop cones:
 | **All different** | 3 mini-scoops with `≠` between them | `All different` |
 | **All same** | 3 mini-scoops with `=` between them | `All same` |
 | **Touching** | Vertical bracket `[Strawberry \| Chocolate]` | `Touching` |
+| **Not touching** | Vertical dashed red bracket with `✕` between `[Strawberry \| ✕ \| Chocolate]` | `Strawberry, Chocolate apart` |
 | **Above** | `Strawberry ↑ Chocolate` | `Above` |
+
+#### Solver Safety & Trading Traps (Next Phase)
+- **Non-contradictory customers:** Every generated customer's constraint set must pass `hasValidSolution(constraints, targetSlots, availableFlavors)` (guarantees zero impossible orders unless we ever intentionally add one later).
+- **Trading traps (higher difficulties):** Deliberately give multiple customers overlapping constraints (e.g., two customers wanting Chocolate or the same anchor slot) so spending scarce stock on one creates real decisions for the rest of the order chain.
 
 #### Bubble Size & Readability: Compact Bubble + Expanded Order Card
 Because speech bubbles can get crowded (especially on mobile or for 5-scoop towers):

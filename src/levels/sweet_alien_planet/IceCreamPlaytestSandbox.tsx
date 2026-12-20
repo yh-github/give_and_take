@@ -132,6 +132,7 @@ const MODE_5_CONFIG: {
         { type: 'exact_slot', slot: 'top', flavors: ['strawberry'] },
         { type: 'count_exact', flavor: 'chocolate', count: 2 },
         { type: 'above', top: 'blueberry', bottom: 'vanilla' },
+        { type: 'not_adjacent', a: 'vanilla', b: 'strawberry' },
         { type: 'forbid_flavor', flavor: 'mint' },
         { type: 'require_topping', topping: 'drizzle' }
       ],

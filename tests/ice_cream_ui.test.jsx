@@ -82,6 +82,7 @@ describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
         constraints={[
           { type: 'exact_slot', slot: 'top', flavors: ['banana'] },
           { type: 'count_min', flavor: 'chocolate', count: 2 },
+          { type: 'not_adjacent', a: 'banana', b: 'chocolate' },
           { type: 'forbid_flavor', flavor: 'mint' }
         ]}
         targetSlots={3}
@@ -91,11 +92,14 @@ describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
 
     expect(screen.getByText('Top: Banana')).toBeTruthy();
     expect(screen.getByText('2+ Chocolate')).toBeTruthy();
+    expect(screen.getByText('Banana, Chocolate apart')).toBeTruthy();
     expect(screen.getByText('No Mint')).toBeTruthy();
 
+    expect(screen.getByTestId('glyph-not-adjacent-banana-chocolate')).toBeTruthy();
     expect(screen.getByTestId('order-rule-0').getAttribute('data-status')).toBe('pass');
     expect(screen.getByTestId('order-rule-1').getAttribute('data-status')).toBe('fail');
     expect(screen.getByTestId('order-rule-2').getAttribute('data-status')).toBe('pass');
+    expect(screen.getByTestId('order-rule-3').getAttribute('data-status')).toBe('pass');
   });
 
   it('plays through the full 3-scoop sandbox order chain (unlocking Blueberry & Cherry) to victory', () => {

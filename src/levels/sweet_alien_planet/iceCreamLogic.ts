@@ -102,6 +102,11 @@ export type ConeConstraint =
       b: FlavorId;
     }
   | {
+      type: 'not_adjacent';
+      a: FlavorId;
+      b: FlavorId;
+    }
+  | {
       type: 'above';
       /** Must appear strictly above `bottom` (higher index). */
       top: FlavorId;
@@ -173,6 +178,19 @@ export function evaluateConstraint(
         }
       }
       return false;
+    }
+    case 'not_adjacent': {
+      for (let i = 0; i < scoops.length - 1; i++) {
+        const cur = scoops[i];
+        const next = scoops[i + 1];
+        if (
+          (cur === constraint.a && next === constraint.b) ||
+          (cur === constraint.b && next === constraint.a)
+        ) {
+          return false;
+        }
+      }
+      return true;
     }
     case 'above': {
       for (let bIdx = 0; bIdx < scoops.length; bIdx++) {
@@ -295,6 +313,9 @@ export function canStillSatisfy(
     if (c.type === 'all_same' && currentLen > 1 && !partialCone.scoops.every((f) => f === partialCone.scoops[0])) {
       return false;
     }
+    if (c.type === 'not_adjacent' && !evaluateConstraint(partialCone, c, targetSlots)) {
+      return false;
+    }
   }
 
   const slotsLeft = targetSlots - currentLen;
@@ -346,6 +367,13 @@ export function canStillSatisfy(
           pruned = true;
           break;
         }
+        if (c.type === 'not_adjacent' && workingScoops.length > 0) {
+          const prev = workingScoops[workingScoops.length - 1];
+          if ((prev === c.a && f === c.b) || (prev === c.b && f === c.a)) {
+            pruned = true;
+            break;
+          }
+        }
       }
       if (pruned) continue;
 
@@ -362,4 +390,16 @@ export function canStillSatisfy(
   };
 
   return dfs(currentLen);
+}
+
+/**
+ * Checks that a customer's constraint list is non-contradictory (at least one valid cone
+ * exists with the given `targetSlots` and `availableFlavors`).
+ */
+export function hasValidSolution(
+  constraints: readonly ConeConstraint[],
+  targetSlots: number = 3,
+  availableFlavors: readonly FlavorId[] = CORE_FLAVORS
+): boolean {
+  return canStillSatisfy({ scoops: [] }, targetSlots, constraints, availableFlavors);
 }

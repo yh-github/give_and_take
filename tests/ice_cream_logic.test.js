@@ -5,6 +5,7 @@ import {
   CORE_FLAVORS,
   evaluateCone,
   evaluateConstraint,
+  hasValidSolution,
   spendStock
 } from '../src/levels/sweet_alien_planet/iceCreamLogic.ts';
 
@@ -107,6 +108,32 @@ describe('iceCreamLogic — pure cone constraint engine', () => {
     const enoughStock = { flavors: { strawberry: 1, chocolate: 2, vanilla: 0, mint: 0 } };
     expect(
       canStillSatisfy({ scoops: [] }, 3, constraints, CORE_FLAVORS, enoughStock)
+    ).toBe(true);
+  });
+
+  it('evaluates not_adjacent and validates non-contradictory constraint sets via hasValidSolution', () => {
+    const apartRule = { type: 'not_adjacent', a: 'strawberry', b: 'chocolate' };
+    expect(evaluateConstraint({ scoops: ['strawberry', 'vanilla', 'chocolate'] }, apartRule)).toBe(true);
+    expect(evaluateConstraint({ scoops: ['strawberry', 'chocolate', 'vanilla'] }, apartRule)).toBe(false);
+    expect(evaluateConstraint({ scoops: ['vanilla', 'vanilla', 'chocolate'] }, apartRule)).toBe(true);
+
+    // Pruning on partial cone
+    expect(
+      canStillSatisfy({ scoops: ['strawberry', 'chocolate'] }, 3, [apartRule], CORE_FLAVORS)
+    ).toBe(false);
+
+    // Contradictory vs valid customer constraint sets
+    expect(
+      hasValidSolution([
+        { type: 'count_min', flavor: 'chocolate', count: 2 },
+        { type: 'all_different' }
+      ], 3, CORE_FLAVORS)
+    ).toBe(false);
+    expect(
+      hasValidSolution([
+        { type: 'exact_slot', slot: 1, flavors: ['vanilla'] },
+        { type: 'not_adjacent', a: 'strawberry', b: 'chocolate' }
+      ], 3, CORE_FLAVORS)
     ).toBe(true);
   });
 });

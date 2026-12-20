@@ -53,16 +53,8 @@ export function SweetAlienSprite({
         />
       )}
 
-      {isGoal && !isDefeated && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-[-10px] rounded-full pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at center, rgba(255, 255, 255, 0.42) 0%, rgba(244, 114, 182, 0.16) 52%, transparent 75%)'
-          }}
-        />
-      )}
+      {/* Removed boxy white radial glow on isGoal — keep drop-shadow on the sprite itself clean */}
+      {isGoal && !isDefeated && null}
 
       <img
         src={cfg.spriteSrc}
