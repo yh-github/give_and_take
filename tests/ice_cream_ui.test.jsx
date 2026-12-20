@@ -15,6 +15,7 @@ import {
   IceCreamOrderCard
 } from '../src/levels/sweet_alien_planet/IceCreamOrderCard.tsx';
 import { IceCreamPlaytestSandbox } from '../src/levels/sweet_alien_planet/IceCreamPlaytestSandbox.tsx';
+import { generateIceCreamPuzzle } from '../src/levels/sweet_alien_planet/iceCreamGenerator.ts';
 
 describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
   afterEach(cleanup);
@@ -102,56 +103,37 @@ describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
     expect(screen.getByTestId('order-rule-3').getAttribute('data-status')).toBe('pass');
   });
 
-  it('plays through the full 3-scoop sandbox order chain (unlocking Blueberry & Cherry) to victory', () => {
-    render(<IceCreamPlaytestSandbox />);
+  it('plays through a generated normal puzzle including the 5-scoop Spirits Alien finale to victory', () => {
+    const puzzle = generateIceCreamPuzzle('normal', 'ui-smoke-1');
+    render(<IceCreamPlaytestSandbox initialDifficulty="normal" initialSeed="ui-smoke-1" />);
 
-    // Blueberry starts locked; Water Alien is selected first
-    expect(screen.getByTestId('tub-blueberry').disabled).toBe(true);
-    expect(screen.getByTestId('tub-count-blueberry').textContent).toBe('🔒');
+    expect(screen.getByTestId('sandbox-telemetry')).toBeTruthy();
+    expect(screen.getByTestId('customer-spirits_alien')).toBeTruthy();
 
-    // Serve Water Alien: [vanilla, mint, strawberry]
-    fireEvent.click(screen.getByTestId('tub-vanilla'));
-    fireEvent.click(screen.getByTestId('tub-mint'));
-    fireEvent.click(screen.getByTestId('tub-strawberry'));
-    expect(screen.getByTestId('cone-serve-btn').disabled).toBe(false);
-    fireEvent.click(screen.getByTestId('cone-serve-btn'));
-    expect(screen.getByTestId('topping-count-cherry').textContent).toBe('1');
-
-    // Common Alien auto-selected: [chocolate, chocolate, strawberry]
-    fireEvent.click(screen.getByTestId('tub-chocolate'));
-    fireEvent.click(screen.getByTestId('tub-chocolate'));
-    fireEvent.click(screen.getByTestId('tub-strawberry'));
-    fireEvent.click(screen.getByTestId('cone-serve-btn'));
-    // Blueberry unlocked!
-    expect(screen.getByTestId('tub-blueberry').disabled).toBe(false);
-    expect(screen.getByTestId('tub-count-blueberry').textContent).toBe('2');
-
-    // Splitter Alien auto-selected: [mint, strawberry, blueberry] + cherry
-    fireEvent.click(screen.getByTestId('tub-mint'));
-    fireEvent.click(screen.getByTestId('tub-strawberry'));
-    fireEvent.click(screen.getByTestId('tub-blueberry'));
-    fireEvent.click(screen.getByTestId('topping-btn-cherry'));
-    fireEvent.click(screen.getByTestId('cone-serve-btn'));
+    for (const cid of puzzle.solutionOrder) {
+      const customer = puzzle.customers.find((c) => c.id === cid);
+      fireEvent.click(screen.getByTestId(`customer-${cid}`));
+      for (const f of customer.sampleSolution.scoops) {
+        fireEvent.click(screen.getByTestId(`tub-${f}`));
+      }
+      if (customer.sampleSolution.topping) {
+        fireEvent.click(screen.getByTestId(`topping-btn-${customer.sampleSolution.topping}`));
+      }
+      expect(screen.getByTestId('cone-serve-btn').disabled).toBe(false);
+      fireEvent.click(screen.getByTestId('cone-serve-btn'));
+    }
 
     expect(screen.getByTestId('sandbox-victory')).toBeTruthy();
   });
 
-  it('switches to 5-Scoop Tower mode and verifies Spirits Alien winning tower', () => {
-    render(<IceCreamPlaytestSandbox />);
+  it('switches difficulty and regenerates a fresh seed cleanly', () => {
+    render(<IceCreamPlaytestSandbox initialDifficulty="easy" initialSeed="seed-a" />);
 
-    fireEvent.click(screen.getByTestId('mode-5tower-btn'));
+    fireEvent.click(screen.getByTestId('diff-expert-btn'));
     expect(screen.getByTestId('customer-spirits_alien')).toBeTruthy();
+    expect(screen.getByTestId('sandbox-telemetry').textContent).toContain('Flavors: 6');
 
-    // Build [vanilla, blueberry, chocolate, chocolate, strawberry] + drizzle
-    fireEvent.click(screen.getByTestId('tub-vanilla'));
-    fireEvent.click(screen.getByTestId('tub-blueberry'));
-    fireEvent.click(screen.getByTestId('tub-chocolate'));
-    fireEvent.click(screen.getByTestId('tub-chocolate'));
-    fireEvent.click(screen.getByTestId('tub-strawberry'));
-    fireEvent.click(screen.getByTestId('topping-btn-drizzle'));
-
-    expect(screen.getByTestId('cone-serve-btn').disabled).toBe(false);
-    fireEvent.click(screen.getByTestId('cone-serve-btn'));
-    expect(screen.getByTestId('sandbox-victory')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('sandbox-new-seed-btn'));
+    expect(screen.getByTestId('sandbox-seed-input').value).toBe('sweet-cones-2');
   });
 });

@@ -2,13 +2,18 @@ import React, { useMemo, useState } from 'react';
 import { SweetAlienSprite } from './components.tsx';
 import { IceCreamCounter } from './IceCreamCounter.tsx';
 import {
+  generateIceCreamPuzzle,
+  ICE_CREAM_PRESETS,
+  type GeneratedIceCreamPuzzle,
+  type IceCreamDifficulty
+} from './iceCreamGenerator.ts';
+import {
   IceCreamConstraintBubble,
   IceCreamOrderCard
 } from './IceCreamOrderCard.tsx';
 import {
   evaluateCone,
   spendStock,
-  type ConeConstraint,
   type ConeState,
   type FlavorId,
   type SupplyStock,
@@ -16,178 +21,93 @@ import {
 } from './iceCreamLogic.ts';
 
 /**
- * Self-contained interactive playtest sandbox for Sweet Alien World's ice cream cone mechanics.
- * Launch via `?sandbox=ice_cream` so no other level in the app is touched.
+ * Self-contained interactive playtest & stress-test sandbox for Sweet Alien World.
+ * Launch via `?preview=ice_cream` — zero impact on any other level in the app.
+ * Every preset ends with the 5-Scoop Spirits Alien Tower as the finale.
  */
 
-type SandboxMode = '3scoop' | '5tower';
+const DIFFICULTIES: readonly IceCreamDifficulty[] = ['easy', 'normal', 'hard', 'expert'];
 
-interface SandboxCustomer {
-  id: string;
-  entityId: string;
-  name: string;
-  constraints: ConeConstraint[];
-  rewardLabel?: string;
-  unlockFlavors?: FlavorId[];
-  grantFlavors?: Partial<Record<FlavorId, number>>;
-  grantToppings?: Partial<Record<ToppingId, number>>;
+function cloneStock(stock: SupplyStock): SupplyStock {
+  return {
+    flavors: { ...stock.flavors },
+    toppings: { ...(stock.toppings ?? {}) }
+  };
 }
-
-const MODE_3_CONFIG: {
-  targetSlots: number;
-  flavors: FlavorId[];
-  toppings: ToppingId[];
-  initialLocked: FlavorId[];
-  initialStock: SupplyStock;
-  customers: SandboxCustomer[];
-} = {
-  targetSlots: 3,
-  flavors: ['strawberry', 'chocolate', 'vanilla', 'mint', 'blueberry'],
-  toppings: ['cherry', 'sprinkles'],
-  initialLocked: ['blueberry'],
-  initialStock: {
-    flavors: {
-      strawberry: 3,
-      chocolate: 2,
-      vanilla: 2,
-      mint: 2,
-      blueberry: 0
-    },
-    toppings: {
-      cherry: 0,
-      sprinkles: 1
-    }
-  },
-  customers: [
-    {
-      id: 'water_alien',
-      entityId: 'water_alien',
-      name: 'Water Alien',
-      constraints: [
-        { type: 'exact_slot', slot: 'top', flavors: ['strawberry'] },
-        { type: 'count_min', flavor: 'vanilla', count: 1 }
-      ],
-      rewardLabel: '+1 Cherry, +1 Choc, +1 Mint',
-      grantFlavors: { chocolate: 1, mint: 1 },
-      grantToppings: { cherry: 1 }
-    },
-    {
-      id: 'common_alien',
-      entityId: 'common_alien',
-      name: 'Common Alien',
-      constraints: [
-        { type: 'count_min', flavor: 'chocolate', count: 2 },
-        { type: 'forbid_flavor', flavor: 'mint' }
-      ],
-      rewardLabel: 'Unlock Blueberry (+2) & +1 Berry',
-      unlockFlavors: ['blueberry'],
-      grantFlavors: { blueberry: 2, strawberry: 1 }
-    },
-    {
-      id: 'splitter',
-      entityId: 'splitter',
-      name: 'Splitter Alien',
-      constraints: [
-        { type: 'exact_slot', slot: 'top', flavors: ['blueberry'] },
-        { type: 'count_min', flavor: 'mint', count: 1 },
-        { type: 'require_topping', topping: 'cherry' }
-      ],
-      rewardLabel: 'Goal!'
-    }
-  ]
-};
-
-const MODE_5_CONFIG: {
-  targetSlots: number;
-  flavors: FlavorId[];
-  toppings: ToppingId[];
-  initialLocked: FlavorId[];
-  initialStock: SupplyStock;
-  customers: SandboxCustomer[];
-} = {
-  targetSlots: 5,
-  flavors: ['strawberry', 'chocolate', 'vanilla', 'mint', 'blueberry', 'banana'],
-  toppings: ['drizzle', 'cherry'],
-  initialLocked: [],
-  initialStock: {
-    flavors: {
-      strawberry: 3,
-      chocolate: 3,
-      vanilla: 3,
-      mint: 2,
-      blueberry: 2,
-      banana: 2
-    },
-    toppings: {
-      drizzle: 1,
-      cherry: 1
-    }
-  },
-  customers: [
-    {
-      id: 'spirits_alien',
-      entityId: 'spirits_alien',
-      name: 'Spirits Alien',
-      constraints: [
-        { type: 'exact_slot', slot: 'top', flavors: ['strawberry'] },
-        { type: 'count_exact', flavor: 'chocolate', count: 2 },
-        { type: 'above', top: 'blueberry', bottom: 'vanilla' },
-        { type: 'not_adjacent', a: 'vanilla', b: 'strawberry' },
-        { type: 'forbid_flavor', flavor: 'mint' },
-        { type: 'require_topping', topping: 'drizzle' }
-      ],
-      rewardLabel: 'Goal!'
-    }
-  ]
-};
 
 export interface IceCreamPlaytestSandboxProps {
   onBack?: () => void;
+  initialDifficulty?: IceCreamDifficulty;
+  initialSeed?: string;
 }
 
-export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps) {
-  const [mode, setMode] = useState<SandboxMode>('3scoop');
-  const config = mode === '3scoop' ? MODE_3_CONFIG : MODE_5_CONFIG;
+export function IceCreamPlaytestSandbox({
+  onBack,
+  initialDifficulty = 'normal',
+  initialSeed = 'sweet-cones-1'
+}: IceCreamPlaytestSandboxProps) {
+  const [difficulty, setDifficulty] = useState<IceCreamDifficulty>(initialDifficulty);
+  const [seedInput, setSeedInput] = useState<string>(initialSeed);
+  const [seedCounter, setSeedCounter] = useState<number>(1);
 
-  const [stock, setStock] = useState<SupplyStock>(() => ({
-    flavors: { ...config.initialStock.flavors },
-    toppings: { ...config.initialStock.toppings }
-  }));
-  const [lockedFlavors, setLockedFlavors] = useState<FlavorId[]>([...config.initialLocked]);
+  const [puzzle, setPuzzle] = useState<GeneratedIceCreamPuzzle>(() =>
+    generateIceCreamPuzzle(initialDifficulty, initialSeed)
+  );
+  const [stock, setStock] = useState<SupplyStock>(() => cloneStock(puzzle.initialStock));
+  const [lockedFlavors, setLockedFlavors] = useState<FlavorId[]>(() => [
+    ...puzzle.initialLockedFlavors
+  ]);
   const [servedIds, setServedIds] = useState<string[]>([]);
-  const [selectedId, setSelectedId] = useState<string>(config.customers[0].id);
+  const [selectedId, setSelectedId] = useState<string>(() => puzzle.customers[0].id);
   const [cone, setCone] = useState<ConeState>({ scoops: [], topping: null });
   const [toast, setToast] = useState<string | null>(null);
 
-  const resetForMode = (nextMode: SandboxMode) => {
-    const nextCfg = nextMode === '3scoop' ? MODE_3_CONFIG : MODE_5_CONFIG;
-    setMode(nextMode);
-    setStock({
-      flavors: { ...nextCfg.initialStock.flavors },
-      toppings: { ...nextCfg.initialStock.toppings }
-    });
-    setLockedFlavors([...nextCfg.initialLocked]);
+  const loadPuzzle = (nextDifficulty: IceCreamDifficulty, nextSeed: string) => {
+    const cleanSeed = nextSeed.trim() || 'sweet-cones-1';
+    const nextPuzzle = generateIceCreamPuzzle(nextDifficulty, cleanSeed);
+    setDifficulty(nextDifficulty);
+    setSeedInput(cleanSeed);
+    setPuzzle(nextPuzzle);
+    setStock(cloneStock(nextPuzzle.initialStock));
+    setLockedFlavors([...nextPuzzle.initialLockedFlavors]);
     setServedIds([]);
-    setSelectedId(nextCfg.customers[0].id);
+    setSelectedId(nextPuzzle.customers[0].id);
     setCone({ scoops: [], topping: null });
     setToast(null);
   };
 
+  const handleNewSeed = () => {
+    const nextNum = seedCounter + 1;
+    setSeedCounter(nextNum);
+    loadPuzzle(difficulty, `sweet-cones-${nextNum}`);
+  };
+
   const selectedCustomer = useMemo(
-    () => config.customers.find((c) => c.id === selectedId) ?? config.customers[0],
-    [config.customers, selectedId]
+    () => puzzle.customers.find((c) => c.id === selectedId) ?? puzzle.customers[0],
+    [puzzle.customers, selectedId]
   );
 
   const isSelectedServed = servedIds.includes(selectedCustomer.id);
   const selectedEval = useMemo(
-    () => evaluateCone(cone, selectedCustomer.constraints, config.targetSlots),
-    [cone, selectedCustomer.constraints, config.targetSlots]
+    () => evaluateCone(cone, selectedCustomer.constraints, selectedCustomer.targetSlots),
+    [cone, selectedCustomer.constraints, selectedCustomer.targetSlots]
   );
   const canServeSelected = !isSelectedServed && selectedEval.ok;
-  const isVictory = servedIds.length === config.customers.length;
+  const isVictory = servedIds.length === puzzle.customers.length;
+
+  const handleSelectCustomer = (customerId: string) => {
+    const nextCustomer = puzzle.customers.find((c) => c.id === customerId);
+    if (!nextCustomer) return;
+    setSelectedId(customerId);
+    // Trim staged scoops if switching from a 5-scoop finale down to a 3-scoop cone
+    setCone((prev) => ({
+      ...prev,
+      scoops: prev.scoops.slice(0, nextCustomer.targetSlots)
+    }));
+  };
 
   const handleAddScoop = (flavor: FlavorId) => {
-    if (cone.scoops.length >= config.targetSlots) return;
+    if (cone.scoops.length >= selectedCustomer.targetSlots) return;
     setCone((prev) => ({ ...prev, scoops: [...prev.scoops, flavor] }));
     setToast(null);
   };
@@ -216,21 +136,17 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
     const nextFlavors = { ...afterSpend.flavors };
     const nextToppings = { ...(afterSpend.toppings ?? {}) };
 
-    if (selectedCustomer.grantFlavors) {
-      for (const [f, count] of Object.entries(selectedCustomer.grantFlavors)) {
-        const fid = f as FlavorId;
-        nextFlavors[fid] = (nextFlavors[fid] ?? 0) + (count ?? 0);
-      }
+    for (const [f, count] of Object.entries(selectedCustomer.grantFlavors)) {
+      const fid = f as FlavorId;
+      nextFlavors[fid] = (nextFlavors[fid] ?? 0) + (count ?? 0);
     }
-    if (selectedCustomer.grantToppings) {
-      for (const [t, count] of Object.entries(selectedCustomer.grantToppings)) {
-        const tid = t as ToppingId;
-        nextToppings[tid] = (nextToppings[tid] ?? 0) + (count ?? 0);
-      }
+    for (const [t, count] of Object.entries(selectedCustomer.grantToppings)) {
+      const tid = t as ToppingId;
+      nextToppings[tid] = (nextToppings[tid] ?? 0) + (count ?? 0);
     }
-    if (selectedCustomer.unlockFlavors?.length) {
+    if (selectedCustomer.unlockFlavors.length > 0) {
       setLockedFlavors((prev) =>
-        prev.filter((f) => !selectedCustomer.unlockFlavors!.includes(f))
+        prev.filter((f) => !selectedCustomer.unlockFlavors.includes(f))
       );
     }
 
@@ -238,13 +154,9 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
     setStock({ flavors: nextFlavors, toppings: nextToppings });
     setServedIds(nextServed);
     setCone({ scoops: [], topping: null });
-    setToast(
-      selectedCustomer.rewardLabel
-        ? `Served ${selectedCustomer.name}! Reward: ${selectedCustomer.rewardLabel}`
-        : `Served ${selectedCustomer.name}!`
-    );
+    setToast(`Served ${selectedCustomer.name}! Reward: ${selectedCustomer.rewardLabel}`);
 
-    const nextCustomer = config.customers.find((c) => !nextServed.includes(c.id));
+    const nextCustomer = puzzle.customers.find((c) => !nextServed.includes(c.id));
     if (nextCustomer) {
       setSelectedId(nextCustomer.id);
     }
@@ -253,14 +165,14 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
   return (
     <div
       data-testid="ice-cream-sandbox"
-      className="min-h-screen w-full flex flex-col items-center p-4 sm:p-6 gap-5 font-sans"
+      className="min-h-screen w-full flex flex-col items-center p-4 sm:p-6 gap-4 font-sans"
       style={{
         background:
           'linear-gradient(155deg, #fbcfe8 0%, #f5d0fe 42%, #ddd6fe 78%, #c4b5fd 100%)'
       }}
     >
       {/* Header bar */}
-      <div className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-3 bg-white/85 backdrop-blur border-2 border-purple-900 rounded-2xl px-4 py-2.5 shadow-lg">
+      <div className="w-full max-w-5xl flex flex-wrap items-center justify-between gap-3 bg-white/85 backdrop-blur border-2 border-purple-900 rounded-2xl px-4 py-2.5 shadow-lg">
         <div className="flex items-center gap-2">
           {onBack && (
             <button
@@ -273,53 +185,92 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
           )}
           <span className="text-lg">🍦</span>
           <h1 className="text-sm sm:text-base font-black text-purple-950">
-            Ice Cream Cone Playtest
+            Ice Cream Shop — Stress Test
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Difficulty pills */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {DIFFICULTIES.map((diff) => (
+            <button
+              key={diff}
+              type="button"
+              data-testid={`diff-${diff}-btn`}
+              onClick={() => loadPuzzle(diff, seedInput)}
+              className={`px-2.5 py-1 rounded-xl text-xs font-black border transition cursor-pointer ${
+                difficulty === diff
+                  ? 'bg-purple-800 text-white border-purple-900'
+                  : 'bg-white text-purple-900 border-purple-300 hover:bg-purple-50'
+              }`}
+            >
+              {ICE_CREAM_PRESETS[diff].label}
+            </button>
+          ))}
+        </div>
+
+        {/* Seed & Reset controls */}
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            aria-label="Puzzle seed"
+            data-testid="sandbox-seed-input"
+            value={seedInput}
+            onChange={(e) => setSeedInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') loadPuzzle(difficulty, seedInput);
+            }}
+            className="w-28 px-2 py-1 rounded-lg text-xs font-mono border border-purple-300 bg-white text-purple-950"
+          />
           <button
             type="button"
-            data-testid="mode-3scoop-btn"
-            onClick={() => resetForMode('3scoop')}
-            className={`px-3 py-1 rounded-xl text-xs font-black border transition cursor-pointer ${
-              mode === '3scoop'
-                ? 'bg-purple-800 text-white border-purple-900'
-                : 'bg-white text-purple-900 border-purple-300 hover:bg-purple-50'
-            }`}
+            data-testid="sandbox-apply-seed-btn"
+            onClick={() => loadPuzzle(difficulty, seedInput)}
+            className="px-2 py-1 rounded-lg text-xs font-black border border-purple-300 bg-white text-purple-900 hover:bg-purple-50 cursor-pointer"
           >
-            3-Scoop Cones
+            Go
           </button>
           <button
             type="button"
-            data-testid="mode-5tower-btn"
-            onClick={() => resetForMode('5tower')}
-            className={`px-3 py-1 rounded-xl text-xs font-black border transition cursor-pointer ${
-              mode === '5tower'
-                ? 'bg-purple-800 text-white border-purple-900'
-                : 'bg-white text-purple-900 border-purple-300 hover:bg-purple-50'
-            }`}
+            data-testid="sandbox-new-seed-btn"
+            onClick={handleNewSeed}
+            className="px-2.5 py-1 rounded-lg text-xs font-black bg-pink-600 text-white border border-pink-800 hover:bg-pink-700 cursor-pointer"
           >
-            5-Scoop Tower
+            New Seed
           </button>
           <button
             type="button"
             data-testid="sandbox-reset-btn"
-            onClick={() => resetForMode(mode)}
-            className="px-2.5 py-1 rounded-xl text-xs font-black border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 cursor-pointer"
+            onClick={() => loadPuzzle(difficulty, puzzle.seed)}
+            className="px-2.5 py-1 rounded-lg text-xs font-black border border-rose-300 bg-white text-rose-700 hover:bg-rose-50 cursor-pointer"
           >
             Reset
           </button>
         </div>
       </div>
 
+      {/* Telemetry strip */}
+      <div
+        data-testid="sandbox-telemetry"
+        className="w-full max-w-5xl flex flex-wrap items-center justify-center gap-3 text-[11px] font-bold text-purple-950 bg-white/60 border border-purple-200 rounded-xl px-3 py-1.5"
+      >
+        <span>Seed: <code className="font-mono font-black">{puzzle.seed}</code></span>
+        <span>•</span>
+        <span>Customers: <strong>{puzzle.customers.length}</strong> (incl. 5-scoop finale)</span>
+        <span>•</span>
+        <span>Flavors: <strong>{puzzle.flavors.length}</strong></span>
+        <span>•</span>
+        <span>Tight flavors: <strong>{puzzle.diagnostics.tightFlavorCount}</strong></span>
+        <span>•</span>
+        <span>Trap overlaps: <strong>{puzzle.diagnostics.sharedFlavorPairs}</strong></span>
+      </div>
+
       {/* Victory banner */}
       {isVictory && (
         <div
           data-testid="sandbox-victory"
-          className="w-full max-w-4xl bg-emerald-500 text-white border-2 border-emerald-800 rounded-2xl px-4 py-3 text-center font-black shadow-xl"
+          className="w-full max-w-5xl bg-emerald-500 text-white border-2 border-emerald-800 rounded-2xl px-4 py-3 text-center font-black shadow-xl"
         >
-          🎉 All alien orders served! Try the other mode or click Reset to play again.
+          🎉 All orders served including the 5-Scoop Spirits Tower! Try another seed or difficulty.
         </div>
       )}
 
@@ -327,15 +278,15 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
       {toast && !isVictory && (
         <div
           data-testid="sandbox-toast"
-          className="w-full max-w-4xl bg-white/90 border-2 border-emerald-500 text-emerald-900 rounded-xl px-4 py-2 text-center text-sm font-bold shadow"
+          className="w-full max-w-5xl bg-white/90 border-2 border-emerald-500 text-emerald-900 rounded-xl px-4 py-2 text-center text-sm font-bold shadow"
         >
           {toast}
         </div>
       )}
 
       {/* Customers stage */}
-      <div className="w-full max-w-4xl flex flex-wrap items-end justify-center gap-6 py-2">
-        {config.customers.map((customer) => {
+      <div className="w-full max-w-5xl flex flex-wrap items-end justify-center gap-5 py-1">
+        {puzzle.customers.map((customer) => {
           const served = servedIds.includes(customer.id);
           const selected = customer.id === selectedCustomer.id;
           return (
@@ -343,15 +294,23 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
               key={customer.id}
               type="button"
               data-testid={`customer-${customer.id}`}
-              onClick={() => setSelectedId(customer.id)}
-              className={`relative flex flex-col items-center gap-2 rounded-3xl px-4 pt-3 pb-2 border-2 transition cursor-pointer ${
+              onClick={() => handleSelectCustomer(customer.id)}
+              className={`relative flex flex-col items-center gap-2 rounded-3xl px-3.5 pt-3 pb-2 border-2 transition cursor-pointer ${
                 served
                   ? 'bg-emerald-50/70 border-emerald-400 opacity-75'
                   : selected
-                    ? 'bg-white/90 border-purple-900 shadow-2xl scale-105'
-                    : 'bg-white/55 border-purple-300 hover:bg-white/80'
+                    ? 'bg-white/95 border-purple-900 shadow-2xl scale-105'
+                    : customer.isFinale
+                      ? 'bg-amber-50/80 border-amber-500 hover:bg-amber-50'
+                      : 'bg-white/55 border-purple-300 hover:bg-white/80'
               }`}
             >
+              {customer.isFinale && !served && (
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-900 bg-amber-200 border border-amber-400 rounded-full px-2 py-0.5">
+                  ★ Finale · 5 Scoops
+                </div>
+              )}
+
               {served ? (
                 <div className="bg-emerald-500 text-white text-xs font-black rounded-full px-3 py-1 shadow">
                   ✓ Served
@@ -359,22 +318,22 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
               ) : (
                 <IceCreamConstraintBubble
                   constraints={customer.constraints}
-                  targetSlots={config.targetSlots}
+                  targetSlots={customer.targetSlots}
                 />
               )}
 
-              <div className="scale-[0.8] origin-bottom -my-2 pointer-events-none">
+              <div className="scale-[0.72] origin-bottom -my-3 pointer-events-none">
                 <SweetAlienSprite
                   entityId={customer.entityId}
-                  isGoal={customer.entityId === 'spirits_alien'}
+                  isGoal={customer.isFinale}
                   isDefeated={served}
                 />
               </div>
 
               <div className="text-xs font-black text-purple-950">{customer.name}</div>
-              {customer.rewardLabel && !served && (
-                <div className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded-full px-2 py-0.5">
-                  🎁 {customer.rewardLabel}
+              {!served && (
+                <div className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded-full px-2 py-0.5 max-w-[180px] truncate">
+                  {customer.isFinale ? '👑 Victory!' : `🎁 ${customer.rewardLabel}`}
                 </div>
               )}
             </button>
@@ -383,22 +342,22 @@ export function IceCreamPlaytestSandbox({ onBack }: IceCreamPlaytestSandboxProps
       </div>
 
       {/* Active Order Card + Serving Counter */}
-      <div className="w-full max-w-4xl flex flex-col md:flex-row items-center md:items-start justify-center gap-4">
+      <div className="w-full max-w-5xl flex flex-col md:flex-row items-center md:items-start justify-center gap-4">
         <IceCreamOrderCard
-          title={`${selectedCustomer.name} Order`}
+          title={`${selectedCustomer.name} (${selectedCustomer.targetSlots} scoops)`}
           constraints={selectedCustomer.constraints}
-          targetSlots={config.targetSlots}
+          targetSlots={selectedCustomer.targetSlots}
           currentCone={isSelectedServed ? null : cone}
           className="w-full md:w-auto"
         />
 
         <IceCreamCounter
-          flavors={config.flavors}
-          toppings={config.toppings}
+          flavors={puzzle.flavors}
+          toppings={puzzle.toppings}
           lockedFlavors={lockedFlavors}
           stock={stock}
           cone={cone}
-          targetSlots={config.targetSlots}
+          targetSlots={selectedCustomer.targetSlots}
           canServe={canServeSelected}
           serveLabel={isSelectedServed ? 'Served' : `Serve ${selectedCustomer.name}`}
           onAddScoop={handleAddScoop}
