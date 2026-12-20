@@ -214,6 +214,9 @@ const HERO_TRANSFORM_PARTICLES = [
   { icon: '🫧', dx: 4, dy: -28, rot: 12, delay: 0.34 }
 ] as const;
 
+/** White glow around a camp that can be clicked. */
+const CAMP_HALO = 'drop-shadow-[0_0_15px_rgba(255,255,255,0.8)]';
+
 interface SchoolFishSpriteProps {
   fish: SchoolFishState;
   level: LevelDefinition;
@@ -285,21 +288,40 @@ export const SchoolFishSprite = memo(function SchoolFishSprite({
 
     const isotropicTransform = (pos: Point2D) =>
       `translate3d(${(pos.x - initPos.x).toFixed(2)}cqw, calc(-50% + ${(pos.y - initPos.y).toFixed(2)}cqw), 0)`;
+    // Other maps place fish in % of the map height, which a transform can only express in pixels.
+    const mapEl = spriteRef.current?.offsetParent;
+    const swimTransform = (pos: Point2D, mapHeightPx: number) => useIsotropic
+      ? isotropicTransform(pos)
+      : `translate3d(${pos.x.toFixed(2)}cqw, calc(-50% + ${(((toCssY(pos.y) - initTopPct) / 100) * mapHeightPx).toFixed(2)}px), 0)`;
 
     // Preferred path: hand the whole swim to the compositor, so an idle scene needs no main-thread
     // frames at all. A slow timer then only updates discrete state (facing, glow, grab ring, expiry).
     const startedAt = Date.now();
     const swimPath =
-      useIsotropic && typeof spriteRef.current?.animate === 'function'
+      (useIsotropic || mapEl?.clientHeight) && typeof spriteRef.current?.animate === 'function'
         ? sampleSchoolFishPath(fish, startedAt)
         : null;
+    const swimKeyframes = () => (swimPath?.points ?? []).map((pt) => ({
+      offset: pt.offset,
+      transform: swimTransform(pt, mapEl?.clientHeight ?? 0)
+    }));
     const swim = swimPath && swimPath.points.length > 1
       ? spriteRef.current!.animate(
-          swimPath.points.map((pt) => ({ offset: pt.offset, transform: isotropicTransform(pt) })),
+          swimKeyframes(),
           { duration: swimPath.durationMs, easing: 'linear', fill: 'forwards' }
         )
       : null;
     let swimTimer: ReturnType<typeof setInterval> | undefined;
+    let mapResize: ResizeObserver | undefined;
+    if (swim && mapEl && !useIsotropic && typeof ResizeObserver === 'function') {
+      let heightPx = mapEl.clientHeight;
+      mapResize = new ResizeObserver(() => {
+        if (mapEl.clientHeight === heightPx) return;
+        heightPx = mapEl.clientHeight;
+        (swim.effect as KeyframeEffect).setKeyframes(swimKeyframes());
+      });
+      mapResize.observe(mapEl);
+    }
 
     const tick = () => {
       if (cancelled) return;
@@ -387,6 +409,7 @@ export const SchoolFishSprite = memo(function SchoolFishSprite({
     return () => {
       cancelled = true;
       clearInterval(swimTimer);
+      mapResize?.disconnect();
       swim?.cancel();
       if (typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
@@ -649,6 +672,8 @@ export function WorldViewport({
   const toCssX = useCallback((x: number): number => (useIsotropic ? (x / worldWidth) * 100 : x), [useIsotropic, worldWidth]);
   const toCssY = useCallback((y: number): number => (useIsotropic ? (y / worldHeight) * 100 : y), [useIsotropic, worldHeight]);
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
+  // Under the Sea's raft bobs all the time, so it draws the halo itself (see `RaftCampSVG`).
+  const campDrawsOwnHalo = level.id === 'underwater';
   const chestConfig = getCampChestConfig(level);
   const chestTheme = CHEST_THEME_STYLES[chestConfig.theme];
   const chestTitle = resolveCampChestTitle(chestConfig, dict);
@@ -977,7 +1002,7 @@ export function WorldViewport({
             key={b.id}
             data-testid={`roaming-boat-${lane}`}
             onClick={(e) => handleBoatTrade(e, b)}
-            className={`absolute cursor-pointer drop-shadow-xl ${b.isRight ? 'animate-boat-glide-right' : 'animate-boat-glide-left'}`}
+            className={`absolute cursor-pointer ${b.isRight ? 'animate-boat-glide-right' : 'animate-boat-glide-left'}`}
             style={{ top: laneTop, left: '0%', zIndex: laneZ }}
           >
             <div className="relative -translate-x-1/2 flex flex-col items-center hover:scale-110 transition-transform">
@@ -990,7 +1015,7 @@ export function WorldViewport({
                 </div>
               </div>
 
-              <div className="absolute -top-9 left-1/2 -translate-x-1/2 bg-white/95 border-2 border-amber-600 rounded-full px-2.5 py-1 flex items-center gap-1 shadow-lg animate-bounce whitespace-nowrap z-20">
+              <div className="absolute -top-9 left-1/2 -translate-x-1/2 bg-white/95 border-2 border-amber-600 rounded-full px-2.5 py-1 flex items-center gap-1 shadow-lg drop-shadow-xl animate-bounce whitespace-nowrap z-20">
                 <span className="text-lg sm:text-xl flex items-center">
                   <SpriteIcon
                     id={reqItemDef?.spriteId || b.reqItem || 'fish'}
@@ -1008,7 +1033,7 @@ export function WorldViewport({
                 </span>
               </div>
               {alertEntityId === b.id && (
-                <div className="absolute inset-0 flex items-center justify-center text-4xl animate-troll-mad z-30">
+                <div className="absolute inset-0 flex items-center justify-center text-4xl drop-shadow-xl animate-troll-mad z-30">
                   {alertReason === 'inventory_full' ? '🎒' : '🚫'}
                 </div>
               )}
@@ -1067,7 +1092,7 @@ export function WorldViewport({
       {!isLevelEditor && (
         <div 
           onClick={handleCampClick} 
-          className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-all ${(selectedItemTypes.length > 0 || level.mechanics.hasAir || (chestConfig.enabled && Boolean(onOpenCampChest))) ? 'cursor-pointer hover:scale-110 drop-shadow-[0_0_15px_rgba(255,255,255,0.8)] pointer-events-auto' : 'pointer-events-none'}`} 
+          className={`absolute transform -translate-x-1/2 -translate-y-1/2 transition-all ${(selectedItemTypes.length > 0 || level.mechanics.hasAir || (chestConfig.enabled && Boolean(onOpenCampChest))) ? `cursor-pointer hover:scale-110 pointer-events-auto ${campDrawsOwnHalo ? '' : CAMP_HALO}` : 'pointer-events-none'}`} 
           style={{
             left: `${toCssX(effectiveCampPos.x)}%`,
             top: `${toCssY(effectiveCampPos.y)}%`,
@@ -1090,7 +1115,7 @@ export function WorldViewport({
                   e.stopPropagation();
                   onOpenCampChest(e);
                 }}
-                className={`-right-3 -bottom-1 absolute z-[125] border-2 rounded-xl px-1.5 py-0.5 shadow-lg flex items-center gap-1 text-xs font-black cursor-pointer pointer-events-auto ${chestTheme.triggerButtonClass}`}
+                className={`${campDrawsOwnHalo ? CAMP_HALO : ''} -right-3 -bottom-1 absolute z-[125] border-2 rounded-xl px-1.5 py-0.5 shadow-lg flex items-center gap-1 text-xs font-black cursor-pointer pointer-events-auto ${chestTheme.triggerButtonClass}`}
                 title={chestTitle}
               >
                 <span>{chestConfig.icon}</span>
@@ -1102,7 +1127,7 @@ export function WorldViewport({
               </button>
             )}
             {selectedItemTypes.length > 0 && (
-              <div className="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-white text-stone-900 text-xs font-black px-2 py-1 rounded-xl shadow-xl animate-bounce whitespace-nowrap border-2 border-stone-800 pointer-events-auto">
+              <div className={`${campDrawsOwnHalo ? CAMP_HALO : ''} absolute -top-8 left-1/2 transform -translate-x-1/2 bg-white text-stone-900 text-xs font-black px-2 py-1 rounded-xl shadow-xl animate-bounce whitespace-nowrap border-2 border-stone-800 pointer-events-auto`}>
                 {dict.dropItem || '⬇️ Drop Item'}
               </div>
             )}

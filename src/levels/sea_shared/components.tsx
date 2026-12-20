@@ -21,6 +21,8 @@ export interface SeaWitchSVGProps {
   emoji?: string | null;
   spriteSrc?: string | null;
   isCastingMagic?: boolean;
+  /** Draw the standard entity drop shadow on the idle layers (see `bodyCarriesShadow` in `GameEntity`). */
+  carriesEntityShadow?: boolean;
 }
 
 const WITCH_SPARKLES = [
@@ -45,7 +47,8 @@ export const SeaWitchSVG = ({
   reqEmojis: _reqEmojis = [],
   emoji = '😈',
   spriteSrc = null,
-  isCastingMagic = false
+  isCastingMagic = false,
+  carriesEntityShadow = variant === 'shipwreck'
 }: SeaWitchSVGProps) => {
   const isEmeraldReady =
     variant === 'shipwreck' ? !isTransformed : Boolean(isTransformed && hasDeepTreasure);
@@ -55,8 +58,7 @@ export const SeaWitchSVG = ({
   const glowId = `seaWitchGlow-${variant}`;
   const sparkleFill = isEmeraldReady ? '#6ee7b7' : '#e9d5ff';
   const sparkleAccent = isEmeraldReady ? '#fde68a' : '#67e8f9';
-  // In the Ship Wreck levels the idle layers carry the entity drop shadow (see `GameEntity`).
-  const shadowClass = variant === 'shipwreck' && !isCastingMagic ? 'drop-shadow-xl' : '';
+  const shadowClass = carriesEntityShadow && !isCastingMagic ? 'drop-shadow-xl' : '';
 
   return (
     <div data-testid="sea-witch-grotto" className="relative flex flex-col items-center justify-center">
@@ -150,16 +152,13 @@ export interface InteractiveKelpSVGProps {
   fishEmoji?: string;
   fishSpriteSrc?: string | null;
   isRustling?: boolean;
-  /**
-   * Draw the shadows per layer, so no ancestor `filter` pulls the sway onto the main thread. The
-   * plant keeps painting in front of its item badge, as the single filtered group does.
-   */
-  layeredShadow?: boolean;
+  /** Also draw the standard entity drop shadow (see `bodyCarriesShadow` in `GameEntity`). */
+  carriesEntityShadow?: boolean;
 }
 
-/** The kelp's own shadow followed by the shared entity shadow (`drop-shadow-xl`). */
-const KELP_LAYERED_SHADOW =
-  'drop-shadow(0 4px 10px rgba(0,0,0,0.6)) drop-shadow(0 9px 7px rgba(0,0,0,0.1))';
+/** The shared entity shadow: what Tailwind's `drop-shadow-xl` resolves to. */
+export const ENTITY_SHADOW = 'drop-shadow(0 9px 7px rgba(0,0,0,0.1))';
+const KELP_SHADOW = 'drop-shadow(0 4px 10px rgba(0,0,0,0.6))';
 
 /**
  * Kelp fronds sway as their own stacked `<svg>` box (instead of a `<g>`) so the animation runs on the
@@ -177,21 +176,19 @@ export const InteractiveKelpSVG = ({
   fishEmoji = '🐟',
   fishSpriteSrc = null,
   isRustling = false,
-  layeredShadow = false
+  carriesEntityShadow = false
 }: InteractiveKelpSVGProps) => {
   const isHarvest = variant === 'harvest';
-  const layerStyle = layeredShadow ? { filter: KELP_LAYERED_SHADOW } : undefined;
+  // Shadows are drawn per layer: a `filter` around the whole plant would pull the sway onto the main thread.
+  const layerStyle = { filter: carriesEntityShadow ? `${KELP_SHADOW} ${ENTITY_SHADOW}` : KELP_SHADOW };
   return (
     <div
       className={`relative flex flex-col items-center justify-center ${
         isRustling ? 'animate-kelp-rustle' : ''
       }`}
     >
-      <div
-        className={`relative ${isHarvest ? 'w-14 h-16' : 'w-16 h-20'} ${
-          layeredShadow ? 'z-[1]' : 'drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]'
-        }`}
-      >
+      {/* z-[1] keeps the plant in front of its item badge */}
+      <div className={`relative z-[1] ${isHarvest ? 'w-14 h-16' : 'w-16 h-20'}`}>
         <svg viewBox="0 0 80 96" className="absolute inset-0 w-full h-full overflow-visible" style={layerStyle}>
           <defs>
             <radialGradient id={isHarvest ? 'kelpHarvestGlow' : 'kelpHabGlow'} cx="50%" cy="65%" r="48%">
@@ -238,7 +235,7 @@ export const InteractiveKelpSVG = ({
           <SpriteIcon id={fishId} spriteSrc={fishSpriteSrc} emoji={fishEmoji} />
         </div>
       ) : (
-        <div className={`${layeredShadow ? 'drop-shadow-xl' : ''} -mt-5 bg-emerald-950/90 border border-emerald-300 rounded-full px-1.5 py-0.5 text-base shadow-[0_0_8px_rgba(52,211,153,0.7)]`}>
+        <div className={`${carriesEntityShadow ? 'drop-shadow-xl' : ''} -mt-5 bg-emerald-950/90 border border-emerald-300 rounded-full px-1.5 py-0.5 text-base shadow-[0_0_8px_rgba(52,211,153,0.7)]`}>
           <SpriteIcon id="sea_kelp" emoji="🌿" />
         </div>
       )}
@@ -697,9 +694,13 @@ export const ShipwreckWaterOverlay = ({ isTransformed = true }: { isTransformed?
   <SeaWaterOverlay variant="shipwreck" isTransformed={isTransformed} />
 );
 
+const HULL_SHADOW = 'drop-shadow(0 12px 26px rgba(2,6,23,0.92))';
+
 export interface ShipwreckExteriorHullBreachSVGProps {
   isOpen?: boolean;
   className?: string;
+  /** Draw the standard entity drop shadow on the hull (see `bodyCarriesShadow` in `GameEntity`). */
+  carriesEntityShadow?: boolean;
   children?: ReactNode;
 }
 
@@ -714,12 +715,14 @@ export interface ShipwreckExteriorHullBreachSVGProps {
 export const ShipwreckExteriorHullBreachSVG = ({
   isOpen = false,
   className = 'w-[96cqw] h-[64cqw]',
+  carriesEntityShadow = false,
   children
 }: ShipwreckExteriorHullBreachSVGProps) => (
   <div className={`relative ${className} select-none pointer-events-none`}>
     <svg
       viewBox="0 0 260 170"
-      className="w-full h-full overflow-visible pointer-events-none drop-shadow-[0_12px_26px_rgba(2,6,23,0.92)]"
+      className="w-full h-full overflow-visible pointer-events-none"
+      style={{ filter: carriesEntityShadow ? `${HULL_SHADOW} ${ENTITY_SHADOW}` : HULL_SHADOW }}
     >
       <defs>
         <linearGradient id="extHullTimber" x1="0%" y1="0%" x2="100%" y2="100%">

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { SpriteIcon, SvgEmbeddedSprite } from '../../components/sprites/SpriteIcon.tsx';
 import {
+  ENTITY_SHADOW,
   SeaWitchSVG,
   InteractiveKelpSVG,
   GiantClamSVG,
@@ -13,7 +14,13 @@ import type { SeaWitchSVGProps } from '../sea_shared/components.tsx';
 export { InteractiveKelpSVG, GiantClamSVG, InkCloudSVG, UnderwaterWaterOverlay, ShipwreckExteriorHullBreachSVG };
 export type { InteractiveKelpSVGProps, GiantClamSVGProps } from '../sea_shared/components.tsx';
 
-export const UnderwaterBackground = () => (
+/**
+ * Sway pivot of a background kelp blade: the bottom-center (22.5, 100) of its two fronds in the 40x100
+ * viewBox, expressed in its CSS box. Every blade box is width-fitted, so the art is centered vertically.
+ */
+const kelpBladePivot = (widthPx: string) => `56.25% calc(50% + ${Number.parseFloat(widthPx) * 1.25}px)`;
+
+export const UnderwaterBackground = memo(() => (
   <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden bg-[#050814]">
     {/* === 1. Above Water: Sunny Sky & Horizon (y: 0% - 10.4%) === */}
     <div className="absolute top-0 left-0 w-full h-[10.4%] bg-gradient-to-b from-sky-400 via-sky-200 to-cyan-100 z-10">
@@ -216,24 +223,29 @@ export const UnderwaterBackground = () => (
         { left: '4%', top: '60%', w: '34px', h: '88px', fill: '#115e59', delay: '0.9s' },
         { left: '91%', top: '62%', w: '34px', h: '88px', fill: '#134e4a', delay: '2.1s' },
       ].map((k, idx) => (
-        <svg
+        <div
           key={`kelp-bg-${idx}`}
-          viewBox="0 0 40 100"
-          className="absolute pointer-events-none opacity-65"
+          className="absolute pointer-events-none opacity-65 overflow-hidden"
           style={{ left: k.left, top: k.top, width: k.w, height: k.h }}
         >
-          <g className="animate-kelp-sway" style={{ animationDelay: k.delay }}>
-            <path
-              d="M 18 100 Q 10 76 18 54 Q 26 34 15 10 Q 22 24 26 44 Q 20 68 23 100 Z"
-              fill={k.fill}
-            />
-            <path
-              d="M 24 100 Q 32 80 26 60 Q 20 42 30 22 Q 25 46 31 66 Q 28 84 28 100 Z"
-              fill={k.fill}
-              opacity="0.75"
-            />
-          </g>
-        </svg>
+          {/* The whole `<svg>` box sways (not a `<g>` inside it), so the loop runs on the compositor */}
+          <div
+            className="w-full h-full animate-kelp-sway"
+            style={{ animationDelay: k.delay, transformOrigin: kelpBladePivot(k.w) }}
+          >
+            <svg viewBox="0 0 40 100" className="block w-full h-full overflow-visible">
+              <path
+                d="M 18 100 Q 10 76 18 54 Q 26 34 15 10 Q 22 24 26 44 Q 20 68 23 100 Z"
+                fill={k.fill}
+              />
+              <path
+                d="M 24 100 Q 32 80 26 60 Q 20 42 30 22 Q 25 46 31 66 Q 28 84 28 100 Z"
+                fill={k.fill}
+                opacity="0.75"
+              />
+            </svg>
+          </div>
+        </div>
       ))}
 
       {/* True-Circle Rising Ambient Bubbles */}
@@ -364,7 +376,7 @@ export const UnderwaterBackground = () => (
       </g>
     </svg>
   </div>
-);
+));
 
 export interface SeaWitchGrottoSVGProps {
   isTransformed: boolean;
@@ -374,6 +386,7 @@ export interface SeaWitchGrottoSVGProps {
   emoji?: string | null;
   spriteSrc?: string | null;
   isCastingMagic?: boolean;
+  carriesEntityShadow?: boolean;
 }
 
 export const SeaWitchGrottoSVG = ({
@@ -383,7 +396,8 @@ export const SeaWitchGrottoSVG = ({
   returnRelicEmoji = '🔮',
   emoji = '😈',
   spriteSrc = null,
-  isCastingMagic = false
+  isCastingMagic = false,
+  carriesEntityShadow = false
 }: SeaWitchGrottoSVGProps) => (
   <SeaWitchSVG
     variant="underwater"
@@ -394,6 +408,7 @@ export const SeaWitchGrottoSVG = ({
     emoji={emoji}
     spriteSrc={spriteSrc}
     isCastingMagic={isCastingMagic}
+    carriesEntityShadow={carriesEntityShadow}
   />
 );
 
@@ -403,6 +418,8 @@ export interface GiantOctopusBreachSVGProps {
   isDefeated?: boolean;
   isAlerting?: boolean;
   isMurkyFar?: boolean;
+  /** Draw the standard entity drop shadow (see `bodyCarriesShadow` in `GameEntity`). */
+  carriesEntityShadow?: boolean;
 }
 
 /**
@@ -413,14 +430,15 @@ export interface GiantOctopusBreachSVGProps {
 export const GiantOctopusBreachSVG = ({
   isDefeated = false,
   isAlerting = false,
-  isMurkyFar = false
+  isMurkyFar = false,
+  carriesEntityShadow = false
 }: GiantOctopusBreachSVGProps) => (
   <div
     data-testid="giant-octopus"
     className="relative flex items-center justify-center pointer-events-none"
   >
     <div className="translate-x-[17%] -translate-y-[15%] pointer-events-none">
-      <ShipwreckExteriorHullBreachSVG isOpen={isDefeated}>
+      <ShipwreckExteriorHullBreachSVG isOpen={isDefeated} carriesEntityShadow={carriesEntityShadow}>
         <div
           data-octopus-flee={isDefeated ? 'true' : undefined}
           className={`flex items-end justify-center relative ${
@@ -578,7 +596,11 @@ export const SunkenVaultSVG = ({
 };
 
 export const BoatSVG = () => (
-  <svg viewBox="0 0 110 92" className="w-20 h-18 sm:w-24 sm:h-20 drop-shadow-xl animate-bob overflow-visible">
+  <svg
+    viewBox="0 0 110 92"
+    className="w-20 h-18 sm:w-24 sm:h-20 animate-bob overflow-visible"
+    style={{ filter: `${ENTITY_SHADOW} ${ENTITY_SHADOW}` }}
+  >
     <rect x="51" y="10" width="4" height="50" fill="#78350f" rx="1.5" />
     <polygon points="55,10 70,14 55,19" fill="#ef4444" />
     <path d="M 56 16 Q 88 32 86 54 L 56 54 Z" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
@@ -602,17 +624,22 @@ export interface BoatWakeEffectProps {
 }
 
 export const BoatWakeEffect = ({ isRight = false, lane = 'near' }: BoatWakeEffectProps) => (
-  <svg
+  <div
     data-testid="boat-wake-effect"
-    viewBox="0 0 140 34"
-    className={`w-28 sm:w-32 h-8 pointer-events-none overflow-visible ${
+    className={`relative w-28 sm:w-32 h-8 pointer-events-none ${
       lane === 'far' ? 'opacity-65' : 'opacity-90'
     } ${isRight ? 'scale-x-[-1]' : ''}`}
   >
     {/* Waterline hull contact ripple */}
-    <ellipse cx="60" cy="17" rx="34" ry="6.5" fill="#0284c7" fillOpacity="0.28" stroke="#e0f2fe" strokeWidth="1.2" strokeOpacity="0.6" />
-    {/* Trailing animated V-wake foam behind stern */}
-    <g className="animate-boat-wake" style={{ transformOrigin: '60px 17px' }}>
+    <svg viewBox="0 0 140 34" className="absolute inset-0 w-full h-full overflow-visible drop-shadow-xl">
+      <ellipse cx="60" cy="17" rx="34" ry="6.5" fill="#0284c7" fillOpacity="0.28" stroke="#e0f2fe" strokeWidth="1.2" strokeOpacity="0.6" />
+    </svg>
+    {/* Trailing animated V-wake foam behind stern, pulsing around the hull's waterline center (60, 17) */}
+    <svg
+      viewBox="0 0 140 34"
+      className="absolute inset-0 w-full h-full overflow-visible drop-shadow-xl animate-boat-wake"
+      style={{ transformOrigin: `${(60 / 140) * 100}% 50%` }}
+    >
       <path
         d="M 88 15 Q 112 9 136 5"
         fill="none"
@@ -638,72 +665,100 @@ export const BoatWakeEffect = ({ isRight = false, lane = 'near' }: BoatWakeEffec
         strokeDasharray="6 6"
         opacity="0.75"
       />
+    </svg>
+  </div>
+);
+
+const RaftArt = () => (
+  <svg viewBox="0 0 140 96" className="w-28 h-20 sm:w-32 sm:h-24 drop-shadow-xl overflow-visible">
+    {/* Waterline underside shadow */}
+    <ellipse cx="70" cy="81" rx="56" ry="8" fill="#0c4a6e" opacity="0.45" />
+
+    {/* Skewed Isometric Log Base */}
+    <g>
+      <rect x="12" y="68" width="114" height="10" rx="5" fill="#78350f" stroke="#451a03" strokeWidth="1.8" />
+      <rect x="16" y="61" width="110" height="10" rx="5" fill="#92400e" stroke="#451a03" strokeWidth="1.8" />
+      <rect x="20" y="54" width="106" height="9.5" rx="4.5" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
+      {/* Log end rings */}
+      <circle cx="17" cy="73" r="4" fill="#d97706" stroke="#451a03" strokeWidth="1.2" />
+      <circle cx="21" cy="66" r="4" fill="#f59e0b" stroke="#451a03" strokeWidth="1.2" />
+      <circle cx="25" cy="59" r="3.6" fill="#fbbf24" stroke="#451a03" strokeWidth="1.2" />
+      {/* Rope lashings holding logs together */}
+      <rect x="34" y="53" width="4.5" height="26" rx="2" fill="#fcd34d" stroke="#78350f" strokeWidth="1.1" />
+      <rect x="102" y="53" width="4.5" height="26" rx="2" fill="#fcd34d" stroke="#78350f" strokeWidth="1.1" />
     </g>
+
+    {/* Wooden Oar resting on the front-left deck */}
+    <line x1="22" y1="73" x2="62" y2="69" stroke="#d97706" strokeWidth="2.8" strokeLinecap="round" />
+    <ellipse cx="66" cy="69" rx="7" ry="3" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
+
+    {/* Cozy A-Frame Tent pitched on the right half of the Raft */}
+    {/* Right side canvas wall */}
+    <polygon points="82,16 122,53 108,58 72,58" fill="#f59e0b" stroke="#78350f" strokeWidth="1.8" strokeLinejoin="round" />
+    {/* Roof awning stripe highlight */}
+    <polygon points="82,16 101,53 88,56 78,22" fill="#fef3c7" opacity="0.82" />
+    {/* Front A-frame gable */}
+    <polygon points="82,16 66,57 98,57" fill="#fef3c7" stroke="#78350f" strokeWidth="2" strokeLinejoin="round" />
+    {/* Terracotta ridge trim */}
+    <line x1="82" y1="16" x2="122" y2="53" stroke="#9a3412" strokeWidth="2.4" strokeLinecap="round" />
+    {/* Dark interior & warm lantern glow */}
+    <polygon points="82,28 73,57 91,57" fill="#451a03" />
+    <circle cx="82" cy="48" r="5" fill="#fde047" opacity="0.92" />
+    <circle cx="82" cy="48" r="9" fill="#fef08a" opacity="0.35" />
+    {/* Small triangular flag on tent peak */}
+    <line x1="82" y1="8" x2="82" y2="17" stroke="#78350f" strokeWidth="2" strokeLinecap="round" />
+    <polygon points="82,8 93,11.5 82,15" fill="#ef4444" />
   </svg>
 );
 
+/** White halo around the camp, the same `drop-shadow` the map puts around every other clickable camp. */
+const CAMP_HALO = 'drop-shadow-[0_0_15px_rgba(255,255,255,0.8)]';
+
+/**
+ * The raft carries its own halo: a `filter` around the whole camp would force the bob and the waterline
+ * ring to be redrawn on the main thread on every frame. The raft's halo belongs behind the translucent
+ * ring while the raft itself sits in front of it, so a halo-only copy bobs in step at the back.
+ */
 export const RaftCampSVG = () => (
   <div data-testid="player-raft-camp" className="relative flex flex-col items-center justify-center">
-    {/* Stationary waterline contact ring under raft */}
-    <svg
-      viewBox="0 0 140 34"
-      className="w-28 sm:w-32 h-7 absolute -bottom-1 left-1/2 -translate-x-1/2 -z-10 pointer-events-none overflow-visible opacity-85"
-    >
-      <ellipse
-        cx="70"
-        cy="19"
-        rx="60"
-        ry="10"
-        fill="#0369a1"
-        fillOpacity="0.24"
-        stroke="#e0f2fe"
-        strokeWidth="1.5"
-        strokeDasharray="9 5"
-        className="animate-boat-wake"
-        style={{ transformOrigin: '70px 19px' }}
-      />
+    <svg width="0" height="0" className="absolute" aria-hidden="true">
+      <filter id="raftCampHalo" x="-50%" y="-70%" width="200%" height="240%" colorInterpolationFilters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="15" result="blur" />
+        <feFlood floodColor="#ffffff" floodOpacity="0.8" />
+        <feComposite in2="blur" operator="in" />
+      </filter>
     </svg>
+    <div aria-hidden="true" className="absolute inset-0 -z-20 animate-bob pointer-events-none">
+      <div style={{ filter: 'url(#raftCampHalo)' }}>
+        <RaftArt />
+      </div>
+    </div>
+
+    {/* Stationary waterline contact ring under raft */}
+    <div className="w-28 sm:w-32 h-7 absolute -bottom-1 left-1/2 -translate-x-1/2 -z-10 pointer-events-none opacity-85">
+      <svg
+        viewBox="0 0 140 34"
+        className={`w-full h-full overflow-visible animate-boat-wake ${CAMP_HALO}`}
+        style={{ transformOrigin: '50% 55.8%' }}
+      >
+        <ellipse
+          cx="70"
+          cy="19"
+          rx="60"
+          ry="10"
+          fill="#0369a1"
+          fillOpacity="0.24"
+          stroke="#e0f2fe"
+          strokeWidth="1.5"
+          strokeDasharray="9 5"
+        />
+      </svg>
+    </div>
 
     {/* Gently bobbing Log Raft with Cozy Tent pitched on right deck (Hero stands cleanly on left deck) */}
-    <svg viewBox="0 0 140 96" className="w-28 h-20 sm:w-32 sm:h-24 drop-shadow-xl animate-bob overflow-visible">
-      {/* Waterline underside shadow */}
-      <ellipse cx="70" cy="81" rx="56" ry="8" fill="#0c4a6e" opacity="0.45" />
-
-      {/* Skewed Isometric Log Base */}
-      <g>
-        <rect x="12" y="68" width="114" height="10" rx="5" fill="#78350f" stroke="#451a03" strokeWidth="1.8" />
-        <rect x="16" y="61" width="110" height="10" rx="5" fill="#92400e" stroke="#451a03" strokeWidth="1.8" />
-        <rect x="20" y="54" width="106" height="9.5" rx="4.5" fill="#b45309" stroke="#451a03" strokeWidth="1.8" />
-        {/* Log end rings */}
-        <circle cx="17" cy="73" r="4" fill="#d97706" stroke="#451a03" strokeWidth="1.2" />
-        <circle cx="21" cy="66" r="4" fill="#f59e0b" stroke="#451a03" strokeWidth="1.2" />
-        <circle cx="25" cy="59" r="3.6" fill="#fbbf24" stroke="#451a03" strokeWidth="1.2" />
-        {/* Rope lashings holding logs together */}
-        <rect x="34" y="53" width="4.5" height="26" rx="2" fill="#fcd34d" stroke="#78350f" strokeWidth="1.1" />
-        <rect x="102" y="53" width="4.5" height="26" rx="2" fill="#fcd34d" stroke="#78350f" strokeWidth="1.1" />
-      </g>
-
-      {/* Wooden Oar resting on the front-left deck */}
-      <line x1="22" y1="73" x2="62" y2="69" stroke="#d97706" strokeWidth="2.8" strokeLinecap="round" />
-      <ellipse cx="66" cy="69" rx="7" ry="3" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
-
-      {/* Cozy A-Frame Tent pitched on the right half of the Raft */}
-      {/* Right side canvas wall */}
-      <polygon points="82,16 122,53 108,58 72,58" fill="#f59e0b" stroke="#78350f" strokeWidth="1.8" strokeLinejoin="round" />
-      {/* Roof awning stripe highlight */}
-      <polygon points="82,16 101,53 88,56 78,22" fill="#fef3c7" opacity="0.82" />
-      {/* Front A-frame gable */}
-      <polygon points="82,16 66,57 98,57" fill="#fef3c7" stroke="#78350f" strokeWidth="2" strokeLinejoin="round" />
-      {/* Terracotta ridge trim */}
-      <line x1="82" y1="16" x2="122" y2="53" stroke="#9a3412" strokeWidth="2.4" strokeLinecap="round" />
-      {/* Dark interior & warm lantern glow */}
-      <polygon points="82,28 73,57 91,57" fill="#451a03" />
-      <circle cx="82" cy="48" r="5" fill="#fde047" opacity="0.92" />
-      <circle cx="82" cy="48" r="9" fill="#fef08a" opacity="0.35" />
-      {/* Small triangular flag on tent peak */}
-      <line x1="82" y1="8" x2="82" y2="17" stroke="#78350f" strokeWidth="2" strokeLinecap="round" />
-      <polygon points="82,8 93,11.5 82,15" fill="#ef4444" />
-    </svg>
+    <div className="animate-bob">
+      <RaftArt />
+    </div>
   </div>
 );
 

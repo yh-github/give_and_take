@@ -100,6 +100,7 @@ import {
   isHeavyDivingLoad,
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
+  getWildLitEntityKey,
   isSchoolFishExpired,
   isSchoolFishFacingRight,
   isShipwreckAirPocketPos,
@@ -566,6 +567,9 @@ export function GameInstance({
   const isTransformedRef = useRef(isTransformed); isTransformedRef.current = isTransformed;
   const hasUnlockedMermanRef = useRef(hasUnlockedMerman); hasUnlockedMermanRef.current = hasUnlockedMerman;
   const schoolsOfFishRef = useRef(schoolsOfFish); schoolsOfFishRef.current = schoolsOfFish;
+  const puzzleEntitiesRef = useRef(puzzle?.puzzleEntities ?? []); puzzleEntitiesRef.current = puzzle?.puzzleEntities ?? [];
+  // Where the lanternfish are right now; the `wildLightSources` state only follows them as far as anything on screen changes.
+  const wildLightSourcesRef = useRef<Point2D[]>([]);
   const isDemoRef = useRef(isDemonstrating); isDemoRef.current = isDemonstrating;
   const isVicRef = useRef(isVictorious); isVicRef.current = isVictorious;
   const stateRefs = useRef<GameStateSnapshotRef>({
@@ -600,6 +604,35 @@ export function GameInstance({
     }, delayMs);
     managedTimeoutsRef.current.add(id);
     return id;
+  }, []);
+
+  /**
+   * Timers that only end a short-lived effect (an air-bubble burst, a splash). Undo and replay cancel
+   * the managed timers, which would leave such effects in the page for good, so these run on their own
+   * and are only cancelled when the game unmounts.
+   */
+  const effectTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const scheduleEffectEnd = useCallback((fn: () => void, delayMs: number) => {
+    const id = setTimeout(() => {
+      effectTimeoutsRef.current.delete(id);
+      fn();
+    }, delayMs);
+    effectTimeoutsRef.current.add(id);
+  }, []);
+  useEffect(() => {
+    const effectTimeouts = effectTimeoutsRef.current;
+    return () => {
+      effectTimeouts.forEach(clearTimeout);
+      effectTimeouts.clear();
+    };
+  }, []);
+
+  /**
+   * Ends an alert unless a newer one replaced it. A drowning hero (`'out_of_air'`) in particular must
+   * stay drowning until its modal opens, even when the move that spent the last air also raised an alert.
+   */
+  const clearAlertIfStill = useCallback((alertId: string | number | null) => {
+    setAlertEntityId(prev => (prev === alertId ? null : prev));
   }, []);
 
   const clearManagedTimeouts = useCallback(() => {
@@ -1477,7 +1510,7 @@ export function GameInstance({
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
-  }, [isLevelEditor]);
+  }, [isLevelEditor, isCutsceneActive]);
 
   const triggerVictory = useCallback((outcome?: string) => {
     const alreadyWon = isVicRef.current;
@@ -1828,18 +1861,18 @@ export function GameInstance({
       speed: 0.9 + Math.random() * 0.4
     }));
     setHeroBubbleBursts(prev => [...prev, { id: burstId, x, y, bubbles }]);
-    scheduleTimeout(() => {
+    scheduleEffectEnd(() => {
       setHeroBubbleBursts(prev => prev.filter(b => b.id !== burstId));
     }, 1600);
-  }, [level, scheduleTimeout]);
+  }, [level, scheduleEffectEnd]);
 
   const triggerWaterSplash = useCallback((x: number, y: number, intensity: 'normal' | 'bounce' = 'normal') => {
     const splashId = Date.now() + Math.random();
     setWaterSplashes(prev => [...prev, { id: splashId, x, y, intensity }]);
-    scheduleTimeout(() => {
+    scheduleEffectEnd(() => {
       setWaterSplashes(prev => prev.filter(s => s.id !== splashId));
     }, 850);
-  }, [scheduleTimeout]);
+  }, [scheduleEffectEnd]);
 
   const maybeTriggerWaterSplash = useCallback((fromPos: Point2D | null | undefined, toPos: Point2D | null | undefined) => {
     if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current) return;
@@ -2299,6 +2332,7 @@ export function GameInstance({
 
   useEffect(() => {
     if (!hasActiveLanternfish) {
+      wildLightSourcesRef.current = [];
       setWildLightSources((prev) => (prev.length === 0 ? prev : []));
       return;
     }
@@ -2316,14 +2350,15 @@ export function GameInstance({
         .filter((f) => f.type === 'blowfish')
         .map((f) => getSchoolFishPosition(f, now));
       const next = isSw2 ? nextRaw.filter((p) => p.x >= -14) : nextRaw;
+      wildLightSourcesRef.current = next;
       setWildLightSources((prev) => {
-        if (
-          prev.length === next.length &&
-          prev.every((p, idx) => Math.hypot(p.x - next[idx].x, p.y - next[idx].y) < moveThreshold)
-        ) {
-          return prev;
-        }
-        return next;
+        if (prev.length !== next.length) return next;
+        // Only Shipwreck v2 draws these lights; elsewhere they only decide which entities murky water hides.
+        const unchanged = isSw2
+          ? prev.every((p, idx) => Math.hypot(p.x - next[idx].x, p.y - next[idx].y) < moveThreshold)
+          : getWildLitEntityKey(level, puzzleEntitiesRef.current, prev) ===
+            getWildLitEntityKey(level, puzzleEntitiesRef.current, next);
+        return unchanged ? prev : next;
       });
     };
     updateLights();
@@ -2471,6 +2506,13 @@ export function GameInstance({
     setAlertReason(null);
     setIsInventoryFullAlert(false);
     setFishReachCue(null);
+    // Their end timers were just cancelled; left set, a restored rock would stay drawn mid-break.
+    setBreakingRockIds({});
+    setCrackingRockIds({});
+    setBreakingRockSegment({});
+    setOpeningCrateIds({});
+    setBridgingChasmIds({});
+    setIsMagicAnimating(false);
     const prevState = historyStack[historyStack.length - 1];
     inventoryRef.current = prevState.inventory;
     const restoredAir = prevState.air ?? maxAir;
@@ -2614,16 +2656,19 @@ export function GameInstance({
     }
   };
 
+  const inventoryAlertNonceRef = useRef(0);
   const triggerInventoryFullAlert = useCallback((targetId: string | number) => {
+    const nonce = ++inventoryAlertNonceRef.current;
     setAlertEntityId(targetId);
     setAlertReason('inventory_full');
     setIsInventoryFullAlert(true);
     scheduleTimeout(() => {
-      setAlertEntityId(null);
-      setAlertReason(null);
+      if (inventoryAlertNonceRef.current !== nonce) return;
+      clearAlertIfStill(targetId);
+      setAlertReason(prev => (prev === 'inventory_full' ? null : prev));
       setIsInventoryFullAlert(false);
     }, 1800);
-  }, [scheduleTimeout]);
+  }, [scheduleTimeout, clearAlertIfStill]);
 
   const triggerSqueezeFeedback = useCallback((rockId: string, nudgePt: Point2D, rockZone: number) => {
     setAlertEntityId(rockId);
@@ -3892,7 +3937,7 @@ export function GameInstance({
 
     if (!inventoryRef.current.includes(tradeReq) || !fits || isDemonstrating || isAnimatingLoot || isRefillingAir) {
       setAlertEntityId(boat.id);
-      scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+      scheduleTimeout(() => clearAlertIfStill(boat.id), ALERT_DURATION_MS);
       return;
     }
     const preMoveItemCount = inventoryRef.current.length;
@@ -4969,7 +5014,7 @@ export function GameInstance({
           if (trollEnt) {
             setSelectedEntityId('troll');
             setAlertEntityId('troll');
-            scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+            scheduleTimeout(() => clearAlertIfStill('troll'), ALERT_DURATION_MS);
           }
         }
         if (level.mechanics.hasWalls || level.mechanics.isCaveType) {
@@ -5105,8 +5150,9 @@ export function GameInstance({
       const blockingGate = puzzle.puzzleEntities.find(
         ent => ent.isGatekeeper && !defeated.includes(ent.id) && ent.unlocksZones?.includes(brazier.zone)
       );
-      setAlertEntityId(blockingGate?.id ?? null);
-      scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+      const blockingGateId = blockingGate?.id ?? null;
+      setAlertEntityId(blockingGateId);
+      scheduleTimeout(() => clearAlertIfStill(blockingGateId), ALERT_DURATION_MS);
       return;
     }
 
@@ -5226,17 +5272,13 @@ export function GameInstance({
         }
         setAlertReason(null);
         setAlertEntityId(targetAlert.id);
-        scheduleTimeout(() => {
-          setAlertEntityId(null);
-        }, ALERT_DURATION_MS);
+        scheduleTimeout(() => clearAlertIfStill(targetAlert.id), ALERT_DURATION_MS);
         return;
       }
 
       if (useIsotropic && !isBlockedByTransformation) {
         setAlertEntityId(targetAlert.id);
-        scheduleTimeout(() => {
-          setAlertEntityId(null);
-        }, ALERT_DURATION_MS);
+        scheduleTimeout(() => clearAlertIfStill(targetAlert.id), ALERT_DURATION_MS);
         return;
       }
 
@@ -5260,7 +5302,7 @@ export function GameInstance({
       scheduleTimeout(() => {
         setAlertEntityId(targetAlert.id);
         scheduleTimeout(() => {
-          setAlertEntityId(null);
+          clearAlertIfStill(targetAlert.id);
           setTempPlayerPos(null);
           scheduleTimeout(() => setIsAnimatingLoot(false), 700);
         }, ALERT_DURATION_MS);
@@ -5337,7 +5379,7 @@ export function GameInstance({
         }
       } else {
         setAlertEntityId(entity.id);
-        scheduleTimeout(() => setAlertEntityId(null), 650);
+        scheduleTimeout(() => clearAlertIfStill(entity.id), 650);
       }
       return;
     }
@@ -5365,7 +5407,7 @@ export function GameInstance({
       entity.requires.length > 0;
 
     const effectiveInspectRadius = getUnderwaterInspectRadius(inventoryRef.current);
-    const isWildLit = isPointIlluminatedByWildLight(level, entity, wildLightSources);
+    const isWildLit = isPointIlluminatedByWildLight(level, entity, wildLightSourcesRef.current);
 
     const shouldAllowFreeInspect =
       selectedEntityId === entity.id ||
@@ -5396,7 +5438,7 @@ export function GameInstance({
         setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
         if (entity.isGatekeeper && !defeated.includes(entity.id) && wasAlreadySelected) {
           setAlertEntityId(entity.id);
-          scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+          scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
         }
       }
       return;
@@ -5701,7 +5743,7 @@ export function GameInstance({
             });
           } else {
             setAlertEntityId(entity.id);
-            scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+            scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
             return;
           }
         }
@@ -6015,7 +6057,7 @@ export function GameInstance({
         });
         setAlertEntityId(`ink_${entity.id}`);
         scheduleTimeout(() => {
-          setAlertEntityId(null);
+          clearAlertIfStill(`ink_${entity.id}`);
           scheduleTimeout(() => {
             setInkFogEntities(prev => {
               const next = new Set(prev);
@@ -6028,7 +6070,7 @@ export function GameInstance({
         setSelectedItemTypes([]);
       } else {
         setAlertEntityId(entity.id);
-        scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+        scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
         setSelectedItemTypes([]);
         setIsAnimatingLoot(false);
       }
@@ -6637,7 +6679,7 @@ export function GameInstance({
         }
       }
       setAlertEntityId('marooned_spirit');
-      scheduleTimeout(() => setAlertEntityId(null), ALERT_DURATION_MS);
+      scheduleTimeout(() => clearAlertIfStill('marooned_spirit'), ALERT_DURATION_MS);
       return;
     }
 

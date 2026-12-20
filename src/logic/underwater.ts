@@ -406,6 +406,23 @@ export function isPointIlluminatedByWildLight(
   return false;
 }
 
+/**
+ * Which entities the lanternfish lights currently reach, as a comparable key. Murky water only hides
+ * entities that stay where the puzzle put them, so outside Shipwreck v2 (which also draws these lights)
+ * moving lights matter only when this key changes.
+ */
+export function getWildLitEntityKey(
+  level: Pick<LevelDefinition, 'mechanics'> | null | undefined,
+  entities: readonly Pick<PuzzleEntity, 'id' | 'x' | 'y'>[],
+  wildLightSources: readonly Point2D[]
+): string {
+  if (!wildLightSources.length) return '';
+  return entities
+    .filter((ent) => isPointIlluminatedByWildLight(level, ent, wildLightSources))
+    .map((ent) => ent.id)
+    .join('|');
+}
+
 export function isEntityMurkyFar(
   level: Pick<LevelDefinition, 'id' | 'mechanics'> | null | undefined,
   ent: Pick<PuzzleEntity, 'id' | 'isPreset' | 'isGatekeeper'>,

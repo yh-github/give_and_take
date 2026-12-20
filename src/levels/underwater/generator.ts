@@ -29,6 +29,35 @@ const SAND_MOUND_CANDIDATE_SPOTS: ReadonlyArray<{ x: number; y: number }> = [
   { x: 47, y: 93 }
 ];
 
+/** Clearance a sand mound keeps from deep traders and from the other mound when the seabed allows it. */
+const MOUND_TRADER_CLEARANCE = 8.5;
+const MOUND_MOUND_CLEARANCE = 12;
+
+/**
+ * The open seabed spot (within the sand mounds' own bounds) farthest from every placed trader and mound,
+ * relative to the clearance each needs. Used when no candidate spot is clear, so a mound never ends up
+ * stacked on a crab, a clam or the other mound. Deterministic: it draws nothing from the RNG.
+ */
+export function findOpenSeabedSpot(
+  traders: ReadonlyArray<{ x: number; y: number }>,
+  mounds: ReadonlyArray<{ x: number; y: number }>
+): { x: number; y: number } {
+  let best = { x: 24, y: 95 };
+  let bestRoom = -Infinity;
+  for (let y = 90; y <= 97; y++) {
+    for (let x = 14; x <= 50; x++) {
+      let room = Infinity;
+      for (const t of traders) room = Math.min(room, Math.hypot(t.x - x, t.y - y) / MOUND_TRADER_CLEARANCE);
+      for (const m of mounds) room = Math.min(room, Math.hypot(m.x - x, m.y - y) / MOUND_MOUND_CLEARANCE);
+      if (room > bestRoom) {
+        bestRoom = room;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
 function jitterZone3Point(
   base: { x: number; y: number },
   rng: () => number,
@@ -275,15 +304,14 @@ export function generateUnderwaterPuzzle(
         maxY: 97,
         maxX: 51
       });
-      const nearTrader = placedSlots.some((p) => Math.hypot(p.x - jittered.x, p.y - jittered.y) < 8.5);
-      const nearMound = placedMounds.some((m) => Math.hypot(m.x - jittered.x, m.y - jittered.y) < 12);
+      const nearTrader = placedSlots.some((p) => Math.hypot(p.x - jittered.x, p.y - jittered.y) < MOUND_TRADER_CLEARANCE);
+      const nearMound = placedMounds.some((m) => Math.hypot(m.x - jittered.x, m.y - jittered.y) < MOUND_MOUND_CLEARANCE);
       if (!nearTrader && !nearMound) {
         placedMounds.push(jittered);
       }
     });
     while (placedMounds.length < 2) {
-      const fallback = shuffledMounds[placedMounds.length] || { x: 24 + placedMounds.length * 22, y: 95 };
-      placedMounds.push(fallback);
+      placedMounds.push(findOpenSeabedSpot(placedSlots, placedMounds));
     }
     placedMounds.forEach((node, idx) => {
       const itemMeta = SAND_MOUND_ITEMS[0];

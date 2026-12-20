@@ -119,6 +119,9 @@ export interface GameEntityProps {
   onPortalCloseInspect?: () => void;
 }
 
+/** Look of a creature whose trade is done (mermaids wear it inside their swim, see `bodyCarriesShadow`). */
+const DEFEATED_FADE = 'opacity-50 grayscale';
+
 export const GameEntity = memo(function GameEntity({
   ent,
   puzzle,
@@ -320,9 +323,12 @@ export const GameEntity = memo(function GameEntity({
   // frame. These idle-animated bodies therefore draw the standard entity shadow inside the moving
   // element instead of inheriting it from the shared wrapper.
   const bodyCarriesShadow =
-    (level.id === 'shipwreck' || level.id === 'shipwreck_v2') &&
+    isAquaticLevel &&
     !isAlerting &&
     ((isWitch && !isMagicAnimating) ||
+      isMermaid ||
+      (isGiantOctopus && !isDefeated) ||
+      (level.id === 'underwater' && Boolean(isElevator)) ||
       (ent.id === 'marooned_spirit' && !isDefeated) ||
       Boolean(ent.isPreset && ent.isPreset !== 'sand_mound'));
   const returnRelicId = ent.returnRequires?.[0] || null;
@@ -409,6 +415,20 @@ export const GameEntity = memo(function GameEntity({
       ? ((activeSegIdx + 0.5) / Math.max(1, ent.rockSegments?.length || 4)) * 100
       : null;
   const effectiveRockRewardItem = segmentedRock ? activeSegRewardItem : rewardItem;
+
+  const aquaticPresetBadge = isAquaticLevel && ent.isPreset ? (
+    <div className="animate-bob">
+      <div className={bodyCarriesShadow ? 'drop-shadow-xl' : ''}>
+        <div className="w-11 h-11 rounded-full bg-amber-950/75 border-2 border-amber-300/70 flex items-center justify-center text-2xl shadow-[0_0_12px_rgba(251,191,36,0.5)]">
+          <SpriteIcon
+            id={entitySpriteId}
+            spriteSrc={entitySpriteSrc}
+            emoji={ent.emoji || rewardItem?.emoji}
+          />
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div data-testid={`entity-${ent.id}`} onClick={(e) => handleInteract(ent, e)} className={wrapperClasses} style={entityStyle}>
@@ -550,8 +570,8 @@ export const GameEntity = memo(function GameEntity({
           <div className={`relative ${isGatekeeperRock ? 'w-full h-full flex items-center justify-center' : ''} transition-all duration-700 ease-in-out ${
             (!isRock && !isChasm && !isCurrent && ent.isGatekeeper && isDefeated && ent.id !== 'marooned_spirit') 
               ? 'translate-x-12 translate-y-6 rotate-12 opacity-60 grayscale' 
-              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && !isOrchardAppleTree && ent.id !== 'raft_dock' && ent.id !== 'waterfall_ledge' && ent.id !== 'hidden_cavern' && ent.id !== 'raft_outlet') 
-                ? 'opacity-50 grayscale' 
+              : (!isRock && !isChasm && !isCurrent && !isGiantOctopus && !isSearchableContainer && !isMermaid && isDefeated && ent.id !== 'dolphin_1' && ent.id !== 'sea_witch' && ent.id !== 'zen_cairn' && ent.id !== 'marooned_spirit' && !ent.id.startsWith('timber_tree') && !isOrchardAppleTree && ent.id !== 'raft_dock' && ent.id !== 'waterfall_ledge' && ent.id !== 'hidden_cavern' && ent.id !== 'raft_outlet') 
+                ? DEFEATED_FADE
                 : ''
           }`}>
 
@@ -695,12 +715,14 @@ export const GameEntity = memo(function GameEntity({
                         emoji={ent.emoji}
                         spriteSrc={ent.spriteSrc}
                         isCastingMagic={isMagicAnimating}
+                        carriesEntityShadow={bodyCarriesShadow}
                       />
                     ) : ent.id === 'giant_octopus' ? (
                       <GiantOctopusBreachSVG
                         isDefeated={isDefeated}
                         isAlerting={isAlerting}
                         isMurkyFar={isMurkyFar}
+                        carriesEntityShadow={bodyCarriesShadow}
                       />
                     ) : ent.id === 'sunken_vault' ? (
                       <SunkenVaultSVG
@@ -718,28 +740,26 @@ export const GameEntity = memo(function GameEntity({
                         isMurkyFar={isMurkyFar}
                       />
                     ) : ent.isPreset === 'kelp' ? (
-                      <InteractiveKelpSVG variant="harvest" />
+                      <InteractiveKelpSVG variant="harvest" carriesEntityShadow={bodyCarriesShadow} />
                     ) : ent.isPreset ? (
-                      <div className="w-11 h-11 rounded-full bg-amber-950/75 border-2 border-amber-300/70 flex items-center justify-center text-2xl shadow-[0_0_12px_rgba(251,191,36,0.5)] animate-bob">
-                        <SpriteIcon
-                          id={entitySpriteId}
-                          spriteSrc={entitySpriteSrc}
-                          emoji={ent.emoji || rewardItem?.emoji}
-                        />
-                      </div>
+                      aquaticPresetBadge
                     ) : isElevator ? (
                       <div className="relative flex flex-col items-center">
                         <div
                           data-testid="dolphin-sprite"
                           style={!isCustomEntity && !isAnimating ? { animationPlayState: isSelected ? 'paused' : 'running' } : undefined}
-                          className={`relative w-[18cqw] h-[18cqw] flex items-center justify-center text-[12cqw] font-sans drop-shadow-2xl ${
+                          className={`relative w-[18cqw] h-[18cqw] flex items-center justify-center text-[12cqw] font-sans ${
                             !isCustomEntity && !isAnimating
                               ? (visualY > 40 ? 'animate-dolphin-idle' : 'animate-dolphin-playful')
                               : ''
                           } ${isAlerting ? 'animate-troll-mad' : ''}`}
                         >
-                          <span className={!isCustomEntity ? 'inline-block scale-x-[-1]' : 'inline-block'}>
-                            <SpriteIcon id="dolphin" spriteSrc={ent.spriteSrc} emoji={ent.emoji} />
+                          <span className={`inline-block ${bodyCarriesShadow ? 'drop-shadow-xl' : ''}`}>
+                            <span className="inline-block drop-shadow-2xl">
+                              <span className={!isCustomEntity ? 'inline-block scale-x-[-1]' : 'inline-block'}>
+                                <SpriteIcon id="dolphin" spriteSrc={ent.spriteSrc} emoji={ent.emoji} />
+                              </span>
+                            </span>
                           </span>
                         </div>
                       </div>
@@ -763,8 +783,12 @@ export const GameEntity = memo(function GameEntity({
                             animationPlayState: (isSelected || isDefeated) ? 'paused' : 'running'
                           } as CSSCustomProperties}
                         >
-                          <div className={`flex items-center justify-center text-[11cqw] drop-shadow-xl ${!isAnimating ? 'animate-mermaid-swim' : ''}`}>
-                            <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
+                          <div className={`flex items-center justify-center text-[11cqw] ${!isAnimating ? 'animate-mermaid-swim' : ''}`}>
+                            <div className={bodyCarriesShadow ? 'drop-shadow-xl' : ''}>
+                              <div className={`drop-shadow-xl transition-all duration-700 ease-in-out ${isDefeated ? DEFEATED_FADE : ''}`}>
+                                <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -869,19 +893,9 @@ export const GameEntity = memo(function GameEntity({
                         isMurkyFar={isMurkyFar}
                       />
                     ) : ent.isPreset === 'kelp' ? (
-                      <InteractiveKelpSVG variant="harvest" layeredShadow={bodyCarriesShadow} />
+                      <InteractiveKelpSVG variant="harvest" carriesEntityShadow={bodyCarriesShadow} />
                     ) : ent.isPreset ? (
-                      <div className="animate-bob">
-                        <div className={bodyCarriesShadow ? 'drop-shadow-xl' : ''}>
-                          <div className="w-11 h-11 rounded-full bg-amber-950/75 border-2 border-amber-300/70 flex items-center justify-center text-2xl shadow-[0_0_12px_rgba(251,191,36,0.5)]">
-                            <SpriteIcon
-                              id={entitySpriteId}
-                              spriteSrc={entitySpriteSrc}
-                              emoji={ent.emoji || rewardItem?.emoji}
-                            />
-                          </div>
-                        </div>
-                      </div>
+                      aquaticPresetBadge
                     ) : isClam ? (
                       <GiantClamSVG
                         isDefeated={isDefeated}

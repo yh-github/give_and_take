@@ -68,7 +68,7 @@ describe('Ship Wreck rendering performance', () => {
   });
 
   it('keeps the kelp in front of its item badge when shadows are drawn per layer', () => {
-    const { container } = render(<InteractiveKelpSVG variant="harvest" layeredShadow />);
+    const { container } = render(<InteractiveKelpSVG variant="harvest" carriesEntityShadow />);
     const plant = container.querySelector('.animate-kelp-sway').parentElement;
     expect(plant.className).toContain('z-[1]');
     expect(plant.className).not.toContain('drop-shadow');

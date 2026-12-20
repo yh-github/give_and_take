@@ -78,6 +78,7 @@ export function HeroBubbleBursts({ bursts, toCssX = null, toCssY = null }: HeroB
       {bursts.map(burst => (
         <div
           key={burst.id}
+          data-testid="hero-bubble-burst"
           className="absolute pointer-events-none z-[175] -translate-x-1/2 -translate-y-1/2"
           style={{
             left: `${toCssX ? toCssX(burst.x) : burst.x}%`,
