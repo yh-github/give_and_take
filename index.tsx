@@ -7,6 +7,7 @@ import CampaignMap from './src/components/CampaignMap.tsx';
 import SingleLevelMenu from './src/components/SingleLevelMenu.tsx';
 import { RiverPreviewHarness } from './src/levels/home_village/RiverPreviewHarness.tsx';
 import { IceCreamPlaytestSandbox } from './src/levels/sweet_alien_planet/IceCreamPlaytestSandbox.tsx';
+import { BucketShuffleGame } from './src/levels/sweet_alien_planet/BucketShuffleGame.tsx';
 import { SpriteIcon } from './src/components/sprites/SpriteIcon.tsx';
 import { getAutoSaveWithStatus, clearAutoSave } from './src/logic/saveState.ts';
 import { getSavedSettingsForLevel, saveSettingsForLevel } from './src/logic/levelSettings.ts';
@@ -86,6 +87,7 @@ const MainApp = ({
   );
   const [screen, setScreen] = useState<AppScreen>(() => (shouldStartAtMenu ? 'title' : 'playing'));
   const [showIceCreamShop, setShowIceCreamShop] = useState<boolean>(false);
+  const [showBucketShuffle, setShowBucketShuffle] = useState<boolean>(false);
   const [gameMode, setGameMode] = useState<GameMode>(() =>
     initialAutoSave.state?.gameMode === 'campaign' ? 'campaign' : 'single'
   );
@@ -416,6 +418,10 @@ const MainApp = ({
         <IceCreamPlaytestSandbox
           onBack={() => setShowIceCreamShop(false)}
         />
+      ) : showBucketShuffle ? (
+        <BucketShuffleGame
+          onBack={() => setShowBucketShuffle(false)}
+        />
       ) : screen === 'single_setup' ? (
         <SingleLevelMenu
           dict={dict}
@@ -425,6 +431,7 @@ const MainApp = ({
           initialSettings={activeSettings}
           onStartLevel={applyAndGenerate}
           onLaunchIceCreamShop={() => setShowIceCreamShop(true)}
+          onLaunchBucketShuffle={() => setShowBucketShuffle(true)}
           onBackToMainMenu={handleReturnToMainMenu}
         />
       ) : (
@@ -563,6 +570,22 @@ export default function App(props: AppProps) {
     return (
       <ErrorBoundary>
         <IceCreamPlaytestSandbox
+          onBack={() => {
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.delete('preview');
+              window.location.href = url.toString();
+            }
+          }}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  if (previewParam === 'buckets') {
+    return (
+      <ErrorBoundary>
+        <BucketShuffleGame
           onBack={() => {
             if (typeof window !== 'undefined') {
               const url = new URL(window.location.href);

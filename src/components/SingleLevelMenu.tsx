@@ -29,6 +29,7 @@ const LEVEL_ICONS: Record<string, string> = {
 
 const CLASSIC_LEVEL_ID = 'classic_river';
 const ICE_CREAM_SHOP_ID = 'ice_cream_shop';
+const BUCKET_SHUFFLE_ID = 'bucket_shuffle';
 export const CLASSIC_EDITION_URL = './classic/index.html';
 
 export interface SingleLevelMenuProps {
@@ -40,6 +41,7 @@ export interface SingleLevelMenuProps {
   onStartLevel: (settings: ActiveGameSettings) => void;
   onLaunchClassic?: () => void;
   onLaunchIceCreamShop?: () => void;
+  onLaunchBucketShuffle?: () => void;
   onBackToMainMenu: () => void;
 }
 
@@ -52,6 +54,7 @@ export function SingleLevelMenu({
   onStartLevel,
   onLaunchClassic,
   onLaunchIceCreamShop,
+  onLaunchBucketShuffle,
   onBackToMainMenu
 }: SingleLevelMenuProps) {
   const [settings, setSettings] = useState<ActiveGameSettings>(() =>
@@ -194,6 +197,20 @@ export function SingleLevelMenu({
                   <span className="text-2xl leading-none">🍦</span>
                   <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
                     {lang === 'he' ? 'חנות הגלידה' : 'Ice Cream Shop'}
+                  </span>
+                </button>
+              )}
+              {onLaunchBucketShuffle && (
+                <button
+                  key={BUCKET_SHUFFLE_ID}
+                  type="button"
+                  data-testid={`single-level-card-${BUCKET_SHUFFLE_ID}`}
+                  onClick={onLaunchBucketShuffle}
+                  className="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer bg-purple-950/60 border-purple-500/60 text-purple-100 hover:border-purple-400 hover:bg-purple-900/70"
+                >
+                  <span className="text-2xl leading-none">🪣</span>
+                  <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
+                    {lang === 'he' ? 'ערבוב הדליים' : 'Bucket Shuffle'}
                   </span>
                 </button>
               )}
