@@ -288,7 +288,7 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
       expect(importRes.versionMismatch).toBe(true);
 
       // App boot clears incompatible compact save & shows warning toast
-      render(<App autoResumePrompt />);
+      render(<App autoResumePrompt defaultLevelId="home_village" />);
 
       await waitFor(() => {
         expect(screen.getByTestId('save-version-warning')).toBeDefined();

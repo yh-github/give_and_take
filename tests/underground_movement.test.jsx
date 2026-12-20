@@ -5,11 +5,11 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import App from '../index.jsx';
 import { GameInstance } from '../src/components/GameInstance.jsx';
 import LEVEL_REGISTRY from '../src/levels/index.js';
-import { generateLevelPuzzle } from '../src/logic/generator.js';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
 import { getObstacleSegments, castRays, isPointInVisibilityPolygon, checkCollision } from '../src/logic/visibility.js';
-import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
+import { CAVE_WALL_VERTICES } from '../src/levels/underground/geometry.ts';
 import underground from '../src/levels/underground/index.js';
+import { loadFrozenPuzzle, makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 
 describe('Underground Level Movement Suite', () => {
   beforeEach(() => {
@@ -39,7 +39,7 @@ describe('Underground Level Movement Suite', () => {
   });
 
   it('moves hero when clicking inside the lit cavern area in Underground level', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -87,7 +87,7 @@ describe('Underground Level Movement Suite', () => {
   });
 
   it('moves hero when clicking right below starting position near camp tent', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -125,7 +125,7 @@ describe('Underground Level Movement Suite', () => {
   });
 
   it('moves hero when clicking on an accessible entity in Zone 1', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -162,7 +162,7 @@ describe('Underground Level Movement Suite', () => {
   });
 
   it('renders left channel gatekeeper rocks as visible when hero is standing in front of them', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -233,7 +233,7 @@ describe('Underground Level Movement Suite', () => {
   });
 
   it('hides big rocks at the end of paths when standing behind normal rocks in either corridor', async () => {
-    render(<App />);
+    render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -351,7 +351,7 @@ describe('Underground Level Movement Suite', () => {
 
     it('allows player standing close in Zone 6 with a pickaxe to click and break rock_final_1', async () => {
       const level = LEVEL_REGISTRY.underground;
-      const puzzle = generateLevelPuzzle(level, 5, 0, 42);
+      const puzzle = loadFrozenPuzzle('underground');
       const savedState = {
         levelId: 'underground',
         targetSteps: 5,

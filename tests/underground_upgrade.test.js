@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import LEVEL_REGISTRY from '../src/levels/index.js';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { UNDERGROUND_PRESETS } from '../src/levels/cave_shared/presets.js';
 import { UNDERGROUND_SURFACE_ITEMS } from '../src/levels/cave_shared/data.js';
 import { generateUndergroundPuzzle } from '../src/levels/underground/generator.js';
@@ -8,7 +8,7 @@ import {
   CAVE_WALL_VERTICES,
   UNDERGROUND_BRAZIERS,
   UNDERGROUND_LANDMARKS
-} from '../src/levels/underground/components.jsx';
+} from '../src/levels/underground/geometry.ts';
 import { findGlobalPath } from '../src/logic/pathfinding.js';
 import { findSegmentedRockBreachTarget } from '../src/logic/navigation.ts';
 import { getCorridorBounds } from '../src/logic/geometry.ts';
@@ -172,13 +172,13 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
 
   it('varies loop-wins vs shortcut-wins side passage modes across seeds', () => {
     const level = LEVEL_REGISTRY.underground;
-    const modes = new Set(
-      Array.from({ length: 8 }, (_, i) => {
-        const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, `ug-route-${i}`);
-        expect(p).not.toBeNull();
-        return p.diagnostics.routeMode;
-      })
-    );
+    const modes = new Set();
+    for (let i = 0; i < 8; i++) {
+      const p = generateUndergroundPuzzle(level, UNDERGROUND_PRESETS.hard, null, `ug-route-${i}`);
+      expect(p).not.toBeNull();
+      modes.add(p.diagnostics.routeMode);
+      if (modes.has('loop_wins') && modes.has('shortcut_wins')) break;
+    }
     expect(modes.has('loop_wins')).toBe(true);
     expect(modes.has('shortcut_wins')).toBe(true);
   }, 25000);
@@ -207,6 +207,9 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
         )
       ) {
         sawFoodCrate = true;
+      }
+      if (i >= 2 && uniqueCounts.has(3) && (uniqueCounts.has(2) || uniqueCounts.has(1)) && sawFoodCrate) {
+        break;
       }
     }
 

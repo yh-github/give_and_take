@@ -15,6 +15,7 @@ import {
   SunkenVaultSVG
 } from '../src/levels/underwater/components.tsx';
 import { generateUnderwaterPuzzle } from '../src/levels/underwater/generator.ts';
+import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 import {
   HUMAN_TRINKET_IDS,
   canDirectGrabFish,
@@ -60,7 +61,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('charges 1 + itemCount air per move and slows Hero movement duration when heavy (4+ items)', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'heavy-swim-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 5,
@@ -121,7 +122,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('opens Out-of-Air modal on 0 air, drops non-fish as floating items, deletes fish, and lets hero recover floating items', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'out-of-air-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 5,
@@ -210,7 +211,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('charges Option A air across underwater depths and sinks dropped non-fish to seabed', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'abyss-drown-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 5,
@@ -334,7 +335,7 @@ describe('Underwater GameInstance UI Integration', () => {
       });
 
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'isometric-boats-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       render(
         <GameInstance
           level={underwater}
@@ -368,7 +369,7 @@ describe('Underwater GameInstance UI Integration', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       vi.spyOn(Math, 'random').mockReturnValue(0.99);
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'kelp-flush-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 5,
@@ -503,7 +504,7 @@ describe('Underwater GameInstance UI Integration', () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       vi.spyOn(Math, 'random').mockReturnValue(0.99);
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'no-accidental-catch-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 5,
@@ -566,7 +567,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('requires feeding the Dolphin a fish per ride with no item returned in exchange', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'dolphin-fish-feed-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const dolphinEnt = puzzle.puzzleEntities.find(e => e.id === 'dolphin_1');
       expect(dolphinEnt.requires).toEqual(['fish', 'gold_fish', 'blowfish']);
       expect(dolphinEnt.reward).toBeNull();
@@ -713,7 +714,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('renders Sea Witch cast animation during transformation and lets dismissing a selected tooltip cost 0 air', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 5, 0, 'witch-cast-anim-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 5,
@@ -809,7 +810,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('opens Raft Storage Chest to store and retrieve single or stacked items without scattering them on the raft', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'raft-chest-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 4,
@@ -879,7 +880,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('lets submerged hero drop non-fish to seabed, float mermaid_voice, and discard fish via Drop 1 pill', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'water-drop-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const savedState = createSavePayload({
         levelId: 'underwater',
         targetSteps: 4,
@@ -936,7 +937,7 @@ describe('Underwater GameInstance UI Integration', () => {
     it('plays Sea Witch descent, transformation, and ship-entry animation without wordy banner when Human or Merman clears Giant Octopus', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const underwater = LEVEL_REGISTRY.underwater;
-      const puzzle = generateUnderwaterPuzzle(underwater, 4, 0, 'witch-cameo-seed');
+      const puzzle = loadFrozenPuzzle('underwater');
       const kraken = puzzle.puzzleEntities.find((e) => e.id === 'giant_octopus');
       const uniqueReqs = Array.from(new Set(kraken.requires));
 

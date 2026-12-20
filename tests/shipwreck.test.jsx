@@ -8,6 +8,7 @@ import GameEntity from '../src/components/GameEntity.tsx';
 import { GiantClamSVG } from '../src/levels/underwater/components.tsx';
 import { generateUnderwaterPuzzle } from '../src/levels/underwater/generator.ts';
 import { generateShipwreckPuzzle } from '../src/levels/shipwreck/generator.ts';
+import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 import {
   AIR_POCKET_Y,
   SHIPWRECK_SCREENS_X,
@@ -333,7 +334,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
     it('starts as Merman with AirIndicator hidden, blocks Air Pocket until Witch transformation, then lets Human win with 10 air', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const shipwreck = LEVEL_REGISTRY.shipwreck;
-      const basePuzzle = generateShipwreckPuzzle(shipwreck, 4, 0, 'sw-ui-win');
+      const basePuzzle = loadFrozenPuzzle('shipwreck');
       const witchEnt = basePuzzle.puzzleEntities.find(e => e.id === 'sea_witch');
       const chestEnt = basePuzzle.puzzleEntities.find(e => e.id === 'captains_chest');
       const reqItems = [...(witchEnt.requires || [])];
@@ -426,7 +427,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
     it('opens OutOfAirModal to float up into the Air Pocket when Human runs out of air inside ship, drops floating items, and refills to 20', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const shipwreck = LEVEL_REGISTRY.shipwreck;
-      const basePuzzle = generateShipwreckPuzzle(shipwreck, 5, 1, 'sw-out-of-air');
+      const basePuzzle = loadFrozenPuzzle('shipwreck');
 
       const savedState = createSavePayload({
         levelId: 'shipwreck',
@@ -508,7 +509,7 @@ describe('Giant Clams Click-to-Close & Ship Wreck Level', () => {
     it('shows Lost-at-Sea restart popup and resets level when Human runs out of air outside the ship, and enforces 4/4 heavy penalty & floating anchor drops', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const shipwreck = LEVEL_REGISTRY.shipwreck;
-      const basePuzzle = generateShipwreckPuzzle(shipwreck, 5, 1, 'sw-outside-drown');
+      const basePuzzle = loadFrozenPuzzle('shipwreck');
 
       const savedState = createSavePayload({
         levelId: 'shipwreck',

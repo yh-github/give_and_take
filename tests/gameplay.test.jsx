@@ -6,6 +6,7 @@ import App from '../index.jsx';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import STRINGS from '../src/strings.js';
 import { generateLevelPuzzle } from '../src/logic/generator.js';
+import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 
 describe('Gameplay Integration & Mechanics Tests', () => {
   afterEach(() => {
@@ -24,7 +25,7 @@ describe('Gameplay Integration & Mechanics Tests', () => {
       const level = LEVEL_REGISTRY[id];
       // Test generating puzzles with 3, 5 steps
       for (const steps of [3, 5]) {
-        const puzzle = generateLevelPuzzle(level, steps, 1);
+        const puzzle = generateLevelPuzzle(level, steps, 1, `gameplay-${id}-${steps}`);
         expect(puzzle).toBeDefined();
         expect(puzzle.puzzleEntities.length).toBeGreaterThan(0);
         expect(puzzle.goalEntityId).toBeDefined();
@@ -40,7 +41,7 @@ describe('Gameplay Integration & Mechanics Tests', () => {
     });
 
     it('handles item selection in inventory dock and switches between levels', async () => {
-      render(<App />);
+      render(<App initialSavedState={makeFrozenSavePayload('underground')} />);
 
       await act(async () => {
         vi.advanceTimersByTime(500);
