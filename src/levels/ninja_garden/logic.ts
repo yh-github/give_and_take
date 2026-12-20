@@ -526,10 +526,22 @@ export function computeGardenWalkDurationMs(
   return Math.min(1350, Math.max(320, Math.round(scaledDist * 22)));
 }
 
-/**
- * Computes an obstacle-respecting path through stairs and around retaining walls & the Koi Pond.
- */
 const GARDEN_STAND_CLEARANCE = 2.4;
+
+const movementGeometryCache = new Map<number, { segments: readonly ObstacleSegment[]; polygons: Point2D[][] }>();
+
+/** Movement blockers never change, and finding one stand point tests hundreds of candidates against them. */
+function getMovementGeometry(screens: number) {
+  let geometry = movementGeometryCache.get(screens);
+  if (!geometry) {
+    geometry = {
+      segments: getNinjaGardenMovementSegments(screens),
+      polygons: getNinjaGardenMovementPolygons(screens)
+    };
+    movementGeometryCache.set(screens, geometry);
+  }
+  return geometry;
+}
 
 function distPointToSegment(p: Point2D, a: Point2D, b: Point2D): number {
   const dx = b.x - a.x;
@@ -547,8 +559,9 @@ function distPointToSegment(p: Point2D, a: Point2D, b: Point2D): number {
 export function isGardenStandable(pt: Point2D, screens: number = GARDEN_SCREENS): boolean {
   if (!isWalkableGardenGround(pt, { allowStairs: true, checkProps: true, screens })) return false;
   const sp = { x: pt.x, y: pt.y * screens };
-  const segs = getNinjaGardenMovementSegments(screens);
-  return segs.every(s => distPointToSegment(sp, s.a, s.b) >= GARDEN_STAND_CLEARANCE);
+  return getMovementGeometry(screens).segments.every(
+    s => distPointToSegment(sp, s.a, s.b) >= GARDEN_STAND_CLEARANCE
+  );
 }
 
 /**
@@ -587,13 +600,15 @@ export function findNearestGardenStandPoint(
   return null;
 }
 
+/**
+ * Computes an obstacle-respecting path through stairs and around retaining walls & the Koi Pond.
+ */
 export function computeGardenWalkPath(
   from: Point2D,
   to: Point2D,
   screens: number = GARDEN_SCREENS
 ): Point2D[] {
-  const segs = getNinjaGardenMovementSegments(screens);
-  const polys = getNinjaGardenMovementPolygons(screens);
+  const { segments: segs, polygons: polys } = getMovementGeometry(screens);
   const route = (start: Point2D, goal: Point2D) => findGlobalPath(
     { x: start.x, y: start.y * screens },
     { x: goal.x, y: goal.y * screens },
@@ -800,10 +815,6 @@ export function clampGardenDarkStep(
 }
 
 /**
- * Places a caught ninja's meditation mat on flat walkable terrace ground beside their hiding
- * spot (~4.5–9.8 units away), strictly avoiding retaining walls, stairs, boulders, and Koi Pond water.
- */
-/**
  * Checks whether `pt` is completely clear of the visual rendered footprints of the Moon-Gate
  * Portal (plus Exit badge), tall garden statues/trees/obelisks, boulders/reeds, shrines,
  * gong, tea pavilion, Tōrō lanterns, buffalo herd, floor pickups, and wind foliage so caught
@@ -859,6 +870,10 @@ export function isPointClearOfGardenVisuals(
   return true;
 }
 
+/**
+ * Places a caught ninja's meditation mat on flat walkable terrace ground beside their hiding
+ * spot (~4.5–9.8 units away), strictly avoiding retaining walls, stairs, boulders, and Koi Pond water.
+ */
 export function pickNearbyMeditationPos(
   spot: HidingSpotSpec,
   occupied: readonly Point2D[]
@@ -1081,7 +1096,10 @@ export function scatterHiddenNinjas(
     const candidate =
       sameTerracePool.find(s => !taken.has(s.id) && s.id !== oldSpotId) ||
       sameTerracePool.find(s => !taken.has(s.id)) ||
-      oldSpot;
+      // Every dark spot on this terrace is claimed: stay put, unless another ninja just took that spot too.
+      (oldSpot && !taken.has(oldSpot.id) ? oldSpot : undefined) ||
+      allPool.find(s => !taken.has(s.id)) ||
+      HIDING_SPOTS.find(s => !taken.has(s.id));
 
     if (!candidate) continue;
     taken.add(candidate.id);

@@ -490,9 +490,9 @@ function buildProceduralRecipe(
   for (const shrine of orderedShrines) {
     if (!shrineSet.has(shrine.id)) continue;
     // Prefer matching upper zone shrines (zone 2) to upper blueprints
-    const matchIdx =
-      shrineCandidateOrder.findIndex(c => !assignedIndices.has(c.idx) && (shrine.zone === 2 || c.bp.terracePref !== 'upper')) ??
-      -1;
+    const matchIdx = shrineCandidateOrder.findIndex(
+      c => !assignedIndices.has(c.idx) && (shrine.zone === 2 || c.bp.terracePref !== 'upper')
+    );
     const picked = matchIdx >= 0 ? shrineCandidateOrder[matchIdx] : shrineCandidateOrder.find(c => !assignedIndices.has(c.idx));
     if (!picked) break;
     assignedIndices.add(picked.idx);

@@ -531,6 +531,7 @@ export function GameInstance({
   const ninjaHideUntilRef = useRef(ninjaHideUntilMap); ninjaHideUntilRef.current = ninjaHideUntilMap;
   const ninjaSweepActiveRef = useRef(ninjaSweepActive); ninjaSweepActiveRef.current = ninjaSweepActive;
   const ninjaScatterNonceRef = useRef(0);
+  const ninjaSpookNonceRef = useRef(0);
   const resolvedNinjaGardenSettings = useMemo(
     () => resolveNinjaGardenSettings(targetSteps, puzzle?.settings as Record<string, any> | undefined),
     [targetSteps, puzzle?.settings]
@@ -621,6 +622,31 @@ export function GameInstance({
   useEffect(() => {
     return () => clearManagedTimeouts();
   }, [clearManagedTimeouts]);
+
+  /**
+   * Clears every short-lived Ninja Garden effect (smoke, offers, cooldowns, cues, cutscenes).
+   * Undo and replay cancel the timers that would normally end them, so each one must be ended here.
+   */
+  const resetNinjaTransientState = useCallback(() => {
+    setInspectedPortalSection(null);
+    setPortalSputterIndices([]);
+    setNinjaPortalCutsceneStage('idle');
+    setNinjaVanishGhosts([]);
+    setNinjaHideUntilMap({});
+    setNinjaDecoyLogs([]);
+    setNinjaSurrenderOffer(null);
+    setNinjaWalkOffs([]);
+    setNinjaSweepActive(false);
+    setNinjaSweepCoolingDown(false);
+    setNinjaLightningActive(false);
+    setNinjaLightningIntensity(0);
+    setNinjaBellRippleAt(null);
+    setNinjaBellCoolingDown(false);
+    setNinjaDarkStepCue(null);
+    setCinematicZoom(null);
+    setNinjaSpookedSpotId(null);
+    setNinjaSpookReason(null);
+  }, []);
 
   const useIsotropic = Boolean(level.mechanics.useIsotropicCoords);
   const worldWidth = useIsotropic
@@ -1134,24 +1160,10 @@ export function GameInstance({
         setNinjaFoundIds(saved.ninjaFoundIds || []);
         setNinjaPortalPlaced(saved.ninjaPortalPlaced || {});
         setNinjaPortalOrientations(saved.ninjaPortalOrientations || {});
-        setInspectedPortalSection(null);
-        setPortalSputterIndices([]);
-        setNinjaPortalCutsceneStage('idle');
         const ngSet = resolveNinjaGardenSettings(targetSteps, loadedPuzzle.settings as Record<string, any> | undefined);
         setNinjaCritters(createInitialCritters(ngSet.critterCount, loadedPuzzle.seed || 'ng'));
         setNinjaAdaptationMoves(saved.ninjaAdaptationMoves ?? 0);
-        setNinjaVanishGhosts([]);
-        setNinjaHideUntilMap({});
-        setNinjaDecoyLogs([]);
-        setNinjaSurrenderOffer(null);
-        setNinjaWalkOffs([]);
-        setNinjaSweepActive(false);
-        setNinjaSweepCoolingDown(false);
-        setNinjaLightningActive(false);
-        setNinjaLightningIntensity(0);
-        setCinematicZoom(null);
-        setNinjaSpookedSpotId(null);
-        setNinjaSpookReason(null);
+        resetNinjaTransientState();
       }
     };
 
@@ -1214,24 +1226,10 @@ export function GameInstance({
         setNinjaFoundIds([]);
         setNinjaPortalPlaced({});
         setNinjaPortalOrientations({});
-        setInspectedPortalSection(null);
-        setPortalSputterIndices([]);
-        setNinjaPortalCutsceneStage('idle');
         const ngSet = resolveNinjaGardenSettings(targetSteps, generated.settings as Record<string, any> | undefined);
         setNinjaCritters(createInitialCritters(ngSet.critterCount, generated.seed || 'ng'));
         setNinjaAdaptationMoves(0);
-        setNinjaVanishGhosts([]);
-        setNinjaHideUntilMap({});
-        setNinjaDecoyLogs([]);
-        setNinjaSurrenderOffer(null);
-        setNinjaWalkOffs([]);
-        setNinjaSweepActive(false);
-        setNinjaSweepCoolingDown(false);
-        setNinjaLightningActive(false);
-        setNinjaLightningIntensity(0);
-        setCinematicZoom(null);
-        setNinjaSpookedSpotId(null);
-        setNinjaSpookReason(null);
+        resetNinjaTransientState();
       }
     };
 
@@ -1977,6 +1975,8 @@ export function GameInstance({
       ninjaWalkTargetRef.current = null;
       setIsMidMultiWaypoint(false);
       setIsMultiWaypointWalk(false);
+      // The walk this one replaces will never report its arrival.
+      setIsNinjaHeroWalking(false);
       onArrive?.(startPos);
       return { x: startPos.x, y: startPos.y, depth: 3, zone };
     }
@@ -2458,6 +2458,7 @@ export function GameInstance({
   const handleUndo = () => {
     if (historyStack.length === 0 || isDemonstrating || isAnimatingLoot || Boolean(outOfAirModal) || Boolean(fishingCatch)) return;
     clearManagedTimeouts();
+    setClickIndicator(null);
     setOutOfAirModal(null);
     setWitchCameoPhase('idle');
     setHeroEnteredShip(false);
@@ -2504,21 +2505,7 @@ export function GameInstance({
       if (prevState.ninjaPortalPlaced) setNinjaPortalPlaced(prevState.ninjaPortalPlaced as Record<number, string>);
       setNinjaPortalOrientations((prevState.ninjaPortalOrientations || {}) as Record<number, PortalStoneOrientation>);
       if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
-      setInspectedPortalSection(null);
-      setPortalSputterIndices([]);
-      setNinjaPortalCutsceneStage('idle');
-      setNinjaVanishGhosts([]);
-      setNinjaHideUntilMap({});
-      setNinjaDecoyLogs([]);
-      setNinjaSurrenderOffer(null);
-      setNinjaWalkOffs([]);
-      setNinjaSweepActive(false);
-      setNinjaSweepCoolingDown(false);
-      setNinjaLightningActive(false);
-      setNinjaLightningIntensity(0);
-      setCinematicZoom(null);
-      setNinjaSpookedSpotId(null);
-      setNinjaSpookReason(null);
+      resetNinjaTransientState();
     }
     setHistoryStack(prev => prev.slice(0, -1)); setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
     const prevPos = prevState.pathHistory?.[prevState.pathHistory.length - 1];
@@ -2535,6 +2522,7 @@ export function GameInstance({
   const resetGameState = () => {
     if (!puzzle) return;
     clearManagedTimeouts();
+    setClickIndicator(null);
     setOutOfAirModal(null);
     setIsCampChestOpen(false);
     setWitchCameoPhase('idle');
@@ -2620,23 +2608,9 @@ export function GameInstance({
       setNinjaFoundIds([]);
       setNinjaPortalPlaced({});
       setNinjaPortalOrientations({});
-      setInspectedPortalSection(null);
-      setPortalSputterIndices([]);
-      setNinjaPortalCutsceneStage('idle');
       setNinjaCritters(createInitialCritters(resolvedNinjaGardenSettings.critterCount, puzzle.seed || 'ng'));
       setNinjaAdaptationMoves(0);
-      setNinjaVanishGhosts([]);
-      setNinjaHideUntilMap({});
-      setNinjaDecoyLogs([]);
-      setNinjaSurrenderOffer(null);
-      setNinjaWalkOffs([]);
-      setNinjaSweepActive(false);
-      setNinjaSweepCoolingDown(false);
-      setNinjaLightningActive(false);
-      setNinjaLightningIntensity(0);
-      setCinematicZoom(null);
-      setNinjaSpookedSpotId(null);
-      setNinjaSpookReason(null);
+      resetNinjaTransientState();
     }
   };
 
@@ -2729,7 +2703,9 @@ export function GameInstance({
       defeated.length > 0 ||
       campItems.length > 0 ||
       buriedEntities.length > 0 ||
-      litBraziers.length > 0 ||
+      (level.id === 'ninja_garden'
+        ? litBraziers.length !== DEFAULT_LIT_BRAZIERS.length || litBraziers.some(id => !DEFAULT_LIT_BRAZIERS.includes(id))
+        : litBraziers.length > 0) ||
       air < maxAir ||
       isTransformed !== defaultTransformed ||
       hasUnlockedMerman ||
@@ -4366,7 +4342,7 @@ export function GameInstance({
     const hideMap: Record<string, number> = {};
     unfoundIds.forEach(id => { hideMap[id] = nextHideUntil; });
     setNinjaHideUntilMap(hideMap);
-    scheduleTimeout(() => setNinjaVanishGhosts([]), 1150);
+    scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), 1150);
 
     if (resolvedNinjaGardenSettings.hasKawarimiDecoy) {
       const decoyPoints = [
@@ -4379,7 +4355,7 @@ export function GameInstance({
         y: pt.y
       }));
       setNinjaDecoyLogs(nextLogs);
-      scheduleTimeout(() => setNinjaDecoyLogs([]), 2200);
+      scheduleTimeout(() => setNinjaDecoyLogs(prev => (prev === nextLogs ? [] : prev)), 2200);
     }
   }, [puzzle, level.id, ninjaObstacleSegments, resolvedNinjaGardenSettings.hasKawarimiDecoy, scheduleTimeout]);
 
@@ -4560,7 +4536,7 @@ export function GameInstance({
               fledIds.forEach(id => { copy[id] = until; });
               return copy;
             });
-            scheduleTimeout(() => setNinjaVanishGhosts([]), 1350);
+            scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), 1350);
           }
         }
       }
@@ -4639,8 +4615,10 @@ export function GameInstance({
               : 'adapting';
         setNinjaSpookReason(reason);
         setNinjaSpookedSpotId(spot.id);
+        const spookId = ++ninjaSpookNonceRef.current;
         scheduleTimeout(() => {
-          setNinjaSpookedSpotId(prev => (prev === spot.id ? null : prev));
+          if (ninjaSpookNonceRef.current !== spookId) return;
+          setNinjaSpookedSpotId(null);
           setNinjaSpookReason(null);
         }, 1050);
         if (reason === 'adapting') {

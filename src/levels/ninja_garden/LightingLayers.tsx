@@ -1,9 +1,21 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Point2D } from '../../types/index.ts';
 import { GARDEN_PROPS, GARDEN_SCREENS, LOW_COVER_PROPS } from './data.ts';
 import { SWEEP_RADIUS, type BrazierLightPolygon } from './logic.ts';
 
 export const GARDEN_WORLD_H = Math.round(GARDEN_SCREENS * 100);
+
+const polygonPointsCache = new WeakMap<readonly Point2D[], string>();
+
+/** SVG `points` string for a light polygon, formatted once per polygon (polygons are never mutated). */
+export function toSvgPoints(points: readonly Point2D[]): string {
+  let str = polygonPointsCache.get(points);
+  if (str === undefined) {
+    str = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+    polygonPointsCache.set(points, str);
+  }
+  return str;
+}
 
 export function isMobileGraphicsDevice(): boolean {
   if (typeof window === 'undefined') return false;
@@ -90,14 +102,15 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
   moonlightPointsStr,
   brazierPolygons,
   sweepPointsStr,
-  heroPos,
+  sweepOrigin,
   lightningActive,
   lightningIntensity = lightningActive ? 1 : 0
 }: {
   moonlightPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
   sweepPointsStr: string;
-  heroPos: Point2D;
+  /** Centre of the active light sweep; null otherwise, so walking does not repaint the shadows. */
+  sweepOrigin: Point2D | null;
   lightningActive: boolean;
   lightningIntensity?: number;
 }) {
@@ -125,11 +138,11 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
               <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
             </radialGradient>
           ))}
-          {sweepPointsStr && (
+          {sweepPointsStr && sweepOrigin && (
             <radialGradient
               id="ng-g-sweep-grad"
-              cx={heroPos.x}
-              cy={heroPos.y * GARDEN_SCREENS}
+              cx={sweepOrigin.x}
+              cy={sweepOrigin.y * GARDEN_SCREENS}
               r={SWEEP_RADIUS}
               gradientUnits="userSpaceOnUse"
             >
@@ -156,7 +169,7 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
             {brazierPolygons.map(poly => (
               <polygon
                 key={`gmask-${poly.id}`}
-                points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+                points={toSvgPoints(poly.points)}
                 fill={`url(#ng-g-grad-${poly.id})`}
               />
             ))}
@@ -296,6 +309,201 @@ export function computeDarkAdaptationVisuals({
   };
 }
 
+export interface HaloCutout {
+  /** Circle radius in garden units. */
+  radius: number;
+  opacity: number;
+  /** `[offset 0..1, alpha 0..1]` gradient stops, matching the SVG gradient it stands in for. */
+  stops: ReadonlyArray<readonly [number, number]>;
+}
+
+const SCOTOPIC_HERO_RADIUS = 12;
+const SCOTOPIC_HERO_STOPS: HaloCutout['stops'] = [[0, 1], [0.6, 0.85], [1, 0]];
+const CLOSE_HALO_STOPS: HaloCutout['stops'] = [[0, 1], [0.48, 0.88], [0.82, 0.45], [1, 0]];
+const NIGHT_VISION_STOPS: HaloCutout['stops'] = [[0, 0.86], [0.55, 0.5], [1, 0]];
+const HALO_MASK_SAMPLES = 40;
+
+function heroHaloTransform(heroPos: Point2D): string {
+  return `translate(${heroPos.x.toFixed(2)} ${(heroPos.y * GARDEN_SCREENS).toFixed(2)})`;
+}
+
+function cutoutAlphaAt(cutout: HaloCutout, dist: number): number {
+  const t = cutout.radius > 0 ? dist / cutout.radius : 1;
+  if (t >= 1) return 0;
+  const { stops } = cutout;
+  let i = 1;
+  while (i < stops.length - 1 && t > stops[i][0]) i++;
+  const [t0, a0] = stops[i - 1];
+  const [t1, a1] = stops[i];
+  return (a0 + ((a1 - a0) * (t - t0)) / Math.max(1e-6, t1 - t0)) * cutout.opacity;
+}
+
+/**
+ * CSS `mask-image` that removes the same amount of darkness around the hero as painting the given
+ * black circles into the SVG luminance mask does: every circle keeps `1 - alpha` of what is below,
+ * so stacked circles multiply. Sized in % of a box twice the garden's width and height.
+ */
+export function buildHaloMaskImage(cutouts: readonly HaloCutout[]): string {
+  const active = cutouts.filter(c => c.radius > 0 && c.opacity > 0);
+  const outer = active.reduce((max, c) => Math.max(max, c.radius), 0);
+  if (outer <= 0) return 'none';
+  const stops: string[] = [];
+  for (let i = 0; i <= HALO_MASK_SAMPLES; i++) {
+    const t = i / HALO_MASK_SAMPLES;
+    const keep = active.reduce((acc, c) => acc * (1 - cutoutAlphaAt(c, outer * t)), 1);
+    stops.push(`rgba(0,0,0,${keep.toFixed(4)}) ${(t * 100).toFixed(2)}%`);
+  }
+  const rx = outer / 2;
+  const ry = (outer / GARDEN_WORLD_H) * 50;
+  return `radial-gradient(${rx.toFixed(3)}% ${ry.toFixed(3)}% at 50% 50%, ${stops.join(', ')})`;
+}
+
+const SCOTOPIC_HALO_MASK = buildHaloMaskImage([
+  { radius: SCOTOPIC_HERO_RADIUS, opacity: 1, stops: SCOTOPIC_HERO_STOPS }
+]);
+
+/**
+ * How long after a walk the halo stays on its own moving layers. Covers the end of the transition,
+ * and lets taps in quick succession reuse the layers instead of rebuilding them for every walk.
+ */
+const HALO_LAYER_HOLD_MS = 2500;
+
+/** Above this many shades a stepped fade would repaint about as often as a smooth one. */
+const MAX_FADE_STEPS = 60;
+
+const fadeEasingCache = new Map<number, string>();
+
+/** Time (0..1) at which CSS `ease-out`, cubic-bezier(0, 0, 0.58, 1), reaches `progress`. */
+function easeOutTimeAt(progress: number): number {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 30; i++) {
+    const s = (lo + hi) / 2;
+    if (3 * (1 - s) * s * s + s * s * s < progress) lo = s;
+    else hi = s;
+  }
+  const s = (lo + hi) / 2;
+  return 3 * (1 - s) * s * s * 0.58 + s * s * s;
+}
+
+/**
+ * `ease-out` for an opacity fade of size `delta`, advancing one 8-bit shade at a time. Each change of
+ * the veil's opacity repaints the whole garden, and frames that differ by less than one shade look the
+ * same, so only the visible ones are painted. The steps stay within half a shade of the smooth curve.
+ */
+export function shadeStepEaseOut(delta: number): string {
+  const steps = Math.max(1, Math.ceil(Math.abs(delta) * 255));
+  if (steps > MAX_FADE_STEPS) return 'ease-out';
+  let easing = fadeEasingCache.get(steps);
+  if (!easing) {
+    const parts: string[] = [];
+    let from = 0;
+    for (let k = 0; k <= steps; k++) {
+      const to = k === steps ? 1 : easeOutTimeAt((k + 0.5) / steps);
+      parts.push(`${(k / steps).toFixed(4)} ${(from * 100).toFixed(2)}% ${(to * 100).toFixed(2)}%`);
+      from = to;
+    }
+    easing = `linear(${parts.join(', ')})`;
+    fadeEasingCache.set(steps, easing);
+  }
+  return easing;
+}
+
+/** Easing for the veil's current fade; plain `ease-out` where `linear()` easing is not supported. */
+function useVeilFadeEasing(veilOpacity: number): string {
+  const [targets, setTargets] = useState([veilOpacity, veilOpacity, veilOpacity]);
+  if (targets[0] !== veilOpacity) setTargets([veilOpacity, targets[0], targets[1]]);
+  // A fade interrupted by a new one starts somewhere between the two targets before it.
+  const delta = Math.max(Math.abs(veilOpacity - targets[1]), Math.abs(veilOpacity - targets[2]));
+  return useMemo(() => {
+    const easing = shadeStepEaseOut(delta);
+    const supported =
+      typeof CSS !== 'undefined' &&
+      typeof CSS.supports === 'function' &&
+      CSS.supports('transition-timing-function', easing);
+    return supported ? easing : 'ease-out';
+  }, [delta]);
+}
+
+/** True from the render that moves the hero until shortly after that move's transition has finished. */
+function useHeroGliding(heroPos: Point2D, durationMs: number): boolean {
+  const posKey = `${heroPos.x},${heroPos.y}`;
+  const [glide, setGlide] = useState({ posKey, active: false });
+  if (glide.posKey !== posKey) {
+    setGlide({ posKey, active: durationMs > 0 });
+  }
+  useEffect(() => {
+    if (!glide.active) return;
+    const timer = window.setTimeout(
+      () => setGlide(prev => (prev.posKey === glide.posKey ? { ...prev, active: false } : prev)),
+      durationMs + HALO_LAYER_HOLD_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [glide, durationMs]);
+  return glide.active;
+}
+
+/**
+ * Full-garden darkness layer with a see-through halo that follows the hero.
+ *
+ * Moving a circle inside an SVG `<mask>` repaints the whole garden on every frame of a walk. While
+ * the hero glides, the halo is cut by a CSS mask on a box that moves with the hero instead, and the
+ * darkness inside that box is moved back by the same amount so it stays put. Both are plain
+ * transform transitions, which the compositor runs without repainting anything. At rest the halo is
+ * part of the SVG mask again, so a still garden costs no extra compositing.
+ */
+function HeroHaloLayer({
+  heroPos,
+  durationMs,
+  easing,
+  gliding,
+  maskImage,
+  style,
+  children
+}: {
+  heroPos: Point2D;
+  durationMs: number;
+  easing: string;
+  gliding: boolean;
+  maskImage: string;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const transition = gliding ? `transform ${durationMs}ms ${easing}` : 'none';
+  return (
+    <div className="absolute inset-0 pointer-events-none overflow-hidden" style={style}>
+      <div
+        className="absolute pointer-events-none"
+        data-halo-gliding={gliding ? 'true' : 'false'}
+        style={{
+          left: '-100%',
+          top: '-100%',
+          width: '200%',
+          height: '200%',
+          transform: `translate(${heroPos.x / 2}%, ${heroPos.y / 2}%)`,
+          transition,
+          ...(gliding ? { willChange: 'transform', WebkitMaskImage: maskImage, maskImage } : {})
+        }}
+      >
+        <div
+          className="absolute pointer-events-none"
+          style={{
+            left: '50%',
+            top: '50%',
+            width: '50%',
+            height: '50%',
+            transform: `translate(${-heroPos.x}%, ${-heroPos.y}%)`,
+            transition,
+            ...(gliding ? { willChange: 'transform' } : {})
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Mobile-safe Scotopic Grayscale Rod-Vision (`mixBlendMode: 'saturation'`, `zIndex: 184`).
  * Drains color outside lit Tōrō lantern cones, Quick Light Sweep, and Hero's close circle
@@ -327,6 +535,7 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
   sweepPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
+  const gliding = useHeroGliding(heroPos, heroTransitionDurationMs);
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
   const { scotopicDesaturateOpacity } = computeDarkAdaptationVisuals({
     adaptRatio,
@@ -343,88 +552,94 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
   const mobileSafe = isMobileGraphicsDevice();
 
   return (
-    <svg
-      data-testid="ninja-scotopic-desaturate"
-      data-scotopic-mode={mobileSafe ? 'mobile-tint' : 'saturation'}
-      viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
-      preserveAspectRatio="none"
-      className="absolute inset-0 w-full h-full pointer-events-none"
-      style={mobileSafe ? { zIndex: 184 } : { zIndex: 184, mixBlendMode: 'saturation' }}
+    <HeroHaloLayer
+      heroPos={heroPos}
+      durationMs={heroTransitionDurationMs}
+      easing={heroTransitionEasing}
+      gliding={gliding}
+      maskImage={SCOTOPIC_HALO_MASK}
+      style={{
+        zIndex: 184,
+        // The fill is a single flat colour, so fading the whole layer looks the same as fading the fill
+        // and needs no repaint.
+        opacity: mobileSafe ? Number((scotopicDesaturateOpacity * 0.28).toFixed(2)) : scotopicDesaturateOpacity,
+        transition: lightningActive ? 'none' : 'opacity 900ms ease-out',
+        ...(mobileSafe ? {} : { mixBlendMode: 'saturation' as const })
+      }}
     >
-      <defs>
-        <radialGradient id="ng-sc-hero-cutout" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="1" />
-          <stop offset="60%" stopColor="#000000" stopOpacity="0.85" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </radialGradient>
-
-        {brazierPolygons.map(poly => (
-          <radialGradient
-            key={`scgrad-${poly.id}`}
-            id={`ng-sc-brazier-grad-${poly.id}`}
-            cx={poly.x}
-            cy={poly.y * GARDEN_SCREENS}
-            r={poly.radius}
-            gradientUnits="userSpaceOnUse"
-          >
+      <svg
+        data-testid="ninja-scotopic-desaturate"
+        data-scotopic-mode={mobileSafe ? 'mobile-tint' : 'saturation'}
+        viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
+        preserveAspectRatio="none"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <defs>
+          <radialGradient id="ng-sc-hero-cutout" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#000000" stopOpacity="1" />
-            <stop offset="70%" stopColor="#000000" stopOpacity="0.88" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+            <stop offset="60%" stopColor="#000000" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0" />
           </radialGradient>
-        ))}
 
-        {sweepPointsStr && (
-          <radialGradient
-            id="ng-sc-sweep-grad"
-            cx={heroPos.x}
-            cy={heroPos.y * GARDEN_SCREENS}
-            r={SWEEP_RADIUS}
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
-            <stop offset="70%" stopColor="#000000" stopOpacity="0.88" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
-          </radialGradient>
-        )}
-
-        <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
-          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
-          <g
-            style={{
-              transform: `translate(${heroPos.x.toFixed(2)}px, ${(heroPos.y * GARDEN_SCREENS).toFixed(2)}px)`,
-              transition: heroTransitionDurationMs > 0
-                ? `transform ${heroTransitionDurationMs}ms ${heroTransitionEasing}`
-                : undefined
-            }}
-          >
-            <circle cx={0} cy={0} r={12} fill="url(#ng-sc-hero-cutout)" />
-          </g>
-          {sweepPointsStr && (
-            <polygon points={sweepPointsStr} fill="url(#ng-sc-sweep-grad)" />
-          )}
           {brazierPolygons.map(poly => (
-            <polygon
-              key={`sc-poly-${poly.id}`}
-              points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
-              fill={`url(#ng-sc-brazier-grad-${poly.id})`}
-            />
+            <radialGradient
+              key={`scgrad-${poly.id}`}
+              id={`ng-sc-brazier-grad-${poly.id}`}
+              cx={poly.x}
+              cy={poly.y * GARDEN_SCREENS}
+              r={poly.radius}
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+              <stop offset="70%" stopColor="#000000" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+            </radialGradient>
           ))}
-        </mask>
-      </defs>
 
-      <rect
-        x="0"
-        y="0"
-        width="100"
-        height={GARDEN_WORLD_H}
-        fill={mobileSafe ? '#1b2232' : '#808080'}
-        fillOpacity={mobileSafe ? Number((scotopicDesaturateOpacity * 0.28).toFixed(2)) : scotopicDesaturateOpacity}
-        mask="url(#ng-scotopic-mask)"
-        style={{
-          transition: lightningActive ? 'none' : 'fill-opacity 900ms ease-out'
-        }}
-      />
-    </svg>
+          {sweepPointsStr && (
+            <radialGradient
+              id="ng-sc-sweep-grad"
+              cx={heroPos.x}
+              cy={heroPos.y * GARDEN_SCREENS}
+              r={SWEEP_RADIUS}
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+              <stop offset="70%" stopColor="#000000" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+            </radialGradient>
+          )}
+
+          <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
+            <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
+            {!gliding && (
+              <g transform={heroHaloTransform(heroPos)}>
+                <circle cx={0} cy={0} r={SCOTOPIC_HERO_RADIUS} fill="url(#ng-sc-hero-cutout)" />
+              </g>
+            )}
+            {sweepPointsStr && (
+              <polygon points={sweepPointsStr} fill="url(#ng-sc-sweep-grad)" />
+            )}
+            {brazierPolygons.map(poly => (
+              <polygon
+                key={`sc-poly-${poly.id}`}
+                points={toSvgPoints(poly.points)}
+                fill={`url(#ng-sc-brazier-grad-${poly.id})`}
+              />
+            ))}
+          </mask>
+        </defs>
+
+        <rect
+          x="0"
+          y="0"
+          width="100"
+          height={GARDEN_WORLD_H}
+          fill={mobileSafe ? '#1b2232' : '#808080'}
+          mask="url(#ng-scotopic-mask)"
+        />
+      </svg>
+    </HeroHaloLayer>
   );
 });
 
@@ -562,6 +777,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   sweepPointsStr: string;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
+  const gliding = useHeroGliding(heroPos, heroTransitionDurationMs);
   const snowTileUrl = getPrebakedVisualSnowUrl();
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
   const {
@@ -579,192 +795,211 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
     lightningIntensity: lStrength,
     mysticalAwakening
   });
+  const veilFadeEasing = useVeilFadeEasing(veilFillOpacity);
+  const haloMaskImage = useMemo(
+    () => buildHaloMaskImage([
+      { radius: closeHaloRadius, opacity: 1, stops: CLOSE_HALO_STOPS },
+      { radius: nightVisionHaloRadius, opacity: nightVisionHaloOpacity, stops: NIGHT_VISION_STOPS }
+    ]),
+    [closeHaloRadius, nightVisionHaloRadius, nightVisionHaloOpacity]
+  );
 
   return (
-    <svg
-      viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
-      preserveAspectRatio="none"
-      className="w-full h-full pointer-events-none"
-    >
-      <defs>
-        <pattern id="ng-noise-tile" width="38" height="38" patternUnits="userSpaceOnUse">
-          <image href={snowTileUrl} width="38" height="38" preserveAspectRatio="none" />
-        </pattern>
+    <>
+      <HeroHaloLayer
+        heroPos={heroPos}
+        durationMs={heroTransitionDurationMs}
+        easing={heroTransitionEasing}
+        gliding={gliding}
+        maskImage={haloMaskImage}
+      >
+        <svg
+          viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
+          preserveAspectRatio="none"
+          className="w-full h-full pointer-events-none"
+        >
+          <defs>
+            <pattern id="ng-noise-tile" width="38" height="38" patternUnits="userSpaceOnUse">
+              <image href={snowTileUrl} width="38" height="38" preserveAspectRatio="none" />
+            </pattern>
 
-        <radialGradient id="ng-mystical-awakening" cx="50%" cy="10%" r="85%">
-          <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.42" />
-          <stop offset="38%" stopColor="#2dd4bf" stopOpacity="0.24" />
-          <stop offset="72%" stopColor="#fde68a" stopOpacity="0.14" />
-          <stop offset="100%" stopColor="#312e81" stopOpacity="0.1" />
-        </radialGradient>
+            <radialGradient id="ng-night-vision-halo" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" stopOpacity="0.86" />
+              <stop offset="55%" stopColor="#000000" stopOpacity="0.50" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </radialGradient>
 
-        <radialGradient id="ng-sweep-beam" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.46" />
-          <stop offset="55%" stopColor="#7dd3fc" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-        </radialGradient>
+            <radialGradient id="ng-close-proximity-halo" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+              <stop offset="48%" stopColor="#000000" stopOpacity="0.88" />
+              <stop offset="82%" stopColor="#000000" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </radialGradient>
 
-        <radialGradient id="ng-night-vision-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="0.86" />
-          <stop offset="55%" stopColor="#000000" stopOpacity="0.50" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </radialGradient>
+            {brazierPolygons.map(poly => (
+              <radialGradient
+                key={`vgrad-${poly.id}`}
+                id={`ng-v-mask-grad-${poly.id}`}
+                cx={poly.x}
+                cy={poly.y * GARDEN_SCREENS}
+                r={poly.radius}
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+                <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#000000" stopOpacity="0.42" />
+              </radialGradient>
+            ))}
 
-        <radialGradient id="ng-close-proximity-halo" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#000000" stopOpacity="1" />
-          <stop offset="48%" stopColor="#000000" stopOpacity="0.88" />
-          <stop offset="82%" stopColor="#000000" stopOpacity="0.45" />
-          <stop offset="100%" stopColor="#000000" stopOpacity="0" />
-        </radialGradient>
-
-        {brazierPolygons.map(poly => (
-          <radialGradient
-            key={`vgrad-${poly.id}`}
-            id={`ng-v-mask-grad-${poly.id}`}
-            cx={poly.x}
-            cy={poly.y * GARDEN_SCREENS}
-            r={poly.radius}
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
-            <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0.42" />
-          </radialGradient>
-        ))}
-
-        {brazierPolygons.map(poly => (
-          <radialGradient
-            key={`wgrad-${poly.id}`}
-            id={`ng-warm-cone-grad-${poly.id}`}
-            cx={poly.x}
-            cy={poly.y * GARDEN_SCREENS}
-            r={poly.radius}
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor={mysticalAwakening ? '#a5f3fc' : '#fde68a'} stopOpacity={mysticalAwakening ? '0.46' : '0.34'} />
-            <stop offset="55%" stopColor={mysticalAwakening ? '#2dd4bf' : '#f59e0b'} stopOpacity={mysticalAwakening ? '0.24' : '0.14'} />
-            <stop offset="100%" stopColor={mysticalAwakening ? '#6366f1' : '#f59e0b'} stopOpacity="0" />
-          </radialGradient>
-        ))}
-
-        {sweepPointsStr && (
-          <radialGradient
-            id="ng-v-sweep-mask-grad"
-            cx={heroPos.x}
-            cy={heroPos.y * GARDEN_SCREENS}
-            r={SWEEP_RADIUS}
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#000000" stopOpacity="1" />
-            <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
-          </radialGradient>
-        )}
-
-        <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
-          <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={shadowMaskFill} />
-          {moonlightPointsStr && (
-            <polygon
-              points={moonlightPointsStr}
-              fill={moonlightMaskFill}
-            />
-          )}
-          {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
-          <g
-            style={{
-              transform: `translate(${heroPos.x.toFixed(2)}px, ${(heroPos.y * GARDEN_SCREENS).toFixed(2)}px)`,
-              transition: heroTransitionDurationMs > 0
-                ? `transform ${heroTransitionDurationMs}ms ${heroTransitionEasing}`
-                : undefined
-            }}
-          >
-            <circle
-              data-testid="ninja-close-proximity-halo"
-              cx={0}
-              cy={0}
-              r={closeHaloRadius}
-              fill="url(#ng-close-proximity-halo)"
-            />
-            {nightVisionHaloRadius > 0 && (
-              <circle
-                data-testid="ninja-night-vision-halo"
-                cx={0}
-                cy={0}
-                r={nightVisionHaloRadius}
-                opacity={nightVisionHaloOpacity}
-                fill="url(#ng-night-vision-halo)"
-              />
+            {sweepPointsStr && (
+              <radialGradient
+                id="ng-v-sweep-mask-grad"
+                cx={heroPos.x}
+                cy={heroPos.y * GARDEN_SCREENS}
+                r={SWEEP_RADIUS}
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0%" stopColor="#000000" stopOpacity="1" />
+                <stop offset="68%" stopColor="#000000" stopOpacity="0.85" />
+                <stop offset="100%" stopColor="#000000" stopOpacity="0.2" />
+              </radialGradient>
             )}
-          </g>
-          {sweepPointsStr && (
-            <polygon points={sweepPointsStr} fill="url(#ng-v-sweep-mask-grad)" />
-          )}
-          {brazierPolygons.map(poly => (
-            <polygon
-              key={`mask-poly-${poly.id}`}
-              points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
-              fill={`url(#ng-v-mask-grad-${poly.id})`}
+
+            <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
+              <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={shadowMaskFill} />
+              {moonlightPointsStr && (
+                <polygon
+                  points={moonlightPointsStr}
+                  fill={moonlightMaskFill}
+                />
+              )}
+              {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
+              <g transform={heroHaloTransform(heroPos)} visibility={gliding ? 'hidden' : undefined}>
+                <circle
+                  data-testid="ninja-close-proximity-halo"
+                  cx={0}
+                  cy={0}
+                  r={closeHaloRadius}
+                  fill="url(#ng-close-proximity-halo)"
+                />
+                {nightVisionHaloRadius > 0 && (
+                  <circle
+                    data-testid="ninja-night-vision-halo"
+                    cx={0}
+                    cy={0}
+                    r={nightVisionHaloRadius}
+                    opacity={nightVisionHaloOpacity}
+                    fill="url(#ng-night-vision-halo)"
+                  />
+                )}
+              </g>
+              {sweepPointsStr && (
+                <polygon points={sweepPointsStr} fill="url(#ng-v-sweep-mask-grad)" />
+              )}
+              {brazierPolygons.map(poly => (
+                <polygon
+                  key={`mask-poly-${poly.id}`}
+                  points={toSvgPoints(poly.points)}
+                  fill={`url(#ng-v-mask-grad-${poly.id})`}
+                />
+              ))}
+            </mask>
+          </defs>
+
+          {/* Single-pass masked darkness + static atmospheric grain & phosphene texture (mobile-safe) */}
+          <g mask="url(#ng-shadow-mask)">
+            <rect
+              x="0"
+              y="0"
+              width="100"
+              height={GARDEN_WORLD_H}
+              fill={mysticalAwakening ? '#132a3e' : '#0d0f15'}
+              fillOpacity={veilFillOpacity}
+              style={{
+                transition: lightningActive
+                  ? 'none'
+                  : mysticalAwakening
+                    ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
+                    : `fill-opacity 1300ms ${veilFadeEasing}`
+              }}
             />
+
+            <g id="ng-nocturnal-noise" opacity={noiseOpacity}>
+              <rect
+                x="0"
+                y="0"
+                width="100"
+                height={GARDEN_WORLD_H}
+                fill="url(#ng-noise-tile)"
+              />
+            </g>
+          </g>
+        </svg>
+      </HeroHaloLayer>
+
+      <svg
+        viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
+        preserveAspectRatio="none"
+        className="absolute inset-0 w-full h-full pointer-events-none"
+      >
+        <defs>
+          <radialGradient id="ng-mystical-awakening" cx="50%" cy="10%" r="85%">
+            <stop offset="0%" stopColor="#67e8f9" stopOpacity="0.42" />
+            <stop offset="38%" stopColor="#2dd4bf" stopOpacity="0.24" />
+            <stop offset="72%" stopColor="#fde68a" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#312e81" stopOpacity="0.1" />
+          </radialGradient>
+
+          <radialGradient id="ng-sweep-beam" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#fef9c3" stopOpacity="0.46" />
+            <stop offset="55%" stopColor="#7dd3fc" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+          </radialGradient>
+
+          {brazierPolygons.map(poly => (
+            <radialGradient
+              key={`wgrad-${poly.id}`}
+              id={`ng-warm-cone-grad-${poly.id}`}
+              cx={poly.x}
+              cy={poly.y * GARDEN_SCREENS}
+              r={poly.radius}
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor={mysticalAwakening ? '#a5f3fc' : '#fde68a'} stopOpacity={mysticalAwakening ? '0.46' : '0.34'} />
+              <stop offset="55%" stopColor={mysticalAwakening ? '#2dd4bf' : '#f59e0b'} stopOpacity={mysticalAwakening ? '0.24' : '0.14'} />
+              <stop offset="100%" stopColor={mysticalAwakening ? '#6366f1' : '#f59e0b'} stopOpacity="0" />
+            </radialGradient>
           ))}
-        </mask>
-      </defs>
+        </defs>
 
-      {/* Single-pass masked darkness + static atmospheric grain & phosphene texture (mobile-safe) */}
-      <g mask="url(#ng-shadow-mask)">
-        <rect
-          x="0"
-          y="0"
-          width="100"
-          height={GARDEN_WORLD_H}
-          fill={mysticalAwakening ? '#132a3e' : '#0d0f15'}
-          fillOpacity={veilFillOpacity}
-          style={{
-            transition: lightningActive
-              ? 'none'
-              : mysticalAwakening
-                ? 'fill-opacity 1500ms ease-out, fill 1200ms ease-out'
-                : 'fill-opacity 1300ms ease-out'
-          }}
-        />
-
-        <g id="ng-nocturnal-noise" opacity={noiseOpacity}>
+        {mysticalAwakening && (
           <rect
+            data-testid="ninja-mystical-awakening"
             x="0"
             y="0"
             width="100"
             height={GARDEN_WORLD_H}
-            fill="url(#ng-noise-tile)"
+            fill="url(#ng-mystical-awakening)"
+            style={{ transition: 'opacity 1400ms ease-out' }}
           />
-        </g>
-      </g>
+        )}
 
-      {mysticalAwakening && (
-        <rect
-          data-testid="ninja-mystical-awakening"
-          x="0"
-          y="0"
-          width="100"
-          height={GARDEN_WORLD_H}
-          fill="url(#ng-mystical-awakening)"
-          style={{ transition: 'opacity 1400ms ease-out' }}
-        />
-      )}
+        {sweepPointsStr && (
+          <polygon
+            points={sweepPointsStr}
+            fill="url(#ng-sweep-beam)"
+            opacity={0.75}
+          />
+        )}
 
-      {sweepPointsStr && (
-        <polygon
-          points={sweepPointsStr}
-          fill="url(#ng-sweep-beam)"
-          opacity={0.75}
-        />
-      )}
-
-      {brazierPolygons.map(poly => (
-        <polygon
-          key={`warm-cone-${poly.id}`}
-          points={poly.points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
-          fill={`url(#ng-warm-cone-grad-${poly.id})`}
-        />
-      ))}
-    </svg>
+        {brazierPolygons.map(poly => (
+          <polygon
+            key={`warm-cone-${poly.id}`}
+            points={toSvgPoints(poly.points)}
+            fill={`url(#ng-warm-cone-grad-${poly.id})`}
+          />
+        ))}
+      </svg>
+    </>
   );
 });

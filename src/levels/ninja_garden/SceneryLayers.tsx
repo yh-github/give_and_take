@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { ObstacleSegment, Point2D } from '../../types/index.ts';
 import { isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import {
@@ -21,6 +21,10 @@ import { LowCoverPropSVG, PropImage, WindFoliageSVG } from './sprites.tsx';
 export const LANTERN_HOLD_TOGGLE_MS = 420;
 const HOLD_RING_CIRCUMFERENCE = 2 * Math.PI * 22;
 
+const QUICK_TAP_HINT_MS = 650;
+/** The click a browser sends after a pointer release arrives well within this time. */
+const FOLLOW_UP_CLICK_MS = 700;
+
 function useHoldToConfirm<T>({
   holdDurationMs = LANTERN_HOLD_TOGGLE_MS,
   onConfirm,
@@ -33,7 +37,10 @@ function useHoldToConfirm<T>({
   const [holdState, setHoldState] = useState<{ id: string; progress: number } | null>(null);
   const [quickTapHintId, setQuickTapHintId] = useState<string | null>(null);
   const holdRef = useRef<{ id: string; target: T; timerId: number; startedAt: number; completed: boolean } | null>(null);
-  const skipNextClickIdRef = useRef<string | null>(null);
+  const hintTimerRef = useRef(0);
+  // A handled press is followed by a browser click that must be ignored, but only once the pointer is
+  // released on the button (`until` stays Infinity before that). Other clicks must still count.
+  const ignoredClickRef = useRef<{ id: string; until: number } | null>(null);
 
   const clearActiveHold = () => {
     if (holdRef.current) {
@@ -49,6 +56,7 @@ function useHoldToConfirm<T>({
         window.clearInterval(holdRef.current.timerId);
         holdRef.current = null;
       }
+      window.clearTimeout(hintTimerRef.current);
     };
   }, []);
 
@@ -56,6 +64,7 @@ function useHoldToConfirm<T>({
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.stopPropagation();
     clearActiveHold();
+    ignoredClickRef.current = null;
     const startedAt = Date.now();
     setHoldState({ id, progress: 0.05 });
 
@@ -66,7 +75,7 @@ function useHoldToConfirm<T>({
       const progress = Math.min(1, elapsed / holdDurationMs);
       if (progress >= 1 && !ref.completed) {
         ref.completed = true;
-        skipNextClickIdRef.current = id;
+        ignoredClickRef.current = { id, until: Infinity };
         window.clearInterval(ref.timerId);
         holdRef.current = null;
         setHoldState(null);
@@ -83,22 +92,24 @@ function useHoldToConfirm<T>({
     e.stopPropagation();
     const ref = holdRef.current;
     if (isRelease && ref && ref.id === id && !ref.completed) {
-      skipNextClickIdRef.current = id;
+      ignoredClickRef.current = { id, until: Infinity };
       onQuickTap?.(target, e as unknown as MouseEvent);
       setQuickTapHintId(id);
-      window.setTimeout(() => {
-        setQuickTapHintId(prev => (prev === id ? null : prev));
-      }, 650);
+      window.clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = window.setTimeout(() => setQuickTapHintId(null), QUICK_TAP_HINT_MS);
+    }
+    const ignored = ignoredClickRef.current;
+    if (ignored && ignored.until === Infinity) {
+      ignoredClickRef.current = isRelease ? { id, until: Date.now() + FOLLOW_UP_CLICK_MS } : null;
     }
     clearActiveHold();
   };
 
   const handleClick = (id: string, target: T, e: MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (skipNextClickIdRef.current === id) {
-      skipNextClickIdRef.current = null;
-      return;
-    }
+    const ignored = ignoredClickRef.current;
+    ignoredClickRef.current = null;
+    if (ignored && ignored.id === id && ignored.until !== Infinity && Date.now() <= ignored.until) return;
     if (e.detail === 0) {
       onConfirm(target, e);
     } else {
@@ -272,6 +283,24 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
     onQuickTap: onMoveToBrazier
   });
 
+  // Holding a lantern re-renders this layer for its progress ring; the ray casts do not change with it.
+  const unlitReflections = useMemo(() => new Map(
+    GARDEN_BRAZIERS
+      .filter(b => !litBraziers.includes(b.id) && !(heroPos && isHeroTooCloseToSpot(heroPos, b, GARDEN_SCREENS)))
+      .map(b => [
+        b.id,
+        getPointReflectionState(
+          b,
+          brazierPolygons,
+          sweepPolygon,
+          lightningActive,
+          obstacleSegments,
+          GARDEN_SCREENS,
+          heroPos
+        )
+      ])
+  ), [litBraziers, heroPos, brazierPolygons, sweepPolygon, lightningActive, obstacleSegments]);
+
   const spookedSpotObj = spookedSpotId && spookReason === 'bright'
     ? HIDING_SPOTS.find(s => s.id === spookedSpotId)
     : null;
@@ -290,18 +319,7 @@ export const ToroBraziersLayer = React.memo(function ToroBraziersLayer({
         );
         const activeHold = holdState && holdState.id === brazier.id ? holdState : null;
         const showQuickHint = quickTapHintId === brazier.id;
-        const isNearHero = Boolean(heroPos && isHeroTooCloseToSpot(heroPos, brazier, GARDEN_SCREENS));
-        const unlitRefl = !isLit && !isNearHero
-          ? getPointReflectionState(
-              brazier,
-              brazierPolygons,
-              sweepPolygon,
-              lightningActive,
-              obstacleSegments,
-              GARDEN_SCREENS,
-              heroPos
-            )
-          : null;
+        const unlitRefl = unlitReflections.get(brazier.id) ?? null;
         const glintColor =
           unlitRefl?.tint === 'amber'
             ? '#fde68a'
@@ -854,7 +872,7 @@ export const BuffaloWallowLayer = React.memo(function BuffaloWallowLayer({
         </g>
       </svg>
 
-      {/* Floating pond lilies & swaying marsh edge reeds/ferns */}
+      {/* Floating pond lilies & marsh edge reeds/ferns */}
       <img
         src="./sprites/pond_lily.png"
         alt=""
@@ -870,22 +888,19 @@ export const BuffaloWallowLayer = React.memo(function BuffaloWallowLayer({
       <img
         src="./sprites/pond_reeds.png"
         alt=""
-        className="absolute left-[2%] top-[10%] w-[4.6cqw] h-[4.6cqw] object-contain opacity-85 animate-garden-sway pointer-events-none select-none"
-        style={{ transformOrigin: 'bottom center' }}
+        className="absolute left-[2%] top-[10%] w-[4.6cqw] h-[4.6cqw] object-contain opacity-85 pointer-events-none select-none"
         draggable={false}
       />
       <img
         src="./sprites/pond_reeds.png"
         alt=""
-        className="absolute right-[2%] top-[14%] w-[4.8cqw] h-[4.8cqw] object-contain opacity-85 animate-garden-sway pointer-events-none select-none"
-        style={{ transformOrigin: 'bottom center', animationDelay: '-1.4s' }}
+        className="absolute right-[2%] top-[14%] w-[4.8cqw] h-[4.8cqw] object-contain opacity-85 pointer-events-none select-none"
         draggable={false}
       />
       <img
         src="./sprites/foliage_fern.png"
         alt=""
-        className="absolute right-[8%] bottom-[0%] w-[4.4cqw] h-[3.8cqw] object-contain opacity-85 animate-garden-sway pointer-events-none select-none"
-        style={{ transformOrigin: 'bottom center', animationDelay: '-2.3s' }}
+        className="absolute right-[8%] bottom-[0%] w-[4.4cqw] h-[3.8cqw] object-contain opacity-85 pointer-events-none select-none"
         draggable={false}
       />
     </div>
