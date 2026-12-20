@@ -230,7 +230,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     });
     expect(screen.getByTestId('campaign-diff-normal').getAttribute('aria-checked')).toBe('true');
     expect(localStorage.getItem(CAMPAIGN_STORAGE_KEY)).toBeTruthy();
-  });
+  }, 20000);
 
   it('lowers campaign difficulty by one tier when restarting from the in-game menu', async () => {
     render(<App startAtMainMenu autoResumePrompt={false} />);

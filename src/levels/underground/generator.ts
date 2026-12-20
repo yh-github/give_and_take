@@ -957,7 +957,7 @@ export function generateUndergroundPuzzle(
     const gatekeepers = Array.from(gateById.values());
 
     const coreEntities = sanitizePuzzleEntities([...gatekeepers, ...presets, ...coreActors], items);
-    const coreSol = solvePuzzle(startItems, coreEntities, 'vault_rock', levelStub, { maxStates: 75000 });
+    const coreSol = solvePuzzle(startItems, coreEntities, 'vault_rock', levelStub, { maxStates: 25000 });
     if (!coreSol || coreSol.steps < targetSteps || coreSol.steps > targetSteps + 1) {
       continue;
     }
@@ -1190,7 +1190,7 @@ export function generateUndergroundPuzzle(
       items
     );
 
-    const sol = solvePuzzle(startItems, allEntities, 'vault_rock', levelStub, { maxStates: 75000 });
+    const sol = solvePuzzle(startItems, allEntities, 'vault_rock', levelStub, { maxStates: 25000 });
     if (!sol || sol.steps < targetSteps || sol.steps > targetSteps + 1) {
       continue;
     }
@@ -1224,7 +1224,7 @@ export function generateUndergroundPuzzle(
             : { ...e, reward: null, rewardCount: 1 };
         });
         const peekSol = solvePuzzle(startItems, peekEntities, 'vault_rock', levelStub, {
-          maxStates: 75000,
+          maxStates: 25000,
           initialDef: [`${peekTargetRockId}#s1`]
         });
         peekVerified = Boolean(peekSol);

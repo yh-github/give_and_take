@@ -1,7 +1,6 @@
 import {
   GENERATOR_MAX_ATTEMPTS,
-  NON_STANDARD_START_ITEMS,
-  SOLVER_TIME_LIMIT_MS
+  NON_STANDARD_START_ITEMS
 } from '../constants.ts';
 import {
   findSillyFreeItemPairs,
@@ -520,9 +519,10 @@ export function generateLevelPuzzle(
     let bestSilly = getSillyCount(bestCustom);
     if (bestSilly === 0) return bestCustom;
 
-    const retryStart = Date.now();
-    for (let retry = 1; retry <= 12; retry++) {
-      if (Date.now() - retryStart > 220) break;
+    // Cave levels (underground, deep_cave) structurally place pickaxe crates near rock gatekeepers
+    // and are expensive to regenerate, so rely on the in-place swap repair without full retries.
+    const maxRetries = level.mechanics?.isCaveType ? 0 : 12;
+    for (let retry = 1; retry <= maxRetries; retry++) {
       const retrySeed = `${String(seed ?? 'auto')}_ns_${retry}`;
       const candidate = sanitizeCustom(
         level.generatePuzzle(level, targetSteps, numDiggers, retrySeed, explicitSettings)
@@ -541,10 +541,9 @@ export function generateLevelPuzzle(
   const rng = createRNG(seed);
   let bestPuzzle: PuzzleData | null = null;
   let bestScore = Infinity;
-  const startTime = Date.now();
+  const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 250);
 
-  for (let attempt = 0; attempt < GENERATOR_MAX_ATTEMPTS; attempt++) {
-    if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS) break;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
 
     const { activeGatekeepers, presetEntities } = buildGatekeepersAndPresets(level, rng);
     const hardcodedLayout = [...activeGatekeepers, ...presetEntities].map(e => ({ ...e }));

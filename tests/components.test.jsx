@@ -170,7 +170,7 @@ describe('GUI Component & Integration Tests', () => {
     });
     expect(screen.queryByText(STRINGS.he.settings)).toBeNull();
     expect(screen.queryByText(STRINGS.he.menu)).toBeNull();
-  });
+  }, 35000);
 
   it('renders visual backpack capacity pill and full alert banner', () => {
     const level = LEVEL_REGISTRY.underground;

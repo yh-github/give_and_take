@@ -1,4 +1,4 @@
-import { GENERATOR_MAX_ATTEMPTS, SOLVER_TIME_LIMIT_MS } from '../../constants.ts';
+import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
@@ -57,7 +57,6 @@ export function generateShipwreckPuzzle(
   seed: SeedInput = null
 ): PuzzleData | null {
   const rng = createRNG(seed);
-  const startTime = Date.now();
 
   const witchTpl = level.entities.find((e) => e.id === 'sea_witch');
   const clamTpl = level.entities.find((e) => e.id === 'clam') || { id: 'clam', name: 'Giant Clam', emoji: '🐚' };
@@ -81,8 +80,8 @@ export function generateShipwreckPuzzle(
   const misdirectionLevel = Math.max(0, Math.min(3, Number.isFinite(Number(numDiggers)) ? Number(numDiggers) : 1));
   const useTwoLockChest = difficultySteps >= 7;
 
-  for (let attempt = 0; attempt < GENERATOR_MAX_ATTEMPTS; attempt++) {
-    if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS) break;
+  const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];

@@ -1,4 +1,4 @@
-import { GENERATOR_MAX_ATTEMPTS, SOLVER_TIME_LIMIT_MS } from '../../constants.ts';
+import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
@@ -38,7 +38,6 @@ export function generateShipwreckV2Puzzle(
 ): PuzzleData | null {
   const effectiveSeed = seed ?? `sw2-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   const rng = createRNG(effectiveSeed);
-  const startTime = Date.now();
 
   const witchTpl = level.entities.find((e) => e.id === 'sea_witch');
   const clamTpl = level.entities.find((e) => e.id === 'clam') || { id: 'clam', name: 'Giant Clam', emoji: '🐚' };
@@ -57,8 +56,8 @@ export function generateShipwreckV2Puzzle(
   const isHard = difficultySteps === 7;
   const isExpert = difficultySteps >= 8;
 
-  for (let attempt = 0; attempt < GENERATOR_MAX_ATTEMPTS; attempt++) {
-    if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS) break;
+  const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
 
     const layout = generateShipwreckV2Layout(rng, difficultySteps);
     const interiorPrimary = shuffle(layout.slots.filter((s) => !s.isExterior && s.isPrimary), rng);

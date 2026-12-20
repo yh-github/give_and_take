@@ -105,66 +105,95 @@ function versionManifestPlugin(appVersion) {
 }
 
 const APP_VERSION = resolveAppVersion();
+const isTest = Boolean(process.env.VITEST);
 
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
-  plugins: [
-    react(),
-    tailwindcss(),
-    levelEditorPlugin(),
-    versionManifestPlugin(APP_VERSION),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: [
-        'icon.svg',
-        'apple-touch-icon.png',
-        'pwa-192x192.png',
-        'pwa-512x512.png',
-        'pwa-maskable-512x512.png',
+  plugins: isTest
+    ? [react()]
+    : [
+        react(),
+        tailwindcss(),
+        levelEditorPlugin(),
+        versionManifestPlugin(APP_VERSION),
+        VitePWA({
+          registerType: 'autoUpdate',
+          includeAssets: [
+            'icon.svg',
+            'apple-touch-icon.png',
+            'pwa-192x192.png',
+            'pwa-512x512.png',
+            'pwa-maskable-512x512.png',
+          ],
+          manifest: {
+            name: 'Give and Take',
+            short_name: 'Give & Take',
+            description: 'A procedurally generated puzzle-trading adventure. Navigate through different realms, trade items with eccentric characters, and solve complex quest chains.',
+            theme_color: '#1a1512',
+            background_color: '#1a1512',
+            display: 'standalone',
+            scope: '/',
+            start_url: '/',
+            icons: [
+              {
+                src: 'pwa-192x192.png',
+                sizes: '192x192',
+                type: 'image/png',
+              },
+              {
+                src: 'pwa-512x512.png',
+                sizes: '512x512',
+                type: 'image/png',
+              },
+              {
+                src: 'pwa-maskable-512x512.png',
+                sizes: '512x512',
+                type: 'image/png',
+                purpose: 'maskable',
+              },
+            ],
+          },
+          workbox: {
+            globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest}'],
+            globIgnores: ['**/version.json'],
+            navigateFallbackDenylist: [/^\/classic(\/|$)/],
+            cleanupOutdatedCaches: true,
+            clientsClaim: true,
+            skipWaiting: true,
+          },
+        }),
       ],
-      manifest: {
-        name: 'Give and Take',
-        short_name: 'Give & Take',
-        description: 'A procedurally generated puzzle-trading adventure. Navigate through different realms, trade items with eccentric characters, and solve complex quest chains.',
-        theme_color: '#1a1512',
-        background_color: '#1a1512',
-        display: 'standalone',
-        scope: '/',
-        start_url: '/',
-        icons: [
-          {
-            src: 'pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-          },
-          {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-          },
-          {
-            src: 'pwa-maskable-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,json,webmanifest}'],
-        globIgnores: ['**/version.json'],
-        navigateFallbackDenylist: [/^\/classic(\/|$)/],
-        cleanupOutdatedCaches: true,
-        clientsClaim: true,
-        skipWaiting: true,
-      },
-    }),
-  ],
   test: {
     testTimeout: 10000,
     hookTimeout: 10000,
     teardownTimeout: 5000,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'logic',
+          include: ['tests.test.js', 'tests/**/*.test.js'],
+          environment: 'node',
+          isolate: false,
+          testTimeout: 10000,
+          hookTimeout: 10000,
+          teardownTimeout: 5000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'ui',
+          include: ['tests/**/*.test.jsx'],
+          environment: 'happy-dom',
+          isolate: true,
+          testTimeout: 10000,
+          hookTimeout: 10000,
+          teardownTimeout: 5000,
+        },
+      },
+    ],
   },
 })

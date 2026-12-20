@@ -136,12 +136,22 @@ describe('Domain Rules (Single Source of Truth) Suite', () => {
 });
 
 describe('Deterministic Level Generation & Underwater Fixes', () => {
+  const puzzleCache = new Map();
+  const getCachedPuzzle = (levelId, targetSteps, numDiggers, seed) => {
+    const key = `${levelId}:${targetSteps}:${numDiggers}:${seed}`;
+    if (!puzzleCache.has(key)) {
+      puzzleCache.set(key, generateLevelPuzzle(LEVEL_REGISTRY[levelId], targetSteps, numDiggers, seed));
+    }
+    return puzzleCache.get(key);
+  };
+
   it('produces identical puzzles when given the same seed and varied puzzles for different seeds across all 4 procedural levels', () => {
     for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
       const level = LEVEL_REGISTRY[levelId];
+      // Intentionally uncached calls to verify true determinism across repeated generation
       const p1 = generateLevelPuzzle(level, 5, 1, 'fixed-seed-2026');
       const p2 = generateLevelPuzzle(level, 5, 1, 'fixed-seed-2026');
-      const pDiff = generateLevelPuzzle(level, 5, 1, 'different-seed-9999');
+      const pDiff = getCachedPuzzle(levelId, 5, 1, 'different-seed-9999');
 
       expect(p1.goalEntityId).toBe(p2.goalEntityId);
       expect(p1.startItems).toEqual(p2.startItems);
@@ -158,8 +168,8 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   it('scales quest chain length and respects numDiggers (fast check; full 4-level matrix in generator_fuzz.full.test.js)', () => {
     for (const levelId of ['home_village', 'underwater']) {
       const level = LEVEL_REGISTRY[levelId];
-      const easy = generateLevelPuzzle(level, 3, 0, 'scale-seed');
-      const hard = generateLevelPuzzle(level, 8, 3, 'scale-seed');
+      const easy = getCachedPuzzle(levelId, 3, 0, 'scale-seed');
+      const hard = getCachedPuzzle(levelId, 8, 3, 'scale-seed');
 
       expect(easy.steps).toBeGreaterThanOrEqual(3);
       expect(hard.steps).toBeGreaterThanOrEqual(7);
@@ -177,8 +187,7 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   });
 
   it('spawns circling mermaids, unlockable sea witch, giant_octopus goal, and zero vents in Underwater level', () => {
-    const underwater = LEVEL_REGISTRY.underwater;
-    const puzzle = generateLevelPuzzle(underwater, 5, 1, 'underwater-seed');
+    const puzzle = getCachedPuzzle('underwater', 5, 1, 'underwater-seed');
 
     const vents = puzzle.puzzleEntities.filter(e => e.isVent === true);
     expect(vents.length).toBe(0);
@@ -203,10 +212,9 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   it('strictly enforces across all levels and seeds that no entity ever asks for the item it guards/rewards', () => {
     // Fast suite checks 1 seed per level; extended 15-seed fuzz lives in tests/generator_fuzz.full.test.js
     for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
-      const level = LEVEL_REGISTRY[levelId];
       for (let s = 1; s <= 1; s++) {
         const seed = `invariant-test-${levelId}-${s}`;
-        const puzzle = generateLevelPuzzle(level, 5, 1, seed);
+        const puzzle = getCachedPuzzle(levelId, 5, 1, seed);
 
         expect(puzzle).toBeDefined();
         expect(puzzle.puzzleEntities.length).toBeGreaterThan(0);

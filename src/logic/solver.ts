@@ -145,6 +145,53 @@ function isNonEssentialExtraRock(entity: AbstractPuzzleEntity, goalEntityId: str
   );
 }
 
+interface InternalState {
+  inv: string[];
+  def: string[];
+  defIds: number[];
+  parent: InternalState | null;
+  step?: SolutionStep;
+  extraSteps?: SolutionStep[];
+  steps: number;
+  transformed: boolean;
+  unlockedMerman: boolean;
+  hasTreasure: boolean;
+}
+
+interface SolveWithMetaResult {
+  result: SolverResult | null;
+  exhausted: boolean;
+}
+
+function buildSolverResult(state: InternalState): SolverResult {
+  const chain: InternalState[] = [];
+  let cursor: InternalState | null = state;
+  while (cursor && cursor.parent !== null) {
+    chain.push(cursor);
+    cursor = cursor.parent;
+  }
+  const path: SolutionStep[] = [];
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const node = chain[i];
+    if (node.extraSteps) {
+      for (let j = 0; j < node.extraSteps.length; j++) {
+        path.push(node.extraSteps[j]);
+      }
+    } else if (node.step) {
+      path.push(node.step);
+    }
+  }
+  return {
+    inv: state.inv,
+    def: state.def,
+    path,
+    steps: state.steps,
+    transformed: state.transformed,
+    unlockedMerman: state.unlockedMerman,
+    hasTreasure: state.hasTreasure
+  };
+}
+
 /**
  * BFS puzzle solver. Finds the shortest path from starting inventory
  * to the goal, respecting zone gating, inventory limits, and
@@ -161,6 +208,20 @@ export function solvePuzzle(
   level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
   options: SolverOptions = {}
 ): SolverResult | null {
+  return solvePuzzleWithMeta(startItems, puzzleEntities, goalEntityId, level, options).result;
+}
+
+function solvePuzzleWithMeta(
+  startItems: readonly string[],
+  puzzleEntities: ReadonlyArray<AbstractPuzzleEntity> & {
+    boatOfferedItem?: string | null;
+    boatOfferedItems?: string[];
+    boatTradeMap?: Record<string, string>;
+  },
+  goalEntityId: string,
+  level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
+  options: SolverOptions = {}
+): SolveWithMetaResult {
   const hasTransformation = Boolean(level?.mechanics?.hasTransformation);
   const startsTransformed = Boolean(level?.mechanics?.startsTransformed);
   const witchEntity = hasTransformation ? puzzleEntities.find(e => e.id === 'sea_witch') : null;
@@ -193,41 +254,200 @@ export function solvePuzzle(
   const mustPeekList = options?.mustPeekRockIds ? Array.from(new Set(options.mustPeekRockIds)) : [];
   const mustPeekSet = mustPeekList.length > 0 ? new Set(mustPeekList) : undefined;
 
+  const defTokenToId = new Map<string, number>();
+  let nextDefId = 0;
+
+  const getDefId = (token: string): number => {
+    const existing = defTokenToId.get(token);
+    if (existing !== undefined) return existing;
+    const assigned = nextDefId++;
+    defTokenToId.set(token, assigned);
+    return assigned;
+  };
+
+  const hasDefId = (sortedIds: readonly number[], id: number): boolean => {
+    let lo = 0;
+    let hi = sortedIds.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const val = sortedIds[mid];
+      if (val === id) return true;
+      if (val < id) lo = mid + 1;
+      else hi = mid - 1;
+    }
+    return false;
+  };
+
+  const hasDefToken = (sortedIds: readonly number[], token: string): boolean => {
+    const id = defTokenToId.get(token);
+    if (id === undefined) return false;
+    return hasDefId(sortedIds, id);
+  };
+
+  const addDefToken = (
+    def: string[],
+    defIds: number[],
+    token: string
+  ): { def: string[]; defIds: number[] } => {
+    const id = getDefId(token);
+    if (hasDefId(defIds, id)) return { def, defIds };
+    const nextDef = [...def, token];
+    const nextIds = new Array<number>(defIds.length + 1);
+    let i = 0;
+    while (i < defIds.length && defIds[i] < id) {
+      nextIds[i] = defIds[i];
+      i++;
+    }
+    nextIds[i] = id;
+    while (i < defIds.length) {
+      nextIds[i + 1] = defIds[i];
+      i++;
+    }
+    return { def: nextDef, defIds: nextIds };
+  };
+
+  const addDefTokens = (
+    def: string[],
+    defIds: number[],
+    tokens: readonly string[]
+  ): { def: string[]; defIds: number[] } => {
+    let nextDef = def;
+    let nextIds = defIds;
+    for (let i = 0; i < tokens.length; i++) {
+      const res = addDefToken(nextDef, nextIds, tokens[i]);
+      nextDef = res.def;
+      nextIds = res.defIds;
+    }
+    return { def: nextDef, defIds: nextIds };
+  };
+
+  const makeStateKey = (st: InternalState): string =>
+    st.inv.join(',') +
+    '|' +
+    st.defIds.join(',') +
+    '|' +
+    (st.transformed ? '1' : '0') +
+    (st.unlockedMerman ? '1' : '0') +
+    (st.hasTreasure ? '1' : '0');
+
   const allRequiredItems = new Set<string>();
-  puzzleEntities.forEach(e => {
-    (e.requires || []).forEach(req => allRequiredItems.add(req));
-    (e.returnRequires || []).forEach(req => allRequiredItems.add(req));
-    (e.portalSections || []).forEach(sec => allRequiredItems.add(sec.requiredItem));
-  });
+  const activeEntities: AbstractPuzzleEntity[] = [];
+  const gatekeepers: AbstractPuzzleEntity[] = [];
+  const segmentedRockMeta = new Map<
+    string,
+    {
+      sortedSegs: RockSegmentSpec[];
+      segTokens: string[];
+      reqAdj: number;
+    }
+  >();
+  const segPlanCache = new Map<string, RockSegmentSpec[][]>();
+
+  for (let i = 0; i < puzzleEntities.length; i++) {
+    const e = puzzleEntities[i];
+    if (e.requires) {
+      for (let j = 0; j < e.requires.length; j++) allRequiredItems.add(e.requires[j]);
+    }
+    if (e.returnRequires) {
+      for (let j = 0; j < e.returnRequires.length; j++) allRequiredItems.add(e.returnRequires[j]);
+    }
+    if (e.portalSections) {
+      for (let j = 0; j < e.portalSections.length; j++) allRequiredItems.add(e.portalSections[j].requiredItem);
+    }
+    if (e.isGatekeeper) gatekeepers.push(e);
+    if (!isNonEssentialExtraRock(e, goalEntityId)) activeEntities.push(e);
+    if (isSegmentedRock(e)) {
+      const sortedSegs = [...(e.rockSegments || [])].sort((a, b) => a.index - b.index);
+      const segTokens = sortedSegs.map(s => `${e.id}#s${s.index}`);
+      const reqAdj = Math.max(1, Math.min(sortedSegs.length, e.requiredAdjacent || 2));
+      segmentedRockMeta.set(e.id, { sortedSegs, segTokens, reqAdj });
+    }
+  }
+
+  // Precompute all-zones set for transformation levels (since unlocked zones don't depend on defIds)
+  const transformationUnlockedZones = hasTransformation ? new Set<number>([1, 2]) : null;
+  if (transformationUnlockedZones) {
+    for (let i = 0; i < puzzleEntities.length; i++) {
+      const z = puzzleEntities[i].zone;
+      if (z) transformationUnlockedZones.add(z);
+    }
+  }
+
+  const getUnlockedZonesFast = (defIds: readonly number[]): Set<number> => {
+    if (transformationUnlockedZones) return transformationUnlockedZones;
+    const zones = new Set<number>([1]);
+    for (let i = 0; i < gatekeepers.length; i++) {
+      const g = gatekeepers[i];
+      if (hasDefToken(defIds, g.id)) {
+        if (g.unlocksZones) {
+          for (let j = 0; j < g.unlocksZones.length; j++) zones.add(g.unlocksZones[j]);
+        }
+        if (g.zone !== undefined) zones.add(g.zone);
+      }
+    }
+    return zones;
+  };
 
   const countInInv = (inv: readonly string[], itemId: string): number => {
     let n = 0;
-    for (const id of inv) if (id === itemId) n++;
+    for (let i = 0; i < inv.length; i++) if (inv[i] === itemId) n++;
     return n;
   };
 
-  const countRemainingDemand = (itemId: string, defIds: readonly string[]): number => {
-    let total = 0;
-    for (const ent of puzzleEntities) {
-      if (defIds.includes(ent.id)) continue;
-      if (isSectionedPortal(ent)) {
-        const doneSet = new Set(getCompletedPortalSectionIndices(ent, defIds));
-        for (const sec of ent.portalSections || []) {
-          if (!doneSet.has(sec.index) && sec.requiredItem === itemId) total++;
-        }
-        continue;
-      }
-      if (!ent.isGatekeeper && !ent.isGoal && ent.id !== goalEntityId && ent.id !== 'sea_witch') {
-        if (!ent.reward || !allRequiredItems.has(ent.reward)) continue;
-      }
-      if (ent.requires) {
-        for (const req of ent.requires) if (req === itemId) total++;
-      }
-      if (ent.returnRequires) {
-        for (const req of ent.returnRequires) if (req === itemId) total++;
+  type DemandEntry =
+    | { id: string; isPortal: true; ent: AbstractPuzzleEntity }
+    | { id: string; isPortal: false; reqCounts: Array<[string, number]> };
+
+  const demandEntries: DemandEntry[] = [];
+  for (let i = 0; i < puzzleEntities.length; i++) {
+    const ent = puzzleEntities[i];
+    if (isSectionedPortal(ent)) {
+      demandEntries.push({ id: ent.id, isPortal: true, ent });
+      continue;
+    }
+    if (!ent.isGatekeeper && !ent.isGoal && ent.id !== goalEntityId && ent.id !== 'sea_witch') {
+      if (!ent.reward || !allRequiredItems.has(ent.reward)) continue;
+    }
+    const counts = new Map<string, number>();
+    if (ent.requires) {
+      for (let j = 0; j < ent.requires.length; j++) {
+        const req = ent.requires[j];
+        counts.set(req, (counts.get(req) || 0) + 1);
       }
     }
-    return total;
+    if (ent.returnRequires) {
+      for (let j = 0; j < ent.returnRequires.length; j++) {
+        const req = ent.returnRequires[j];
+        counts.set(req, (counts.get(req) || 0) + 1);
+      }
+    }
+    if (counts.size > 0) {
+      demandEntries.push({ id: ent.id, isPortal: false, reqCounts: Array.from(counts.entries()) });
+    }
+  }
+
+  const buildDemandMap = (def: readonly string[], defIds: readonly number[]): Map<string, number> => {
+    const demand = new Map<string, number>();
+    for (let i = 0; i < demandEntries.length; i++) {
+      const entry = demandEntries[i];
+      if (hasDefToken(defIds, entry.id)) continue;
+      if (entry.isPortal) {
+        const doneSet = new Set(getCompletedPortalSectionIndices(entry.ent, def));
+        const sections = entry.ent.portalSections || [];
+        for (let j = 0; j < sections.length; j++) {
+          const sec = sections[j];
+          if (!doneSet.has(sec.index)) {
+            demand.set(sec.requiredItem, (demand.get(sec.requiredItem) || 0) + 1);
+          }
+        }
+      } else {
+        for (let j = 0; j < entry.reqCounts.length; j++) {
+          const [itemId, count] = entry.reqCounts[j];
+          demand.set(itemId, (demand.get(itemId) || 0) + count);
+        }
+      }
+    }
+    return demand;
   };
 
   const initTransformed =
@@ -242,21 +462,23 @@ export function solvePuzzle(
     ? new Set((sectionedPortalEntity.portalSections || []).map(s => s.requiredItem))
     : null;
 
-  const scoreSectionedState = (st: SolverResult): number => {
+  const scoreSectionedState = (st: InternalState): number => {
     if (!sectionedPortalEntity || !portalRequiredSet) return 0;
     const doneSecs = getCompletedPortalSectionIndices(sectionedPortalEntity, st.def).length;
     let portalInInv = 0;
-    for (const item of st.inv) {
-      if (portalRequiredSet.has(item)) portalInInv++;
+    for (let i = 0; i < st.inv.length; i++) {
+      if (portalRequiredSet.has(st.inv[i])) portalInInv++;
     }
     return doneSecs * 1000 + portalInInv * 250 + st.def.length * 10 - st.steps;
   };
 
-  type HeapEntry = { state: SolverResult; score: number };
+  type HeapEntry = { state: InternalState; score: number };
   const heap: HeapEntry[] = [];
-  const queue: SolverResult[] = [];
+  const dequeFront: InternalState[] = [];
+  const dequeBack: InternalState[] = [];
+  let dequeBackHead = 0;
 
-  const heapPush = (state: SolverResult) => {
+  const heapPush = (state: InternalState) => {
     const score = scoreSectionedState(state);
     heap.push({ state, score });
     let idx = heap.length - 1;
@@ -270,7 +492,7 @@ export function solvePuzzle(
     }
   };
 
-  const heapPop = (): SolverResult | undefined => {
+  const heapPop = (): InternalState | undefined => {
     if (heap.length === 0) return undefined;
     const top = heap[0].state;
     const last = heap.pop()!;
@@ -294,74 +516,113 @@ export function solvePuzzle(
     return top;
   };
 
-  const pushState = (st: SolverResult) => {
+  const popDeque = (): InternalState | undefined => {
+    if (dequeFront.length > 0) return dequeFront.pop();
+    if (dequeBackHead < dequeBack.length) {
+      const st = dequeBack[dequeBackHead++];
+      if (dequeBackHead >= dequeBack.length) {
+        dequeBack.length = 0;
+        dequeBackHead = 0;
+      }
+      return st;
+    }
+    return undefined;
+  };
+
+  const hasPendingStates = (): boolean =>
+    sectionedPortalEntity
+      ? heap.length > 0
+      : dequeFront.length > 0 || dequeBackHead < dequeBack.length;
+
+  const visited = new Set<string>();
+
+  const enqueue = (st: InternalState, front = false) => {
+    const key = makeStateKey(st);
+    if (visited.has(key)) return;
+    visited.add(key);
     if (sectionedPortalEntity) {
       heapPush(st);
+    } else if (front) {
+      dequeFront.push(st);
     } else {
-      queue.push(st);
+      dequeBack.push(st);
     }
   };
 
-  pushState({
+  const initialDefState = addDefTokens([], [], options?.initialDef || []);
+  enqueue({
     inv: [...startItems].sort(),
-    def: [...(options?.initialDef || [])],
-    path: [],
+    def: initialDefState.def,
+    defIds: initialDefState.defIds,
+    parent: null,
     steps: 0,
     transformed: initTransformed,
     unlockedMerman: initUnlocked,
     hasTreasure: Boolean(options?.initialHasTreasure)
   });
 
-  const visited = new Set<string>();
+  const keepSetCache = new Map<string, Set<string>>();
+  const getKeepSet = (entity: AbstractPuzzleEntity): Set<string> => {
+    let ks = keepSetCache.get(entity.id);
+    if (!ks) {
+      ks = new Set(entity.keepRequires || []);
+      keepSetCache.set(entity.id, ks);
+    }
+    return ks;
+  };
+
+  const mustPeekPrefixes = mustPeekList.map(rId => `${rId}#s`);
+  const isIntermediateVerticalRock = Boolean(level?.mechanics?.isVertical && level?.mechanics?.hasPickaxe);
+
   let iters = 0;
 
-  while (sectionedPortalEntity ? heap.length > 0 : queue.length > 0) {
+  while (hasPendingStates()) {
     iters++;
-    if (iters > maxIters) return null;
+    if (iters > maxIters) return { result: null, exhausted: true };
 
-    const curr = (sectionedPortalEntity ? heapPop() : queue.shift())!;
+    const curr = (sectionedPortalEntity ? heapPop() : popDeque())!;
 
     // Victory condition
     const satisfiesPeek =
       !mustPeekSet ||
-      mustPeekList.every(rId => curr.def.some(d => d === rId || d.startsWith(`${rId}#s`)));
+      mustPeekList.every((rId, pIdx) =>
+        hasDefToken(curr.defIds, rId) ||
+        curr.def.some(d => d.startsWith(mustPeekPrefixes[pIdx]))
+      );
     if (satisfiesPeek) {
       if (hasTransformation) {
         if (startsTransformed) {
-          if (curr.def.includes(goalEntityId)) return curr;
+          if (hasDefToken(curr.defIds, goalEntityId)) return { result: buildSolverResult(curr), exhausted: false };
         } else if (isKrakenMermanGoal) {
-          if (curr.def.includes(goalEntityId) && curr.transformed) return curr;
-        } else if (curr.hasTreasure && !curr.transformed && curr.def.includes('untransformed_exit')) {
-          return curr;
+          if (hasDefToken(curr.defIds, goalEntityId) && curr.transformed) {
+            return { result: buildSolverResult(curr), exhausted: false };
+          }
+        } else if (curr.hasTreasure && !curr.transformed && hasDefToken(curr.defIds, 'untransformed_exit')) {
+          return { result: buildSolverResult(curr), exhausted: false };
         }
       } else {
-        if (curr.def.includes(goalEntityId)) return curr;
+        if (hasDefToken(curr.defIds, goalEntityId)) return { result: buildSolverResult(curr), exhausted: false };
       }
     }
 
-    const stateKey =
-      curr.inv.join(',') +
-      '|' +
-      [...curr.def].sort().join(',') +
-      '|' +
-      curr.transformed +
-      '|' +
-      Boolean(curr.unlockedMerman) +
-      '|' +
-      curr.hasTreasure;
-    if (visited.has(stateKey)) continue;
-    visited.add(stateKey);
+    let demandMap: Map<string, number> | null = null;
+    const getRemainingDemand = (itemId: string): number => {
+      if (demandMap === null) {
+        demandMap = buildDemandMap(curr.def, curr.defIds);
+      }
+      return demandMap.get(itemId) || 0;
+    };
 
     const canHoldMore = uniqueCount(curr.inv) < maxUnique;
 
     if (isKrakenMermanGoal && level?.mechanics?.hasSchoolsOfFish) {
       for (const fishId of UNDERWATER_FISH_ITEM_IDS) {
-        const directNeed = countRemainingDemand(fishId, curr.def);
+        const directNeed = getRemainingDemand(fishId);
         let boatFishNeed = 0;
         for (const bItem of boatOfferedItems) {
           const reqFish = boatTradeMap[bItem] || 'fish';
           if (reqFish !== fishId) continue;
-          const trinketNeed = countRemainingDemand(bItem, curr.def);
+          const trinketNeed = getRemainingDemand(bItem);
           const haveTrinket = countInInv(curr.inv, bItem);
           if (trinketNeed > haveTrinket) {
             boatFishNeed += trinketNeed - haveTrinket;
@@ -371,10 +632,12 @@ export function solvePuzzle(
         if (totalFishNeed > 0 && countInInv(curr.inv, fishId) < totalFishNeed) {
           const { fits, nextInventory } = canFitInInventory(curr.inv, [], fishId, maxUnique);
           if (fits) {
-            queue.push({
+            enqueue({
               inv: nextInventory.sort(),
               def: curr.def,
-              path: [...curr.path, { isEnvironmentAction: true, itemId: fishId }],
+              defIds: curr.defIds,
+              parent: curr,
+              step: { isEnvironmentAction: true, itemId: fishId },
               steps: curr.steps,
               transformed: curr.transformed,
               unlockedMerman: curr.unlockedMerman,
@@ -385,14 +648,17 @@ export function solvePuzzle(
       }
     } else if (
       (level?.mechanics?.hasFish || level?.mechanics?.hasSchoolsOfFish) &&
-      !curr.def.includes('fish_node') &&
+      !hasDefToken(curr.defIds, 'fish_node') &&
       canHoldMore
     ) {
       if (allRequiredItems.has('fish')) {
-        queue.push({
+        const nextDefState = addDefToken(curr.def, curr.defIds, 'fish_node');
+        enqueue({
           inv: [...curr.inv, 'fish'].sort(),
-          def: [...curr.def, 'fish_node'],
-          path: [...curr.path, { isEnvironmentAction: true, itemId: 'fish' }],
+          def: nextDefState.def,
+          defIds: nextDefState.defIds,
+          parent: curr,
+          step: { isEnvironmentAction: true, itemId: 'fish' },
           steps: curr.steps,
           transformed: curr.transformed,
           unlockedMerman: curr.unlockedMerman,
@@ -400,10 +666,13 @@ export function solvePuzzle(
         });
       }
       if (level?.id === 'shipwreck_v2' && allRequiredItems.has('blowfish')) {
-        queue.push({
+        const nextDefState = addDefToken(curr.def, curr.defIds, 'fish_node');
+        enqueue({
           inv: [...curr.inv, 'blowfish'].sort(),
-          def: [...curr.def, 'fish_node'],
-          path: [...curr.path, { isEnvironmentAction: true, itemId: 'blowfish' }],
+          def: nextDefState.def,
+          defIds: nextDefState.defIds,
+          parent: curr,
+          step: { isEnvironmentAction: true, itemId: 'blowfish' },
           steps: curr.steps,
           transformed: curr.transformed,
           unlockedMerman: curr.unlockedMerman,
@@ -417,15 +686,17 @@ export function solvePuzzle(
       const reqFish = boatTradeMap[bItem] || 'fish';
 
       if (isKrakenMermanGoal) {
-        const needed = countRemainingDemand(bItem, curr.def);
+        const needed = getRemainingDemand(bItem);
         if (needed <= 0 || countInInv(curr.inv, bItem) >= needed) continue;
         if (!curr.inv.includes(reqFish)) continue;
         const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem, maxUnique);
         if (fits) {
-          queue.push({
+          enqueue({
             inv: nextInventory.sort(),
             def: curr.def,
-            path: [...curr.path, { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish }],
+            defIds: curr.defIds,
+            parent: curr,
+            step: { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish },
             steps: curr.steps,
             transformed: SURFACING_REVERTS_MERMAN ? false : curr.transformed,
             unlockedMerman: curr.unlockedMerman,
@@ -435,13 +706,16 @@ export function solvePuzzle(
         continue;
       }
 
-      if (!allRequiredItems.has(bItem) || curr.def.includes(boatDefKey) || curr.inv.includes(bItem)) continue;
+      if (!allRequiredItems.has(bItem) || hasDefToken(curr.defIds, boatDefKey) || curr.inv.includes(bItem)) continue;
 
       if (canHoldMore) {
-        queue.push({
+        const nextDefState = addDefToken(curr.def, curr.defIds, boatDefKey);
+        enqueue({
           inv: [...curr.inv, bItem].sort(),
-          def: [...curr.def, boatDefKey],
-          path: [...curr.path, { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish }],
+          def: nextDefState.def,
+          defIds: nextDefState.defIds,
+          parent: curr,
+          step: { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish },
           steps: curr.steps,
           transformed: curr.transformed,
           unlockedMerman: curr.unlockedMerman,
@@ -450,10 +724,13 @@ export function solvePuzzle(
       } else if (curr.inv.includes(reqFish)) {
         const { fits, nextInventory } = canFitInInventory(curr.inv, [reqFish], bItem, maxUnique);
         if (fits) {
-          queue.push({
+          const nextDefState = addDefToken(curr.def, curr.defIds, boatDefKey);
+          enqueue({
             inv: nextInventory.sort(),
-            def: [...curr.def, boatDefKey],
-            path: [...curr.path, { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish }],
+            def: nextDefState.def,
+            defIds: nextDefState.defIds,
+            parent: curr,
+            step: { isEnvironmentAction: true, isBoatTrade: true, itemId: bItem, reqItem: reqFish },
             steps: curr.steps,
             transformed: curr.transformed,
             unlockedMerman: curr.unlockedMerman,
@@ -463,41 +740,44 @@ export function solvePuzzle(
       }
     }
 
-    const simUnlockedZones = computeSimulatedUnlockedZones(puzzleEntities, curr.def, hasTransformation);
-    if (sectionedPortalEntity && !curr.def.includes(sectionedPortalEntity.id) && simUnlockedZones.has(sectionedPortalEntity.zone)) {
+    const simUnlockedZones = getUnlockedZonesFast(curr.defIds);
+    if (
+      sectionedPortalEntity &&
+      !hasDefToken(curr.defIds, sectionedPortalEntity.id) &&
+      simUnlockedZones.has(sectionedPortalEntity.zone)
+    ) {
       const doneSet = new Set(getCompletedPortalSectionIndices(sectionedPortalEntity, curr.def));
-      let dominantNext: SolverResult | null = null;
+      let dominantNext: InternalState | null = null;
       for (const sec of sectionedPortalEntity.portalSections || []) {
         if (doneSet.has(sec.index)) continue;
         const idxInInv = curr.inv.indexOf(sec.requiredItem);
         if (idxInInv < 0) continue;
-        const otherNeedsItem = puzzleEntities.some(
+        const otherNeedsItem = activeEntities.some(
           other =>
             other.id !== sectionedPortalEntity.id &&
-            !curr.def.includes(other.id) &&
+            !hasDefToken(curr.defIds, other.id) &&
             ((other.requires || []).includes(sec.requiredItem) || (other.returnRequires || []).includes(sec.requiredItem))
         );
         if (otherNeedsItem) continue;
         const nextInv = [...curr.inv];
         nextInv.splice(idxInInv, 1);
         const secToken = `${sectionedPortalEntity.id}#sec${sec.index}`;
-        const nextDef = curr.def.includes(secToken) ? [...curr.def] : [...curr.def, secToken];
-        const completesPortal = isSectionedPortalComplete(sectionedPortalEntity, nextDef);
-        if (completesPortal && !nextDef.includes(sectionedPortalEntity.id)) {
-          nextDef.push(sectionedPortalEntity.id);
+        let nextDefState = addDefToken(curr.def, curr.defIds, secToken);
+        const completesPortal = isSectionedPortalComplete(sectionedPortalEntity, nextDefState.def);
+        if (completesPortal) {
+          nextDefState = addDefToken(nextDefState.def, nextDefState.defIds, sectionedPortalEntity.id);
         }
         dominantNext = {
           inv: nextInv.sort(),
-          def: nextDef,
-          path: [
-            ...curr.path,
-            {
-              entityId: sectionedPortalEntity.id,
-              segmentIndex: sec.index,
-              usedItems: [sec.requiredItem],
-              reqType: 'AND'
-            }
-          ],
+          def: nextDefState.def,
+          defIds: nextDefState.defIds,
+          parent: curr,
+          step: {
+            entityId: sectionedPortalEntity.id,
+            segmentIndex: sec.index,
+            usedItems: [sec.requiredItem],
+            reqType: 'AND'
+          },
           steps: curr.steps + (completesPortal ? 1 : 0),
           transformed: curr.transformed,
           unlockedMerman: curr.unlockedMerman,
@@ -506,23 +786,34 @@ export function solvePuzzle(
         break;
       }
       if (dominantNext) {
-        pushState(dominantNext);
+        enqueue(dominantNext);
         continue;
       }
     }
 
-    const forcedMoves: SolverResult[] = [];
+    const forcedMoves: InternalState[] = [];
     const seenUnlockedPresetRewards = new Set<string>();
     const seenKeepReqRewardKeys = new Set<string>();
 
-    for (const entity of puzzleEntities) {
-      if (isNonEssentialExtraRock(entity, goalEntityId)) continue;
-      const entityIsSegmented = isSegmentedRock(entity);
+    for (let eIdx = 0; eIdx < activeEntities.length; eIdx++) {
+      const entity = activeEntities[eIdx];
+      const segMeta = segmentedRockMeta.get(entity.id);
+      const entityIsSegmented = segMeta !== undefined;
       const entityIsSectionedPortal = isSectionedPortal(entity);
-      if (!entityIsSegmented && !entityIsSectionedPortal && curr.def.includes(entity.id) && !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)) continue;
-      if (entityIsSectionedPortal && curr.def.includes(entity.id)) continue;
+      const entityDefeated = hasDefToken(curr.defIds, entity.id);
+      if (
+        !entityIsSegmented &&
+        !entityIsSectionedPortal &&
+        entityDefeated &&
+        !(entity.id === 'sea_witch' && curr.transformed && curr.hasTreasure)
+      ) {
+        continue;
+      }
+      if (entityIsSectionedPortal && entityDefeated) continue;
 
-      const isReverseAccess = Boolean(entity.isGatekeeper && entity.unlocksZones && entity.unlocksZones.some(z => simUnlockedZones.has(z)));
+      const isReverseAccess = Boolean(
+        entity.isGatekeeper && entity.unlocksZones && entity.unlocksZones.some(z => simUnlockedZones.has(z))
+      );
       if (!simUnlockedZones.has(entity.zone) && !isReverseAccess) continue;
 
       if (entityIsSectionedPortal) {
@@ -534,63 +825,87 @@ export function solvePuzzle(
           const nextInv = [...curr.inv];
           nextInv.splice(idxInInv, 1);
           const secToken = `${entity.id}#sec${sec.index}`;
-          const nextDef = curr.def.includes(secToken) ? [...curr.def] : [...curr.def, secToken];
-          const completesPortal = isSectionedPortalComplete(entity, nextDef);
-          if (completesPortal && !nextDef.includes(entity.id)) {
-            nextDef.push(entity.id);
+          let nextDefState = addDefToken(curr.def, curr.defIds, secToken);
+          const completesPortal = isSectionedPortalComplete(entity, nextDefState.def);
+          if (completesPortal) {
+            nextDefState = addDefToken(nextDefState.def, nextDefState.defIds, entity.id);
           }
-          const nextPortalState: SolverResult = {
+          const nextPortalState: InternalState = {
             inv: nextInv.sort(),
-            def: nextDef,
-            path: [
-              ...curr.path,
-              {
-                entityId: entity.id,
-                segmentIndex: sec.index,
-                usedItems: [sec.requiredItem],
-                reqType: 'AND'
-              }
-            ],
+            def: nextDefState.def,
+            defIds: nextDefState.defIds,
+            parent: curr,
+            step: {
+              entityId: entity.id,
+              segmentIndex: sec.index,
+              usedItems: [sec.requiredItem],
+              reqType: 'AND'
+            },
             steps: curr.steps + (completesPortal ? 1 : 0),
             transformed: curr.transformed,
             unlockedMerman: curr.unlockedMerman,
             hasTreasure: curr.hasTreasure
           };
-          const otherNeedsItem = puzzleEntities.some(
+          const otherNeedsItem = activeEntities.some(
             other =>
               other.id !== entity.id &&
-              !curr.def.includes(other.id) &&
+              !hasDefToken(curr.defIds, other.id) &&
               ((other.requires || []).includes(sec.requiredItem) || (other.returnRequires || []).includes(sec.requiredItem))
           );
           if (!otherNeedsItem) {
             forcedMoves.push(nextPortalState);
           } else {
-            pushState(nextPortalState);
+            enqueue(nextPortalState);
           }
         }
         continue;
       }
 
-      if (entityIsSegmented) {
-        const pickaxeCount = curr.inv.filter(it => it === 'pickaxe').length;
+      if (entityIsSegmented && segMeta) {
+        const pickaxeCount = countInInv(curr.inv, 'pickaxe');
         if (pickaxeCount > 0) {
-          const candidatePlans = getCanonicalSegmentedRockPlans(entity, curr.def, allRequiredItems, mustPeekSet);
-          for (const plan of candidatePlans) {
+          const { sortedSegs, segTokens, reqAdj } = segMeta;
+          let brokenIndices: number[] | null = null;
+          let brokenMask = 0;
+          const canUseBitmask = sortedSegs.length <= 30;
+          if (!entityDefeated) {
+            brokenIndices = [];
+            for (let sIdx = 0; sIdx < sortedSegs.length; sIdx++) {
+              if (hasDefToken(curr.defIds, segTokens[sIdx])) {
+                brokenIndices.push(sortedSegs[sIdx].index);
+                if (canUseBitmask) brokenMask |= 1 << sIdx;
+              }
+            }
+          }
+          const cacheKey = entityDefeated
+            ? `${entity.id}:DEF`
+            : canUseBitmask
+              ? `${entity.id}:${brokenMask}`
+              : `${entity.id}:${brokenIndices!.join(',')}`;
+          let candidatePlans = segPlanCache.get(cacheKey);
+          if (!candidatePlans) {
+            candidatePlans = getCanonicalSegmentedRockPlans(entity, curr.def, allRequiredItems, mustPeekSet);
+            segPlanCache.set(cacheKey, candidatePlans);
+          }
+          const brokenBefore = brokenIndices ?? sortedSegs.map(s => s.index);
+
+          for (let pIdx = 0; pIdx < candidatePlans.length; pIdx++) {
+            const plan = candidatePlans[pIdx];
             if (pickaxeCount < plan.length) continue;
-            const brokenBefore = getBrokenRockSegmentIndices(entity, curr.def);
-            const nextDef = [...curr.def];
-            const nextPath = [...curr.path];
+            const tokensToAdd: string[] = [];
+            const planSteps: SolutionStep[] = [];
             const nextInv = [...curr.inv];
             let planStepDelta = 0;
             let planFits = true;
 
-            for (const seg of plan) {
-              const pIdx = nextInv.indexOf('pickaxe');
-              if (pIdx < 0) {
+            for (let sIdx = 0; sIdx < plan.length; sIdx++) {
+              const seg = plan[sIdx];
+              const pxIdx = nextInv.indexOf('pickaxe');
+              if (pxIdx < 0) {
                 planFits = false;
                 break;
               }
-              nextInv.splice(pIdx, 1);
+              nextInv.splice(pxIdx, 1);
               if (seg.reward) {
                 nextInv.push(seg.reward);
                 if (uniqueCount(nextInv) > maxUnique) {
@@ -599,9 +914,8 @@ export function solvePuzzle(
                 }
                 planStepDelta += 1;
               }
-              const segToken = `${entity.id}#s${seg.index}`;
-              if (!nextDef.includes(segToken)) nextDef.push(segToken);
-              nextPath.push({
+              tokensToAdd.push(`${entity.id}#s${seg.index}`);
+              planSteps.push({
                 entityId: entity.id,
                 segmentIndex: seg.index,
                 usedItems: ['pickaxe'],
@@ -611,22 +925,25 @@ export function solvePuzzle(
             if (!planFits) continue;
 
             const opensNow =
-              !curr.def.includes(entity.id) &&
+              !entityDefeated &&
               hasAdjacentBrokenGap(
                 [...brokenBefore, ...plan.map(s => s.index)],
-                entity.requiredAdjacent || 2
+                reqAdj
               );
             if (opensNow) {
-              if (!nextDef.includes(entity.id)) nextDef.push(entity.id);
+              tokensToAdd.push(entity.id);
               if (entity.id === goalEntityId) {
                 planStepDelta += 1;
               }
             }
 
-            queue.push({
+            const nextDefState = addDefTokens(curr.def, curr.defIds, tokensToAdd);
+            enqueue({
               inv: nextInv.sort(),
-              def: nextDef,
-              path: nextPath,
+              def: nextDefState.def,
+              defIds: nextDefState.defIds,
+              parent: curr,
+              extraSteps: planSteps,
               steps: curr.steps + planStepDelta,
               transformed: curr.transformed,
               unlockedMerman: curr.unlockedMerman,
@@ -652,7 +969,7 @@ export function solvePuzzle(
         if (entity.reward && !entity.isGoal && !allRequiredItems.has(entity.reward)) continue;
         if (entity.isRepeatable && entity.reward) {
           if (curr.inv.includes(entity.reward)) continue;
-          const remainingDemand = countRemainingDemand(entity.reward, curr.def);
+          const remainingDemand = getRemainingDemand(entity.reward);
           if (remainingDemand <= 0) continue;
         }
         // Canonicalize identical free single-item preset pickups (e.g. mushrooms or surface ration crates) in unlocked zones to prevent N! BFS branching
@@ -662,10 +979,15 @@ export function solvePuzzle(
         }
         const { fits, nextInventory } = canFitInInventory(curr.inv, [], entity.reward ?? null, maxUnique, entity.rewardCount ?? 1);
         if (fits) {
-          const nextState: SolverResult = {
+          const nextDefState = entity.isRepeatable
+            ? { def: curr.def, defIds: curr.defIds }
+            : addDefToken(curr.def, curr.defIds, entity.id);
+          const nextState: InternalState = {
             inv: nextInventory.sort(),
-            def: entity.isRepeatable ? curr.def : [...curr.def, entity.id],
-            path: [...curr.path, { entityId: entity.id, usedItems: [], reqType: 'AND' }],
+            def: nextDefState.def,
+            defIds: nextDefState.defIds,
+            parent: curr,
+            step: { entityId: entity.id, usedItems: [], reqType: 'AND' },
             steps: curr.steps,
             transformed: curr.transformed,
             unlockedMerman: curr.unlockedMerman,
@@ -674,7 +996,7 @@ export function solvePuzzle(
           if (entity.reward === 'pickaxe' || (entity.reward && curr.inv.includes(entity.reward))) {
             forcedMoves.push(nextState);
           } else {
-            pushState(nextState);
+            enqueue(nextState);
           }
         }
         continue;
@@ -689,7 +1011,7 @@ export function solvePuzzle(
 
       // Skip redundant identical reusable-tool resource nodes (e.g. multiple timber trees all needing axe -> wood)
       if (!entity.isGatekeeper && !entity.isGoal && entity.id !== goalEntityId && entity.keepRequires && entity.keepRequires.length > 0 && entity.reward) {
-        const remainingDemand = countRemainingDemand(entity.reward, curr.def);
+        const remainingDemand = getRemainingDemand(entity.reward);
         if (countInInv(curr.inv, entity.reward) >= remainingDemand) {
           continue;
         }
@@ -701,8 +1023,7 @@ export function solvePuzzle(
       }
 
       const isIntermediatePickaxeRock = Boolean(
-        level?.mechanics?.isVertical &&
-        level?.mechanics?.hasPickaxe &&
+        isIntermediateVerticalRock &&
         entity.isGatekeeper &&
         entity.id !== goalEntityId &&
         entity.gateType !== 'guardian'
@@ -712,10 +1033,12 @@ export function solvePuzzle(
       if (isKrakenMermanGoal && entity.id === 'sea_witch') {
         if (curr.transformed) continue;
         if (curr.unlockedMerman) {
-          queue.push({
+          enqueue({
             inv: curr.inv,
             def: curr.def,
-            path: [...curr.path, { entityId: entity.id, usedItems: [], reqType: 'AND' }],
+            defIds: curr.defIds,
+            parent: curr,
+            step: { entityId: entity.id, usedItems: [], reqType: 'AND' },
             steps: curr.steps + 1,
             transformed: true,
             unlockedMerman: true,
@@ -725,10 +1048,12 @@ export function solvePuzzle(
         }
         const consumedUnlock = consumeRequiredItems(curr.inv, entity.requires || []);
         if (consumedUnlock && uniqueCount(consumedUnlock.remaining) <= maxUnique) {
-          queue.push({
+          enqueue({
             inv: consumedUnlock.remaining.sort(),
             def: curr.def, // Do not mark sea_witch defeated so player/solver can revisit to re-transform
-            path: [...curr.path, { entityId: entity.id, usedItems: entity.requires, reqType: 'AND' }],
+            defIds: curr.defIds,
+            parent: curr,
+            step: { entityId: entity.id, usedItems: entity.requires, reqType: 'AND' },
             steps: curr.steps + 1,
             transformed: true,
             unlockedMerman: true,
@@ -748,10 +1073,13 @@ export function solvePuzzle(
             if (retConsumed) {
               const nextInv = retConsumed.remaining;
               if (uniqueCount(nextInv) <= maxUnique) {
-                queue.push({
+                const nextDefState = addDefTokens(curr.def, curr.defIds, [entity.id, 'untransformed_exit']);
+                enqueue({
                   inv: nextInv.sort(),
-                  def: [...curr.def, entity.id, 'untransformed_exit'],
-                  path: [...curr.path, { entityId: entity.id, usedItems: retReqs, reqType: 'AND', isReturnTrip: true }],
+                  def: nextDefState.def,
+                  defIds: nextDefState.defIds,
+                  parent: curr,
+                  step: { entityId: entity.id, usedItems: retReqs, reqType: 'AND', isReturnTrip: true },
                   steps: curr.steps + stepDelta,
                   transformed: false,
                   unlockedMerman: curr.unlockedMerman,
@@ -767,19 +1095,16 @@ export function solvePuzzle(
         }
 
         const consumedResult = consumeRequiredItems(curr.inv, entity.requires || []);
-        const hasAll = consumedResult !== null;
-        const keepSet = new Set(entity.keepRequires || []);
-        const keptBack = consumedResult ? consumedResult.consumed.filter(id => keepSet.has(id)) : [];
-        const tempInv = consumedResult ? [...consumedResult.remaining, ...keptBack] : [...curr.inv];
-
-        if (hasAll) {
-          const nextInv = [...tempInv];
+        if (consumedResult) {
+          const keepSet = getKeepSet(entity);
+          const nextInv = keepSet.size > 0
+            ? [...consumedResult.remaining, ...consumedResult.consumed.filter(id => keepSet.has(id))]
+            : consumedResult.remaining;
           let nextTransformed = curr.transformed;
           let nextUnlocked = curr.unlockedMerman;
           let nextHasTreasure = curr.hasTreasure;
           const nextToken = getNextPhaseDefeatToken(entity, curr.def);
           const isFinalPhase = nextToken === entity.id;
-          const nextDef = [...curr.def, nextToken];
 
           if (isFinalPhase) {
             if (entity.id === 'sea_witch') {
@@ -796,6 +1121,7 @@ export function solvePuzzle(
           }
 
           if (uniqueCount(nextInv) <= maxUnique) {
+            const nextDefState = addDefToken(curr.def, curr.defIds, nextToken);
             const step: SolutionStep = {
               entityId: entity.id,
               usedItems: entity.requires,
@@ -803,10 +1129,12 @@ export function solvePuzzle(
               isReturnTrip: entity.id === 'sea_witch' && startsTransformed
             };
             const effectiveStepDelta = isFinalPhase ? stepDelta : 0;
-            pushState({
+            enqueue({
               inv: nextInv.sort(),
-              def: nextDef,
-              path: [...curr.path, step],
+              def: nextDefState.def,
+              defIds: nextDefState.defIds,
+              parent: curr,
+              step,
               steps: curr.steps + effectiveStepDelta,
               transformed: nextTransformed,
               unlockedMerman: nextUnlocked,
@@ -824,10 +1152,13 @@ export function solvePuzzle(
             if (retConsumed) {
               const nextInv = retConsumed.remaining;
               if (uniqueCount(nextInv) <= maxUnique) {
-                queue.push({
+                const nextDefState = addDefTokens(curr.def, curr.defIds, [entity.id, 'untransformed_exit']);
+                enqueue({
                   inv: nextInv.sort(),
-                  def: [...curr.def, entity.id, 'untransformed_exit'],
-                  path: [...curr.path, { entityId: entity.id, usedItems: retReqs, reqType: 'AND', isReturnTrip: true }],
+                  def: nextDefState.def,
+                  defIds: nextDefState.defIds,
+                  parent: curr,
+                  step: { entityId: entity.id, usedItems: retReqs, reqType: 'AND', isReturnTrip: true },
                   steps: curr.steps + 1,
                   transformed: false,
                   unlockedMerman: curr.unlockedMerman,
@@ -842,21 +1173,21 @@ export function solvePuzzle(
           continue;
         }
 
-        const uniqueInv = Array.from(new Set(curr.inv));
-        const keepSet = new Set(entity.keepRequires || []);
-        for (let i = 0; i < uniqueInv.length; i++) {
-          const itemId = uniqueInv[i];
-          if ((entity.requires || []).includes(itemId)) {
+        const keepSet = getKeepSet(entity);
+        const reqs = entity.requires || [];
+        for (let i = 0; i < curr.inv.length; i++) {
+          const itemId = curr.inv[i];
+          if (i > 0 && itemId === curr.inv[i - 1]) continue;
+          if (reqs.includes(itemId)) {
             const newInv = [...curr.inv];
             if (!keepSet.has(itemId)) {
-              newInv.splice(newInv.indexOf(itemId), 1);
+              newInv.splice(i, 1);
             }
             let nextTransformed = curr.transformed;
             let nextUnlocked = curr.unlockedMerman;
             let nextHasTreasure = curr.hasTreasure;
             const nextToken = getNextPhaseDefeatToken(entity, curr.def);
             const isFinalPhase = nextToken === entity.id;
-            const nextDef = [...curr.def, nextToken];
 
             if (isFinalPhase) {
               if (entity.id === 'sea_witch') {
@@ -873,11 +1204,14 @@ export function solvePuzzle(
             }
 
             if (uniqueCount(newInv) <= maxUnique) {
+              const nextDefState = addDefToken(curr.def, curr.defIds, nextToken);
               const effectiveStepDelta = isFinalPhase ? stepDelta : 0;
-              pushState({
+              enqueue({
                 inv: newInv.sort(),
-                def: nextDef,
-                path: [...curr.path, { entityId: entity.id, itemId, reqType: 'OR' }],
+                def: nextDefState.def,
+                defIds: nextDefState.defIds,
+                parent: curr,
+                step: { entityId: entity.id, itemId, reqType: 'OR' },
                 steps: curr.steps + effectiveStepDelta,
                 transformed: nextTransformed,
                 unlockedMerman: nextUnlocked,
@@ -891,13 +1225,15 @@ export function solvePuzzle(
 
     if (forcedMoves.length > 0) {
       if (sectionedPortalEntity) {
-        for (const fm of forcedMoves) pushState(fm);
+        for (const fm of forcedMoves) enqueue(fm);
       } else {
-        queue.unshift(...forcedMoves);
+        for (let i = forcedMoves.length - 1; i >= 0; i--) {
+          enqueue(forcedMoves[i], true);
+        }
       }
     }
   }
-  return null;
+  return { result: null, exhausted: false };
 }
 
 type GreedyPolicy = 'nearest' | 'shallow' | 'traders_first';
@@ -1302,7 +1638,7 @@ export function assessPuzzleDifficulty(
             ? true
             : hasTreasure;
 
-          const probe = solvePuzzle(altTrade.nextInventory, puzzleEntities, goalEntityId, level, {
+          const probe = solvePuzzleWithMeta(altTrade.nextInventory, puzzleEntities, goalEntityId, level, {
             ...options,
             initialDef: altDef,
             initialTransformed: altTransformed,
@@ -1310,13 +1646,15 @@ export function assessPuzzleDifficulty(
             maxStates: maxProbeStates
           });
 
-          if (!probe) {
-            fatalTrapCount++;
+          if (!probe.result) {
+            if (!probe.exhausted) {
+              fatalTrapCount++;
+            }
           } else {
             const altStepDelta = altIsSeg
               ? (altSeg?.reward || altOpensGoal ? 1 : 0)
               : (altIsFinal ? getActionStepDelta(alt, goalEntityId, level) : 0);
-            if (altStepDelta + probe.steps > remainingStepsFrom[i]) {
+            if (altStepDelta + probe.result.steps > remainingStepsFrom[i]) {
               suboptimalTrapCount++;
             }
           }

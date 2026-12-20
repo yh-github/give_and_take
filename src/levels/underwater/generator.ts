@@ -1,4 +1,4 @@
-import { GENERATOR_MAX_ATTEMPTS, SOLVER_TIME_LIMIT_MS } from '../../constants.ts';
+import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
@@ -66,8 +66,6 @@ export function generateUnderwaterPuzzle(
   seed: SeedInput = null
 ): PuzzleData | null {
   const rng = createRNG(seed);
-  const startTime = Date.now();
-  let bestPuzzle: PuzzleData | null = null;
 
   const dolphinTpl = level.entities.find((e) => e.id === 'dolphin');
   const witchEnt = level.entities.find((e) => e.id === 'sea_witch');
@@ -103,8 +101,8 @@ export function generateUnderwaterPuzzle(
 
   const seabedRelicPool = ['pearl', 'anchor_key', 'shell', 'trident', 'gem', 'abyssal_pearl', 'starfish', 'sea_kelp'];
 
-  for (let attempt = 0; attempt < GENERATOR_MAX_ATTEMPTS; attempt++) {
-    if (Date.now() - startTime > SOLVER_TIME_LIMIT_MS && bestPuzzle) break;
+  const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];
@@ -550,5 +548,5 @@ export function generateUnderwaterPuzzle(
     }
   }
 
-  return bestPuzzle;
+  return null;
 }

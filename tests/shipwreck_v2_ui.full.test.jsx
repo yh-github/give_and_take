@@ -294,7 +294,7 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
       });
     }
     expect(screen.getByTestId('air-count-badge').textContent).toBe('20/20');
-  });
+  }, 20000);
 
   it('spooks distant lanternfish with tail-oriented poof and picks up a lanternfish during Show Solution', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

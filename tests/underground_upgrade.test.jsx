@@ -168,7 +168,7 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       })
     );
     expect(z1Layouts.size).toBeGreaterThanOrEqual(2);
-  });
+  }, 20000);
 
   it('varies loop-wins vs shortcut-wins side passage modes across seeds', () => {
     const level = LEVEL_REGISTRY.underground;

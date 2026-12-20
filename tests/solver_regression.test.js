@@ -400,4 +400,64 @@ describe('Solver Comprehensive Regression Suite', () => {
     expect(peekSol).not.toBeNull();
     expect(peekSol.path.some(s => s.entityId === 'spur_rock')).toBe(true);
   });
+
+  it('does not misclassify exhausted trap probes as fatal traps in assessPuzzleDifficulty', () => {
+    // At step 0, player can take either a solvable side trade (which needs >2 states to reach the goal)
+    // or the direct main trade. With maxProbeStates: 1, the side trade exhausts its probe budget
+    // and must NOT be counted as a proven fatal trap.
+    const entities = [
+      { id: 'side_a', requires: ['a'], reqType: 'AND', reward: 'x1', zone: 1, x: 30, y: 20 },
+      { id: 'side_b', requires: ['x1'], reqType: 'AND', reward: 'x2', zone: 1, x: 30, y: 40 },
+      { id: 'side_c', requires: ['x2'], reqType: 'AND', reward: 'key', zone: 1, x: 30, y: 60 },
+      { id: 'main_direct', requires: ['a'], reqType: 'AND', reward: 'key', zone: 1, x: 70, y: 20 },
+      { id: 'gate', requires: ['key'], reqType: 'AND', reward: null, zone: 1, unlocksZones: [2], isGatekeeper: true, gateType: 'guardian', x: 50, y: 90 },
+      { id: 'goal', requires: [], reqType: 'AND', reward: null, zone: 2, isPreset: 'treasure', isGoal: true, x: 50, y: 120 }
+    ];
+    const report = assessPuzzleDifficulty(['a'], entities, 'goal', dummyLevel, {
+      campPos: { x: 50, y: 10 },
+      maxProbeStates: 1
+    });
+    expect(report.solvable).toBe(true);
+    expect(report.fatalTrapCount).toBe(0);
+
+    // By contrast, a genuine dead-end trap exhausts the queue cleanly and IS counted as fatal.
+    const deadEndEntities = [
+      { id: 'fatal_decoy', requires: ['a'], reqType: 'AND', reward: 'junk', zone: 1, x: 30, y: 20 },
+      { id: 'main_direct', requires: ['a'], reqType: 'AND', reward: 'key', zone: 1, x: 70, y: 20 },
+      { id: 'gate', requires: ['key'], reqType: 'AND', reward: null, zone: 1, unlocksZones: [2], isGatekeeper: true, gateType: 'guardian', x: 50, y: 90 },
+      { id: 'goal', requires: [], reqType: 'AND', reward: null, zone: 2, isPreset: 'treasure', isGoal: true, x: 50, y: 120 }
+    ];
+    const deadEndReport = assessPuzzleDifficulty(['a'], deadEndEntities, 'goal', dummyLevel, {
+      campPos: { x: 50, y: 10 }
+    });
+    expect(deadEndReport.fatalTrapCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('routes fish and boat states through the heap queue when a sectioned portal is present', () => {
+    const portalWaterLevel = {
+      id: 'test_portal_water',
+      mechanics: { hasFish: true, hasSchoolsOfFish: true }
+    };
+    const entities = [
+      {
+        id: 'portal_gate',
+        zone: 1,
+        isGatekeeper: true,
+        isGoal: true,
+        reqType: 'AND',
+        requires: ['pearl'],
+        portalSections: [{ index: 0, requiredItem: 'pearl' }]
+      }
+    ];
+    // Fish must be caught via environment action (previously pushed directly to `queue` and dropped when sectionedPortalEntity existed)
+    // and then traded via boat for `pearl`.
+    const sol = solvePuzzle([], entities, 'portal_gate', portalWaterLevel, {
+      boatOfferedItems: ['pearl'],
+      boatTradeMap: { pearl: 'fish' },
+      maxUnique: 2
+    });
+    expect(sol).not.toBeNull();
+    expect(sol.path.some(s => s.isEnvironmentAction && s.isBoatTrade && s.itemId === 'pearl')).toBe(true);
+    expect(sol.path.some(s => s.entityId === 'portal_gate')).toBe(true);
+  });
 });
