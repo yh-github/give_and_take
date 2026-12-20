@@ -121,7 +121,7 @@ const CUSTOMER_POOL = [
   { id: 'water_alien', entityId: 'water_alien', name: 'Water Alien' },
   { id: 'common_alien', entityId: 'common_alien', name: 'Common Alien' },
   { id: 'splitter', entityId: 'splitter', name: 'Splitter Alien' },
-  { id: 'ice_cream_girl', entityId: 'ice_cream_girl', name: 'Ice Cream Girl' }
+  { id: 'splitter_mini', entityId: 'splitter', name: 'Mini Splitter' }
 ] as const;
 
 function cap(s: string): string {

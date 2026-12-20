@@ -26,6 +26,9 @@ describe('iceCreamGenerator — deterministic stress test', () => {
         expect(finale.targetSlots).toBe(5);
         expect(finale.isFinale).toBe(true);
 
+        // Ice Cream Girl is the server, never a customer
+        expect(puzzle.customers.some((c) => c.id === 'ice_cream_girl')).toBe(false);
+
         // Every customer must be individually non-contradictory
         for (const c of puzzle.customers) {
           expect(

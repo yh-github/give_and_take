@@ -56,9 +56,9 @@ function getConstraintCaption(constraint: ConeConstraint, targetSlots: number): 
     case 'all_same':
       return 'All same';
     case 'adjacent':
-      return `${FLAVOR_META[constraint.a].label} + ${FLAVOR_META[constraint.b].label}`;
+      return `Touching: ${FLAVOR_META[constraint.a].label} & ${FLAVOR_META[constraint.b].label}`;
     case 'not_adjacent':
-      return `${FLAVOR_META[constraint.a].label}, ${FLAVOR_META[constraint.b].label} apart`;
+      return `Apart: ${FLAVOR_META[constraint.a].label} & ${FLAVOR_META[constraint.b].label}`;
     case 'above':
       return `${FLAVOR_META[constraint.top].label} above ${FLAVOR_META[constraint.bottom].label}`;
   }
@@ -161,27 +161,39 @@ function ConstraintGlyph({ constraint, targetSlots, compact }: ConstraintGlyphPr
     case 'adjacent':
       return (
         <div
-          className="inline-flex flex-col items-center border-l-2 border-stone-500 pl-1"
+          className="inline-flex items-center gap-0.5 rounded-xl border-2 border-amber-500 bg-amber-50 px-1 py-0.5 shadow-sm"
           data-testid={`glyph-adjacent-${constraint.a}-${constraint.b}`}
+          title="Must touch (directly adjacent)"
         >
-          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
-          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} className="-mt-1.5" />
+          <div className="inline-flex flex-col items-center">
+            <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
+            <span
+              aria-hidden="true"
+              className="text-[10px] font-black text-amber-700 leading-none -my-1.5 z-10 bg-amber-100 border border-amber-400 rounded-full px-0.5"
+            >
+              ↕
+            </span>
+            <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
+          </div>
         </div>
       );
     case 'not_adjacent':
       return (
         <div
-          className="inline-flex flex-col items-center border-l-2 border-rose-400 border-dashed pl-1"
+          className="inline-flex items-center gap-0.5 rounded-xl border-2 border-rose-400 border-dashed bg-rose-50/70 px-1 py-0.5"
           data-testid={`glyph-not-adjacent-${constraint.a}-${constraint.b}`}
+          title="Must NOT touch"
         >
-          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
-          <span
-            aria-hidden="true"
-            className="text-[11px] font-black text-red-600 leading-none -my-1 z-10 bg-white/90 rounded-full px-0.5"
-          >
-            ✕
-          </span>
-          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
+          <div className="inline-flex flex-col items-center">
+            <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
+            <span
+              aria-hidden="true"
+              className="text-[11px] font-black text-red-600 leading-none -my-1 z-10 bg-white rounded-full px-0.5 border border-rose-300"
+            >
+              ✕
+            </span>
+            <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
+          </div>
         </div>
       );
     case 'above':

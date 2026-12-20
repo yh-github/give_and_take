@@ -322,7 +322,7 @@ export function IceCreamPlaytestSandbox({
                 />
               )}
 
-              <div className="scale-[0.72] origin-bottom -my-3 pointer-events-none">
+              <div className={`${customer.id === 'splitter_mini' ? 'scale-[0.52]' : 'scale-[0.72]'} origin-bottom -my-3 pointer-events-none`}>
                 <SweetAlienSprite
                   entityId={customer.entityId}
                   isGoal={customer.isFinale}
@@ -341,7 +341,7 @@ export function IceCreamPlaytestSandbox({
         })}
       </div>
 
-      {/* Active Order Card + Serving Counter */}
+      {/* Active Order Card + Serving Counter (with Ice Cream Girl as server) */}
       <div className="w-full max-w-5xl flex flex-col md:flex-row items-center md:items-start justify-center gap-4">
         <IceCreamOrderCard
           title={`${selectedCustomer.name} (${selectedCustomer.targetSlots} scoops)`}
@@ -367,6 +367,18 @@ export function IceCreamPlaytestSandbox({
           onServe={handleServe}
           className="w-full md:flex-1"
         />
+
+        <div
+          data-testid="server-ice-cream-girl"
+          className="hidden lg:flex flex-col items-center justify-end self-stretch pb-1 select-none pointer-events-none"
+        >
+          <div className="text-[10px] font-black uppercase tracking-wider text-pink-900 bg-white/80 border border-pink-300 rounded-full px-2 py-0.5 mb-1">
+            Server
+          </div>
+          <div className="scale-[0.85] origin-bottom -mt-3">
+            <SweetAlienSprite entityId="ice_cream_girl" />
+          </div>
+        </div>
       </div>
     </div>
   );
