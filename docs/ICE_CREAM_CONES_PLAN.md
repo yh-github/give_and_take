@@ -48,7 +48,7 @@ All art must stay unmistakable even at small mobile sizes (**distinct color + di
 | **Flavor 3** | Vanilla / Cream | Warm ivory + tiny vanilla bean flecks | New |
 | **Flavor 4** | Mint / Pistachio | Pastel green + darker flecks / soft wave | New |
 | **Flavor 5** | Blueberry | Deep berry purple-blue + glossy highlight | New |
-| **Flavor 6** *(optional)* | Lemon / Mango | Sunny golden yellow + citrus sheen | New |
+| **Flavor 6** *(optional)* | Banana / Lemon | Sunny golden yellow + slight shine / banana flecks | New |
 | **Topping 1** | Cherry | Red cherry + curved stem (sits on top scoop) | Existing `cherries` theme |
 | **Topping 2** | Sprinkles | Tiny rainbow dashes on top scoop | New |
 | **Topping 3** | Choco Drizzle | Glossy zig-zag drizzle cap | New |
@@ -57,28 +57,34 @@ All art must stay unmistakable even at small mobile sizes (**distinct color + di
 *Tip:* Start art production with **1 Cone + 4 Flavors + 2 Toppings** — enough to prove the entire system before expanding.
 
 ### Block 3 — Minimal-Text Pictorial Constraint Language
-Goal: **100% icon-driven** (automatically works in English, Hebrew, and every future language!). No sentences inside speech bubbles.
+Goal: **Reuses the actual ice cream scoop & cone art** with dashed empty circles (`○`) for wildcards — zero extra symbol vocabulary to memorize. Every rule must work in **picture form**, optionally paired with a **tiny, consistent caption** (2–3 words) for instant clarity.
 
-- **Cone skeleton:** A small vertical 3-slot cone outline (bottom = `1`, middle = `2`, top = `3`).
-  - Filled scoop icon = **must be this flavor**.
-  - Faint dashed `?` circle = **any flavor allowed**.
-  - Topping drawn on the crown = **must have this topping**.
-- **Rule badges** (compact pills beside the cone, max 1–2 per customer for 3-scoop cones):
+#### Core Visual Rule: Cone vs. No Cone
+- **Drawn ON a cone (with dashed `○` wildcard slots) → Position matters!**
+  - e.g., *"Banana on top"* = a 3-slot cone showing `[Banana]` in the top slot and dashed `○` circles in the middle and bottom slots.
+- **Drawn WITHOUT a cone (loose scoop/badge) → Anywhere on the cone!**
+  - e.g., *"Vanilla anywhere"* = a **single loose Vanilla scoop** (with optional subtle `≥1` or `↕` badge), **not** 3 separate cone permutations — much cleaner, avoids clutter, and scales identically from 3-scoop cones to the 5-scoop Spirits Alien tower.
 
-| Rule | Picture / Symbol | Meaning |
+#### Rule Badges (Compact Pills Beside/Under the Cone)
+Max 1–2 constraints per customer for 3-scoop cones:
+
+| Rule | Picture (Reuses Scoop Art) | Optional Short Caption |
 | :--- | :--- | :--- |
-| **Exact slot** | Cone with `🍓` on top, `?` below | Top scoop must be Strawberry |
-| **At least N** | `≥2` + `🍫` | At least 2 scoops of Chocolate |
-| **Exact N** | `=1` + `🍦` | Exactly 1 scoop of Vanilla |
-| **Forbidden** | `🚫` / red `✕` over flavor or topping | None of this flavor/topping |
-| **Either / Or** | `(🍓 / 🍒)` inside a slot or badge | Strawberry OR Cherry |
-| **All different** | 3 mini-scoops with `≠` between them | No repeated flavors |
-| **All same** | 3 mini-scoops with `=` between them | All 3 scoops identical |
-| **Touching** | Vertical bracket `[🍓 \| 🍫]` | Directly adjacent (any order) |
-| **Above** | `🍓 ↑ 🍫` | Strawberry somewhere above Chocolate |
+| **Exact slot** | Cone with `Banana` on top, dashed `○` below | `Top: Banana` |
+| **Contains (anywhere)** | Loose `Vanilla` scoop (no cone) | `Has Vanilla` |
+| **At least N** | `≥2` + `Chocolate` scoop | `2+ Chocolate` |
+| **Exact N** | `=1` + `Vanilla` scoop | `1 Vanilla` |
+| **Forbidden** | `🚫` / red `✕` over scoop or topping | `No Cherry` |
+| **Either / Or** | `(Strawberry / Cherry)` inside a slot or loose pair | `Berry OR Cherry` |
+| **All different** | 3 mini-scoops with `≠` between them | `All different` |
+| **All same** | 3 mini-scoops with `=` between them | `All same` |
+| **Touching** | Vertical bracket `[Strawberry \| Chocolate]` | `Touching` |
+| **Above** | `Strawberry ↑ Chocolate` | `Above` |
 
-- **Fallback tiny word set (only if playtesting proves an icon is unclear):**
-  Keep it locked to at most 4 short labels: `TOP`, `NO`, `ANY`, `OR` (with translations in `src/strings.ts`). Avoid full phrases.
+#### Bubble Size & Readability: Compact Bubble + Expanded Order Card
+Because speech bubbles can get crowded (especially on mobile or for 5-scoop towers):
+- **On the map:** Show a **compact icon-only bubble** above each customer so the scene stays clean and lively.
+- **On click / hover / focus:** Expand into a larger **Order Card** with full-size pictorial constraints, optional **minimal-word captions** (short, consistent vocabulary in `src/strings.ts` for English & Hebrew), and live `✓` / fail feedback against the cone you're currently building.
 
 ### Block 4 — Pure Cone Logic & Constraint Evaluator
 A small, framework-free module (e.g., `src/levels/sweet_alien_planet/iceCreamLogic.ts`) shared by both 3-scoop cones and the future 5-scoop tower:
