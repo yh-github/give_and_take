@@ -161,39 +161,35 @@ function ConstraintGlyph({ constraint, targetSlots, compact }: ConstraintGlyphPr
     case 'adjacent':
       return (
         <div
-          className="inline-flex items-center gap-0.5 rounded-xl border-2 border-amber-500 bg-amber-50 px-1 py-0.5 shadow-sm"
+          className="inline-flex items-center rounded-xl border-2 border-amber-500 bg-amber-50 px-1.5 py-0.5 shadow-sm"
           data-testid={`glyph-adjacent-${constraint.a}-${constraint.b}`}
-          title="Must touch (directly adjacent)"
+          title="Must touch (order doesn't matter)"
         >
-          <div className="inline-flex flex-col items-center">
-            <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
-            <span
-              aria-hidden="true"
-              className="text-[10px] font-black text-amber-700 leading-none -my-1.5 z-10 bg-amber-100 border border-amber-400 rounded-full px-0.5"
-            >
-              ↕
-            </span>
-            <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
-          </div>
+          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
+          <span
+            aria-hidden="true"
+            className="text-[10px] font-black text-amber-700 leading-none -mx-1.5 z-10 bg-amber-100 border border-amber-400 rounded-full px-0.5"
+          >
+            ↔
+          </span>
+          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
         </div>
       );
     case 'not_adjacent':
       return (
         <div
-          className="inline-flex items-center gap-0.5 rounded-xl border-2 border-rose-400 border-dashed bg-rose-50/70 px-1 py-0.5"
+          className="inline-flex items-center gap-0.5 rounded-xl border-2 border-rose-400 border-dashed bg-rose-50/70 px-1.5 py-0.5"
           data-testid={`glyph-not-adjacent-${constraint.a}-${constraint.b}`}
-          title="Must NOT touch"
+          title="Must NOT touch (order doesn't matter)"
         >
-          <div className="inline-flex flex-col items-center">
-            <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
-            <span
-              aria-hidden="true"
-              className="text-[11px] font-black text-red-600 leading-none -my-1 z-10 bg-white rounded-full px-0.5 border border-rose-300"
-            >
-              ✕
-            </span>
-            <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
-          </div>
+          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
+          <span
+            aria-hidden="true"
+            className="text-[11px] font-black text-red-600 leading-none -mx-0.5 z-10 bg-white rounded-full px-0.5 border border-rose-300"
+          >
+            ✕
+          </span>
+          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
         </div>
       );
     case 'above':
