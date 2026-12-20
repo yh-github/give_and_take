@@ -108,8 +108,9 @@ These are important, just **not** blockers for building the 4 core blocks:
 ---
 
 ## 4. Suggested Build Order
-1. **Block 4 (Logic):** `iceCreamLogic.ts` + fast unit tests for all constraint types (works for both 3-scoop and 5-scoop).
+*(Fits the refactored `definition.ts` pure-logic vs. `index.ts` UI-component split — zero React/DOM imports in logic, zero changes to other levels.)*
+1. **Block 4 (Logic — done first):** `iceCreamLogic.ts` + fast unit tests (`tests/ice_cream_logic.test.js`) for all constraint types (works for both 3-scoop and 5-scoop).
 2. **Block 2 (Placeholders → Art):** Clean SVG/CSS placeholder scoops, cone, and toppings first so we can iterate rapidly; swap in final hand-drawn PNGs seamlessly later.
-3. **Block 3 (Constraint Bubble Component):** Visual renderer for cone skeletons + rule badges with live `✓` / fail feedback.
+3. **Block 3 (Constraint Bubble Component):** Visual renderer for cone skeletons + rule badges with live `✓` / fail feedback (expanded Order Card on hover/click).
 4. **Block 1 (Serving Area + Cone Builder Tray):** Interactive counter with configurable flavor/topping tubs, stock badges, build/undo/serve flow.
-5. **Playtest Sandbox Mini-Level:** Drop 3–4 simple test customers around the counter with different reward chains and scarce tubs to feel the puzzle tension before scaling up!
+5. **Playtest Sandbox Mini-Level:** When wiring into the map, add one optional UI-layer hook (`EntityBubbleComponent` on `index.ts` / `LevelDefinition`, never in `definition.ts`) so every other level stays 100% untouched.
