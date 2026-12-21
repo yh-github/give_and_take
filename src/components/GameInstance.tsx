@@ -64,17 +64,21 @@ import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   buildFlyingRewardBurst,
   canFitInInventory,
-  evaluateEntityTrade,
-  computeUnlockedZones,
   getCompletedPortalSectionIndices,
-  getNextPhaseDefeatToken,
   isSectionedPortal,
   isSectionedPortalComplete,
-  isSegmentedRock,
-  getBrokenRockSegmentIndices,
-  isSegmentedRockPassable,
-  pickDefaultRockSegmentIndex
+  isSegmentedRock
 } from '../logic/rules.ts';
+import {
+  createGameState,
+  findEngineEvent,
+  hasEngineEvent,
+  planEntityHit,
+  resolveRockSegment,
+  type GameState,
+  type InteractAction
+} from '../engine/index.ts';
+import { useGameEngine, type EventPlayer } from './useGameEngine.ts';
 import {
   canDirectGrabFish,
   computeSeabedSinkPos,
@@ -84,7 +88,6 @@ import {
   getBoatReqFishForTrinket,
   getDirectGrabRadius,
   getHeldLanternfishLightCount,
-  getUnderwaterInspectRadius,
   getDivingAirCost,
   getDivingMoveDurationMs,
   getMaxAir,
@@ -592,6 +595,28 @@ export function GameInstance({
     dolphinState,
     dolphinYPos
   });
+  /**
+   * Phase 1 bridge to the headless engine: the engine decides, this component's state is still the source of
+   * truth, so every action starts from a `GameState` snapshot of it (live refs where the handlers use them).
+   */
+  const readEngineState = (): GameState | null => {
+    if (!puzzle) return null;
+    const heroPos = pathHistory[pathHistory.length - 1] || { ...level.campPos, zone: 1 };
+    return createGameState(level, puzzle, {
+      inventory: inventoryRef.current,
+      defeated,
+      unlockedZones,
+      campItems,
+      hero: { x: heroPos.x, y: heroPos.y, zone: heroPos.zone ?? 1 },
+      form: isTransformedRef.current ? 'merman' : 'human',
+      levelState: {
+        hasUnlockedMerman: hasUnlockedMermanRef.current,
+        hasDeepTreasure,
+        ninjaFoundIds: ninjaFoundRef.current
+      }
+    });
+  };
+  const gameEngine = useGameEngine(level, readEngineState);
   const activeDigTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const managedTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const walkSessionRef = useRef(0);
@@ -3046,21 +3071,15 @@ export function GameInstance({
 
         const preSeg = isSegmentedRock(entity);
         const prePortal = isSectionedPortal(entity);
-        const preSegIdx = preSeg
-          ? (typeof step.segmentIndex === 'number' ? step.segmentIndex : (pickDefaultRockSegmentIndex(entity, currentDefeated) ?? -1))
-          : -1;
-        const preSegReward = preSeg ? (entity.rockSegments?.find(s => s.index === preSegIdx)?.reward || null) : null;
-        const preNextToken = preSeg
-          ? `${entity.id}#s${preSegIdx}`
-          : prePortal && typeof step.segmentIndex === 'number'
-            ? `${entity.id}#sec${step.segmentIndex}`
-            : getNextPhaseDefeatToken(entity, currentDefeated);
-        const preFinal = preSeg
-          ? !currentDefeated.includes(entity.id) && isSegmentedRockPassable(entity, [...currentDefeated, preNextToken])
-          : prePortal
-            ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, preNextToken])
-            : preNextToken === entity.id;
-        const preReward = preSeg ? preSegReward : (preFinal ? entity.reward : null);
+        // What this solution step's hit records (the engine's rule); Moon Gate sockets stay here until Phase 5.
+        const preHit = planEntityHit(entity, currentDefeated, step.segmentIndex);
+        const preNextToken = prePortal && typeof step.segmentIndex === 'number'
+          ? `${entity.id}#sec${step.segmentIndex}`
+          : preHit.token;
+        const preFinal = prePortal
+          ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, preNextToken])
+          : preHit.isFinal;
+        const preReward = preSeg ? preHit.reward : (preFinal ? entity.reward : null);
         const preRewardCount = preSeg ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
 
         const futureSteps = puzzle.solution.slice(stepIdx + 1);
@@ -3272,27 +3291,18 @@ export function GameInstance({
 
       const demoSegmentedRock = isSegmentedRock(entity);
       const demoSectionedPortal = isSectionedPortal(entity);
-      const demoSegIdx = demoSegmentedRock
-        ? (typeof step.segmentIndex === 'number'
-            ? step.segmentIndex
-            : (pickDefaultRockSegmentIndex(entity, currentDefeated) ?? -1))
-        : -1;
+      const demoHit = planEntityHit(entity, currentDefeated, step.segmentIndex);
+      const demoSegIdx = demoHit.segmentIndex;
       const demoPortalIdx = demoSectionedPortal && typeof step.segmentIndex === 'number'
         ? step.segmentIndex
         : -1;
-      const demoSegReward = demoSegmentedRock
-        ? (entity.rockSegments?.find(s => s.index === demoSegIdx)?.reward || null)
-        : null;
-      const nextPhaseToken = demoSegmentedRock
-        ? `${entity.id}#s${demoSegIdx}`
-        : demoSectionedPortal && demoPortalIdx >= 0
-          ? `${entity.id}#sec${demoPortalIdx}`
-          : getNextPhaseDefeatToken(entity, currentDefeated);
-      const isFinalPhaseDefeat = demoSegmentedRock
-        ? !currentDefeated.includes(entity.id) && isSegmentedRockPassable(entity, [...currentDefeated, nextPhaseToken])
-        : demoSectionedPortal
-          ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, nextPhaseToken])
-          : nextPhaseToken === entity.id;
+      const demoSegReward = demoSegmentedRock ? demoHit.reward : null;
+      const nextPhaseToken = demoSectionedPortal && demoPortalIdx >= 0
+        ? `${entity.id}#sec${demoPortalIdx}`
+        : demoHit.token;
+      const isFinalPhaseDefeat = demoSectionedPortal
+        ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, nextPhaseToken])
+        : demoHit.isFinal;
 
       if (demoSectionedPortal && demoPortalIdx >= 0) {
         const targetSec = entity.portalSections?.find(s => s.index === demoPortalIdx);
@@ -3743,24 +3753,29 @@ export function GameInstance({
   const handleCatchRiverFish = (e: MouseEvent) => {
     e.stopPropagation();
     if (outOfAirModal || alertEntityId === 'out_of_air') return;
-    const { fits } = canFitInInventory(inventoryRef.current, [], 'fish');
-    if (!fits) {
-      triggerInventoryFullAlert('river_fish');
+    const catchAction = { type: 'catchFish', fishType: 'fish' };
+    const result = gameEngine.prepare(catchAction);
+    if (!result) return;
+    if (result.rejected) {
+      if (result.rejected.reason === 'inventory_full') triggerInventoryFullAlert(result.rejected.entityId ?? 'river_fish');
       return;
     }
     if (envItemState !== 'active' || isDemonstrating || isAnimatingLoot || isRefillingAir) return;
     const parentRect = e.currentTarget.parentElement?.getBoundingClientRect();
     if (!parentRect) return;
-    saveHistory();
-    setEnvItemCaughtPos({ x: ((e.clientX - parentRect.left) / parentRect.width) * 100, y: ((e.clientY - parentRect.top) / parentRect.height) * 100 });
-    setEnvItemState('caught');
-    scheduleTimeout(() => {
-      setEnvItemState('hidden');
-      const nextInv = [...inventoryRef.current, 'fish'];
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
-      handlePostActionAir(53, false, { nextInventory: nextInv });
-    }, ACTION_ANIM_MS);
+    gameEngine.commit(result, catchAction, (caught) => {
+      const fish = findEngineEvent(caught, 'ItemsGranted');
+      if (caught.undoable) saveHistory();
+      setEnvItemCaughtPos({ x: ((e.clientX - parentRect.left) / parentRect.width) * 100, y: ((e.clientY - parentRect.top) / parentRect.height) * 100 });
+      setEnvItemState('caught');
+      scheduleTimeout(() => {
+        setEnvItemState('hidden');
+        const nextInv = [...inventoryRef.current, ...Array.from({ length: fish?.count ?? 0 }, () => fish!.item)];
+        inventoryRef.current = nextInv;
+        setInventory(nextInv);
+        handlePostActionAir(53, false, { nextInventory: nextInv });
+      }, ACTION_ANIM_MS);
+    });
   };
 
   const handleCatchSchoolFish = (e: MouseEvent, fishObj: SchoolFishState) => {
@@ -5195,7 +5210,6 @@ export function GameInstance({
       startDolphinReturn(false);
     }
 
-    const isReverseAccess = entity.isGatekeeper && entity.unlocksZones && entity.unlocksZones.some(z => unlockedZones.includes(z));
     let targetY = entity.y;
 
     if (level.id === 'underwater' && entity.id === 'dolphin_1') {
@@ -5203,20 +5217,34 @@ export function GameInstance({
       if (cm) targetY = cm.y;
     }
 
-    if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && isTransformedRef.current && (entity.requiresHuman || isShipwreckAirPocketPos(level.id, entity.x, targetY))) {
+    // The engine decides what the click does; the rest of this handler plays it.
+    const isWildLit = isPointIlluminatedByWildLight(level, entity, wildLightSourcesRef.current);
+    const interactAction: InteractAction = {
+      type: 'interact',
+      entityId: entity.id,
+      offer: [...selectedItemTypes],
+      ...(typeof segmentIndex === 'number' ? { segment: segmentIndex } : {}),
+      inspectInPlace:
+        selectedEntityId === entity.id || ((!isDivingLevel(level) || !UNDERWATER_INSPECT_MOVES_HERO) && isWildLit),
+      ...(targetY !== entity.y ? { entityPos: { x: entity.x, y: targetY } } : {})
+    };
+    const result = gameEngine.prepare(interactAction);
+    if (!result) return;
+    const rejectedReason = result.rejected?.reason ?? null;
+    const heroWalks = result.events.some(ev => ev.type === 'HeroMoved');
+
+    if (rejectedReason === 'requires_human') {
       triggerAirPocketBlocked();
       return;
     }
 
-    const witchEnt = level.mechanics.hasTransformation ? puzzle.puzzleEntities.find(ent => ent.id === 'sea_witch') : null;
-    const isBlockedByTransformation = Boolean(level.id !== 'underwater' && !level.mechanics.startsTransformed && witchEnt && !isTransformed && entity.zone > (witchEnt.zone || 2));
-
+    const isBlockedByTransformation = rejectedReason === 'requires_transformation';
     if (isBlockedByTransformation && selectedItemTypes.length === 0) {
       setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
       return;
     }
 
-    if ((level.id !== 'ninja_garden' && level.id !== 'underwater' && level.id !== 'shipwreck' && level.id !== 'shipwreck_v2' && !unlockedZones.includes(entity.zone) && !isReverseAccess) || isBlockedByTransformation) {
+    if (rejectedReason === 'zone_locked' || isBlockedByTransformation) {
       // In cave levels, clicking a visible creature across a barrier with empty hands shows what it wants without moving or blocking
       if (
         level.mechanics.isCaveType &&
@@ -5235,12 +5263,8 @@ export function GameInstance({
       setSelectedItemTypes([]);
       setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
 
-      const targetAlert = (isBlockedByTransformation && witchEnt)
-        ? witchEnt
-        : (puzzle.puzzleEntities.filter(ent =>
-            ent.isGatekeeper && !defeated.includes(ent.id) &&
-            (ent.unlocksZones?.includes(entity.zone) || (ent.zone === entity.zone && ent.unlocksZones?.some(z => unlockedZones.includes(z))))
-          ).sort((a, b) => Math.abs(a.y - pathHistory[pathHistory.length - 1].y) - Math.abs(b.y - pathHistory[pathHistory.length - 1].y))[0] || entity);
+      // The blocking gatekeeper (or the Sea Witch) named by the engine.
+      const targetAlert = puzzle.puzzleEntities.find(ent => ent.id === result.rejected?.entityId) || entity;
 
       if (level.mechanics.isCaveType && !isBlockedByTransformation) {
         const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
@@ -5310,21 +5334,16 @@ export function GameInstance({
       return;
     }
 
-    const segmentedRock = isSegmentedRock(entity);
-    const brokenSegIndices = segmentedRock ? getBrokenRockSegmentIndices(entity, defeated) : [];
-    const targetSegIndex = segmentedRock
-      ? (typeof segmentIndex === 'number' && !brokenSegIndices.includes(segmentIndex)
-          ? segmentIndex
-          : (pickDefaultRockSegmentIndex(entity, defeated) ?? -1))
-      : -1;
-    if (segmentedRock && targetSegIndex < 0) return;
+    // Nothing else stops the hero before moving: a rock with no segment left, an unknown entity, an item that
+    // is not in the backpack, a hidden ninja (none of these are reachable from the UI).
+    if (rejectedReason && !heroWalks && rejectedReason !== 'requirements_unmet') return;
 
-    const isOctopusGoal = entity.id === 'giant_octopus';
+    const segmentedRock = isSegmentedRock(entity);
+    const targetSegIndex = segmentedRock ? resolveRockSegment(entity, defeated, segmentIndex) : -1;
+
     const segCenter = (segmentedRock && targetSegIndex >= 0)
       ? getSegmentedRockSegmentCenter(entity, targetSegIndex, useIsotropic ? null : CAVE_WALL_VERTICES)
       : null;
-    const targetX = isOctopusGoal ? 54 : (segCenter ? segCenter.x : entity.x);
-    const approachY = isOctopusGoal ? 89 : (segCenter ? segCenter.y : targetY);
     const lastPos = pathHistory[pathHistory.length - 1];
     if (
       level.id === 'ninja_garden' &&
@@ -5347,75 +5366,33 @@ export function GameInstance({
       scheduleTimeout(() => setClickIndicator(prev => prev?.id === indicatorId ? null : prev), 750);
       return;
     }
-    const distToEntity = lastPos ? Math.hypot(entity.x - lastPos.x, targetY - lastPos.y) : Infinity;
-    const targetSegmentSpec = segmentedRock
-      ? (entity.rockSegments?.find(s => s.index === targetSegIndex) || null)
-      : null;
-
-    const nextPhaseToken = segmentedRock
-      ? `${entity.id}#s${targetSegIndex}`
-      : getNextPhaseDefeatToken(entity, defeated);
-    const isFinalPhaseHit = segmentedRock
-      ? !defeated.includes(entity.id) && isSegmentedRockPassable(entity, [...defeated, nextPhaseToken])
-      : nextPhaseToken === entity.id;
-    const tradeEvalEntity = segmentedRock
-      ? { ...entity, reward: targetSegmentSpec?.reward || null, rewardCount: targetSegmentSpec?.reward ? 1 : 0 }
-      : (isFinalPhaseHit ? entity : { ...entity, reward: null, rewardCount: 1 });
-    if (level.id === 'ninja_garden' && isSectionedPortal(entity)) {
+    if (!heroWalks && hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'portalInspected')) {
+      // Ninja Garden: clicking the Moon Gate opens its first open / mismatched socket.
       const sections = entity.portalSections || [];
-      if (selectedItemTypes.length === 0) {
-        const firstTarget =
-          sections.find(s => !ninjaPortalPlacedRef.current[s.index]) ||
-          sections.find(
-            s =>
-              !isPortalSectionMatched(
-                s,
-                ninjaPortalPlacedRef.current[s.index],
-                ninjaPortalOrientationsRef.current[s.index]
-              )
-          );
-        if (firstTarget) {
-          setInspectedPortalSection(prev => (prev === firstTarget.index ? null : firstTarget.index));
-        }
-      } else {
-        setAlertEntityId(entity.id);
-        scheduleTimeout(() => clearAlertIfStill(entity.id), 650);
+      const firstTarget =
+        sections.find(s => !ninjaPortalPlacedRef.current[s.index]) ||
+        sections.find(
+          s =>
+            !isPortalSectionMatched(
+              s,
+              ninjaPortalPlacedRef.current[s.index],
+              ninjaPortalOrientationsRef.current[s.index]
+            )
+        );
+      if (firstTarget) {
+        setInspectedPortalSection(prev => (prev === firstTarget.index ? null : firstTarget.index));
       }
       return;
     }
+    if (!heroWalks && rejectedReason === 'requirements_unmet') {
+      // Refused on the spot (an item offered to the Moon Gate itself instead of a socket).
+      setAlertEntityId(entity.id);
+      scheduleTimeout(() => clearAlertIfStill(entity.id), 650);
+      return;
+    }
 
-    const effectiveSelection = selectedItemTypes;
-    const tradeResult = evaluateEntityTrade(
-      inventoryRef.current,
-      tradeEvalEntity,
-      effectiveSelection,
-      {
-        levelId: level.id,
-        isTransformed: isTransformedRef.current,
-        hasUnlockedMerman: hasUnlockedMermanRef.current,
-        hasDeepTreasure
-      }
-    );
-
-    // If tapping an entity with no item selected to inspect its requirement bubble, toggle/walk-up to show requirement (no auto-use)
-    const isInspectOnly =
-      (!defeated.includes(entity.id) || (segmentedRock && targetSegIndex >= 0)) &&
-      !entity.isPreset &&
-      !tradeResult.isFreeUnTransform &&
-      selectedItemTypes.length === 0 &&
-      entity.requires &&
-      entity.requires.length > 0;
-
-    const effectiveInspectRadius = getUnderwaterInspectRadius(inventoryRef.current);
-    const isWildLit = isPointIlluminatedByWildLight(level, entity, wildLightSourcesRef.current);
-
-    const shouldAllowFreeInspect =
-      selectedEntityId === entity.id ||
-      entity.id === 'giant_octopus' ||
-      ((!isDivingLevel(level) || !UNDERWATER_INSPECT_MOVES_HERO) &&
-        (distToEntity <= effectiveInspectRadius || isWildLit));
-
-    if (isInspectOnly && shouldAllowFreeInspect) {
+    // Requirement bubble shown without walking (nearby, already selected, or lit).
+    if (!heroWalks && hasEngineEvent(result, 'EntityInspected')) {
       if (isClamEntity(entity) && selectedEntityId !== entity.id && !buriedEntities.includes(entity.id)) {
         saveHistory();
         setBuriedEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
@@ -5444,6 +5421,12 @@ export function GameInstance({
       return;
     }
 
+    const walkTo = findEngineEvent(result, 'HeroMoved');
+    if (!walkTo) return;
+    // Segmented rocks: walk to the clicked segment (cave geometry stays in the View until Phase 3).
+    const targetX = segCenter ? segCenter.x : walkTo.to.x;
+    const approachY = segCenter ? segCenter.y : walkTo.to.y;
+
     const isChasm = Boolean(entity.isGatekeeper && entity.gateType === 'chasm');
     const isGuardian = Boolean(entity.isGatekeeper && entity.gateType === 'guardian');
     const isRock = (entity.isGatekeeper && level.mechanics.hasPickaxe && entity.id !== 'final_gate' && !isChasm && !isGuardian) || entity.isExtraRock;
@@ -5463,12 +5446,6 @@ export function GameInstance({
       );
     const historyPathOverride = (shouldStepCaveWalk || shouldStepGardenWalk) ? preWalkPathHistory : undefined;
 
-    const completeInteractAtArrival = () => {
-      if (level.id === 'ninja_garden' && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-      }
-
-      const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
     const triggerTransientContainerOpen = (durationMs: number, finishPostAction: boolean) => {
       setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
       setAnimatingEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
@@ -5486,7 +5463,51 @@ export function GameInstance({
       }, durationMs);
     };
 
-    if ((defeated.includes(entity.id) && !(segmentedRock && targetSegIndex >= 0)) || (entity.isVent && selectedItemTypes.length === 0)) {
+    const completeInteractAtArrival = () => {
+    if (level.id === 'ninja_garden' && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
+      updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
+    }
+
+    // Under the Sea: a human reaching the Giant Octopus on the last breath is refused (air stays in the View
+    // until Phase 4, so this check happens here, before the engine's result is committed).
+    const refusedOnLastBreath =
+      level.id === 'underwater' &&
+      hasEngineEvent(result, 'ItemsConsumed') &&
+      entity.id === puzzle.goalEntityId &&
+      !isTransformedRef.current &&
+      airRef.current - getDivingAirCost(level, inventoryRef.current, false, wasFullBeforeMove, preMoveItemCount) <= 0;
+    if (refusedOnLastBreath) {
+      setSelectedItemTypes([]);
+      setSelectedEntityId(null);
+      setIsAnimatingLoot(true);
+      scheduleTimeout(() => {
+        setIsAnimatingLoot(false);
+        handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+      }, interactSwimDuration);
+      return;
+    }
+    gameEngine.commit(result, interactAction, playInteractArrival);
+    };
+
+    /** Event player for an interaction, run when the hero arrives: animations + applying the engine's events. */
+    const playInteractArrival: EventPlayer = (result) => {
+    const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
+    const victory = findEngineEvent(result, 'Victory');
+    /** Records the engine's defeat tokens (phases, segments, the entity itself) in the View's state. */
+    const applyDefeats = (onlyEntityId = entity.id) => {
+      const tokens = result.events.flatMap(ev => (ev.type === 'EntityDefeated' && ev.entityId === onlyEntityId ? [ev.token] : []));
+      if (tokens.length === 0) return;
+      setDefeated(prev => tokens.reduce((acc, token) => (acc.includes(token) ? acc : [...acc, token]), prev));
+    };
+    const applyZoneUnlocks = () => {
+      const zones = result.events.flatMap(ev => (ev.type === 'ZoneUnlocked' ? [ev.zone] : []));
+      if (zones.length === 0) return;
+      setUnlockedZones(uz => zones.reduce((acc, zone) => (acc.includes(zone) ? acc : [...acc, zone]), uz));
+    };
+    const granted = findEngineEvent(result, 'ItemsGranted', ev => ev.entityId === entity.id);
+    const dropped = findEngineEvent(result, 'ItemsDropped', ev => ev.entityId === entity.id);
+
+    if (hasEngineEvent(result, 'EntityRevisited') || hasEngineEvent(result, 'ContainerOpened', ev => ev.revisit)) {
       if (isSearchableContainer) {
         setIsAnimatingLoot(true);
         saveHistory(historyPathOverride);
@@ -5520,9 +5541,8 @@ export function GameInstance({
 
     if (entity.isPreset && !entity.isGatekeeper) {
       const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
-      const { fits } = canFitInInventory(inventoryRef.current, [], entity.reward, undefined, rewardCount);
-      const dropCrateRewardOnFloor = Boolean(isSearchableContainer && entity.reward && !fits);
-      if (entity.reward && !fits && !isSearchableContainer) {
+      const dropCrateRewardOnFloor = Boolean(dropped);
+      if (rejectedReason === 'inventory_full') {
         triggerInventoryFullAlert(entity.id);
         return;
       }
@@ -5530,7 +5550,7 @@ export function GameInstance({
       setIsAnimatingLoot(true); saveHistory(historyPathOverride);
 
       if (entity.isExit) {
-        setDefeated(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
+        applyDefeats();
         scheduleTimeout(() => {
           triggerVictory();
           setIsAnimatingLoot(false);
@@ -5539,10 +5559,11 @@ export function GameInstance({
         return;
       }
 
-      if (level.mechanics.isCaveType && entity.isTreasure) {
-        const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
+      const hoard = findEngineEvent(result, 'TreasureHoardCollected');
+      if (hoard) {
+        const allTreasures = hoard.entityIds.flatMap(id => puzzle.puzzleEntities.filter(t => t.id === id));
         setMassFlyingTreasures(allTreasures.map((t, idx) => ({ itemId: t.reward || t.id, spriteSrc: t.spriteSrc, emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
-        setDefeated(prev => [...prev, ...allTreasures.map(t => t.id)]);
+        setDefeated(prev => [...prev, ...hoard.entityIds]);
         scheduleTimeout(() => {
           triggerVictory();
           setMassFlyingTreasures([]);
@@ -5557,16 +5578,9 @@ export function GameInstance({
           setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
         }
         setAnimatingEntities(prev => [...prev, entity.id]);
-        if (!entity.isVent && !entity.isRepeatable) {
-          setDefeated(prev => {
-            const newDef = [...prev, entity.id];
-            if (level.mechanics.isVertical && entity.isTreasure) {
-              const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
-              if (allTreasures.every(t => newDef.includes(t.id))) triggerVictory();
-            }
-            return newDef;
-          });
-        }
+        applyDefeats();
+        // Collecting the last treasure of a vertical level wins while the loot is still flying.
+        if (victory) triggerVictory();
 
         const rewardId = entity.reward;
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
@@ -5615,9 +5629,7 @@ export function GameInstance({
         triggerTransientContainerOpen(550, true);
       } else {
         setAnimatingEntities(prev => [...prev, entity.id]);
-        if (!entity.isVent) {
-          setDefeated(prev => [...prev, entity.id]);
-        }
+        applyDefeats();
         setIsAnimatingLoot(false);
         scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
         handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, dropPos: finalPos });
@@ -5625,7 +5637,7 @@ export function GameInstance({
       return;
     }
 
-    if (isInspectOnly) {
+    if (hasEngineEvent(result, 'EntityInspected')) {
       saveHistory(historyPathOverride);
       setSelectedEntityId(entity.id);
       setSelectedRockSegment(
@@ -5649,35 +5661,15 @@ export function GameInstance({
       return;
     }
 
-    const autoDropRockReward = Boolean(
-      (segmentedRock || isRock) &&
-      tradeResult.exceedsCapacity &&
-      tradeResult.itemsToConsume.length > 0
-    );
-    if (tradeResult.exceedsCapacity && !autoDropRockReward) {
+    if (rejectedReason === 'inventory_full') {
       triggerInventoryFullAlert(entity.id);
       return;
     }
 
-    if (tradeResult.canDefeat || autoDropRockReward) {
-      const { itemsToConsume } = tradeResult;
+    const consumed = findEngineEvent(result, 'ItemsConsumed');
+    if (consumed || rejectedReason === 'already_done') {
+      const itemsToConsume = consumed?.items ?? [];
       let transformedJustEnded = false;
-
-      if (
-        level.id === 'underwater' &&
-        entity.id === puzzle.goalEntityId &&
-        !isTransformedRef.current &&
-        airRef.current - getDivingAirCost(level, inventoryRef.current, false, wasFullBeforeMove, preMoveItemCount) <= 0
-      ) {
-        setSelectedItemTypes([]);
-        setSelectedEntityId(null);
-        setIsAnimatingLoot(true);
-        scheduleTimeout(() => {
-          setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-        }, interactSwimDuration);
-        return;
-      }
 
       let isSeaWitchTransform = false;
       const startSeaWitchTransformCutscene = (toMerman: boolean, onFlipForm: () => void) => {
@@ -5731,26 +5723,22 @@ export function GameInstance({
         }, 2350);
       };
 
-      if (level.id === 'underwater') {
-        if (entity.id === 'sea_witch') {
-          if (!isTransformedRef.current) {
-            startSeaWitchTransformCutscene(true, () => {
-              isTransformedRef.current = true;
-              setIsTransformed(true);
-              hasUnlockedMermanRef.current = true;
-              setHasUnlockedMerman(true);
-              hasTransformedOnceRef.current = true;
-            });
-          } else {
-            setAlertEntityId(entity.id);
-            scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
-            return;
-          }
-        }
-        if (entity.isGoal) {
-          setHasDeepTreasure(true);
-        }
-      } else if ((level.id === 'shipwreck' || level.id === 'shipwreck_v2') && entity.id === 'sea_witch') {
+      if (!consumed) {
+        // The level refused a valid offer (the Sea Witch has nothing more for a merman).
+        setAlertEntityId(entity.id);
+        scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
+        return;
+      }
+      const transformation = findEngineEvent(result, 'HeroTransformed');
+      if (transformation?.form === 'merman') {
+        startSeaWitchTransformCutscene(true, () => {
+          isTransformedRef.current = true;
+          setIsTransformed(true);
+          hasUnlockedMermanRef.current = true;
+          setHasUnlockedMerman(true);
+          hasTransformedOnceRef.current = true;
+        });
+      } else if (transformation?.form === 'human') {
         transformedJustEnded = true;
         startSeaWitchTransformCutscene(false, () => {
           isTransformedRef.current = false;
@@ -5758,6 +5746,9 @@ export function GameInstance({
           airRef.current = maxAir;
           setAir(maxAir);
         });
+      }
+      if (hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'deepTreasureFound')) {
+        setHasDeepTreasure(true);
       }
 
       setIsAnimatingLoot(true); saveHistory(historyPathOverride);
@@ -5776,24 +5767,11 @@ export function GameInstance({
       inventoryRef.current = postConsumeInv;
       setInventory(postConsumeInv);
 
-      if (segmentedRock) {
-        const liveDefeatedList = stateRefs.current.defeated;
-        const liveBroken = getBrokenRockSegmentIndices(entity, liveDefeatedList);
-        const liveSegIdx =
-          typeof segmentIndex === 'number' && !liveBroken.includes(segmentIndex)
-            ? segmentIndex
-            : (pickDefaultRockSegmentIndex(entity, liveDefeatedList) ?? -1);
-        if (liveSegIdx < 0) {
-          setIsAnimatingLoot(false);
-          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          return;
-        }
-        const liveSegToken = `${entity.id}#s${liveSegIdx}`;
-        const liveSegSpec = entity.rockSegments?.find(s => s.index === liveSegIdx) || null;
-        const liveSegReward = liveSegSpec?.reward || null;
-        const opensGapNow =
-          !liveDefeatedList.includes(entity.id) &&
-          isSegmentedRockPassable(entity, [...liveDefeatedList, liveSegToken]);
+      const brokenSegment = findEngineEvent(result, 'RockSegmentBroken');
+      if (brokenSegment) {
+        const liveSegIdx = brokenSegment.index;
+        const liveSegReward = granted?.item ?? dropped?.item ?? null;
+        const opensGapNow = brokenSegment.opensGap;
 
         setBreakingRockSegment(prev => ({ ...prev, [entity.id]: liveSegIdx }));
         scheduleTimeout(() => {
@@ -5804,16 +5782,8 @@ export function GameInstance({
           });
         }, 750);
 
-        setDefeated(prev => {
-          const next = prev.includes(liveSegToken) ? [...prev] : [...prev, liveSegToken];
-          if (isSegmentedRockPassable(entity, next) && !next.includes(entity.id)) {
-            next.push(entity.id);
-            if (entity.isGatekeeper && entity.unlocksZones) {
-              setUnlockedZones(uz => computeUnlockedZones(uz, entity));
-            }
-          }
-          return next;
-        });
+        applyDefeats();
+        applyZoneUnlocks();
 
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
@@ -5821,7 +5791,7 @@ export function GameInstance({
 
         if (liveSegReward) {
           const rewardDef = level.items.find(i => i.id === liveSegReward);
-          const segRewardFits = canFitInInventory(postConsumeInv, [], liveSegReward).fits;
+          const segRewardFits = Boolean(granted);
           setFlyingItem({
             itemId: rewardDef?.spriteId || liveSegReward,
             spriteSrc: rewardDef?.spriteSrc,
@@ -5854,8 +5824,7 @@ export function GameInstance({
         return;
       }
 
-      const liveNextToken = getNextPhaseDefeatToken(entity, stateRefs.current.defeated);
-      const isFinalDefeat = liveNextToken === entity.id;
+      const isFinalDefeat = !hasEngineEvent(result, 'EntityDefeated', ev => !ev.final);
 
       if (!isFinalDefeat) {
         if (isRock) {
@@ -5868,7 +5837,7 @@ export function GameInstance({
             });
           }, 700);
         }
-        setDefeated(prev => (prev.includes(liveNextToken) ? prev : [...prev, liveNextToken]));
+        applyDefeats();
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
         setSelectedRockSegment(null);
@@ -5900,16 +5869,10 @@ export function GameInstance({
         }, 900);
       }
 
-      setDefeated(prev => {
-        if ((entity.id === 'sea_witch' && level.id === 'underwater') || entity.id === 'dolphin_1' || entity.isRepeatable) return prev;
-        const newDef = [...prev, entity.id];
-        if (entity.isGatekeeper && entity.unlocksZones) {
-          setUnlockedZones(uz => computeUnlockedZones(uz, entity));
-        }
-        return newDef;
-      });
+      applyDefeats();
+      applyZoneUnlocks();
 
-      if (entity.id === 'dolphin_1') {
+      if (hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'dolphinRide')) {
         if (dolphinStateRef.current === 'idle_deep' || dolphinYPosRef.current > 40) {
           startDolphinReturn(true);
         } else {
@@ -5931,7 +5894,7 @@ export function GameInstance({
         const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
-        const rewardFitsAfterConsume = canFitInInventory(postConsumeInv, [], rewardId, undefined, rewardCount).fits;
+        const rewardFitsAfterConsume = Boolean(granted);
         launchFlyingReward(
           {
             itemId: rewardDef?.spriteId || rewardId,
@@ -5952,7 +5915,7 @@ export function GameInstance({
               }
               inventoryRef.current = nextInv;
               setInventory(nextInv);
-            } else if (isRock) {
+            } else if (dropped) {
               spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
             }
             setIsAnimatingLoot(false);
@@ -5963,24 +5926,25 @@ export function GameInstance({
             } else {
               handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
             }
-            if (level.id === 'waterfall_cove' && entity.id === 'cave_dwarf') {
-              const cavernEnt = puzzle.puzzleEntities.find((e) => e.id === 'hidden_cavern');
-              if (cavernEnt) {
-                setDefeated((prev) => (prev.includes(cavernEnt.id) ? prev : [...prev, cavernEnt.id]));
-                setIsAnimatingLoot(true);
-                setWaterfallOutcome('cave');
-                setMoveDurationMs(420);
-                setTempPlayerPos({ x: cavernEnt.x, y: cavernEnt.y, zone: 2 });
-                scheduleTimeout(() => {
-                  setIsAnimatingLoot(false);
-                  triggerVictory('cave');
-                }, 480);
-                return;
-              }
+            const endingEntity = victory?.entityId && victory.entityId !== entity.id
+              ? puzzle.puzzleEntities.find((e) => e.id === victory.entityId)
+              : null;
+            if (victory && endingEntity) {
+              // The reward opens another ending (Waterfall Rapids: the dwarf's lantern lights the hidden cavern).
+              applyDefeats(endingEntity.id);
+              setIsAnimatingLoot(true);
+              setWaterfallOutcome((victory.outcome as 'sea' | 'cave' | undefined) ?? null);
+              setMoveDurationMs(420);
+              setTempPlayerPos({ x: endingEntity.x, y: endingEntity.y, zone: endingEntity.zone });
+              scheduleTimeout(() => {
+                setIsAnimatingLoot(false);
+                triggerVictory(victory.outcome);
+              }, 480);
+              return;
             }
-            if ((!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && entity.id === puzzle.goalEntityId && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+            if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
               if (level.id === 'underwater') triggerUnderwaterGoalVictory();
-              else triggerVictory();
+              else triggerVictory(victory.outcome);
             }
           }
         );
@@ -5999,18 +5963,18 @@ export function GameInstance({
           setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
           scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
         }
-        if (level.id === 'waterfall_cove' && entity.id === 'waterfall_ledge') {
+        // The trade carries the hero on (Waterfall Rapids: behind the waterfall curtain).
+        const carriedTo = result.events.filter(ev => ev.type === 'HeroMoved')[1];
+        if (carriedTo?.type === 'HeroMoved') {
           setMoveDurationMs(420);
-          setPathHistory(prev => [...prev, { x: 46, y: 23, zone: 2 }]);
+          setPathHistory(prev => [...prev, { ...carriedTo.to }]);
         }
-        const endsDirectlyOnGoal = !(level.id === 'shipwreck_v2' && entity.id === 'marooned_spirit');
-        const isWaterfallDualExit = level.id === 'waterfall_cove' && (entity.id === 'raft_outlet' || entity.id === 'hidden_cavern');
-        if (endsDirectlyOnGoal && (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) && (entity.id === puzzle.goalEntityId || isWaterfallDualExit) && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
-          if (level.id === 'ninja_garden' && isFinalPhaseHit) {
+        if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+          if (level.id === 'ninja_garden') {
             triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
           } else if (level.id === 'home_village') {
             triggerRiverRaftVictory();
-          } else if (level.id === 'waterfall_cove' && entity.id === 'raft_outlet') {
+          } else if (victory.outcome === 'sea') {
             setIsAnimatingLoot(true);
             setWaterfallOutcome('sea');
             setMoveDurationMs(280);
@@ -6026,7 +5990,7 @@ export function GameInstance({
               setIsAnimatingLoot(false);
               triggerVictory('sea');
             }, 1020);
-          } else if (level.id === 'waterfall_cove' && entity.id === 'hidden_cavern') {
+          } else if (victory.outcome === 'cave') {
             setIsAnimatingLoot(true);
             setWaterfallOutcome('cave');
             setMoveDurationMs(450);

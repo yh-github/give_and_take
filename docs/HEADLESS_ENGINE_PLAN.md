@@ -4,7 +4,8 @@
 > (Model) that the UI (View) only renders and animates. One rule implementation then serves the game,
 > the solver, the generators, the Level Checker and the tests.
 >
-> **Status**: Phase 0 (safety net: scenarios, fixture replays, `level.id` ratchet) done; Phase 1 next.
+> **Status**: Phase 0 (safety net) and Phase 1 (engine core, generic trades routed through `step`) done;
+> Phase 2 next.
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -163,6 +164,16 @@ step(state, action): StepResult;            // pure, deterministic
 tick(state, dtMs): StepResult;              // time-based mechanics (air, orbits, boats, ninja glints)
 legalActions(state): Action[];              // for solver, fuzzers, hint system, AI demo
 ```
+**As built in Phase 1** (`src/engine/types.ts` is the reference):
+- `hero` is `{ x, y, zone, form }`; `GameState` also has `uidCounter` (engine-minted ids) and `outcome`
+  (which ending, e.g. Waterfall Rapids `'sea'`/`'cave'`).
+- `interact` also takes `inspectInPlace?` (the View's "look without walking" decision: already selected, lit by
+  a wild light) and `entityPos?` (where a moving entity is now, e.g. the dolphin). Both become engine
+  selectors once movement/time are in the engine (Phase 3–5).
+- `StepResult` also has `undoable: boolean`, so the undo stack and the scenarios agree on what an undo step is
+  (a refused trade still walks the hero, but is not undoable).
+- `step(state, action, level?)` takes the `LevelDefinition` (looked up by `levelId` when omitted).
+- `legalActions` is not built yet (Phase 6, with the solver).
 - **Undo** = a stack of previous `GameState`s (structural sharing keeps it cheap). Replaces `historyStack`.
 - **Save/Load** = serialize `GameState` (+ version/migration). `SavePayload` becomes a thin wrapper.
 - **Replays** = `seed + settings + Action[]`, enough to reproduce any bug report exactly.
@@ -173,6 +184,12 @@ The engine returns facts; the View decides how they look:
 `HeroMoved{path, durationHint}` · `ItemsConsumed{entityId, items}` · `ItemsGranted{entityId, item, count}` ·
 `EntityDefeated{entityId}` · `ZoneUnlocked{zone}` · `RockSegmentBroken{entityId, index}` ·
 `AirChanged{from, to}` · `HeroTransformed{form}` · `TradeRejected{reason}` · `Victory` · `Defeat{reason}` · level-specific events.
+
+As built in Phase 1: `HeroMoved{to, entityId}` (a target, not a path, until movement moves in), `EntityInspected`,
+`EntityRevisited`, `ContainerOpened`, `ItemsDropped` (no room → on the floor), `EntityDefeated{token, final}` (one
+per phase/segment token), `TreasureHoardCollected`, `Victory{entityId?, outcome?}`, and `LevelEvent{name}` for
+module-specific facts (`dolphinRide`, `deepTreasureFound`, `portalInspected`). Refusals are `rejected`, not an event.
+`findEngineEvent`/`hasEngineEvent` (`src/engine/events.ts`) are the View's selectors over a step's events.
 
 An `EventPlayer` in the View maps events to existing animations (`flyingItem`, `breakingRockIds`, cinematics…).
 Input is locked while events play, which replaces today's guards (`isAnimatingLoot`, `isDemonstrating`,
@@ -199,6 +216,15 @@ interface LevelRules {
   solverAbstraction?: SolverHints;                        // macro-actions, state canonicalization
 }
 ```
+**As built in Phase 1:** modules live in `src/levels/<id>/rules.ts` and are registered in
+`src/levels/rulesRegistry.ts` (`getLevelRules(id)`; a level without a module gets the core rules). The hooks are
+finer-grained than the sketch above, matching the core trade's stages: `initLevelState`, `actions`,
+`ignoresZones`, `canInteract`, `approachPoint`, `allowsFreeInspect`, `tradeState` (inputs to
+`evaluateEntityTrade`), `onInteract` (full override), `beforeTrade`, `onTradeAccepted`, `keepsEntityAfterTrade`,
+`isVictory(state, entity, defaultWin)`, `victoryOutcome`, `afterTrade`, `tick`. Modules import only
+`src/engine/results.ts` (helpers: `copyState`, `rejectWith`, `declareVictory`, …), `types.ts` and `src/logic`,
+never `state.ts`/`step.ts`, so there is no import cycle. `onMove` and `solverAbstraction` come with Phases 3–6.
+
 Shared mechanics are modules too, composed per level (`sea_shared` → air + transformation + boats;
 `cave_shared` → rocks, segments, pickaxes, braziers). Each `level.id` branch in `GameInstance` is moved
 into the module that owns it; the count of `level.id ===` outside `src/levels/*/rules.ts` is the
@@ -233,11 +259,17 @@ Each phase ships independently, keeps the game playable, and ends with green `np
       → `tests/level_id_ratchet.test.js` (per-file counts outside `src/levels/`; lower them as branches move).
 
 ### Phase 1: Engine core and generic trades
-- [ ] `src/engine/` with `GameState`, `Action`, `step`, `EngineEvent`, core rules built on `rules.ts`
+- [x] `src/engine/` with `GameState`, `Action`, `step`, `EngineEvent`, core rules built on `rules.ts`
       (`evaluateEntityTrade`, `canFitInInventory`, `computeUnlockedZones`).
-- [ ] `useGameEngine()` hook: holds `GameState`, dispatches actions, feeds events to an `EventPlayer`.
-- [ ] Route plain trades and gatekeepers in `handleInteract` through `step` (home_village, waterfall_cove first).
+      → `types.ts`, `state.ts` (`createGameState`), `step.ts` (`step`, `tick`), `interact.ts` (core trade),
+      `results.ts`, `rng.ts`, `events.ts`; modules `home_village`, `waterfall_cove`, `sea_shared` (underwater,
+      shipwreck, shipwreck_v2), `ninja_garden`. Engine scenario driver: `tests/scenarios/engineDriver.ts`.
+- [x] `useGameEngine()` hook: holds `GameState`, dispatches actions, feeds events to an `EventPlayer`.
+      → `src/components/useGameEngine.ts` (`prepare` / `commit(result, action, player)` / `dispatch`).
+- [x] Route plain trades and gatekeepers in `handleInteract` through `step` (home_village, waterfall_cove first).
+      → every level's entity click (and the river-fish catch) goes through the engine; see the Progress log.
 - Exit: generic trade/gatekeeper logic no longer in `GameInstance`; scenarios pass on the engine.
+  **Met** (what stays in the View until later phases is listed in the Progress log).
 
 ### Phase 2: Inventory, camp chest, undo, save
 - [ ] Camp chest store/take/drop, inventory-full rejection, `goToCamp` as engine actions.
@@ -453,3 +485,49 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Not covered yet:** waterfall_cove, shipwreck_v2 and sweet_alien_planet have no frozen fixture; the legacy
   driver is checked against the ported UI-test assertions, not by driving `GameInstance` directly.
 - **Next:** Phase 1.
+
+### 2026-12-21: Phase 1 (Engine core and generic trades) done
+- **Engine** (`src/engine/`, pure: no React/DOM/timers/`Date.now`/`Math.random`, enforced by a source scan in
+  `tests/engine.test.js`): `GameState`, `step`, `tick`, events, Mulberry32 RNG in state, engine-minted uids.
+  The core `interact` covers refusals (unknown entity, offer not held, module `canInteract`, zone locked with
+  the blocking gatekeeper named, segment already broken), free inspection vs. walk-up, revisits, presets
+  (exits, treasure hoards, crates/mounds with floor drop when full), trades (AND/OR, `keepRequires`, phases,
+  segmented rocks, rewards, auto-drop rock rewards, zone unlocks) and victory. §2.1/§2.2/§2.4 updated with the
+  as-built API.
+- **Level modules:** `home_village` (`catchFish`), `waterfall_cove` (`catchFish`, ledge carry, dwarf → cave
+  ending, raft → sea ending), `sea_shared` (Under the Sea / Ship Wreck / Ship Wreck v2: air-pocket and
+  `requiresHuman` mermaids, Sea Witch transformation both ways, octopus approach point and free inspect,
+  dolphin, deep treasure, marooned spirit), `ninja_garden` (hidden ninjas, Moon Gate click).
+- **View bridge:** `useGameEngine(level, readState)` (`src/components/useGameEngine.ts`). `GameInstance`
+  snapshots its `useState` values into a `GameState` per action (`readEngineState`), calls
+  `gameEngine.prepare(interact)` at click time, and on arrival `commit`s the result to an event player
+  (`playInteractArrival`) that applies `EntityDefeated` / `ZoneUnlocked` / `ItemsGranted` / `ItemsDropped` /
+  `HeroTransformed` / `Victory{outcome}` / `LevelEvent`s to the existing setters and animations.
+  `handleInteract` no longer evaluates trades, zone locks, the blocking gatekeeper, `requiresHuman`/air-pocket
+  and Sea Witch blocks, phase/segment tokens, reward fit, or goal/ending checks; the Waterfall `cave_dwarf`,
+  `waterfall_ledge`, `raft_outlet`/`hidden_cavern` and `marooned_spirit` branches are gone. The river-fish catch
+  goes through `catchFish`; the solution demo's hit planning uses the engine's `planEntityHit`.
+- **Measurements:**
+  - Ratchet: `GameInstance.tsx` **171 → 153** occurrences; headline `level.id ===` **133 → 120**; **288 → 270**
+    outside `src/levels/`. `GameInstance.tsx` 7,236 → 7,200 lines.
+  - Scenarios: **24/50 run on the engine** (12/13 trades, 7/7 gatekeepers/zones, 5/7 undo), **26
+    legacy-only** (camp chest 10 → Phase 2; air 11 + undo-with-air 1 → Phase 4; chest undo 1 and chest refusal
+    1 → Phase 2; ninja catching/sockets 2 → Phase 5). `ENGINE_LEGACY_ONLY_MAX = 26` in `tests/scenarios.test.js`
+    can only go down.
+  - Fixture replays on the engine: **4/6** (home_village, underground, deep_cave, shipwreck) win, undo back to
+    the exact start state, and agree with the legacy driver after every step; underwater (air) and
+    ninja_garden (ninja catching) wait for Phases 4/5.
+  - New `tests/engine_differential.test.js`: 6 levels × 12 runs × 40 random clicks, engine vs. legacy driver
+    step by step (rejection reason, inventory, defeated, zones, form, status, undo depth): all agree.
+  - `npm test` 7.2–7.4 s on an idle machine (34 files, 359 passed, 26 skipped; ~10 s when back-to-back runs
+    heat the machine). `npm run test:full` 42.5 s (54 files, 486 passed, 26 skipped). `npm run test:e2e` passes.
+    `npm run typecheck` clean. No generator/solver/`src/logic` change, so `level-check` was not rerun.
+- **Behaviour notes (kept identical):** decisions now use the click-time snapshot (closure `defeated` /
+  `unlockedZones`, `inventoryRef`) instead of some arrival-time refs; equivalent because input is locked during
+  the walk. The vertical-treasure `triggerVictory` moved out of a `setDefeated` updater (no longer a side effect
+  inside an updater). The engine also refuses `not_in_inventory`, which the UI cannot produce.
+- **Stays in the View for later phases:** air (octopus "last breath" refusal and air-gated victory, Phase 4),
+  camp chest and undo stack (`historyStack`, Phase 2), cave geometry (segment centres, breach/squeeze, floor-drop
+  positions, Phase 3), ninja catching / Moon Gate sockets and the demo's portal sections (Phase 5), the demo's
+  chest planning (`canFitInInventory`, Phase 2). The engine's state is committed but not yet the source of truth.
+- **Next:** Phase 2 (camp chest, inventory-full, `goToCamp`, undo stack and save/load on `GameState`).

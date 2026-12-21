@@ -5,6 +5,7 @@
 export * from './types.ts';
 export { createGameState, getLevelDefinition } from './state.ts';
 export { step, tick } from './step.ts';
+export { findEngineEvent, hasEngineEvent, type EngineEventOf } from './events.ts';
 export { findBlockingGatekeeper, isReverseAccess, planEntityHit, resolveRockSegment } from './interact.ts';
 export { createRngState, nextRandom } from './rng.ts';
 export { getLevelRules } from '../levels/rulesRegistry.ts';
