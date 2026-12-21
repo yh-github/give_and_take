@@ -29,6 +29,7 @@ import type {
   InteractAction,
   InteractContext,
   LevelRules,
+  StepOptions,
   StepResult
 } from './types.ts';
 
@@ -131,11 +132,11 @@ export function dropOnFloor(
 }
 
 function grantOrDrop(ctx: InteractContext, item: string, count: number, canDrop: boolean, toward: { x: number; y: number }): void {
-  const { state, entity, events } = ctx;
-  if (canFitInInventory(state.inventory, [], item, undefined, count).fits) {
+  const { state, entity, events, options } = ctx;
+  if (canFitInInventory(state.inventory, [], item, options?.maxUnique, count).fits) {
     for (let i = 0; i < count; i++) state.inventory.push(item);
     events.push({ type: 'ItemsGranted', entityId: entity.id, item, count });
-  } else if (canDrop) {
+  } else if (canDrop && !options?.abstract) {
     const { at, items } = dropOnFloor(state, ctx.level, ctx.rules, item, count, toward);
     events.push({ type: 'ItemsDropped', entityId: entity.id, item, count, at, items });
   }
@@ -145,19 +146,27 @@ function win(ctx: InteractContext, outcome?: string): void {
   declareVictory(ctx.state, ctx.events, ctx.entity.id, outcome);
 }
 
-export function interact(state: GameState, action: InteractAction, level: LevelDefinition, rules: LevelRules): StepResult {
+export function interact(
+  state: GameState,
+  action: InteractAction,
+  level: LevelDefinition,
+  rules: LevelRules,
+  options?: StepOptions
+): StepResult {
   const { puzzle } = state;
-  const entity = puzzle.puzzleEntities.find(e => e.id === action.entityId);
+  const isAbstract = Boolean(options?.abstract);
+  const maxUnique = options?.maxUnique;
+  const entity = options?.entityById?.get(action.entityId) ?? puzzle.puzzleEntities.find(e => e.id === action.entityId);
   if (!entity) return rejectWith(state, 'unknown_entity');
-  const selection = [...(action.offer ?? [])];
+  const selection = action.offer ? (isAbstract ? action.offer : [...action.offer]) : [];
   if (selection.some(id => !state.inventory.includes(id))) return rejectWith(state, 'not_in_inventory', entity.id);
 
-  const levelRejection = rules.canInteract?.(state, entity, level);
+  const levelRejection = rules.canInteract?.(state, entity, level, options);
   if (levelRejection) return rejectWith(state, levelRejection.reason, levelRejection.entityId);
 
   if (!rules.ignoresZones && !state.unlockedZones.includes(entity.zone) && !isReverseAccess(state, entity)) {
     const locked = rejectWith(state, 'zone_locked', findBlockingGatekeeper(state, entity).id);
-    if (rules.inspectsAcrossBarrier?.(state, entity, selection)) {
+    if (!isAbstract && rules.inspectsAcrossBarrier?.(state, entity, selection)) {
       locked.events = [{ type: 'EntityInspected', entityId: entity.id, walked: false }];
     }
     return locked;
@@ -168,9 +177,9 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   if (segmentedRock && hit.segmentIndex < 0) return rejectWith(state, 'already_done', entity.id);
   const segment = segmentedRock ? hit.segmentIndex : undefined;
 
-  const s = copyState(state);
+  const s = copyState(state, isAbstract);
   const events: EngineEvent[] = [];
-  const ctx: InteractContext = { level, rules, before: state, state: s, events, entity, selection };
+  const ctx: InteractContext = { level, rules, before: state, state: s, events, entity, selection, options };
 
   const override = rules.onInteract?.(ctx);
   if (override) return override;
@@ -181,12 +190,14 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   const tradeResult = evaluateEntityTrade(state.inventory, tradeEvalEntity, selection, {
     levelId: state.levelId,
     isTransformed: state.hero.form === 'merman',
+    maxUnique,
     ...rules.tradeState?.(state)
   });
 
   const entityX = action.entityPos?.x ?? entity.x;
   const entityY = action.entityPos?.y ?? entity.y;
   const isInspectOnly =
+    !isAbstract &&
     (!state.defeated.includes(entity.id) || segmentedRock) &&
     !entity.isPreset &&
     !tradeResult.isFreeUnTransform &&
@@ -207,12 +218,14 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
     }
   }
 
-  // ── The hero walks to the entity. ──
+  // ── The hero walks to the entity (skipped in abstract solver mode). ──
   // `to` is where the hero heads; `arrivalPos` (when the View has computed the walk) is where it stops.
-  const approach = rules.approachPoint?.(state, entity, segment) ?? { x: entityX, y: entityY };
-  const arrival = action.arrivalPos ?? { x: approach.x, y: approach.y, zone: entity.zone };
-  s.hero = { ...s.hero, x: arrival.x, y: arrival.y, zone: arrival.zone };
-  events.push({ type: 'HeroMoved', to: { x: approach.x, y: approach.y, zone: entity.zone }, entityId: entity.id });
+  if (!isAbstract) {
+    const approach = rules.approachPoint?.(state, entity, segment) ?? { x: entityX, y: entityY };
+    const arrival = action.arrivalPos ?? { x: approach.x, y: approach.y, zone: entity.zone };
+    s.hero = { ...s.hero, x: arrival.x, y: arrival.y, zone: arrival.zone };
+    events.push({ type: 'HeroMoved', to: { x: approach.x, y: approach.y, zone: entity.zone }, entityId: entity.id });
+  }
   // Loot that does not fit lands between the hero and where it came from.
   const lootSource = {
     x: entity.roamClass && !entity.roamClass.includes('elevator') ? 50 : entityX,
@@ -238,9 +251,11 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   // Free pickups, crates, exits and treasures.
   if (entity.isPreset && !entity.isGatekeeper) {
     const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
-    const { fits } = canFitInInventory(s.inventory, [], entity.reward ?? null, undefined, rewardCount);
-    if (entity.reward && !fits && !isSearchableContainer) {
-      return { state: s, events, rejected: { reason: 'inventory_full', entityId: entity.id }, undoable: false };
+    if (entity.reward) {
+      const { fits } = canFitInInventory(s.inventory, [], entity.reward, maxUnique, rewardCount);
+      if (!fits && (!isSearchableContainer || isAbstract)) {
+        return { state: s, events, rejected: { reason: 'inventory_full', entityId: entity.id }, undoable: false };
+      }
     }
     if (entity.isExit) {
       defeat(ctx, entity.id, true);
@@ -263,7 +278,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
           if (treasures.every(t => s.defeated.includes(t.id))) win(ctx);
         }
       }
-      grantOrDrop(ctx, entity.reward, rewardCount, isSearchableContainer, lootSource);
+      grantOrDrop(ctx, entity.reward, rewardCount, isSearchableContainer && !isAbstract, lootSource);
       return accepted();
     }
     if (isSearchableContainer) {
@@ -281,7 +296,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   }
 
   const autoDropRockReward = Boolean(
-    (segmentedRock || isRock) && tradeResult.exceedsCapacity && tradeResult.itemsToConsume.length > 0
+    !isAbstract && (segmentedRock || isRock) && tradeResult.exceedsCapacity && tradeResult.itemsToConsume.length > 0
   );
   if (tradeResult.exceedsCapacity && !autoDropRockReward) {
     return { state: s, events, rejected: { reason: 'inventory_full', entityId: entity.id }, undoable: false };
@@ -303,11 +318,11 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   if (segmentedRock) {
     defeat(ctx, hit.token, false);
     events.push({ type: 'RockSegmentBroken', entityId: entity.id, index: hit.segmentIndex, opensGap: hit.isFinal });
-    if (isSegmentedRockPassable(entity, s.defeated) && !s.defeated.includes(entity.id)) {
+    if (hit.isFinal) {
       defeat(ctx, entity.id, true);
       unlockZonesFor(ctx);
     }
-    if (hit.reward) grantOrDrop(ctx, hit.reward, 1, true, lootSource);
+    if (hit.reward) grantOrDrop(ctx, hit.reward, 1, !isAbstract, lootSource);
     return accepted();
   }
 
@@ -322,7 +337,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
     unlockZonesFor(ctx);
   }
   if (entity.reward) {
-    grantOrDrop(ctx, entity.reward, Math.max(1, Number(entity.rewardCount) || 1), isRock, lootSource);
+    grantOrDrop(ctx, entity.reward, Math.max(1, Number(entity.rewardCount) || 1), isRock && !isAbstract, lootSource);
   }
   rules.afterTrade?.(ctx);
   const defaultWin = entity.id === puzzle.goalEntityId;

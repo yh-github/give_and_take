@@ -7,7 +7,7 @@
  * Module state (`levelState`): `air`, `outOfAir` (the drowning modal), `hasUnlockedMerman`, `hasDeepTreasure`,
  * and the time-based `dolphin` / `boats` (`sea_shared/time.ts`, advanced by `tick`).
  */
-import { SURFACING_REVERTS_MERMAN } from '../../constants.ts';
+import { MAX_UNIQUE_ITEMS, SURFACING_REVERTS_MERMAN } from '../../constants.ts';
 import { copyState, declareVictory, nextUid, rejectWith, unchanged } from '../../engine/results.ts';
 import type {
   Action,
@@ -18,12 +18,15 @@ import type {
   HeroPos,
   InteractAction,
   InteractContext,
+  LegalActionsOptions,
   LevelAction,
   LevelRules,
   Rejection,
+  StepOptions,
   StepResult
 } from '../../engine/types.ts';
-import { canFitInInventory } from '../../logic/rules.ts';
+import { uniqueCount } from '../../logic/navigation.ts';
+import { canFitInInventory, consumeRequiredItems } from '../../logic/rules.ts';
 import {
   computeSeabedSinkPos,
   getMaxAir,
@@ -52,6 +55,36 @@ export const DEFAULT_FISH_DEPTH = 30;
 
 const isMerman = (state: GameState) => state.hero.form === 'merman';
 const flag = (state: GameState, key: string) => Boolean(state.levelState[key]);
+
+function findSeaWitch(state: GameState, entityById?: ReadonlyMap<string, PuzzleEntity>): PuzzleEntity | undefined {
+  return entityById ? entityById.get(SEA_WITCH_ID) : state.puzzle.puzzleEntities.find(e => e.id === SEA_WITCH_ID);
+}
+
+function usesLegacyReturnTrip(
+  state: GameState,
+  level: LevelDefinition,
+  entityById?: ReadonlyMap<string, PuzzleEntity>
+): boolean {
+  const hasTransformation = Boolean(level.mechanics.hasTransformation);
+  const startsTransformed = Boolean(level.mechanics.startsTransformed);
+  if (!hasTransformation || startsTransformed) return false;
+  if (state.puzzle.goalEntityId !== GIANT_OCTOPUS_ID) return true;
+  const witch = findSeaWitch(state, entityById);
+  return Boolean(Array.isArray(witch?.returnRequires) && witch!.returnRequires!.length > 0);
+}
+
+function isKrakenMermanGoal(
+  state: GameState,
+  level: LevelDefinition,
+  entityById?: ReadonlyMap<string, PuzzleEntity>
+): boolean {
+  return Boolean(
+    level.mechanics.hasTransformation &&
+      !level.mechanics.startsTransformed &&
+      state.puzzle.goalEntityId === GIANT_OCTOPUS_ID &&
+      !usesLegacyReturnTrip(state, level, entityById)
+  );
+}
 
 /** Entity ids used in events for things that are not puzzle entities. */
 export const SCHOOL_FISH_ID = 'school_fish';
@@ -243,13 +276,22 @@ function chargeLevelAction(before: GameState, result: StepResult, level: LevelDe
 function createCatchSeaFish(variant: SeaVariant): ActionHandler {
   return (state, action, ctx) => {
     const fishType = typeof action.fishType === 'string' ? action.fishType : 'fish';
-    if (!canFitInInventory(state.inventory, [], fishType).fits) return rejectWith(state, 'inventory_full', SCHOOL_FISH_ID);
+    if (!canFitInInventory(state.inventory, [], fishType, ctx.options?.maxUnique).fits) {
+      return rejectWith(state, 'inventory_full', SCHOOL_FISH_ID);
+    }
     const s = copyState(state);
+    s.inventory.push(fishType);
+    if (ctx.options?.abstract) {
+      return {
+        state: s,
+        events: [{ type: 'ItemsGranted', entityId: SCHOOL_FISH_ID, item: fishType, count: 1 }],
+        undoable: true
+      };
+    }
     const x = typeof action.x === 'number' ? action.x : state.hero.x;
     const y = typeof action.y === 'number' ? action.y : DEFAULT_FISH_DEPTH;
     const moved = x !== state.hero.x || y !== state.hero.y;
     s.hero = { ...s.hero, x, y };
-    s.inventory.push(fishType);
     const events: EngineEvent[] = [
       ...(moved ? [{ type: 'HeroMoved', to: { x, y, zone: s.hero.zone } } as EngineEvent] : []),
       { type: 'ItemsGranted', entityId: SCHOOL_FISH_ID, item: fishType, count: 1 }
@@ -264,15 +306,45 @@ function createCatchSeaFish(variant: SeaVariant): ActionHandler {
  */
 function createBoatTrade(variant: SeaVariant): ActionHandler {
   return (state, action, ctx) => {
+    const isAbstract = Boolean(ctx.options?.abstract);
+    const maxUnique = ctx.options?.maxUnique;
     // With a `boatId`, the boat must be on the water now (`tick` sails them); its offer and position count.
-    const boat = action.boatId !== undefined ? findBoat(state, action.boatId) : null;
-    if (action.boatId !== undefined && !boat) return rejectWith(state, 'unknown_entity', BOAT_ID);
+    const boat = !isAbstract && action.boatId !== undefined ? findBoat(state, action.boatId) : null;
+    if (!isAbstract && action.boatId !== undefined && !boat) return rejectWith(state, 'unknown_entity', BOAT_ID);
     const offered = boat ? boat.offeredItem : String(action.itemId ?? '');
     const req = boat ? boat.reqItem : typeof action.reqItem === 'string' && action.reqItem ? action.reqItem : 'fish';
     if (!offered) return rejectWith(state, 'unknown_entity');
+
+    if (isAbstract && action.macroFishCatch === true) {
+      if (!canFitInInventory(state.inventory, [], offered, maxUnique).fits) {
+        return rejectWith(state, 'inventory_full', BOAT_ID);
+      }
+      const s = copyState(state);
+      s.inventory.push(offered);
+      if (SURFACING_REVERTS_MERMAN) s.hero.form = 'human';
+      return {
+        state: s,
+        events: [{ type: 'ItemsGranted', entityId: BOAT_ID, item: offered, count: 1 }],
+        undoable: true
+      };
+    }
+
     if (!state.inventory.includes(req)) return rejectWith(state, 'requirements_unmet', BOAT_ID);
-    if (!canFitInInventory(state.inventory, [req], offered).fits) return rejectWith(state, 'inventory_full', BOAT_ID);
+    if (!canFitInInventory(state.inventory, [req], offered, maxUnique).fits) return rejectWith(state, 'inventory_full', BOAT_ID);
     const s = copyState(state);
+    s.inventory.splice(s.inventory.indexOf(req), 1);
+    s.inventory.push(offered);
+    if (isAbstract) {
+      if (SURFACING_REVERTS_MERMAN) s.hero.form = 'human';
+      return {
+        state: s,
+        events: [
+          { type: 'ItemsConsumed', entityId: BOAT_ID, items: [req] },
+          { type: 'ItemsGranted', entityId: BOAT_ID, item: offered, count: 1 }
+        ],
+        undoable: true
+      };
+    }
     const x = boat
       ? boatXAt(boat, state.clockMs - boat.spawnedAtMs)
       : typeof action.x === 'number' ? action.x : state.hero.x;
@@ -281,8 +353,6 @@ function createBoatTrade(variant: SeaVariant): ActionHandler {
       s.levelState.boats = { ...boats, active: boats.active.filter(b => b.id !== boat.id) };
     }
     s.hero = { ...s.hero, x: Math.max(10, Math.min(90, x)), y: 19, zone: 1 };
-    s.inventory.splice(s.inventory.indexOf(req), 1);
-    s.inventory.push(offered);
     const result: StepResult = {
       state: s,
       events: [
@@ -529,23 +599,68 @@ function createSeaRules(variant: SeaVariant): LevelRules {
 
     tick: (state, dtMs, ctx) => seaTick(state, dtMs, ctx, sea),
 
-    canInteract(state: GameState, entity: PuzzleEntity, level: LevelDefinition): Rejection | null {
+    canInteract(state: GameState, entity: PuzzleEntity, level: LevelDefinition, options?: StepOptions): Rejection | null {
       // Ship Wreck: a merman cannot reach the dry air pockets (or anything that needs legs).
       if (isWreck && isMerman(state) && (entity.requiresHuman || isShipwreckAirPocketPos(variant, entity.x, entity.y))) {
         return { reason: 'requires_human', entityId: entity.id };
       }
+      // In abstract solver mode, the Giant Octopus requires merman form (live play allows inspecting / drowning).
+      if (options?.abstract && isKrakenMermanGoal(state, level, options.entityById)) {
+        if ((entity.isGoal || entity.id === state.puzzle.goalEntityId) && !isMerman(state)) {
+          return { reason: 'requires_transformation', entityId: SEA_WITCH_ID };
+        }
+      }
       // Deep zones beyond the Sea Witch need the merman form (levels that do not start transformed).
-      const witch = level.mechanics.hasTransformation
-        ? state.puzzle.puzzleEntities.find(e => e.id === SEA_WITCH_ID)
-        : null;
+      if (level.mechanics.hasTransformation && !isMerman(state)) {
+        const witch = findSeaWitch(state, options?.entityById);
+        if (witch) {
+          if (usesLegacyReturnTrip(state, level, options?.entityById) && entity.zone > (witch.zone || 1)) {
+            return { reason: 'requires_transformation', entityId: witch.id };
+          }
+          if (
+            variant !== 'underwater' &&
+            !level.mechanics.startsTransformed &&
+            entity.zone > (witch.zone || 2)
+          ) {
+            return { reason: 'requires_transformation', entityId: witch.id };
+          }
+        }
+      }
+      return null;
+    },
+
+    onInteract(ctx: InteractContext): StepResult | null {
+      const { before, entity, level, options, state, events } = ctx;
       if (
-        variant !== 'underwater' &&
-        !level.mechanics.startsTransformed &&
-        witch &&
-        !isMerman(state) &&
-        entity.zone > (witch.zone || 2)
+        entity.id === SEA_WITCH_ID &&
+        isMerman(before) &&
+        usesLegacyReturnTrip(before, level)
       ) {
-        return { reason: 'requires_transformation', entityId: witch.id };
+        if (!flag(before, 'hasDeepTreasure')) {
+          return rejectWith(before, 'requirements_unmet', entity.id);
+        }
+        const retReqs = Array.isArray(entity.returnRequires) && entity.returnRequires.length > 0
+          ? entity.returnRequires
+          : [];
+        const consumed = consumeRequiredItems(before.inventory, retReqs);
+        if (!consumed) {
+          return rejectWith(before, 'requirements_unmet', entity.id);
+        }
+        const maxUnique = options?.maxUnique ?? MAX_UNIQUE_ITEMS;
+        if (uniqueCount(consumed.remaining) > maxUnique) {
+          return rejectWith(before, 'inventory_full', entity.id);
+        }
+        state.inventory = consumed.remaining;
+        if (retReqs.length > 0) {
+          events.push({ type: 'ItemsConsumed', entityId: entity.id, items: [...retReqs] });
+        }
+        state.hero.form = 'human';
+        events.push({ type: 'HeroTransformed', form: 'human', entityId: entity.id });
+        if (!state.defeated.includes(entity.id)) state.defeated.push(entity.id);
+        if (!state.defeated.includes('untransformed_exit')) state.defeated.push('untransformed_exit');
+        events.push({ type: 'EntityDefeated', entityId: entity.id, token: 'untransformed_exit', final: true });
+        declareVictory(state, events, entity.id);
+        return { state, events, undoable: true };
       }
       return null;
     },
@@ -555,19 +670,21 @@ function createSeaRules(variant: SeaVariant): LevelRules {
     allowsFreeInspect: (_state, entity) => entity.id === GIANT_OCTOPUS_ID,
 
     tradeState: state => ({
+      levelId: isWreck ? variant : 'underwater',
       isTransformed: isMerman(state),
       hasUnlockedMerman: flag(state, 'hasUnlockedMerman'),
       hasDeepTreasure: flag(state, 'hasDeepTreasure')
     }),
 
     beforeTrade(ctx: InteractContext): Rejection | null {
-      const { entity, before, level } = ctx;
-      // Under the Sea: the witch has nothing more to offer a merman.
+      const { entity, before, level, options } = ctx;
+      // Under the Sea: the witch has nothing more to offer a merman (legacy return trip is handled in onInteract).
       if (variant === 'underwater' && entity.id === SEA_WITCH_ID && isMerman(before)) {
         return { reason: 'already_done', entityId: entity.id };
       }
       // Under the Sea: a human reaching the goal on the last breath is refused (and pays the swim).
       if (
+        !options?.abstract &&
         sea.goalWitchCameo &&
         entity.id === before.puzzle.goalEntityId &&
         !isMerman(before) &&
@@ -579,14 +696,14 @@ function createSeaRules(variant: SeaVariant): LevelRules {
     },
 
     onTradeAccepted(ctx: InteractContext): void {
-      const { entity, state, events } = ctx;
+      const { entity, state, events, options } = ctx;
       if (variant === 'underwater') {
         if (entity.id === SEA_WITCH_ID && !isMerman(state)) {
           state.hero.form = 'merman';
           state.levelState.hasUnlockedMerman = true;
           events.push({ type: 'HeroTransformed', form: 'merman', entityId: entity.id });
         }
-        if (entity.isGoal) {
+        if (entity.isGoal || (options?.abstract && entity.id === state.puzzle.goalEntityId)) {
           state.levelState.hasDeepTreasure = true;
           events.push({ type: 'LevelEvent', name: 'deepTreasureFound', entityId: entity.id });
         }
@@ -594,6 +711,9 @@ function createSeaRules(variant: SeaVariant): LevelRules {
         // Ship Wreck: the witch gives the hero legs back (and full air).
         state.hero.form = 'human';
         events.push({ type: 'HeroTransformed', form: 'human', entityId: entity.id });
+      }
+      if (options?.abstract && (entity.isGoal || entity.id === state.puzzle.goalEntityId)) {
+        state.levelState.hasDeepTreasure = true;
       }
       if (entity.id === DOLPHIN_ID) {
         events.push({ type: 'LevelEvent', name: 'dolphinRide', entityId: entity.id });
@@ -604,7 +724,87 @@ function createSeaRules(variant: SeaVariant): LevelRules {
       entity.id === DOLPHIN_ID || (variant === 'underwater' && entity.id === SEA_WITCH_ID),
 
     // Ship Wreck v2: satisfying the Marooned Spirit opens the strongroom; the chest click wins.
-    isVictory: (_state, entity, defaultWin) => (sea.strongroom && entity.id === sea.strongroom.guardianId ? false : defaultWin)
+    isVictory: (_state, entity, defaultWin) => (sea.strongroom && entity.id === sea.strongroom.guardianId ? false : defaultWin),
+
+    isSolverGoalReached(state: GameState, level: LevelDefinition, goalEntityId: string): boolean {
+      if (level.mechanics.startsTransformed) {
+        return state.defeated.includes(goalEntityId);
+      }
+      if (isKrakenMermanGoal(state, level)) {
+        return state.defeated.includes(goalEntityId) && isMerman(state);
+      }
+      if (usesLegacyReturnTrip(state, level)) {
+        return flag(state, 'hasDeepTreasure') && !isMerman(state) && state.defeated.includes('untransformed_exit');
+      }
+      return state.defeated.includes(goalEntityId);
+    },
+
+    legalActions(state: GameState, level: LevelDefinition, options?: LegalActionsOptions): Action[] {
+      const actions: Action[] = [];
+      const maxUnique = options?.maxUnique;
+      const effectiveMax = maxUnique ?? MAX_UNIQUE_ITEMS;
+      const fishTypes = sea.solverFishTypes ?? ['fish'];
+
+      if (options?.abstract) {
+        const invSet = new Set(state.inventory);
+        const hasRoom = invSet.size < effectiveMax;
+        if (level.mechanics.hasFish || level.mechanics.hasSchoolsOfFish) {
+          for (const fishId of fishTypes) {
+            if (invSet.has(fishId) || hasRoom) {
+              actions.push({ type: 'catchFish', fishType: fishId });
+            }
+          }
+        }
+        const boatOffered = options.boatOfferedItems ?? [];
+        const boatMap = options.boatTradeMap ?? {};
+        if (boatOffered.length > 0 && sea.hasBoats) {
+          const kraken = isKrakenMermanGoal(state, level, options.entityById);
+          for (const bItem of boatOffered) {
+            const reqFish = boatMap[bItem] || 'fish';
+            if (kraken) {
+              if (
+                invSet.has(reqFish) &&
+                (invSet.has(bItem) || hasRoom || canFitInInventory(state.inventory, [reqFish], bItem, maxUnique).fits)
+              ) {
+                actions.push({ type: 'boatTrade', itemId: bItem, reqItem: reqFish });
+              }
+            } else if (hasRoom) {
+              actions.push({ type: 'boatTrade', itemId: bItem, reqItem: reqFish, macroFishCatch: true });
+            } else if (
+              invSet.has(reqFish) &&
+              (invSet.has(bItem) || canFitInInventory(state.inventory, [reqFish], bItem, maxUnique).fits)
+            ) {
+              actions.push({ type: 'boatTrade', itemId: bItem, reqItem: reqFish });
+            }
+          }
+        }
+        return actions;
+      }
+
+      if (sea.strongroom && state.defeated.includes(sea.strongroom.guardianId) && !isMerman(state)) {
+        if ((Number(state.levelState.strongroomClicks) || 0) < STRONGROOM_CHEST_CLICKS) {
+          actions.push({ type: 'openStrongroom' });
+        }
+      }
+      if (!isMerman(state) && airOf(state, level) < getMaxAir(level)) {
+        actions.push({ type: 'swimToSurface' });
+      }
+      if (level.mechanics.hasFish || level.mechanics.hasSchoolsOfFish) {
+        for (const fishId of fishTypes) {
+          if (canFitInInventory(state.inventory, [], fishId, maxUnique).fits) {
+            actions.push({ type: 'catchFish', fishType: fishId });
+          }
+        }
+      }
+      if (sea.hasBoats) {
+        for (const boat of boatsOf(state)?.active ?? []) {
+          if (state.inventory.includes(boat.reqItem) && canFitInInventory(state.inventory, [boat.reqItem], boat.offeredItem, maxUnique).fits) {
+            actions.push({ type: 'boatTrade', boatId: boat.id, itemId: boat.offeredItem, reqItem: boat.reqItem });
+          }
+        }
+      }
+      return actions;
+    }
   };
 }
 
@@ -612,4 +812,5 @@ export const underwaterRules = createSeaRules('underwater');
 export const shipwreckRules = createSeaRules('shipwreck');
 export const shipwreckV2Rules = createSeaRules('shipwreck_v2');
 
+export { createSeaRules };
 export type { LevelAction };

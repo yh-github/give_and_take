@@ -242,6 +242,33 @@ export interface GameStateInit {
   outcome?: string | null;
 }
 
+export interface StepOptions {
+  /**
+   * Geometry-free abstract mode (§2.5, used by the solver): skips movement geometry, air/adaptation/time
+   * `afterAction`, and hidden-ninja locks; respects `maxUnique` for bag checks; enables abstract boat/portal rules.
+   */
+  abstract?: boolean;
+  /** Override for maximum unique inventory items (default `MAX_UNIQUE_ITEMS`). */
+  maxUnique?: number;
+  /** Optional pre-indexed entity map to avoid linear scans during solver search. */
+  entityById?: ReadonlyMap<string, PuzzleEntity>;
+  /** Optional pre-resolved rules to avoid re-creating synthetic rules in hot loops. */
+  rules?: LevelRules;
+}
+
+export interface LegalActionsOptions {
+  abstract?: boolean;
+  maxUnique?: number;
+  boatOfferedItems?: readonly string[];
+  boatTradeMap?: Readonly<Record<string, string>>;
+  /** Optional pre-computed lookups / entity subset for fast solver expansion. */
+  defeatedSet?: ReadonlySet<string>;
+  unlockedZonesSet?: ReadonlySet<number>;
+  entities?: readonly PuzzleEntity[];
+  entityById?: ReadonlyMap<string, PuzzleEntity>;
+  rules?: LevelRules;
+}
+
 /** What `interact` hooks see. `state` is the engine's working copy: hooks may mutate it and push events. */
 export interface InteractContext {
   level: LevelDefinition;
@@ -253,11 +280,13 @@ export interface InteractContext {
   events: EngineEvent[];
   entity: PuzzleEntity;
   selection: string[];
+  options?: StepOptions;
 }
 
 export interface ActionContext {
   level: LevelDefinition;
   rules: LevelRules;
+  options?: StepOptions;
 }
 
 export type ActionHandler = (state: GameState, action: LevelAction, ctx: ActionContext) => StepResult;
@@ -271,7 +300,7 @@ export interface LevelRules {
   /** Zones are not enforced on this level (open water, the garden). */
   ignoresZones?: boolean;
   /** A level-specific refusal before the zone check (air pocket, hidden ninja, transformation gate). */
-  canInteract?(state: GameState, entity: PuzzleEntity, level: LevelDefinition): Rejection | null;
+  canInteract?(state: GameState, entity: PuzzleEntity, level: LevelDefinition, options?: StepOptions): Rejection | null;
   /**
    * Where the hero stands to interact (default: the entity's position). `segment` is the rock segment being hit
    * (cave rocks: the hero walks to that segment).
@@ -319,6 +348,10 @@ export interface LevelRules {
    * implies (sea: air per swim, refills, drowning, the air-gated win). Returns the final result.
    */
   afterAction?(before: GameState, action: Action, result: StepResult, ctx: ActionContext): StepResult;
+  /** Level-specific legal actions (catchFish, boatTrade, catchNinja, portal sockets…). */
+  legalActions?(state: GameState, level: LevelDefinition, options?: LegalActionsOptions): Action[];
+  /** Override for solver victory check (default: `state.defeated.includes(goalEntityId)`). */
+  isSolverGoalReached?(state: GameState, level: LevelDefinition, goalEntityId: string): boolean;
   /** Time-based mechanics (Phases 4–5). `state.clockMs` is already advanced by `dtMs`. */
   tick?(state: GameState, dtMs: number, ctx: ActionContext): StepResult;
   /** Sea levels (§2.4 `sea_shared`): what the View and selectors ask about air, surface, hull and sea life. */
@@ -383,6 +416,8 @@ export interface SeaConfig {
   witchTurnsInto: HeroForm;
   /** How fish schools appear: `'reef'` (mixed tiers in open water), `'trench'` (one lanternfish at a time). */
   fishSchools: 'reef' | 'trench' | null;
+  /** Fish types the solver may catch via abstract `catchFish` actions. */
+  solverFishTypes?: readonly string[];
   /** The puzzle's goal is fed as a human and plays the witch's cameo (the Giant Octopus). */
   goalWitchCameo: boolean;
   /** The goal sits in a locked strongroom: satisfying `guardianId` opens it and the chest click wins. */

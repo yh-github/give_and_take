@@ -5,7 +5,7 @@
 import { copyState, declareVictory, nextUid, unchanged } from '../../engine/results.ts';
 import type { ActionHandler, EngineEvent, InteractContext, LevelRules } from '../../engine/types.ts';
 import { canFitInInventory } from '../../logic/rules.ts';
-import { catchRiverFish } from '../home_village/rules.ts';
+import { catchRiverFish, riverFishLegalActions } from '../home_village/rules.ts';
 
 export const RAFT_OUTLET_ID = 'raft_outlet';
 export const HIDDEN_CAVERN_ID = 'hidden_cavern';
@@ -56,6 +56,7 @@ const collectRapidsItems: ActionHandler = (state, action, ctx) => {
 export const waterfallCoveRules: LevelRules = {
   id: 'waterfall_cove',
   actions: { catchFish: catchRiverFish, collectRapidsItems },
+  legalActions: (state, level, options) => riverFishLegalActions(state, level, options),
 
   isVictory: (_state, entity, defaultWin) => defaultWin || entity.id in ENDINGS,
   victoryOutcome: (_state, entity) => ENDINGS[entity.id],

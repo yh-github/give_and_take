@@ -10,7 +10,7 @@ const LEVELS_DIR = path.join(SRC, 'levels');
 /** Every `level.id ===`, `level.id !==`, `level?.id ===`, `level?.id !==`. */
 const BRANCH_RE = /\blevel\??\.id\s*[!=]==/g;
 
-/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150; Phase 3: 134; Phase 4: 60; Phase 5: 7). */
+/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150; Phase 3: 134; Phase 4: 60; Phase 5: 7; Phase 6: solver 0). */
 const BASELINE = {
   'components/AirIndicator.tsx': 2,
   'components/GameEntity.tsx': 46,
@@ -22,7 +22,6 @@ const BASELINE = {
   'logic/campChest.ts': 1,
   'logic/generator.ts': 3,
   'logic/navigation.ts': 4,
-  'logic/solver.ts': 1,
   'logic/underwater.ts': 15
 };
 

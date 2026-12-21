@@ -3,7 +3,7 @@
  * action is catching the river fish (shared with Waterfall Rapids).
  */
 import { copyState, rejectWith } from '../../engine/results.ts';
-import type { ActionHandler, LevelRules } from '../../engine/types.ts';
+import type { Action, ActionHandler, GameState, LegalActionsOptions, LevelRules } from '../../engine/types.ts';
 import { canFitInInventory } from '../../logic/rules.ts';
 import { isDivingLevel } from '../../logic/underwater.ts';
 
@@ -15,9 +15,12 @@ export const RIVER_FISH_ID = 'river_fish';
  * swim/respawn timing is still animated by the View.
  */
 export const catchRiverFish: ActionHandler = (state, action, ctx) => {
-  if (!ctx.level.mechanics.hasFish || isDivingLevel(ctx.level)) return rejectWith(state, 'unsupported');
+  const allowsFish = ctx.level.mechanics.hasFish || (ctx.options?.abstract && ctx.level.mechanics.hasSchoolsOfFish);
+  if (!allowsFish || isDivingLevel(ctx.level)) return rejectWith(state, 'unsupported');
   const fishType = typeof action.fishType === 'string' ? action.fishType : 'fish';
-  if (!canFitInInventory(state.inventory, [], fishType).fits) return rejectWith(state, 'inventory_full', RIVER_FISH_ID);
+  if (!canFitInInventory(state.inventory, [], fishType, ctx.options?.maxUnique).fits) {
+    return rejectWith(state, 'inventory_full', RIVER_FISH_ID);
+  }
   const s = copyState(state);
   s.inventory.push(fishType);
   return {
@@ -27,7 +30,17 @@ export const catchRiverFish: ActionHandler = (state, action, ctx) => {
   };
 };
 
+export function riverFishLegalActions(state: GameState, level: { mechanics: { hasFish?: boolean; hasSchoolsOfFish?: boolean } }, options?: LegalActionsOptions): Action[] {
+  const allowsFish = level.mechanics.hasFish || (options?.abstract && level.mechanics.hasSchoolsOfFish);
+  if (!allowsFish) return [];
+  if (canFitInInventory(state.inventory, [], 'fish', options?.maxUnique).fits) {
+    return [{ type: 'catchFish', fishType: 'fish' }];
+  }
+  return [];
+}
+
 export const homeVillageRules: LevelRules = {
   id: 'home_village',
-  actions: { catchFish: catchRiverFish }
+  actions: { catchFish: catchRiverFish },
+  legalActions: (state, level, options) => riverFishLegalActions(state, level, options)
 };

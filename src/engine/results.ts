@@ -16,8 +16,19 @@ export function unchanged(state: GameState): StepResult {
 /**
  * Copy-on-write working copy used inside `step`: every top-level array/object is copied, so rules can mutate
  * the copy freely. Nested values (campItems entries, levelState values) must be replaced, never mutated.
+ * In `abstract` solver mode, `hero`, `campItems`, and `rng` are untouched and kept by reference.
  */
-export function copyState(state: GameState): GameState {
+export function copyState(state: GameState, abstract = false): GameState {
+  if (abstract) {
+    return {
+      ...state,
+      hero: { ...state.hero },
+      inventory: [...state.inventory],
+      defeated: [...state.defeated],
+      unlockedZones: [...state.unlockedZones],
+      levelState: { ...state.levelState }
+    };
+  }
   return {
     ...state,
     hero: { ...state.hero },

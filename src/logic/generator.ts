@@ -14,6 +14,7 @@ import {
   pickValidReplacementReq,
   sanitizePuzzleEntities
 } from './rules.ts';
+import { replaySolution } from '../engine/replay.ts';
 import { solvePuzzle } from './solver.ts';
 import type {
   EntityTemplate,
@@ -480,6 +481,17 @@ function applyDefaultFirstStep(
   }
 }
 
+function certifyPuzzle(level: LevelDefinition, puzzle: PuzzleData | null): PuzzleData | null {
+  if (!puzzle || !puzzle.solution || puzzle.solution.length === 0 || !puzzle.puzzleEntities?.length) {
+    return puzzle;
+  }
+  const check = replaySolution(level, puzzle, { allowSurfacing: true });
+  if (!check.won) {
+    throw new Error(`Generated puzzle on "${level.id}" failed engine replay certification: ${check.failure}`);
+  }
+  return puzzle;
+}
+
 export function generateLevelPuzzle(
   level: LevelDefinition,
   targetSteps: any = 5,
@@ -503,7 +515,7 @@ export function generateLevelPuzzle(
 
     let bestCustom = sanitizeCustom(level.generatePuzzle(level, targetSteps, numDiggers, seed, explicitSettings));
     if (!enforceAntiSilliness || !bestCustom?.puzzleEntities) {
-      return bestCustom;
+      return certifyPuzzle(level, bestCustom);
     }
 
     const getSillyCount = (p: PuzzleData | null): number => {
@@ -517,7 +529,7 @@ export function generateLevelPuzzle(
     };
 
     let bestSilly = getSillyCount(bestCustom);
-    if (bestSilly === 0) return bestCustom;
+    if (bestSilly === 0) return certifyPuzzle(level, bestCustom);
 
     // Cave levels (underground, deep_cave) structurally place pickaxe crates near rock gatekeepers
     // and are expensive to regenerate, so rely on the in-place swap repair without full retries.
@@ -535,7 +547,7 @@ export function generateLevelPuzzle(
       }
       if (bestSilly === 0) break;
     }
-    return bestCustom;
+    return certifyPuzzle(level, bestCustom);
   }
 
   const rng = createRNG(seed);
@@ -613,7 +625,7 @@ export function generateLevelPuzzle(
       };
 
       if (solutionSteps >= targetSteps && solutionSteps <= targetSteps + 1 && sillyCount === 0) {
-        return candidate;
+        return certifyPuzzle(level, candidate);
       }
 
       const score =
@@ -632,5 +644,5 @@ export function generateLevelPuzzle(
   if (bestPuzzle && bestPuzzle.puzzleEntities) {
     bestPuzzle.puzzleEntities = sanitizePuzzleEntities(bestPuzzle.puzzleEntities, level.items);
   }
-  return bestPuzzle;
+  return certifyPuzzle(level, bestPuzzle);
 }

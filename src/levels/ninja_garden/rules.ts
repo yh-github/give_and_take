@@ -14,10 +14,12 @@ import type {
   GameState,
   HeroPos,
   InteractContext,
+  LegalActionsOptions,
   LevelRules,
+  StepOptions,
   StepResult
 } from '../../engine/types.ts';
-import { canFitInInventory, isSectionedPortal } from '../../logic/rules.ts';
+import { canFitInInventory, getCompletedPortalSectionIndices, isSectionedPortal } from '../../logic/rules.ts';
 import type { PortalStoneOrientation, PuzzleEntity } from '../../types/index.ts';
 import { NINJA_GARDEN_CONFIG } from './config.ts';
 import {
@@ -487,7 +489,7 @@ function portalTarget(state: GameState, action: Record<string, unknown>): { enti
 const isRefusal = (target: unknown): target is StepResult => Boolean(target && typeof target === 'object' && 'state' in target);
 
 /** `{ type: 'placePortalStone', entityId, section, itemId }`: puts a stone in a socket (swapping one out). */
-const placePortalStone: ActionHandler = (state, action) => {
+export const placePortalStone: ActionHandler = (state, action, ctx) => {
   const target = portalTarget(state, action);
   if (isRefusal(target)) return target;
   const { entity, section } = target;
@@ -495,20 +497,28 @@ const placePortalStone: ActionHandler = (state, action) => {
   if (!state.inventory.includes(itemId)) return rejectWith(state, 'not_in_inventory', entity.id);
   const current = portalPlacedOf(state)[section];
   if (current === itemId) return rejectWith(state, 'already_done', entity.id);
-  if (current && !canFitInInventory(state.inventory, [itemId], current).fits) return rejectWith(state, 'inventory_full', entity.id);
+  if (current && !canFitInInventory(state.inventory, [itemId], current, ctx.options?.maxUnique).fits) {
+    return rejectWith(state, 'inventory_full', entity.id);
+  }
   const s = copyState(state);
   const events: EngineEvent[] = [];
-  const to = portalApproach(entity);
-  s.hero = { ...s.hero, ...to };
-  events.push({ type: 'HeroMoved', to, entityId: entity.id });
+  if (!ctx.options?.abstract) {
+    const to = portalApproach(entity);
+    s.hero = { ...s.hero, ...to };
+    events.push({ type: 'HeroMoved', to, entityId: entity.id });
+  }
   s.inventory.splice(s.inventory.indexOf(itemId), 1);
   events.push({ type: 'ItemsConsumed', entityId: entity.id, items: [itemId] });
   if (current) {
     s.inventory.push(current);
     events.push({ type: 'ItemsGranted', entityId: entity.id, item: current, count: 1 });
   }
+  const sec = entity.portalSections?.find(ps => ps.index === section);
+  const orientation: PortalStoneOrientation = ctx.options?.abstract && sec && itemId === sec.requiredItem
+    ? { rotation: sec.targetRotation ?? 0, flipped: Boolean(sec.targetFlipped) }
+    : { ...DEFAULT_PORTAL_ORIENTATION };
   s.levelState.portalPlaced = { ...portalPlacedOf(state), [section]: itemId };
-  s.levelState.portalOrientations = { ...portalOrientationsOf(state), [section]: { ...DEFAULT_PORTAL_ORIENTATION } };
+  s.levelState.portalOrientations = { ...portalOrientationsOf(state), [section]: orientation };
   syncPortal(s, entity, events);
   return { state: s, events, undoable: true };
 };
@@ -539,7 +549,7 @@ const removePortalStone: ActionHandler = (state, action) => {
 };
 
 /** `{ type: 'rotatePortalStone', entityId, section }`: turns a placed stone 90°. Not an undo step. */
-const rotatePortalStone: ActionHandler = (state, action) => {
+export const rotatePortalStone: ActionHandler = (state, action) => {
   const target = portalTarget(state, action);
   if (isRefusal(target)) return target;
   const { entity, section } = target;
@@ -589,11 +599,49 @@ export const ninjaGardenRules: LevelRules = {
     ...initialNinjaTimeState(puzzle, init)
   }),
 
-  canInteract(state, entity) {
+  canInteract(state, entity, _level, options?: StepOptions) {
+    if (options?.abstract) return null;
     if (entity.id.startsWith('ninja_') && !foundIds(state.levelState).includes(entity.id) && !state.defeated.includes(entity.id)) {
       return { reason: 'hidden', entityId: entity.id };
     }
     return null;
+  },
+
+  legalActions(state: GameState, _level, options?: LegalActionsOptions): Action[] {
+    const actions: Action[] = [];
+    const entities = options?.entities ?? state.puzzle.puzzleEntities;
+    const defeatedSet = options?.defeatedSet;
+    const isDef = (id: string) => (defeatedSet ? defeatedSet.has(id) : state.defeated.includes(id));
+
+    if (!options?.abstract) {
+      const found = foundIds(state.levelState);
+      for (const ent of entities) {
+        if (ent.id.startsWith('ninja_') && !found.includes(ent.id) && !isDef(ent.id)) {
+          actions.push({ type: 'catchNinja', entityId: ent.id });
+        }
+      }
+    }
+
+    const placed = portalPlacedOf(state);
+    for (const ent of entities) {
+      if (!isSectionedPortal(ent) || isDef(ent.id)) continue;
+      const done = new Set(getCompletedPortalSectionIndices(ent, state.defeated));
+      for (const sec of ent.portalSections || []) {
+        if (done.has(sec.index)) continue;
+        if (options?.abstract) {
+          if (state.inventory.includes(sec.requiredItem) && placed[sec.index] !== sec.requiredItem) {
+            actions.push({ type: 'placePortalStone', entityId: ent.id, section: sec.index, itemId: sec.requiredItem });
+          }
+        } else {
+          if (placed[sec.index]) {
+            actions.push({ type: 'rotatePortalStone', entityId: ent.id, section: sec.index });
+          } else if (state.inventory.includes(sec.requiredItem)) {
+            actions.push({ type: 'placePortalStone', entityId: ent.id, section: sec.index, itemId: sec.requiredItem });
+          }
+        }
+      }
+    }
+    return actions;
   },
 
   onInteract(ctx: InteractContext): StepResult | null {

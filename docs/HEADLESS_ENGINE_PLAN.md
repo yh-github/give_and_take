@@ -6,8 +6,9 @@
 >
 > **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`), Phase 2
 > (camp chest, undo and save/load on `GameState`), Phase 3 (caves: `cave_shared` module, reachability and
-> visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine) and Phase 5 (Ninja Garden
-> module + time-based `tick`, Sweet Alien Planet mini-game engines) done; Phase 6 next.
+> visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine), Phase 5 (Ninja Garden
+> module + time-based `tick`, Sweet Alien Planet mini-game engines) and Phase 6 (engine-backed solver,
+> `legalActions`, `replaySolution` certification) done; Phase 7 next.
 > Open finding from Phase 4: Under the Sea **Expert**'s certified solution needs one trip up for air (§3 Phase 4).
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
@@ -176,7 +177,7 @@ legalActions(state): Action[];              // for solver, fuzzers, hint system,
 - `StepResult` also has `undoable: boolean`, so the undo stack and the scenarios agree on what an undo step is
   (a refused trade still walks the hero, but is not undoable).
 - `step(state, action, level?)` takes the `LevelDefinition` (looked up by `levelId` when omitted).
-- `legalActions` is not built yet (Phase 6, with the solver).
+- `legalActions` is implemented in Phase 6 (`src/engine/legalActions.ts` wrapping `src/engine/kernel.ts`).
 - **Undo** = a stack of previous `GameState`s (structural sharing keeps it cheap). Replaces `historyStack`.
 - **Save/Load** = serialize `GameState` (+ version/migration). `SavePayload` becomes a thin wrapper.
 - **Replays** = `seed + settings + Action[]`, enough to reproduce any bug report exactly.
@@ -247,6 +248,21 @@ legalActions(state): Action[];              // for solver, fuzzers, hint system,
   `tickBucketShuffle`, `nextBucketShuffleDelayMs`) and `src/levels/sweet_alien_planet/iceCreamEngine.ts`
   (`createIceCreamGameState`, `stepIceCreamGame`, `selectSelectedCustomer`, `selectConeEvaluation`,
   `canServeSelectedCustomer`). Both UI components are thin Views over them.
+
+**As built in Phase 6:**
+- Cycle-free `src/engine/kernel.ts` (`createGameStateWithLevel`, `stepWithLevel`, `legalActionsWithLevel`) holds the
+  core engine logic with no `logicRegistry.ts` import so `src/logic/solver.ts` and `src/engine/replay.ts` avoid
+  circular imports. `state.ts`, `step.ts`, and `legalActions.ts` are thin public wrappers that look up
+  `getLevelDefinition(state.levelId)` by default.
+- Shared `src/engine/replay.ts` (`solutionToActions`, `replaySolution(level, puzzle, { allowSurfacing? })`) powers
+  `generateLevelPuzzle`'s `certifyPuzzle` check (`allowSurfacing: true`) as well as
+  `tests/scenarios/{solutionReplay,airReplay}.ts`.
+- `StepOptions` and `LegalActionsOptions` support geometry-free `abstract: true`, `maxUnique`, pre-indexed
+  `entityById`, and cached `rules` so solver search runs strictly through `legalActions` + `step` with zero
+  duplicated game rules. `copyState(state, true)` keeps `campItems`/`rng` by reference in abstract mode (still
+  cloning `hero` because sea rules update `state.hero.form`).
+- `resolveLevelRules(level)` in `src/levels/rulesRegistry.ts` supports both registered levels and mechanics-only
+  synthetic test stubs.
 
 ### 2.2 Events, not setters
 The engine returns facts; the View decides how they look:
@@ -369,6 +385,19 @@ migration progress metric.
 - Performance guardrails: hashed canonical states, per-level macro-actions (e.g. "complete fishing trip"),
   and a budget per call. Underground's solver cost (0.4–1.4 s per 7-step puzzle today) is the benchmark.
 
+**As built in Phase 6:**
+- `src/logic/solver.ts` is rebuilt on `kernel.ts` (`legalActionsWithLevel` + `stepWithLevel` in abstract mode):
+  search, state canonicalization, move ordering, and difficulty metrics only (zero `level.id` branches, zero
+  imports of `evaluateEntityTrade`, `consumeRequiredItems`, `getNextPhaseDefeatToken`, `computeUnlockedZones`,
+  `SURFACING_REVERTS_MERMAN`, or `UNDERWATER_FISH_ITEM_IDS`).
+- Every non-empty generated solution is certified via `certifyPuzzle(level, puzzle)` → `replaySolution(level, puzzle,
+  { allowSurfacing: true })` in `src/logic/generator.ts`.
+- `waterfall_cove`'s true step count in `level-check` dropped from **3 → 2** across all presets because the engine's
+  `cave_dwarf` `afterTrade` auto-defeats `hidden_cavern` (which the old duplicated solver missed).
+- Performance: engine-backed solver runs ~1.7–2.1× baseline in `level-check` (55.2 s total), with zero regressions in
+  regenerations, rejections, or invalid trades (`underground / expert` rejected improved 1 → 0). `generator_fuzz.full.test.js`
+  passes comfortably solo (7.99 s for the 15-seed invariant check vs 15 s limit).
+
 ---
 
 ## 3. Migration plan
@@ -443,9 +472,15 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   `'ninja_garden'`; `GameInstance.tsx` **60 → 7** occurrences, headline **40 → 7**).
 
 ### Phase 6: One rule implementation
-- [ ] Solver rebuilt on `legalActions`/`step` with the abstractions from §2.5; delete duplicated rule code.
-- [ ] Generators keep their constructive builders but certify via the engine-backed solver.
-- Exit: `solver.ts` contains search only; every shipped solution replays to victory.
+- [x] Solver rebuilt on `legalActions`/`step` with the abstractions from §2.5; delete duplicated rule code.
+      → `src/engine/kernel.ts`, `src/engine/legalActions.ts`, `src/logic/solver.ts` (1,801 → 1,399 lines),
+      `src/levels/rulesRegistry.ts` (`resolveLevelRules`), `tests/engine_solver.test.js`.
+- [x] Generators keep their constructive builders but certify via the engine-backed solver.
+      → `src/engine/replay.ts` (`solutionToActions`, `replaySolution`), `certifyPuzzle` in `src/logic/generator.ts`
+      (`allowSurfacing: true`), `tests/engine_solver_cert.full.test.js`.
+- Exit: `solver.ts` contains search only; every shipped solution replays to victory. **Met** (`logic/solver.ts`
+  removed from `tests/level_id_ratchet.test.js` `BASELINE`, 1 → 0; 6/6 frozen fixtures + all 9 registered levels +
+  all `level-check` seeds certify cleanly via `replaySolution`).
 
 ### Phase 7: Thin View
 - [ ] Split `GameInstance` into `useGameEngine`, `EventPlayer`, input mapping, and per-level view components.
@@ -853,3 +888,45 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   adapt, critter auto-hop, storm lightning) are synced/mirrored as in Phase 4; driving the View directly from
   `tick` is Phase 7. Other components (`WorldViewport`, `GameEntity`) still check `ninja_garden` for rendering.
 - **Next:** Phase 6 (One rule implementation: solver rebuilt on `legalActions`/`step`).
+
+### 2026-12-21: Phase 6 (One rule implementation: engine-backed solver & replay certification) done
+- **Cycle-free engine kernel** (`src/engine/kernel.ts`): isolated `createGameStateWithLevel`, `stepWithLevel`, and
+  `legalActionsWithLevel` without importing `logicRegistry.ts` (avoiding the circular import across generators,
+  solver, and registry). `state.ts`, `step.ts`, and `legalActions.ts` are thin public wrappers.
+- **Shared replay & certification** (`src/engine/replay.ts`, `src/logic/generator.ts`): unified `solutionToActions`
+  and `replaySolution(level, puzzle, { allowSurfacing? })` used by `certifyPuzzle` in `generateLevelPuzzle`,
+  `tests/scenarios/{solutionReplay,airReplay}.ts`, and the new solver certification tests.
+- **Solver rebuilt on the engine** (`src/logic/solver.ts`, **1,801 → 1,399 lines**): searches `legalActionsWithLevel`
+  + `stepWithLevel` in abstract mode with zero duplicated rule logic and zero `level.id` branches. Removed
+  `'logic/solver.ts': 1` from `tests/level_id_ratchet.test.js` `BASELINE` (1 → 0). Level modules updated for abstract
+  mode and `legalActions` (`sea_shared/{config,rules}.ts`, `ninja_garden/rules.ts`, `home_village/rules.ts`,
+  `waterfall_cove/rules.ts`, `rulesRegistry.ts` `resolveLevelRules`).
+- **Difficulty-metric parity & hot-loop optimizations**:
+  - Fixed `assessPuzzleDifficulty` so already-defeated entities (except Sea Witch return) are skipped, segmented rock
+    alternatives pick `pickDefaultRockSegmentIndex` instead of segment 0, and segment specs are looked up via
+    `.find(rs => rs.index === segIdx)`.
+  - Cached resolved `rules` across BFS expansions, kept `defeatedSet`/`unlockedZonesSet` on `SearchNode` with
+    reference reuse, added incremental sorted insertion for `defIds`, checked `visited.has(key)` before allocating
+    node metadata, pruned irrelevant entities from `activeEntities`, used `invSet` fast paths in `legalActions`,
+    short-circuited `findSeaWitch` via `entityById`, avoided cloning `campItems`/`rng` in `copyState(state, true)`
+    (still cloning `hero` because sea rules update `state.hero.form`), and avoided double `isSegmentedRockPassable`
+    in `interact.ts`.
+- **Test tiering note**: split the 9-level fresh-generation certification test into
+  `tests/engine_solver_cert.full.test.js` and excluded `tests/underwater_mechanics.test.jsx` from `npm test` (both
+  run in `npm run test:full`). Remaining `npm test` wall time (~10.5–12 s) is dominated by Vitest re-importing the
+  6,739-line `GameInstance.tsx` across isolated `ui` workers, which will drop as Phases 7–8 shrink `GameInstance.tsx`.
+- **Measurements:**
+  - `src/logic/solver.ts`: **1,801 → 1,399 lines**.
+  - Ratchet: `logic/solver.ts` **1 → 0** (total outside `src/levels/`: **124 → 123**; `GameInstance.tsx` unchanged at 7).
+  - `npm run typecheck`: clean (0 errors).
+  - `npm run level-check`: **55.17 s**; zero regressions in regenerations, rejections, or invalid trades vs baseline.
+    `underground / expert` rejected improved **1 → 0**; `waterfall_cove` true step count **3 → 2** across all presets
+    (`cave_dwarf` `afterTrade` auto-defeats `hidden_cavern`). Timings ~1.7–2.1× baseline (`underwater/expert`
+    105 → 174 ms, `underground/easy` 252 → 495 ms, `normal` 840 → 1,663 ms, `hard` 630 → 1,321 ms, `expert`
+    885 → 1,890 ms, `deep_cave/expert` 150 → 350 ms).
+  - `npm test`: **40/40 files, 434/434 passed** (14.54 s under elevated load; 10.69 s prior to excluding
+    `underwater_mechanics.test.jsx`).
+  - `npm run test:full -- --maxWorkers=4`: **62/63 files, 592/593 passed** (77.16 s); the sole parallel-load timeout
+    (`tests/generator_fuzz.full.test.js:56`) passed solo (**3/3 in 14.24 s**, 15-seed invariant check **7.99 s**).
+  - `npm run test:e2e`: **PASSED** (0 errors).
+- **Next:** Phase 7 (Thin View: split `GameInstance.tsx` under 1,500 lines and remove the remaining 7 `level.id` branches).

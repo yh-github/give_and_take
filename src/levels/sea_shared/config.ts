@@ -2,6 +2,7 @@
  * What sets the three sea levels apart (`LevelRules.sea`, docs/HEADLESS_ENGINE_PLAN.md §2.4). The rules module and
  * the View read these named features instead of asking which sea level they are on.
  */
+import { UNDERWATER_FISH_ITEM_IDS } from '../../constants.ts';
 import type { SeaConfig, SeaLight } from '../../engine/types.ts';
 import { getHeldLanternfishLightCount } from '../../logic/underwater.ts';
 import type { PuzzleData } from '../../types/index.ts';
@@ -47,6 +48,7 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
     canDropItems: true,
     witchTurnsInto: 'merman',
     fishSchools: 'reef',
+    solverFishTypes: UNDERWATER_FISH_ITEM_IDS,
     goalWitchCameo: true,
     strongroom: null,
     view: {}
@@ -66,6 +68,7 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
     canDropItems: false,
     witchTurnsInto: 'human',
     fishSchools: null,
+    solverFishTypes: ['fish'],
     goalWitchCameo: false,
     strongroom: null,
     view: {
@@ -90,6 +93,7 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
     canDropItems: false,
     witchTurnsInto: 'human',
     fishSchools: 'trench',
+    solverFishTypes: ['fish', 'blowfish'],
     goalWitchCameo: false,
     strongroom: { guardianId: MAROONED_SPIRIT_ID },
     view: {
