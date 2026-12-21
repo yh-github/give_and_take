@@ -2,21 +2,103 @@ import { DEEP_CAVE_GENERATOR_VERSION, MAX_AIR } from '../constants.ts';
 import { sanitizePuzzleEntities } from './rules.ts';
 import type {
   AutoSaveStatus,
+  CampItemState,
   CreateSavePayloadInput,
+  HistoryEntryInput,
   ImportStateResult,
+  LegacySavePayload,
   LevelRegistry,
+  PathHistoryPoint,
+  SavedGameState,
+  SavedHistoryEntry,
   SavePayload,
   SaveValidationResult,
   SerializedHistoryEntry
 } from '../types/index.ts';
 
 export const AUTOSAVE_STORAGE_KEY = 'give_and_take_autosave';
-export const SAVE_STATE_VERSION = 2;
+/**
+ * 3: the engine state moved into `game` / `history` (docs/HEADLESS_ENGINE_PLAN.md Phase 2).
+ * 2: Under the Sea's air and merman rules changed (older Under the Sea saves cannot be loaded).
+ */
+export const SAVE_STATE_VERSION = 3;
+/** The oldest save version an Under the Sea game can be resumed from. */
+const UNDERWATER_MIN_SAVE_VERSION = 2;
 
+/** The engine's part of a v1/v2 save (or of one of its undo entries), which lived in flat fields. */
+interface LegacyEngineFields {
+  inventory?: string[];
+  campItems?: CampItemState[];
+  defeated?: string[];
+  unlockedZones?: number[];
+  pathHistory?: PathHistoryPoint[];
+  isTransformed?: boolean;
+  hasUnlockedMerman?: boolean;
+  hasDeepTreasure?: boolean;
+  ninjaFoundIds?: string[];
+}
+
+const ENGINE_FIELDS = ['inventory', 'campItems', 'defeated', 'unlockedZones'] as const;
+
+/**
+ * Builds the engine state of a v1/v2 save (or of one of its undo entries) from its flat fields. The hero, form
+ * and level flags are informational here: the View still owns them and re-syncs them into the engine.
+ */
+export function gameStateFromLegacyFields(fields: LegacyEngineFields, startItems: readonly string[] = []): SavedGameState {
+  const last = fields.pathHistory?.[fields.pathHistory.length - 1];
+  const levelState: Record<string, unknown> = {
+    hasUnlockedMerman: Boolean(fields.hasUnlockedMerman || fields.isTransformed),
+    hasDeepTreasure: Boolean(fields.hasDeepTreasure)
+  };
+  if (Array.isArray(fields.ninjaFoundIds)) levelState.ninjaFoundIds = [...fields.ninjaFoundIds];
+  return {
+    inventory: Array.isArray(fields.inventory) ? [...fields.inventory] : [...startItems],
+    campItems: Array.isArray(fields.campItems) ? fields.campItems.map(ci => ({ ...ci })) : [],
+    defeated: Array.isArray(fields.defeated) ? [...fields.defeated] : [],
+    unlockedZones: Array.isArray(fields.unlockedZones) ? [...fields.unlockedZones] : [1],
+    ...(last ? { hero: { x: last.x, y: last.y, zone: last.zone ?? 1, form: fields.isTransformed ? 'merman' : 'human' } } : {}),
+    levelState
+  };
+}
+
+/** An undo entry's View part: everything but the engine's fields, with `inkFogEntities` as an array. */
+function viewPartOf(entry: HistoryEntryInput | SerializedHistoryEntry): SerializedHistoryEntry {
+  const view: Record<string, unknown> = { ...entry };
+  for (const key of ENGINE_FIELDS) delete view[key];
+  const fog = entry.inkFogEntities;
+  view.inkFogEntities = Array.isArray(fog) ? [...fog] : fog instanceof Set ? Array.from(fog) : [];
+  return view as SerializedHistoryEntry;
+}
+
+/** A v1/v2 `historyStack` entry as a v3 undo entry. */
+function historyEntryFromLegacy(entry: HistoryEntryInput | SerializedHistoryEntry): SavedHistoryEntry {
+  return { game: gameStateFromLegacyFields(entry as LegacyEngineFields), view: viewPartOf(entry) };
+}
+
+/**
+ * Brings a save of any version to the current format. v1/v2 saves kept the backpack, camp items, defeated set
+ * and zones (and the same in every undo entry) as flat fields; they move into `game` and `history`.
+ * The payload is not modified; a current save is returned as is.
+ */
+export function migrateSavePayload(payload: SavePayload | LegacySavePayload): SavePayload {
+  const candidate = payload as Partial<SavePayload> & Partial<LegacySavePayload>;
+  if (candidate.game && Array.isArray(candidate.history)) return payload as SavePayload;
+  const legacy = payload as LegacySavePayload;
+  const rest: Record<string, unknown> = { ...legacy };
+  for (const key of [...ENGINE_FIELDS, 'historyStack'] as const) delete rest[key];
+  return {
+    ...(rest as Omit<SavePayload, 'game' | 'history'>),
+    game: gameStateFromLegacyFields(legacy, legacy.puzzle?.startItems ?? []),
+    history: (Array.isArray(legacy.historyStack) ? legacy.historyStack : []).map(historyEntryFromLegacy)
+  };
+}
+
+/** A loaded (already validated) save in the current format, with its puzzle entities sanitized. */
 function sanitizeLoadedSaveState(
-  state: SavePayload,
+  loaded: SavePayload | LegacySavePayload,
   levelDictionary: LevelRegistry | null = null
 ): SavePayload {
+  const state = migrateSavePayload(loaded);
   if (state.puzzle && Array.isArray(state.puzzle.puzzleEntities)) {
     const levelItems = levelDictionary?.[state.levelId]?.items || [];
     state.puzzle.puzzleEntities = sanitizePuzzleEntities(state.puzzle.puzzleEntities, levelItems);
@@ -38,6 +120,8 @@ export function createSavePayload({
   settings = null,
   generatorVersion = null,
   compact = false,
+  game,
+  history,
   inventory = [],
   unlockedZones = [1],
   defeated = [],
@@ -68,16 +152,22 @@ export function createSavePayload({
   campaignNodeId = null,
   campaignDifficulty = null
 }: CreateSavePayloadInput): SavePayload {
-  const sanitizedHistoryStack: SerializedHistoryEntry[] = (historyStack || [])
+  const savedGame: SavedGameState =
+    game ??
+    gameStateFromLegacyFields({
+      inventory: Array.isArray(inventory) ? inventory : [],
+      campItems: Array.isArray(campItems) ? campItems : [],
+      defeated: Array.isArray(defeated) ? defeated : [],
+      unlockedZones: Array.isArray(unlockedZones) ? unlockedZones : [1],
+      pathHistory,
+      isTransformed,
+      hasUnlockedMerman,
+      hasDeepTreasure,
+      ninjaFoundIds
+    });
+  const savedHistory: SavedHistoryEntry[] = (history ?? (historyStack || []).map(historyEntryFromLegacy))
     .slice(-30)
-    .map(entry => ({
-      ...entry,
-      inkFogEntities: Array.isArray(entry.inkFogEntities)
-        ? entry.inkFogEntities
-        : entry.inkFogEntities instanceof Set
-          ? Array.from(entry.inkFogEntities)
-          : []
-    }));
+    .map(entry => ({ game: entry.game, view: viewPartOf(entry.view) }));
 
   const sanitizedInkFog = Array.isArray(inkFogEntities)
     ? inkFogEntities
@@ -120,12 +210,9 @@ export function createSavePayload({
           ...(puzzle.safeBoatItems ? { safeBoatItems: puzzle.safeBoatItems } : {})
         }
       : null,
-    inventory: Array.isArray(inventory) ? [...inventory] : [],
-    unlockedZones: Array.isArray(unlockedZones) ? [...unlockedZones] : [1],
-    defeated: Array.isArray(defeated) ? [...defeated] : [],
+    game: savedGame,
+    history: savedHistory,
     pathHistory: Array.isArray(pathHistory) ? [...pathHistory] : [],
-    historyStack: sanitizedHistoryStack,
-    campItems: Array.isArray(campItems) ? [...campItems] : [],
     buriedEntities: Array.isArray(buriedEntities) ? [...buriedEntities] : [],
     litBraziers: Array.isArray(litBraziers) ? [...litBraziers] : [],
     ...(Array.isArray(ninjaFoundIds) && ninjaFoundIds.length > 0 ? { ninjaFoundIds: [...ninjaFoundIds] } : {}),
@@ -173,7 +260,7 @@ export function validateSaveState(
     return { valid: false, error: `Unknown realm: ${candidate.levelId}` };
   }
 
-  if (candidate.levelId === 'underwater' && (candidate.version ?? 1) < SAVE_STATE_VERSION) {
+  if (candidate.levelId === 'underwater' && (candidate.version ?? 1) < UNDERWATER_MIN_SAVE_VERSION) {
     return {
       valid: false,
       versionMismatch: true,
@@ -211,7 +298,9 @@ export function validateSaveState(
     }
   }
 
-  if (!Array.isArray(candidate.inventory)) {
+  // v3+ keeps the backpack in `game`; v1/v2 kept it at the top level (migrated on load).
+  const inventory = candidate.game && typeof candidate.game === 'object' ? candidate.game.inventory : candidate.inventory;
+  if (!Array.isArray(inventory)) {
     return { valid: false, error: 'Inventory data is not an array.' };
   }
 

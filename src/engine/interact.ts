@@ -3,9 +3,9 @@
  * free pickups, crates, multi-phase and segmented rocks, inspection). Built on `src/logic/rules.ts`.
  *
  * Level-specific behaviour comes from the level's `LevelRules` hooks; this file has no level ids.
- * Not modelled yet (later phases): air (Phase 4), the camp chest (Phase 2), geometric reachability and
- * light (Phase 3), time-based catchability (Phases 4–5). Movement is instant: the hero is placed at the
- * approach point and `HeroMoved` tells the View where to walk.
+ * Not modelled yet (later phases): air (Phase 4), geometric reachability and light (Phase 3), time-based
+ * catchability (Phases 4–5). Movement is instant: the hero is placed at the approach point (or the View's
+ * `arrivalPos`) and `HeroMoved` tells the View where to walk.
  */
 import { UNDERWATER_INSPECT_MOVES_HERO } from '../constants.ts';
 import {
@@ -18,8 +18,9 @@ import {
   isSegmentedRockPassable,
   pickDefaultRockSegmentIndex
 } from '../logic/rules.ts';
+import { computeFloorDropPositions } from '../logic/floorDrops.ts';
 import { getUnderwaterInspectRadius, isDivingLevel } from '../logic/underwater.ts';
-import type { LevelDefinition, PuzzleEntity } from '../types/index.ts';
+import type { CampItemState, LevelDefinition, PuzzleEntity } from '../types/index.ts';
 import { copyState, declareVictory, nextUid, rejectWith, withZone } from './results.ts';
 import type {
   EngineEvent,
@@ -110,17 +111,36 @@ function defeat(ctx: InteractContext, token: string, final: boolean): void {
   ctx.events.push({ type: 'EntityDefeated', entityId: ctx.entity.id, token, final });
 }
 
-function grantOrDrop(ctx: InteractContext, item: string, count: number, canDrop: boolean): void {
+/** Drops `count` × `item` on the floor around the hero, nudged toward `toward` (the loot's source). */
+export function dropOnFloor(
+  state: GameState,
+  level: LevelDefinition,
+  rules: LevelRules,
+  item: string,
+  count: number,
+  toward?: { x: number; y: number }
+): { at: HeroPos; items: CampItemState[] } {
+  const at: HeroPos = { x: state.hero.x, y: state.hero.y, zone: state.hero.zone };
+  const items = computeFloorDropPositions({
+    count,
+    anchor: at,
+    toward,
+    existing: state.campItems,
+    isotropic: Boolean(level.mechanics.useIsotropicCoords),
+    corridor: rules.floorDropCorridor ?? null
+  }).map(pos => ({ uid: nextUid(state), id: item, x: pos.x, y: pos.y, zone: pos.zone }));
+  state.campItems.push(...items);
+  return { at, items };
+}
+
+function grantOrDrop(ctx: InteractContext, item: string, count: number, canDrop: boolean, toward: { x: number; y: number }): void {
   const { state, entity, events } = ctx;
   if (canFitInInventory(state.inventory, [], item, undefined, count).fits) {
     for (let i = 0; i < count; i++) state.inventory.push(item);
     events.push({ type: 'ItemsGranted', entityId: entity.id, item, count });
   } else if (canDrop) {
-    const at: HeroPos = { x: state.hero.x, y: state.hero.y, zone: state.hero.zone };
-    for (let i = 0; i < count; i++) {
-      state.campItems.push({ uid: nextUid(state), id: item, x: at.x, y: at.y, zone: at.zone });
-    }
-    events.push({ type: 'ItemsDropped', entityId: entity.id, item, count, at });
+    const { at, items } = dropOnFloor(state, ctx.level, ctx.rules, item, count, toward);
+    events.push({ type: 'ItemsDropped', entityId: entity.id, item, count, at, items });
   }
 }
 
@@ -187,9 +207,16 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   }
 
   // ── The hero walks to the entity. ──
+  // `to` is where the hero heads; `arrivalPos` (when the View has computed the walk) is where it stops.
   const approach = rules.approachPoint?.(state, entity) ?? { x: entityX, y: entityY };
-  s.hero = { ...s.hero, x: approach.x, y: approach.y, zone: entity.zone };
+  const arrival = action.arrivalPos ?? { x: approach.x, y: approach.y, zone: entity.zone };
+  s.hero = { ...s.hero, x: arrival.x, y: arrival.y, zone: arrival.zone };
   events.push({ type: 'HeroMoved', to: { x: approach.x, y: approach.y, zone: entity.zone }, entityId: entity.id });
+  // Loot that does not fit lands between the hero and where it came from.
+  const lootSource = {
+    x: entity.roamClass && !entity.roamClass.includes('elevator') ? 50 : entityX,
+    y: entityY
+  };
 
   const isChasm = Boolean(entity.isGatekeeper && entity.gateType === 'chasm');
   const isGuardian = Boolean(entity.isGatekeeper && entity.gateType === 'guardian');
@@ -240,7 +267,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
           if (treasures.every(t => s.defeated.includes(t.id))) win(ctx);
         }
       }
-      grantOrDrop(ctx, entity.reward, rewardCount, isSearchableContainer);
+      grantOrDrop(ctx, entity.reward, rewardCount, isSearchableContainer, lootSource);
       return accepted();
     }
     if (isSearchableContainer) {
@@ -284,7 +311,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
       defeat(ctx, entity.id, true);
       unlockZonesFor(ctx);
     }
-    if (hit.reward) grantOrDrop(ctx, hit.reward, 1, true);
+    if (hit.reward) grantOrDrop(ctx, hit.reward, 1, true, lootSource);
     return accepted();
   }
 
@@ -299,7 +326,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
     unlockZonesFor(ctx);
   }
   if (entity.reward) {
-    grantOrDrop(ctx, entity.reward, Math.max(1, Number(entity.rewardCount) || 1), isRock);
+    grantOrDrop(ctx, entity.reward, Math.max(1, Number(entity.rewardCount) || 1), isRock, lootSource);
   }
   rules.afterTrade?.(ctx);
   const defaultWin = !isVerticalPickaxeLevel(level) && entity.id === puzzle.goalEntityId;

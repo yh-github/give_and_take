@@ -62,11 +62,11 @@ describe('Frozen fixture solutions replay to victory (legacy driver)', () => {
 });
 
 /**
- * Fixtures whose solutions use only engine actions (Phase 1: interact + river fish). Under the Sea needs
- * school fish and boats (Phase 4) and Ninja Garden needs ninja catching and the Moon Gate (Phase 5).
- * Ship Wreck replays without air (the engine does not charge air until Phase 4).
+ * Fixtures whose solutions use only engine actions. Phase 1: interact + river fish; Phase 2 added the sea
+ * fish catch and boats (Under the Sea) and ninja catching and the Moon Gate sockets (Ninja Garden).
+ * The sea levels replay without air (the engine does not charge air until Phase 4).
  */
-const ENGINE_REPLAYED_FIXTURES = ['home_village', 'underground', 'deep_cave', 'shipwreck'];
+const ENGINE_REPLAYED_FIXTURES = ['home_village', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden'];
 
 describe('Frozen fixture solutions replay to victory (engine driver)', () => {
   it('replays every fixture whose solution uses engine actions only', () => {
@@ -80,9 +80,11 @@ describe('Frozen fixture solutions replay to victory (engine driver)', () => {
   for (const levelId of ENGINE_REPLAYED_FIXTURES) {
     it(`${levelId}: wins, and undoing every step returns exactly to the start`, () => {
       const steps = solutionToSteps(levelId, loadFrozenPuzzle(levelId));
+      // Moon Gate rotations are not undo steps.
+      const undoable = steps.length - steps.filter(s => s.type === 'rotatePortalStone').length;
       const fixture = { level: levelId, puzzle: 'frozen' };
       const won = runScenario(
-        { name: `engine replay ${levelId}`, fixture, actions: steps, expect: { status: 'won', historyDepth: steps.length } },
+        { name: `engine replay ${levelId}`, fixture, actions: steps, expect: { status: 'won', historyDepth: undoable } },
         engineDriver
       );
       expect(won.failures).toEqual([]);
@@ -92,13 +94,15 @@ describe('Frozen fixture solutions replay to victory (engine driver)', () => {
         {
           name: `engine replay+undo ${levelId}`,
           fixture,
-          actions: [...steps, ...steps.map(() => ({ type: 'undo' }))],
+          actions: [...steps, ...Array.from({ length: undoable }, () => ({ type: 'undo' }))],
           expect: { historyDepth: 0, status: 'playing' }
         },
         engineDriver
       );
       expect(undone.failures).toEqual([]);
-      expect(JSON.stringify(undone.final)).toBe(JSON.stringify(start));
+      const { portalPlaced: _p, ...finalRest } = undone.final;
+      const { portalPlaced: _q, ...startRest } = start;
+      expect(JSON.stringify(finalRest)).toBe(JSON.stringify(startRest));
     });
 
     it(`${levelId}: the engine and the legacy driver agree after every step`, () => {

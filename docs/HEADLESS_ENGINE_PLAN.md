@@ -4,8 +4,8 @@
 > (Model) that the UI (View) only renders and animates. One rule implementation then serves the game,
 > the solver, the generators, the Level Checker and the tests.
 >
-> **Status**: Phase 0 (safety net) and Phase 1 (engine core, generic trades routed through `step`) done;
-> Phase 2 next.
+> **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`) and Phase 2
+> (camp chest, undo and save/load on `GameState`) done; Phase 3 next.
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -178,6 +178,28 @@ legalActions(state): Action[];              // for solver, fuzzers, hint system,
 - **Save/Load** = serialize `GameState` (+ version/migration). `SavePayload` becomes a thin wrapper.
 - **Replays** = `seed + settings + Action[]`, enough to reproduce any bug report exactly.
 
+**As built in Phase 2:**
+- Core actions `goToCamp{openChest?, offer?}` (walk back; stash the offered item in the chest, or leave it next to
+  the camp, placed by the state's RNG, when the level has no chest), `chestStore` / `chestTake{itemId, all?}`
+  (only at camp), `pickUpItem{uid}` (walk to an item lying in the world and take it) and `dropItem{itemId}` (a
+  level rule, `LevelRules.dropItemAt`; Under the Sea only). Refusals: `inventory_full`, `not_at_camp`,
+  `chest_disabled`, `chest_empty`, `not_in_inventory`. Level actions added: `collectRapidsItems` (Waterfall),
+  `outOfAirDrop` / `boatTrade` (sea), `catchNinja` / `placePortalStone` / `removePortalStone` /
+  `rotatePortalStone` (Ninja Garden; the Moon Gate sockets live in `levelState.portalPlaced/portalOrientations`).
+- `interact` also takes `arrivalPos?`: where the View's walk actually ends. Loot that does not fit is placed
+  around it (`src/logic/floorDrops.ts`, cave corridor clamping via `LevelRules.floorDropCorridor`).
+- Every item the engine creates gets a uid `engine_N` from `uidCounter` (no `Date.now()`/`Math.random()`;
+  `storeItemInCampChest` takes a uid source).
+- `src/engine/undo.ts`: `UndoEntry<Extra> { state, extra }` + `pushUndo` / `popUndo`. `extra` is the View's own
+  snapshot (path, air, exploration, ninja hiding spots…) until later phases move those into `GameState`.
+- `src/engine/save.ts`: `serializeGameState` / `restoreGameState` (no puzzle in the saved part; `uidCounter` is
+  bumped past any `engine_N` already in the world). **Save format v3**: `SavePayload.game` (the engine state) and
+  `SavePayload.history` (`{ game, view }` per undo step, last 30) replace the flat `inventory`, `campItems`,
+  `defeated`, `unlockedZones` and `historyStack`. `migrateSavePayload` (`src/logic/saveState.ts`) turns v1/v2
+  files into v3 on load (old uids are kept as they are); Under the Sea still accepts v2+.
+- **View bridge** (`useGameEngine`, §2.2): the engine state is the source of truth for the backpack, camp chest
+  and world items, defeated set, zones and the undo stack. `GameInstance` has no setters for them.
+
 ### 2.2 Events, not setters
 The engine returns facts; the View decides how they look:
 
@@ -194,6 +216,21 @@ module-specific facts (`dolphinRide`, `deepTreasureFound`, `portalInspected`). R
 An `EventPlayer` in the View maps events to existing animations (`flyingItem`, `breakingRockIds`, cinematics…).
 Input is locked while events play, which replaces today's guards (`isAnimatingLoot`, `isDemonstrating`,
 `isCutsceneActive`… in the first line of `handleInteract`).
+
+As built in Phase 2: new events `ItemsReleased{item, count, items}` (backpack → chest/world), `ItemsCollected{item,
+count, uids}` (chest/world → backpack), `DefeatsRevoked{entityId, tokens}` (a Moon Gate stone taken out), and
+`ItemsDropped` now carries the created `items`. `applyEngineEvent(state, event)` folds one item/progress event onto
+a state; `changesItemsOrProgress(event)` says which events it covers. `useGameEngine` keeps two states:
+- the **engine state** (latest committed; rules, saves and undo use it), and
+- the **shown state** (what is rendered). `commit(result, action, player, { undo?, view? })` pushes the undo entry
+  (when `undoable`, or as told) and sets the engine state; the player calls `present(filter)` at the moment an
+  animation shows a fact (the reward lands when the flying item arrives), which folds those events onto the shown
+  state. Once every such event is shown, the shown state is the engine state again; without a player (or with
+  no such events) it is at once. Unchanged arrays keep their identity, so View memos/effects do not re-run.
+- `sync` copies the fields the View still owns (hero position from `pathHistory`, form, sea and Ninja Garden
+  flags, Moon Gate sockets) into the engine state before every step; `checkpoint(view)` pushes an undo entry for
+  an action the View settles later (it was clicked now, the engine step is dispatched on arrival with
+  `{ undo: false }`); `replace(state)` exists only for the scripted solution demo (until Phase 6).
 
 ### 2.3 Movement and time
 - **Movement** stays geometric but pure: the engine validates reachability with `pathfinding.ts` and
@@ -272,9 +309,14 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   **Met** (what stays in the View until later phases is listed in the Progress log).
 
 ### Phase 2: Inventory, camp chest, undo, save
-- [ ] Camp chest store/take/drop, inventory-full rejection, `goToCamp` as engine actions.
-- [ ] Undo as a `GameState` stack; save/load via `GameState` (with a migration from today's `SavePayload`).
+- [x] Camp chest store/take/drop, inventory-full rejection, `goToCamp` as engine actions.
+      → `src/engine/camp.ts` (`goToCamp`, `chestStore`, `chestTake`, `pickUpItem`, `dropItem`) + level actions
+      (rapids overflow, out-of-air drop, boat trade, ninja catch, Moon Gate sockets); see §2.1.
+- [x] Undo as a `GameState` stack; save/load via `GameState` (with a migration from today's `SavePayload`).
+      → `src/engine/undo.ts`, `src/engine/save.ts`, save format v3 + `migrateSavePayload`; `useGameEngine`
+      owns the stack and the shown/engine states (§2.2).
 - Exit: `historyStack`, `campItems`, `inventory`, `defeated`, `unlockedZones` setters gone from `GameInstance`.
+  **Met** (0 occurrences of the five setters in `src/`).
 
 ### Phase 3: Caves (underground, deep_cave)
 - [ ] `cave_shared` rules module: rocks, rock segments, pickaxes, crates, braziers, chasms, peeking.
@@ -531,3 +573,51 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   positions, Phase 3), ninja catching / Moon Gate sockets and the demo's portal sections (Phase 5), the demo's
   chest planning (`canFitInInventory`, Phase 2). The engine's state is committed but not yet the source of truth.
 - **Next:** Phase 2 (camp chest, inventory-full, `goToCamp`, undo stack and save/load on `GameState`).
+
+### 2026-12-21: Phase 2 (Inventory, camp chest, undo, save) done
+- **Engine:** `src/engine/camp.ts` (`goToCamp`, `chestStore`, `chestTake`, `pickUpItem`, `dropItem`),
+  `undo.ts` (`UndoEntry`, `pushUndo`/`popUndo`), `save.ts` (`serializeGameState`/`restoreGameState`),
+  `applyEngineEvent`/`changesItemsOrProgress` in `events.ts`, `interact.arrivalPos` with floor drops placed by the
+  new pure `src/logic/floorDrops.ts` (ported from `GameInstance.spawnAutoDroppedItems`; underground's corridor via
+  the new `src/levels/underground/rules.ts`). Level actions: `collectRapidsItems` (Waterfall overflow by the
+  camp), `outOfAirDrop` and `boatTrade` (sea), `catchNinja`, `placePortalStone`/`removePortalStone`/
+  `rotatePortalStone` (Ninja Garden; the gate's `#sec` tokens are re-derived by the module, `DefeatsRevoked`
+  reports withdrawn ones), `dropItemAt` (Under the Sea). §2.1/§2.2 updated with the as-built design.
+- **View:** `useGameEngine` owns the engine state, the shown state and the undo stack (§2.2). `GameInstance`
+  reads `inventory`/`campItems`/`defeated`/`unlockedZones`/`historyStack` from it; every chest, camp, world-item,
+  fish, boat, out-of-air, rapids, ninja and Moon Gate handler dispatches an engine action; the interaction
+  player `present`s consumption, defeats, zones, rewards and floor drops at the same animation moments as before.
+  `saveHistory` is now `gameEngine.checkpoint(captureViewSnapshot())`; undo pops the engine stack and restores the
+  View's part from `entry.extra`. The solution demo shows its scripted frames with `replace` (Phase 6 replays it
+  through `step`).
+- **Save format v3** (`SAVE_STATE_VERSION = 3`): `game` + `history[{ game, view }]` replace the flat engine
+  fields and `historyStack`; `migrateSavePayload` converts v1/v2 on every load path (autosave, import, resume,
+  `GameInstance`). Tested: unit migration (`tests/engine_camp_save.test.js`) and a v2 save with a `historyStack`
+  resumed in `GameInstance`, re-saved as v3 and undone into its saved history (`tests/save_and_autosave.test.jsx`).
+- **Measurements:**
+  - Exit criterion: **0** occurrences of `setInventory`/`setCampItems`/`setDefeated`/`setUnlockedZones`/
+    `setHistoryStack` in `src/`.
+  - Ratchet: `GameInstance.tsx` **153 → 150** occurrences; headline `level.id ===` **120 → 117**; **270 → 267**
+    outside `src/levels/`. `GameInstance.tsx` 7,200 → 7,001 lines.
+  - Scenarios: **38/50 on the engine** (was 24), **12 legacy-only**, all air (Phase 4);
+    `ENGINE_LEGACY_ONLY_MAX` 26 → 12. Fixture replays on the engine: **6/6** (underwater and ninja_garden added),
+    each wins, undoes back to the start and agrees with the legacy driver after every step.
+  - `tests/engine_differential.test.js` now also fires random `goToCamp`/`chestStore`/`chestTake`/`dropItem`/
+    `catchNinja` actions, and checks that folding each step's events with `applyEngineEvent` rebuilds its
+    inventory, camp items, defeated set and zones: all agree.
+  - `npm test` 7.4 s (vitest) / 8.1 s wall on an idle machine (35 files, 387 passed, 12 skipped).
+    `npm run test:full` 45–49 s (55 files, 515 passed, 12 skipped). `npm run test:e2e` passes (18 s).
+    `npm run typecheck` clean. `npm run level-check` (src/logic touched): every count identical to the report at
+    the previous commit (only the timing column differs).
+- **Behaviour notes (kept identical unless listed):** undo steps are taken at the same moments (at the click for
+  actions that settle on arrival, at commit for trades/chest/river fish). Item uids are `engine_N` instead of
+  `Date.now() + Math.random()` / `drop_<ts>_…` (old saves keep theirs). Without a chest, the item left at camp is
+  offset by the state's RNG instead of `Math.random()` (same range). Unchanged arrays keep their identity, so an
+  undo that does not change `defeated` no longer reschedules the Ninja Garden storm timer (cosmetic timing).
+- **Found and fixed:** `tests/ninja_garden_fixes.full.test.jsx` ("adapts to the dark again after a walk…") was
+  flaky before this phase too (2/10 seeds failed at the previous commit): a random storm flash knocks the eye
+  adaptation down. Lightning is now mocked off in that file.
+- **Stays in the View for later phases:** hero path and position (synced into the engine before each step), air
+  and drowning (Phase 4), cave exploration/segment centres/breach (Phase 3), ninja hiding spots, adaptation and
+  catching timing (Phase 5), the demo's scripted frames (Phase 6).
+- **Next:** Phase 3 (caves).

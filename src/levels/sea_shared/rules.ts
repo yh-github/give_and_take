@@ -5,9 +5,18 @@
  * Phase 1 covers what the generic trade flow needs. Air, fishing, boats, kelp, sand mounds and the
  * dolphin ride itself are still played by the View and move here in Phase 4.
  */
-import type { GameState, InteractContext, LevelRules, Rejection } from '../../engine/types.ts';
-import { isShipwreckAirPocketPos } from '../../logic/underwater.ts';
-import type { LevelDefinition, PuzzleEntity } from '../../types/index.ts';
+import { copyState, nextUid, rejectWith, unchanged } from '../../engine/results.ts';
+import type { ActionHandler, EngineEvent, GameState, InteractContext, LevelRules, Rejection } from '../../engine/types.ts';
+import { canFitInInventory } from '../../logic/rules.ts';
+import {
+  computeSeabedSinkPos,
+  getOutOfAirDropBounds,
+  isFishItem,
+  isFloatingUnderwaterItem,
+  isShipwreckAirPocketPos,
+  resolveOutOfAirDrop
+} from '../../logic/underwater.ts';
+import type { CampItemState, LevelDefinition, PuzzleEntity } from '../../types/index.ts';
 
 export const SEA_WITCH_ID = 'sea_witch';
 export const DOLPHIN_ID = 'dolphin_1';
@@ -20,11 +29,105 @@ type SeaVariant = 'underwater' | 'shipwreck' | 'shipwreck_v2';
 const isMerman = (state: GameState) => state.hero.form === 'merman';
 const flag = (state: GameState, key: string) => Boolean(state.levelState[key]);
 
+/** Entity ids used in events for things that are not puzzle entities. */
+export const SCHOOL_FISH_ID = 'school_fish';
+export const BOAT_ID = 'boat';
+
+/**
+ * `{ type: 'catchFish', fishType }`: a fish from a school, a kelp bed or the fishing mini-game lands in the
+ * backpack. Whether the hero reaches it in time is still decided by the View (Phase 4).
+ */
+const catchSeaFish: ActionHandler = (state, action) => {
+  const fishType = typeof action.fishType === 'string' ? action.fishType : 'fish';
+  if (!canFitInInventory(state.inventory, [], fishType).fits) return rejectWith(state, 'inventory_full', SCHOOL_FISH_ID);
+  const s = copyState(state);
+  s.inventory.push(fishType);
+  return { state: s, events: [{ type: 'ItemsGranted', entityId: SCHOOL_FISH_ID, item: fishType, count: 1 }], undoable: true };
+};
+
+/**
+ * `{ type: 'boatTrade', itemId, reqItem?, x? }`: a passing boat takes `reqItem` (a fish by default) for
+ * `itemId`. The boats' timing and position are still the View's (Phase 4); `x` is where the hero meets it.
+ */
+const boatTrade: ActionHandler = (state, action) => {
+  const offered = String(action.itemId ?? '');
+  const req = typeof action.reqItem === 'string' && action.reqItem ? action.reqItem : 'fish';
+  if (!offered) return rejectWith(state, 'unknown_entity');
+  if (!state.inventory.includes(req)) return rejectWith(state, 'requirements_unmet', BOAT_ID);
+  if (!canFitInInventory(state.inventory, [req], offered).fits) return rejectWith(state, 'inventory_full', BOAT_ID);
+  const s = copyState(state);
+  const x = typeof action.x === 'number' ? action.x : state.hero.x;
+  s.hero = { ...s.hero, x: Math.max(10, Math.min(90, x)), y: 19, zone: 1 };
+  s.inventory.splice(s.inventory.indexOf(req), 1);
+  s.inventory.push(offered);
+  return {
+    state: s,
+    events: [
+      { type: 'HeroMoved', to: { x: s.hero.x, y: s.hero.y, zone: 1 } },
+      { type: 'ItemsConsumed', entityId: BOAT_ID, items: [req] },
+      { type: 'ItemsGranted', entityId: BOAT_ID, item: offered, count: 1 }
+    ],
+    undoable: true
+  };
+};
+
+/**
+ * `{ type: 'outOfAirDrop', keep, dropPos }`: the hero ran out of air and keeps one item (`keep`, else the
+ * first); the rest float or sink around `dropPos` and fish swim away. Air itself is still the View's (Phase 4),
+ * so it asks for this once the player has chosen. Not an undo step.
+ */
+function createOutOfAirDrop(variant: SeaVariant): ActionHandler {
+  return (state, action, ctx) => {
+    const keep = typeof action.keep === 'string' ? action.keep : null;
+    const dropPos = (action.dropPos as { x: number; y: number } | undefined) ?? { x: state.hero.x, y: state.hero.y };
+    const drop = resolveOutOfAirDrop(state.inventory, keep, dropPos, 0, getOutOfAirDropBounds(ctx.level), {
+      sinkToSeabed: variant === 'underwater'
+    });
+    if (drop.nextInventory.length === state.inventory.length) return unchanged(state);
+    const s = copyState(state);
+    const landed = drop.droppedFloatingItems.map(ci => ({ ...ci, uid: nextUid(s) }));
+    const keptIndex = state.inventory.indexOf(drop.nextInventory[0]);
+    const events: EngineEvent[] = [];
+    let next = 0;
+    state.inventory.forEach((item, idx) => {
+      if (idx === keptIndex) return;
+      const items = isFishItem(item) ? [] : [landed[next++]];
+      events.push({ type: 'ItemsReleased', item, count: 1, items });
+    });
+    s.inventory = [...drop.nextInventory];
+    s.campItems.push(...landed);
+    return { state: s, events, undoable: false };
+  };
+}
+
+/** Under the Sea: where an item let go of lands (the raft chest at the surface, else float or sink). */
+function underwaterDropAt(state: GameState, itemId: string, level: LevelDefinition): Omit<CampItemState, 'uid'> | null {
+  const cur = state.hero;
+  if (cur.y <= 20) {
+    const camp = state.puzzle.geometry?.campPos || level.campPos;
+    return { id: itemId, x: camp.x, y: camp.y, isFloating: false, isSunken: false, inChest: true };
+  }
+  if (isFishItem(itemId)) return null;
+  if (isFloatingUnderwaterItem(itemId)) {
+    const x = Number(Math.max(14, Math.min(86, cur.x)).toFixed(2));
+    const y = Number(Math.max(24, Math.min(88, cur.y)).toFixed(2));
+    return { id: itemId, x, y, isFloating: true, isSunken: false };
+  }
+  const sink = computeSeabedSinkPos(cur.x, 0);
+  return { id: itemId, x: sink.x, y: sink.y, isFloating: false, isSunken: true };
+}
+
 function createSeaRules(variant: SeaVariant): LevelRules {
   const isWreck = variant === 'shipwreck' || variant === 'shipwreck_v2';
   return {
     id: variant,
     ignoresZones: true,
+    actions: {
+      catchFish: catchSeaFish,
+      outOfAirDrop: createOutOfAirDrop(variant),
+      ...(variant === 'underwater' ? { boatTrade } : {})
+    },
+    ...(variant === 'underwater' ? { dropItemAt: underwaterDropAt } : {}),
 
     initLevelState: (_puzzle, _level, init) => ({
       hasUnlockedMerman: Boolean(init.hasUnlockedMerman),

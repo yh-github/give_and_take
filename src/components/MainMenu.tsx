@@ -173,9 +173,9 @@ export function MainMenu({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-stone-400 font-bold">{dict.inventoryLabel}</span>
                 <span className="flex items-center gap-1.5 flex-wrap text-base">
-                  {pendingResumeState.inventory.length === 0
+                  {pendingResumeState.game.inventory.length === 0
                     ? '—'
-                    : pendingResumeState.inventory.map((itemId, idx) => {
+                    : pendingResumeState.game.inventory.map((itemId, idx) => {
                         const itemObj = levelDictionary[pendingResumeState.levelId]?.items.find(
                           (i) => i.id === itemId
                         );

@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import App from '../index.jsx';
+import GameInstance from '../src/components/GameInstance.tsx';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import STRINGS from '../src/strings.js';
 import { loadFrozenPuzzle, makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
@@ -46,10 +47,12 @@ describe('Save & Auto-Save System', () => {
         pathHistory: [{ x: 50, y: 14, zone: 1 }]
       });
 
-      expect(payload.version).toBe(2);
+      expect(payload.version).toBe(3);
       expect(payload.levelId).toBe('underground');
-      expect(payload.inventory).toEqual(['pickaxe', 'mushroom']);
-      expect(payload.unlockedZones).toEqual([1, 2]);
+      expect(payload.game.inventory).toEqual(['pickaxe', 'mushroom']);
+      expect(payload.game.unlockedZones).toEqual([1, 2]);
+      expect(payload.game.defeated).toEqual(['preset_pick_42_16']);
+      expect(payload.inventory).toBeUndefined();
 
       const validation = validateSaveState(payload, LEVEL_REGISTRY);
       expect(validation.valid).toBe(true);
@@ -57,7 +60,7 @@ describe('Save & Auto-Save System', () => {
 
     it('preserves hasUnlockedMerman on underwater saves and rejects legacy v1 underwater saves as incompatible', () => {
       const puzzle = loadFrozenPuzzle('underwater');
-      const v2Payload = createSavePayload({
+      const v3Payload = createSavePayload({
         levelId: 'underwater',
         targetSteps: 4,
         numDiggers: 0,
@@ -67,11 +70,13 @@ describe('Save & Auto-Save System', () => {
         hasUnlockedMerman: true,
         isTransformed: false
       });
-      expect(v2Payload.version).toBe(2);
-      expect(v2Payload.hasUnlockedMerman).toBe(true);
-      expect(validateSaveState(v2Payload, LEVEL_REGISTRY).valid).toBe(true);
+      expect(v3Payload.version).toBe(3);
+      expect(v3Payload.hasUnlockedMerman).toBe(true);
+      expect(validateSaveState(v3Payload, LEVEL_REGISTRY).valid).toBe(true);
+      // A v2 Under the Sea save (same air and merman rules) still loads.
+      expect(validateSaveState({ ...v3Payload, version: 2 }, LEVEL_REGISTRY).valid).toBe(true);
 
-      const legacyV1Underwater = { ...v2Payload, version: 1 };
+      const legacyV1Underwater = { ...v3Payload, version: 1 };
       const legacyCheck = validateSaveState(legacyV1Underwater, LEVEL_REGISTRY);
       expect(legacyCheck.valid).toBe(false);
       expect(legacyCheck.versionMismatch).toBe(true);
@@ -100,7 +105,7 @@ describe('Save & Auto-Save System', () => {
 
       const loaded = getAutoSave(LEVEL_REGISTRY);
       expect(loaded).toBeDefined();
-      expect(loaded.inventory).toEqual(['gem']);
+      expect(loaded.game.inventory).toEqual(['gem']);
 
       clearAutoSave();
       expect(getAutoSave(LEVEL_REGISTRY)).toBeNull();
@@ -123,7 +128,7 @@ describe('Save & Auto-Save System', () => {
 
       const importRes = importStateFromString(exportedStr, LEVEL_REGISTRY);
       expect(importRes.success).toBe(true);
-      expect(importRes.state.inventory).toEqual(['rope', 'relic']);
+      expect(importRes.state.game.inventory).toEqual(['rope', 'relic']);
 
       const badImport = importStateFromString('invalid json {{{', LEVEL_REGISTRY);
       expect(badImport.success).toBe(false);
@@ -268,6 +273,75 @@ describe('Save & Auto-Save System', () => {
 
       // Menu closes upon successful file upload and import
       expect(screen.queryByText(STRINGS.he.importTitle)).toBeNull();
+    });
+  });
+
+  describe('Saves from before the engine state (v2: flat fields + historyStack)', () => {
+    it('resumes a v2 save, re-saves it as v3, and undoes into its saved history', async () => {
+      const river = LEVEL_REGISTRY.home_village;
+      const puzzle = loadFrozenPuzzle('home_village');
+      const camp = { ...river.campPos, zone: 1 };
+      const { game: _game, history: _history, ...common } = createSavePayload({
+        levelId: 'home_village',
+        targetSteps: 4,
+        numDiggers: 0,
+        puzzle,
+        pathHistory: [camp]
+      });
+      // As the game wrote it before Phase 2: the backpack, chest and progress (and the same in every undo
+      // entry) as flat fields, with `Date.now() + Math.random()` uids.
+      const v2Save = {
+        ...common,
+        version: 2,
+        inventory: ['apple', 'apple', 'bread'],
+        campItems: [{ uid: 1765000000000.25, id: 'gold', x: camp.x, y: camp.y, inChest: true }],
+        defeated: [],
+        unlockedZones: [1],
+        historyStack: [{
+          inventory: ['apple', 'apple', 'bread', 'gold'],
+          defeated: [],
+          unlockedZones: [1],
+          campItems: [],
+          pathHistory: [camp],
+          envItemState: 'active',
+          inkFogEntities: []
+        }]
+      };
+      expect(validateSaveState(v2Save, LEVEL_REGISTRY).valid).toBe(true);
+
+      render(
+        <GameInstance
+          level={river}
+          targetSteps={4}
+          numDiggers={0}
+          onGenerateNew={() => {}}
+          onLoadState={() => {}}
+          savedState={v2Save}
+          lang="en"
+          setLang={() => {}}
+        />
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('camp-chest-btn'));
+      });
+      expect(screen.getByTestId('camp-chest-count').textContent).toBe('1');
+      expect(screen.getByTestId('backpack-move-all-apple')).toBeDefined();
+
+      const resaved = getAutoSave(LEVEL_REGISTRY);
+      expect(resaved.version).toBe(3);
+      expect(resaved.inventory).toBeUndefined();
+      expect(resaved.game.inventory).toEqual(['apple', 'apple', 'bread']);
+      expect(resaved.game.campItems.map(ci => ci.id)).toEqual(['gold']);
+      expect(resaved.history).toHaveLength(1);
+      expect(resaved.history[0].game.inventory).toEqual(['apple', 'apple', 'bread', 'gold']);
+
+      await act(async () => {
+        fireEvent.click(screen.getByTitle('Undo'));
+      });
+      const undone = getAutoSave(LEVEL_REGISTRY);
+      expect(undone.game.inventory).toEqual(['apple', 'apple', 'bread', 'gold']);
+      expect(undone.game.campItems).toEqual([]);
+      expect(undone.history).toHaveLength(0);
     });
   });
 

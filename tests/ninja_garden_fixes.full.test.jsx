@@ -11,6 +11,13 @@ import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { GroundShadowLayer } from '../src/levels/ninja_garden/LightingLayers.tsx';
 import { ToroBraziersLayer } from '../src/levels/ninja_garden/SceneryLayers.tsx';
 
+// No random storm lightning during these tests: a flash in the dark knocks the eyes' adaptation down a step,
+// which made the adaptation checks below depend on when the (random) next strike happened to be scheduled.
+vi.mock('../src/levels/ninja_garden/logic.ts', async (importOriginal) => ({
+  ...(await importOriginal()),
+  computeNextLightningDelayMs: () => 10 * 60 * 1000
+}));
+
 function startGarden(savedState) {
   const level = LEVEL_REGISTRY.ninja_garden;
   return render(

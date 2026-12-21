@@ -10,8 +10,10 @@ import { runScenario } from './scenarios/runner.ts';
 
 const DRIVERS = [legacyDriver, engineDriver];
 
-/** Scenarios the engine cannot run yet, measured at the end of Phase 1. Lower it as phases land. */
-const ENGINE_LEGACY_ONLY_MAX = 26;
+/**
+ * Scenarios the engine cannot run yet (26 after Phase 1; 12 after Phase 2: only air). Lower it as phases land.
+ */
+const ENGINE_LEGACY_ONLY_MAX = 12;
 
 for (const driver of DRIVERS) {
   describe(`Scenarios on ${driver.name}`, () => {

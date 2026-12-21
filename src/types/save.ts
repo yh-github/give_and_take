@@ -88,6 +88,31 @@ export interface SerializedHistoryEntry {
   [key: string]: unknown;
 }
 
+/**
+ * The engine's `GameState` as stored in a save (v3+), without the puzzle, level id, seed and settings that
+ * the payload already carries. Fields other than the four collections are optional so older saves can be
+ * migrated (they default like a new game).
+ */
+export interface SavedGameState {
+  inventory: string[];
+  campItems: CampItemState[];
+  defeated: string[];
+  unlockedZones: number[];
+  hero?: { x: number; y: number; zone: number; form?: 'human' | 'merman' };
+  levelState?: Record<string, unknown>;
+  rng?: { seed: number; state: number };
+  uidCounter?: number;
+  clockMs?: number;
+  status?: 'playing' | 'won' | 'lost';
+  outcome?: string | null;
+}
+
+/** One undo step in a save (v3+): the engine state plus what the View still owns. */
+export interface SavedHistoryEntry {
+  game: SavedGameState;
+  view: SerializedHistoryEntry;
+}
+
 export interface SerializedPuzzleSnapshot {
   puzzleEntities: PuzzleEntity[];
   goalEntityId: string;
@@ -113,6 +138,10 @@ export interface CreateSavePayloadInput {
   settings?: DeepCaveSettings | Record<string, unknown> | null;
   generatorVersion?: number | null;
   compact?: boolean;
+  /** The engine state (the game passes this). Without it, one is built from the fields below. */
+  game?: SavedGameState;
+  /** The undo stack, oldest first (the game passes this). Without it, one is built from `historyStack`. */
+  history?: SavedHistoryEntry[];
   inventory?: string[];
   unlockedZones?: number[];
   defeated?: string[];
@@ -154,12 +183,12 @@ export interface SavePayload {
   settings?: DeepCaveSettings | Record<string, unknown>;
   generatorVersion?: number;
   puzzle: SerializedPuzzleSnapshot | null;
-  inventory: string[];
-  unlockedZones: number[];
-  defeated: string[];
+  /** The engine state: backpack, camp chest and world items, progress, zones (v3+). */
+  game: SavedGameState;
+  /** The undo stack, oldest first, at most the last 30 steps (v3+). */
+  history: SavedHistoryEntry[];
+  // ─── What the View still owns (moves into `game` with Phases 3–5) ───
   pathHistory: PathHistoryPoint[];
-  historyStack: SerializedHistoryEntry[];
-  campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers?: string[];
   ninjaFoundIds?: string[];
@@ -183,6 +212,18 @@ export interface SavePayload {
   gameMode?: GameMode;
   campaignNodeId?: CampaignNodeId | null;
   campaignDifficulty?: CampaignPresetId | null;
+}
+
+/**
+ * A v1/v2 save: the engine's fields lived at the top level and in each `historyStack` entry. Loading migrates
+ * it to the current `SavePayload` (`migrateSavePayload`).
+ */
+export interface LegacySavePayload extends Omit<SavePayload, 'game' | 'history'> {
+  inventory: string[];
+  unlockedZones: number[];
+  defeated: string[];
+  campItems: CampItemState[];
+  historyStack: SerializedHistoryEntry[];
 }
 
 export interface SaveValidationResult {

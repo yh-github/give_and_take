@@ -509,9 +509,9 @@ const MainApp = ({
               <div className="flex justify-between items-center">
                 <span className="font-bold text-stone-400">{dict.inventoryLabel}</span>
                 <span className="flex items-center gap-1.5 flex-wrap text-lg">
-                  {pendingResumeState.inventory.length === 0
+                  {pendingResumeState.game.inventory.length === 0
                     ? '—'
-                    : pendingResumeState.inventory.map((itemId, idx) => {
+                    : pendingResumeState.game.inventory.map((itemId, idx) => {
                         const itemObj = LEVEL_DICTIONARY[pendingResumeState.levelId]?.items.find(
                           (i) => i.id === itemId
                         );

@@ -3,7 +3,7 @@ import type { PortalStoneOrientation } from './entities.ts';
 import type { Point2D } from './geometry.ts';
 import type { LanguageCode } from './i18n.ts';
 import type { DeepCaveSettings, LevelDefinition } from './level.ts';
-import type { CampItemState, PathHistoryPoint, SavePayload } from './save.ts';
+import type { PathHistoryPoint, SavePayload } from './save.ts';
 import type {
   CampaignNodeId,
   CampaignPresetId,
@@ -82,13 +82,13 @@ export interface RoamingBoatState {
   [key: string]: unknown;
 }
 
+/**
+ * The View's part of an undo entry: what `GameInstance` still owns outside the engine's `GameState`
+ * (the backpack, camp items, defeated set and zones are in the entry's `GameState` since Phase 2).
+ */
 export type GameHistoryEntry = {
-  inventory: string[];
-  defeated: string[];
   pathHistory: PathHistoryPoint[];
   envItemState: string;
-  unlockedZones: number[];
-  campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers?: string[];
   exploredPolygons?: string[];

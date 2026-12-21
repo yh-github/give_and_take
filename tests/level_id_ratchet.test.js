@@ -10,11 +10,11 @@ const LEVELS_DIR = path.join(SRC, 'levels');
 /** Every `level.id ===`, `level.id !==`, `level?.id ===`, `level?.id !==`. */
 const BRANCH_RE = /\blevel\??\.id\s*[!=]==/g;
 
-/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153). */
+/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150). */
 const BASELINE = {
   'components/AirIndicator.tsx': 2,
   'components/GameEntity.tsx': 46,
-  'components/GameInstance.tsx': 153,
+  'components/GameInstance.tsx': 150,
   'components/Hero.tsx': 4,
   'components/InventoryBar.tsx': 9,
   'components/OutOfAirModal.tsx': 3,
@@ -27,7 +27,7 @@ const BASELINE = {
 };
 
 /** The plan's headline metric: `level.id ===` occurrences in GameInstance.tsx. */
-const GAME_INSTANCE_EQ_BASELINE = 120;
+const GAME_INSTANCE_EQ_BASELINE = 117;
 
 function listSourceFiles(dir) {
   const out = [];

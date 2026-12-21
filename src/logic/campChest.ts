@@ -141,6 +141,20 @@ export function isHeroAtCamp(
   return Math.hypot(dx, dy) <= CAMP_ARRIVAL_RADIUS;
 }
 
+/**
+ * The vertical scale `isHeroAtCamp` uses on `level` (tall non-isotropic maps measure y in screen units).
+ */
+export function getCampYScale(
+  level: Pick<LevelDefinition, 'mechanics'>,
+  geometry?: { screens?: number } | null
+): number {
+  if (level.mechanics.useIsotropicCoords) return 1;
+  return level.mechanics.yScaleOverride ?? (geometry?.screens || level.mechanics.screens || 1);
+}
+
+/** Uid for the `index`-th new chest entry (the app's default mixes the clock with randomness). */
+export type CampUidSource = number | ((index: number) => string | number);
+
 export interface StoreCampChestResult {
   changed: boolean;
   removedCount: number;
@@ -149,7 +163,9 @@ export interface StoreCampChestResult {
 }
 
 /**
- * Moves 1 (or all) copies of `itemId` from the backpack into the camp chest.
+ * Moves 1 (or all) copies of `itemId` from the backpack into the camp chest. `uids` mints the new entries'
+ * uids: a timestamp base (default `Date.now()`, plus a random fraction) or a function (the engine passes its
+ * deterministic counter).
  */
 export function storeItemInCampChest(
   inventory: readonly string[],
@@ -157,7 +173,7 @@ export function storeItemInCampChest(
   itemId: string,
   campPos: Point2D,
   moveAll = false,
-  nowTs = Date.now()
+  uids: CampUidSource = Date.now()
 ): StoreCampChestResult {
   if (!inventory.includes(itemId)) {
     return {
@@ -180,7 +196,7 @@ export function storeItemInCampChest(
     id: itemId,
     x: campPos.x,
     y: campPos.y,
-    uid: nowTs + idx + Math.random(),
+    uid: typeof uids === 'function' ? uids(idx) : uids + idx + Math.random(),
     isFloating: false,
     isSunken: false,
     inChest: true

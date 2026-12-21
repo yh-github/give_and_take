@@ -5,7 +5,16 @@
 export * from './types.ts';
 export { createGameState, getLevelDefinition } from './state.ts';
 export { step, tick } from './step.ts';
-export { findEngineEvent, hasEngineEvent, type EngineEventOf } from './events.ts';
+export {
+  applyEngineEvent,
+  changesItemsOrProgress,
+  findEngineEvent,
+  hasEngineEvent,
+  type EngineEventOf
+} from './events.ts';
 export { findBlockingGatekeeper, isReverseAccess, planEntityHit, resolveRockSegment } from './interact.ts';
+export { campPosOf, isAtCamp } from './camp.ts';
+export { popUndo, pushUndo, type UndoEntry, type UndoStack } from './undo.ts';
+export { restoreGameState, serializeGameState } from './save.ts';
 export { createRngState, nextRandom } from './rng.ts';
 export { getLevelRules } from '../levels/rulesRegistry.ts';

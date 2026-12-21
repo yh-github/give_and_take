@@ -36,10 +36,10 @@ export function createGameState(level: LevelDefinition, puzzle: PuzzleData, init
     defeated: [...(init.defeated ?? [])],
     unlockedZones: [...(init.unlockedZones ?? [1])],
     levelState: rules.initLevelState ? rules.initLevelState(puzzle, level, init.levelState ?? {}) : {},
-    rng: createRngState(seed),
+    rng: init.rng ? { ...init.rng } : createRngState(seed),
     uidCounter: init.uidCounter ?? 0,
     clockMs: init.clockMs ?? 0,
     status: init.status ?? 'playing',
-    outcome: null
+    outcome: init.outcome ?? null
   };
 }

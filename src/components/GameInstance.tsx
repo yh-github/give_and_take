@@ -60,7 +60,6 @@ import {
   isPointInVisibilityPolygon
 } from '../logic/visibility.ts';
 import { findGlobalPath } from '../logic/pathfinding.ts';
-import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   buildFlyingRewardBurst,
   canFitInInventory,
@@ -72,16 +71,20 @@ import {
 import {
   createGameState,
   findEngineEvent,
+  getLevelRules,
   hasEngineEvent,
   planEntityHit,
   resolveRockSegment,
+  restoreGameState,
+  serializeGameState,
+  type Action,
   type GameState,
-  type InteractAction
+  type InteractAction,
+  type UndoEntry
 } from '../engine/index.ts';
 import { useGameEngine, type EventPlayer } from './useGameEngine.ts';
 import {
   canDirectGrabFish,
-  computeSeabedSinkPos,
   createSpookedFishState,
   findInterceptedFish,
   getAquaticHeroFace,
@@ -91,7 +94,6 @@ import {
   getDivingAirCost,
   getDivingMoveDurationMs,
   getMaxAir,
-  getOutOfAirDropBounds,
   getSchoolFishPosition,
   getSurfaceSwimDurationMs,
   getUnderwaterMoveDurationMs,
@@ -99,7 +101,6 @@ import {
   isAtAirRefillZone,
   isDivingLevel,
   isFishItem,
-  isFloatingUnderwaterItem,
   isHeavyDivingLoad,
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
@@ -108,7 +109,6 @@ import {
   isSchoolFishFacingRight,
   isShipwreckAirPocketPos,
   isUnderwaterBackpackFull,
-  resolveOutOfAirDrop,
   resolveShipwreckDrowningTarget,
   shouldRefillAirOnTrade,
   shouldSpookFishFromPoint
@@ -136,7 +136,8 @@ import {
   saveToAutoSave,
   clearAutoSave,
   exportStateToString,
-  importStateFromString
+  importStateFromString,
+  migrateSavePayload
 } from '../logic/saveState.ts';
 import {
   DEFAULT_ZOOM_STATE,
@@ -184,7 +185,6 @@ import {
   type HidingSpotSpec
 } from '../levels/ninja_garden/data.ts';
 import {
-  DEFAULT_PORTAL_ORIENTATION,
   SWEEP_COOLDOWN_MS,
   SWEEP_DURATION_MS,
   clampGardenDarkStep,
@@ -209,12 +209,12 @@ import {
   isNinjaCatchableAtSpot,
   isPointInBrazierLight,
   isPortalSectionMatched,
-  rotatePortalOrientation,
   scatterHiddenNinjas,
   type NinjaCritterState,
   type NinjaVanishGhost
 } from '../levels/ninja_garden/logic.ts';
 import { resolveNinjaGardenSettings } from '../levels/ninja_garden/presets.ts';
+import { portalOrientationsOf, portalPlacedOf } from '../levels/ninja_garden/rules.ts';
 import FishingCatchOverlay from './FishingCatchOverlay.tsx';
 import { DrowningVignetteOverlay, MagicTransformationOverlay, VictoryCelebration } from './EffectsOverlay.tsx';
 import LevelEditorOverlay from './LevelEditorOverlay.tsx';
@@ -234,6 +234,7 @@ import type {
   GameInstanceProps,
   HeroBubbleBurst,
   ImportStateResult,
+  LevelDefinition,
   LevelRegistry,
   LightingSettings,
   MapNode,
@@ -254,13 +255,10 @@ import type {
 
 const LEVEL_DICTIONARY: LevelRegistry = LEVEL_REGISTRY;
 
+/** The View's own game state, mirrored for handlers that run between renders (the engine's is in `gameEngine`). */
 interface GameStateSnapshotRef {
-  inventory: string[];
-  defeated: string[];
   pathHistory: PathHistoryPoint[];
   envItemState: string;
-  unlockedZones: number[];
-  campItems: CampItemState[];
   buriedEntities: string[];
   litBraziers: string[];
   exploredPolygons: string[];
@@ -275,17 +273,16 @@ interface GameStateSnapshotRef {
   dolphinYPos: number;
 }
 
-const hydrateHistoryStack = (
-  stack: SerializedHistoryEntry[] | undefined,
-  defaultMaxAir = MAX_AIR
-): GameHistoryEntry[] =>
-  (stack || []).map((entry) => ({
-    inventory: entry.inventory || [],
-    defeated: entry.defeated || [],
+const NO_ITEMS: string[] = [];
+const START_ZONES: number[] = [1];
+const NO_CAMP_ITEMS: CampItemState[] = [];
+
+type UndoStep = UndoEntry<GameHistoryEntry>;
+
+/** The View's part of a saved undo entry. */
+const hydrateViewEntry = (entry: SerializedHistoryEntry, defaultMaxAir = MAX_AIR): GameHistoryEntry => ({
     pathHistory: entry.pathHistory || [],
     envItemState: entry.envItemState || 'active',
-    unlockedZones: entry.unlockedZones || [1],
-    campItems: entry.campItems || [],
     buriedEntities: entry.buriedEntities || [],
     litBraziers: entry.litBraziers || [],
     exploredPolygons: entry.exploredPolygons || [],
@@ -304,7 +301,31 @@ const hydrateHistoryStack = (
     ...(entry.ninjaPortalPlaced ? { ninjaPortalPlaced: entry.ninjaPortalPlaced as Record<number, string> } : {}),
     ...(entry.ninjaPortalOrientations ? { ninjaPortalOrientations: entry.ninjaPortalOrientations as Record<number, PortalStoneOrientation> } : {}),
     ...(entry.ninjaCritters ? { ninjaCritters: entry.ninjaCritters as Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }> } : {})
-  }));
+  });
+
+/** A save's engine state and undo stack (a save of any version; older ones are migrated). */
+const restoreSavedGame = (
+  level: LevelDefinition,
+  puzzle: PuzzleData,
+  save: SavePayload,
+  defaultMaxAir = MAX_AIR
+): { state: GameState; history: UndoStep[] } => {
+  const saved = migrateSavePayload(save);
+  const meta = { seed: saved.seed ?? puzzle.seed ?? null, settings: saved.settings ?? puzzle.settings ?? null };
+  return {
+    state: restoreGameState(level, puzzle, saved.game, meta),
+    history: saved.history.map(entry => ({
+      state: restoreGameState(level, puzzle, entry.game, meta),
+      extra: hydrateViewEntry(entry.view, defaultMaxAir)
+    }))
+  };
+};
+
+/** The View's part of an undo entry, as saved. */
+const serializeViewEntry = (entry: GameHistoryEntry): SerializedHistoryEntry => ({
+  ...entry,
+  inkFogEntities: Array.from(entry.inkFogEntities)
+});
 
 export function GameInstance({
   level,
@@ -346,9 +367,23 @@ export function GameInstance({
     }
   }, [isLevelEditor, level]);
 
-  const [inventory, setInventory] = useState<string[]>(() => savedState?.inventory || savedState?.puzzle?.startItems || []);
-  const [unlockedZones, setUnlockedZones] = useState<number[]>(() => savedState?.unlockedZones || [1]);
-  const [defeated, setDefeated] = useState<string[]>(() => savedState?.defeated || []);
+  // The engine owns the backpack, the camp chest and world items, the defeated set, the open zones and the undo
+  // stack (HEADLESS_ENGINE_PLAN.md Phase 2). The View renders the engine's shown state and never sets them.
+  const gameEngine = useGameEngine<GameHistoryEntry>({
+    level,
+    initial: () =>
+      savedState?.puzzle ? restoreSavedGame(level, savedState.puzzle as PuzzleData, savedState, maxAir) : { state: null },
+    sync: state => syncViewOwnedFields(state),
+    captureView: () => captureViewSnapshot()
+  });
+  const inventory = gameEngine.state?.inventory ?? NO_ITEMS;
+  const unlockedZones = gameEngine.state?.unlockedZones ?? START_ZONES;
+  const defeated = gameEngine.state?.defeated ?? NO_ITEMS;
+  const campItems = gameEngine.state?.campItems ?? NO_CAMP_ITEMS;
+  const historyStack = gameEngine.history;
+  /** The shown backpack / defeated set right now (for handlers that run between renders). */
+  const inventoryRef = { get current(): string[] { return gameEngine.getShown()?.inventory ?? NO_ITEMS; } };
+  const liveDefeated = (): string[] => gameEngine.getShown()?.defeated ?? NO_ITEMS;
   const [litBraziers, setLitBraziers] = useState<string[]>(() =>
     savedState?.litBraziers ?? (level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : [])
   );
@@ -362,7 +397,6 @@ export function GameInstance({
   );
   const [selectedItemTypes, setSelectedItemTypes] = useState<string[]>([]);
   const [pathHistory, setPathHistory] = useState<PathHistoryPoint[]>(() => savedState?.pathHistory || [{ ...level.campPos, zone: 1 }]);
-  const [historyStack, setHistoryStack] = useState<GameHistoryEntry[]>(() => hydrateHistoryStack(savedState?.historyStack, maxAir));
   const [air, setAir] = useState<number>(() => savedState?.air ?? maxAir);
 
   const dict = STRINGS[lang] || STRINGS.en;
@@ -383,7 +417,6 @@ export function GameInstance({
   const [envItemCaughtPos, setEnvItemCaughtPos] = useState(() => savedState?.envItemCaughtPos || { x: 50, y: 50 });
   const [schoolsOfFish, setSchoolsOfFish] = useState<SchoolFishState[]>([]);
   const [wildLightSources, setWildLightSources] = useState<Point2D[]>([]);
-  const [campItems, setCampItems] = useState<CampItemState[]>(() => savedState?.campItems || []);
   const [massFlyingTreasures, setMassFlyingTreasures] = useState<FlyingItemState[]>([]);
   const massLootBurstIdRef = useRef(0);
   const [clickIndicator, setClickIndicator] = useState<ClickIndicatorState | null>(null);
@@ -566,7 +599,6 @@ export function GameInstance({
   const dolphinAnimRef = useRef({ startTime: 0, startY: 22, targetY: 22, duration: 0, isDiving: false, attachPlayer: false });
 
   const airRef = useRef(air); airRef.current = air;
-  const inventoryRef = useRef(inventory); inventoryRef.current = inventory;
   const isTransformedRef = useRef(isTransformed); isTransformedRef.current = isTransformed;
   const hasUnlockedMermanRef = useRef(hasUnlockedMerman); hasUnlockedMermanRef.current = hasUnlockedMerman;
   const schoolsOfFishRef = useRef(schoolsOfFish); schoolsOfFishRef.current = schoolsOfFish;
@@ -576,12 +608,8 @@ export function GameInstance({
   const isDemoRef = useRef(isDemonstrating); isDemoRef.current = isDemonstrating;
   const isVicRef = useRef(isVictorious); isVicRef.current = isVictorious;
   const stateRefs = useRef<GameStateSnapshotRef>({
-    inventory,
-    defeated,
     pathHistory,
     envItemState,
-    unlockedZones,
-    campItems,
     buriedEntities,
     litBraziers,
     exploredPolygons,
@@ -596,27 +624,53 @@ export function GameInstance({
     dolphinYPos
   });
   /**
-   * Phase 1 bridge to the headless engine: the engine decides, this component's state is still the source of
-   * truth, so every action starts from a `GameState` snapshot of it (live refs where the handlers use them).
+   * Copies what this component still owns (until Phases 3–5 move it into the engine) into an engine state:
+   * the hero's position and form, and the sea and Ninja Garden module values.
    */
-  const readEngineState = (): GameState | null => {
-    if (!puzzle) return null;
+  function syncViewOwnedFields(state: GameState): GameState {
     const heroPos = pathHistory[pathHistory.length - 1] || { ...level.campPos, zone: 1 };
-    return createGameState(level, puzzle, {
-      inventory: inventoryRef.current,
-      defeated,
-      unlockedZones,
-      campItems,
-      hero: { x: heroPos.x, y: heroPos.y, zone: heroPos.zone ?? 1 },
-      form: isTransformedRef.current ? 'merman' : 'human',
-      levelState: {
-        hasUnlockedMerman: hasUnlockedMermanRef.current,
-        hasDeepTreasure,
-        ninjaFoundIds: ninjaFoundRef.current
-      }
-    });
-  };
-  const gameEngine = useGameEngine(level, readEngineState);
+    const rules = getLevelRules(level.id);
+    const viewModuleValues = {
+      hasUnlockedMerman: hasUnlockedMermanRef.current,
+      hasDeepTreasure,
+      ninjaFoundIds: ninjaFoundRef.current,
+      portalPlaced: ninjaPortalPlacedRef.current,
+      portalOrientations: ninjaPortalOrientationsRef.current
+    };
+    return {
+      ...state,
+      hero: { x: heroPos.x, y: heroPos.y, zone: heroPos.zone ?? 1, form: isTransformedRef.current ? 'merman' : 'human' },
+      levelState: rules.initLevelState
+        ? rules.initLevelState(state.puzzle, level, { ...state.levelState, ...viewModuleValues })
+        : state.levelState
+    };
+  }
+
+  /** The View's part of an undo entry (taken when an undoable action starts). */
+  function captureViewSnapshot(pathHistoryOverride?: PathHistoryPoint[]): GameHistoryEntry {
+    return {
+      pathHistory: [...(pathHistoryOverride ?? stateRefs.current.pathHistory)],
+      envItemState: stateRefs.current.envItemState,
+      buriedEntities: [...stateRefs.current.buriedEntities],
+      litBraziers: [...stateRefs.current.litBraziers],
+      exploredPolygons: [...stateRefs.current.exploredPolygons],
+      exploredEntityIds: [...stateRefs.current.exploredEntityIds],
+      exploredBrazierIds: [...stateRefs.current.exploredBrazierIds],
+      air: stateRefs.current.air,
+      isTransformed: stateRefs.current.isTransformed,
+      hasUnlockedMerman: stateRefs.current.hasUnlockedMerman,
+      hasDeepTreasure: stateRefs.current.hasDeepTreasure,
+      inkFogEntities: new Set(stateRefs.current.inkFogEntities),
+      dolphinState: dolphinStateRef.current,
+      dolphinYPos: dolphinYPosRef.current,
+      ninjaAdaptationMoves: ninjaAdaptRef.current,
+      ninjaHidingSlots: { ...ninjaSlotsRef.current },
+      ninjaFoundIds: [...ninjaFoundRef.current],
+      ninjaPortalPlaced: { ...ninjaPortalPlacedRef.current },
+      ninjaPortalOrientations: { ...ninjaPortalOrientationsRef.current },
+      ninjaCritters: ninjaCrittersRef.current.map(c => ({ id: c.id, kind: c.kind, perchId: c.perchId }))
+    };
+  }
   const activeDigTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const managedTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const walkSessionRef = useRef(0);
@@ -1134,12 +1188,12 @@ export function GameInstance({
 
   useEffect(() => {
     stateRefs.current = {
-      inventory, defeated, pathHistory, envItemState, unlockedZones,
-      campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds,
+      pathHistory, envItemState,
+      buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds,
       air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
       inkFogEntities, dolphinState, dolphinYPos
     };
-  }, [inventory, defeated, pathHistory, envItemState, unlockedZones, campItems, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
+  }, [pathHistory, envItemState, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
 
   useEffect(() => {
     setGenerationFailed(false);
@@ -1148,14 +1202,13 @@ export function GameInstance({
     const applySavedProgress = (saved: SavePayload, loadedPuzzle: PuzzleData) => {
       const fallbackCamp = loadedPuzzle?.geometry?.campPos || level.campPos;
       setPuzzle(loadedPuzzle);
-      setInventory(saved.inventory || loadedPuzzle?.startItems || []);
+      const restored = restoreSavedGame(level, loadedPuzzle, saved, maxAir);
+      gameEngine.load(restored.state, restored.history);
       setPathHistory(
         saved.pathHistory && saved.pathHistory.length > 0
           ? saved.pathHistory
           : [{ ...fallbackCamp, zone: 1 }]
       );
-      setUnlockedZones(saved.unlockedZones || [1]);
-      setDefeated(saved.defeated || []);
       setLitBraziers(saved.litBraziers ?? (level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []));
       lastExploredSampleRef.current = null;
       exploredSampleAnchorsRef.current = [];
@@ -1167,8 +1220,6 @@ export function GameInstance({
       setExploredEntityIds(saved.exploredEntityIds || []);
       setExploredBrazierIds(saved.exploredBrazierIds || []);
       setIsMidMultiWaypoint(false);
-      setHistoryStack(hydrateHistoryStack(saved.historyStack, maxAir));
-      setCampItems(saved.campItems || []);
       setBuriedEntities(saved.buriedEntities || []);
       const restoredAir = saved.air ?? maxAir;
       airRef.current = restoredAir;
@@ -1228,10 +1279,8 @@ export function GameInstance({
     const applyFreshPuzzle = (generated: PuzzleData) => {
       const startCamp = generated.geometry?.campPos || level.campPos;
       setPuzzle(generated);
-      setInventory(generated.startItems || []);
+      gameEngine.load(createGameState(level, generated));
       setPathHistory([{ ...startCamp, zone: 1 }]);
-      setUnlockedZones([1]);
-      setDefeated([]);
       setLitBraziers(level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []);
       lastExploredSampleRef.current = null;
       exploredSampleAnchorsRef.current = [];
@@ -1240,8 +1289,6 @@ export function GameInstance({
       setExploredEntityIds([]);
       setExploredBrazierIds([]);
       setIsMidMultiWaypoint(false);
-      setHistoryStack([]);
-      setCampItems([]);
       setBuriedEntities([]);
       setSelectedItemTypes([]);
       airRef.current = maxAir;
@@ -1551,30 +1598,10 @@ export function GameInstance({
   const handleWaterfallRapidsComplete = useCallback((result: RapidsResult) => {
     setWaterfallRapidsActive(false);
     if (result.caughtBonusItems.length > 0) {
-      const nextInv = [...inventoryRef.current];
-      const overflow: string[] = [];
-      for (const itemId of result.caughtBonusItems) {
-        if (canFitInInventory(nextInv, [], itemId).fits) {
-          nextInv.push(itemId);
-        } else {
-          overflow.push(itemId);
-        }
-      }
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
-      if (overflow.length > 0) {
-        setCampItems((prev) => [
-          ...prev,
-          ...overflow.map((itemId, idx) => ({
-            uid: `rapids-flotsam-${idx}-${Date.now()}`,
-            id: itemId,
-            x: Math.min(92, level.campPos.x + 5 + idx * 5),
-            y: Math.min(93, level.campPos.y + 4)
-          }))
-        ]);
-      }
+      // What does not fit washes up next to the camp (engine rule).
+      gameEngine.dispatch({ type: 'collectRapidsItems', items: [...result.caughtBonusItems] });
     }
-  }, [level.campPos.x, level.campPos.y]);
+  }, [gameEngine.dispatch]);
 
   const triggerUnderwaterGoalVictory = useCallback(() => {
     if (level.id === 'underwater') {
@@ -2417,9 +2444,9 @@ export function GameInstance({
       boatSpawnCount++;
       let offeredItem: string;
       if (isPrimary) {
-        const activeEntities = puzzle.puzzleEntities.filter(e => !stateRefs.current.defeated.includes(e.id));
+        const activeEntities = puzzle.puzzleEntities.filter(e => !liveDefeated().includes(e.id));
         const invCounts: Record<string, number> = {};
-        stateRefs.current.inventory.forEach(itemId => {
+        inventoryRef.current.forEach(itemId => {
           invCounts[itemId] = (invCounts[itemId] || 0) + 1;
         });
         const neededCounts: Record<string, number> = {};
@@ -2486,33 +2513,13 @@ export function GameInstance({
     });
   }, [pathHistory, unlockedZones, puzzle, isDemonstrating, isAnimatingLoot, buriedEntities, animatingEntities, defeated, level, visibleEntitiesSet]);
 
+  /**
+   * Pushes an undo entry (the engine state plus the View's own state) for an action the View settles later or
+   * that the engine does not model yet. Engine steps push their own entry when committed.
+   */
   const saveHistory = useCallback((pathHistoryOverride?: PathHistoryPoint[]) => {
-    setHistoryStack(prev => [...prev, {
-      inventory: [...stateRefs.current.inventory],
-      defeated: [...stateRefs.current.defeated],
-      pathHistory: [...(pathHistoryOverride ?? stateRefs.current.pathHistory)],
-      envItemState: stateRefs.current.envItemState,
-      unlockedZones: [...stateRefs.current.unlockedZones],
-      campItems: [...stateRefs.current.campItems],
-      buriedEntities: [...stateRefs.current.buriedEntities],
-      litBraziers: [...stateRefs.current.litBraziers],
-      exploredPolygons: [...stateRefs.current.exploredPolygons],
-      exploredEntityIds: [...stateRefs.current.exploredEntityIds],
-      exploredBrazierIds: [...stateRefs.current.exploredBrazierIds],
-      air: stateRefs.current.air,
-      isTransformed: stateRefs.current.isTransformed,
-      hasUnlockedMerman: stateRefs.current.hasUnlockedMerman,
-      hasDeepTreasure: stateRefs.current.hasDeepTreasure,
-      inkFogEntities: new Set(stateRefs.current.inkFogEntities),
-      dolphinState: dolphinStateRef.current,
-      dolphinYPos: dolphinYPosRef.current,
-      ninjaAdaptationMoves: ninjaAdaptRef.current,
-      ninjaHidingSlots: { ...ninjaSlotsRef.current },
-      ninjaFoundIds: [...ninjaFoundRef.current],
-      ninjaPortalPlaced: { ...ninjaPortalPlacedRef.current },
-      ninjaPortalOrientations: { ...ninjaPortalOrientationsRef.current },
-      ninjaCritters: ninjaCrittersRef.current.map(c => ({ id: c.id, kind: c.kind, perchId: c.perchId }))
-    }]);
+    // `captureViewSnapshot` reads refs only, so the first render's copy stays valid.
+    gameEngine.checkpoint(captureViewSnapshot(pathHistoryOverride));
   }, []);
 
   const handleUndo = () => {
@@ -2538,17 +2545,18 @@ export function GameInstance({
     setOpeningCrateIds({});
     setBridgingChasmIds({});
     setIsMagicAnimating(false);
-    const prevState = historyStack[historyStack.length - 1];
-    inventoryRef.current = prevState.inventory;
+    // The engine returns to the state before the last undo step; the View restores its own part.
+    const undone = gameEngine.undo();
+    if (!undone) return;
+    const prevState = undone.extra;
     const restoredAir = prevState.air ?? maxAir;
     airRef.current = restoredAir;
     const restoredTransformed = prevState.isTransformed ?? defaultTransformed;
     const restoredUnlocked = Boolean(prevState.hasUnlockedMerman || restoredTransformed);
     isTransformedRef.current = restoredTransformed;
     hasUnlockedMermanRef.current = restoredUnlocked;
-    setInventory(prevState.inventory); setDefeated(prevState.defeated); setPathHistory(prevState.pathHistory);
+    setPathHistory(prevState.pathHistory);
     setEnvItemState(prevState.envItemState);
-    setUnlockedZones(prevState.unlockedZones); setCampItems(prevState.campItems || []);
     setBuriedEntities(prevState.buriedEntities || []); setLitBraziers(prevState.litBraziers || []);
     lastExploredSampleRef.current = null;
     exploredSampleAnchorsRef.current = [];
@@ -2574,7 +2582,7 @@ export function GameInstance({
       if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
       resetNinjaTransientState();
     }
-    setHistoryStack(prev => prev.slice(0, -1)); setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
+    setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
     const prevPos = prevState.pathHistory?.[prevState.pathHistory.length - 1];
     if (!isHeroAtCamp(level, prevPos, effectiveCampPos, yScale)) {
       setIsCampChestOpen(false);
@@ -2602,10 +2610,9 @@ export function GameInstance({
     setFishingCatch(null);
     setRustlingKelpId(null);
     kelpCooldownsRef.current = {};
-    inventoryRef.current = puzzle.startItems || [];
     isTransformedRef.current = defaultTransformed;
     hasUnlockedMermanRef.current = false;
-    setInventory(puzzle.startItems || []);
+    gameEngine.load(createGameState(level, puzzle));
     setPathHistory([{ ...effectiveCampPos, zone: 1 }]);
     setBreakingRockIds({});
     setCrackingRockIds({});
@@ -2615,10 +2622,8 @@ export function GameInstance({
     setDolphinState('idle_surface');
     setDolphinYPos(22);
     dolphinAnimRef.current = { startTime: 0, startY: 22, targetY: 22, duration: 0, isDiving: false, attachPlayer: false };
-    setUnlockedZones([1]);
     airRef.current = maxAir;
     setAir(maxAir);
-    setDefeated([]);
     setLitBraziers(level.id === 'ninja_garden' ? [...DEFAULT_LIT_BRAZIERS] : []);
     lastExploredSampleRef.current = null;
     exploredSampleAnchorsRef.current = [];
@@ -2629,7 +2634,6 @@ export function GameInstance({
     setSelectedItemTypes([]);
     setSelectedEntityId(null);
     setSelectedRockSegment(null);
-    setHistoryStack([]);
     setIsVictorious(false);
     setShowTrophy(false);
     setShowVictoryMsg(false);
@@ -2649,7 +2653,6 @@ export function GameInstance({
     setEnvItemState('active');
     setSchoolsOfFish([]);
     setAnimatingEntities([]);
-    setCampItems([]);
     setBuriedEntities([]);
     setMassFlyingTreasures([]);
     setIsTransformed(defaultTransformed);
@@ -2725,12 +2728,17 @@ export function GameInstance({
           : (puzzle?.settings || null),
       generatorVersion: puzzle?.generatorVersion ?? savedState?.generatorVersion ?? null,
       compact,
-      inventory,
-      unlockedZones,
-      defeated,
+      ...(() => {
+        // The engine's state and undo stack; the View's own fields follow.
+        const engineState = gameEngine.getState();
+        return engineState
+          ? {
+              game: serializeGameState(engineState),
+              history: historyStack.map(entry => ({ game: serializeGameState(entry.state), view: serializeViewEntry(entry.extra) }))
+            }
+          : {};
+      })(),
       pathHistory,
-      historyStack,
-      campItems,
       buriedEntities,
       litBraziers,
       ninjaFoundIds: ninjaFoundRef.current,
@@ -2757,7 +2765,7 @@ export function GameInstance({
     });
   }, [
     level.id, targetSteps, numDiggers, puzzle, inventory, unlockedZones, defeated,
-    pathHistory, historyStack, campItems, buriedEntities, litBraziers,
+    pathHistory, historyStack, campItems, buriedEntities, litBraziers, gameEngine.getState,
     exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
     hasUnlockedMerman, hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
     lightingSettings, debugMode, inkFogEntities, gameMode, campaignNodeId, campaignDifficulty
@@ -2858,6 +2866,21 @@ export function GameInstance({
     const unlockedZonesSim = new Set<number>([1]);
     let transformedSim = defaultTransformed;
     let hasTreasureSim = false;
+    /**
+     * The demo is a scripted show of the certified solution: it shows its simulated backpack, chest, progress
+     * and zones as they change (Phase 6 replays the solution through the engine's `step` instead).
+     */
+    const showDemoFrame = () => {
+      const base = gameEngine.getShown();
+      if (!base) return;
+      gameEngine.replace({
+        ...base,
+        inventory: [...currentInv],
+        campItems: [...currentCampItems],
+        defeated: [...currentDefeated],
+        unlockedZones: Array.from(unlockedZonesSim)
+      });
+    };
 
     const getSimSegs = () => (
       useIsotropic && puzzle.geometry
@@ -2994,17 +3017,14 @@ export function GameInstance({
                 const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
                 currentInv = storeRes.nextInventory;
                 currentCampItems = storeRes.nextCampItems;
-                inventoryRef.current = [...currentInv];
-                setInventory([...currentInv]);
-                setCampItems([...currentCampItems]);
+                showDemoFrame();
                 await new Promise<void>(r => scheduleTimeout(r, 320));
                 setIsCampChestOpen(false);
               }
             }
           }
           currentInv.push('blowfish');
-          inventoryRef.current = [...currentInv];
-          setInventory([...currentInv]);
+          showDemoFrame();
           await new Promise<void>(r => scheduleTimeout(r, 260));
         }
       }
@@ -3047,8 +3067,7 @@ export function GameInstance({
         if (step.itemId) {
           currentInv.push(step.itemId);
         }
-        inventoryRef.current = [...currentInv];
-        setInventory([...currentInv]);
+        showDemoFrame();
         await new Promise<void>(r => scheduleTimeout(r, 400));
         continue;
       }
@@ -3124,9 +3143,7 @@ export function GameInstance({
             currentCampItems = storeRes.nextCampItems;
           }
 
-          inventoryRef.current = [...currentInv];
-          setInventory([...currentInv]);
-          setCampItems([...currentCampItems]);
+          showDemoFrame();
           await new Promise<void>(r => scheduleTimeout(r, 340));
           setIsCampChestOpen(false);
           if (!demoRef.current) break;
@@ -3285,8 +3302,7 @@ export function GameInstance({
         if (idx > -1) currentInv.splice(idx, 1);
       }
 
-      setInventory([...currentInv]);
-      inventoryRef.current = [...currentInv];
+      showDemoFrame();
       setSelectedItemTypes([]);
 
       const demoSegmentedRock = isSegmentedRock(entity);
@@ -3377,8 +3393,7 @@ export function GameInstance({
         for (let rc = 0; rc < rCount; rc++) {
           currentInv.push(demoReward);
         }
-        inventoryRef.current = [...currentInv];
-        setInventory([...currentInv]);
+        showDemoFrame();
       }
 
       if (entity.id !== 'sea_witch') {
@@ -3388,7 +3403,7 @@ export function GameInstance({
         if ((demoSegmentedRock || demoSectionedPortal) && isFinalPhaseDefeat && !currentDefeated.includes(entity.id)) {
           currentDefeated.push(entity.id);
         }
-        setDefeated([...currentDefeated]);
+        showDemoFrame();
       }
       setSelectedEntityId(null);
       setSelectedRockSegment(null);
@@ -3396,7 +3411,7 @@ export function GameInstance({
       if (isFinalPhaseDefeat && entity.isGatekeeper && entity.unlocksZones) {
         entity.unlocksZones.forEach(z => unlockedZonesSim.add(z));
         unlockedZonesSim.add(entity.zone);
-        setUnlockedZones(Array.from(unlockedZonesSim));
+        showDemoFrame();
       }
 
       if (isFinalPhaseDefeat && entity.id === puzzle.goalEntityId && (level.id === 'underwater' || !level.mechanics.hasTransformation || level.mechanics.startsTransformed)) {
@@ -3431,13 +3446,13 @@ export function GameInstance({
             currentPath.push({ x: exitEnt.x, y: exitEnt.y, depth: 3, zone: exitEnt.zone });
             setPathHistory([...currentPath]);
             currentDefeated.push(exitEnt.id);
-            setDefeated([...currentDefeated]);
+            showDemoFrame();
             await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
           } else {
             const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
             setMassFlyingTreasures(allTreasures.map((t, idx) => ({ itemId: t.reward || t.id, spriteSrc: t.spriteSrc, emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
             currentDefeated.push(...allTreasures.map(t => t.id));
-            setDefeated([...currentDefeated]);
+            showDemoFrame();
             await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
             setMassFlyingTreasures([]);
           }
@@ -3515,20 +3530,8 @@ export function GameInstance({
       resetGameState();
       return;
     }
-    const { nextInventory, droppedFloatingItems } = resolveOutOfAirDrop(
-      outOfAirModal.items,
-      keepItemId,
-      outOfAirModal.dropPos,
-      Date.now(),
-      getOutOfAirDropBounds(level),
-      { sinkToSeabed: level.id === 'underwater' }
-    );
-
-    inventoryRef.current = nextInventory;
-    setInventory(nextInventory);
-    if (droppedFloatingItems.length > 0) {
-      setCampItems(prev => [...prev, ...droppedFloatingItems]);
-    }
+    // The hero keeps one item; the rest float or sink around where air ran out (engine rule).
+    gameEngine.dispatch({ type: 'outOfAirDrop', keep: keepItemId, dropPos: outOfAirModal.dropPos });
     setSelectedItemTypes([]);
     setOutOfAirModal(null);
 
@@ -3667,9 +3670,9 @@ export function GameInstance({
 
     let nextInv = inventoryRef.current;
     if (caught) {
-      nextInv = [...inventoryRef.current, active.fish.type];
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
+      // The undo step was taken when the hero swam out for the fish.
+      const result = gameEngine.dispatch({ type: 'catchFish', fishType: active.fish.type }, undefined, { undo: false });
+      nextInv = result?.state.inventory ?? nextInv;
     }
 
     setIsAnimatingLoot(false);
@@ -3763,17 +3766,14 @@ export function GameInstance({
     if (envItemState !== 'active' || isDemonstrating || isAnimatingLoot || isRefillingAir) return;
     const parentRect = e.currentTarget.parentElement?.getBoundingClientRect();
     if (!parentRect) return;
-    gameEngine.commit(result, catchAction, (caught) => {
-      const fish = findEngineEvent(caught, 'ItemsGranted');
-      if (caught.undoable) saveHistory();
+    // The commit takes the undo step; the fish lands in the backpack when its animation ends.
+    gameEngine.commit(result, catchAction, () => {
       setEnvItemCaughtPos({ x: ((e.clientX - parentRect.left) / parentRect.width) * 100, y: ((e.clientY - parentRect.top) / parentRect.height) * 100 });
       setEnvItemState('caught');
       scheduleTimeout(() => {
         setEnvItemState('hidden');
-        const nextInv = [...inventoryRef.current, ...Array.from({ length: fish?.count ?? 0 }, () => fish!.item)];
-        inventoryRef.current = nextInv;
-        setInventory(nextInv);
-        handlePostActionAir(53, false, { nextInventory: nextInv });
+        gameEngine.present();
+        handlePostActionAir(53, false, { nextInventory: inventoryRef.current });
       }, ACTION_ANIM_MS);
     });
   };
@@ -3909,9 +3909,9 @@ export function GameInstance({
         schoolsOfFishRef.current = remainingFish;
         setSchoolsOfFish(remainingFish);
 
-        nextInv = [...inventoryRef.current, caughtFish.type];
-        inventoryRef.current = nextInv;
-        setInventory(nextInv);
+        // The undo step was taken when the hero swam out for the fish.
+        const caught = gameEngine.dispatch({ type: 'catchFish', fishType: caughtFish.type }, undefined, { undo: false });
+        nextInv = caught?.state.inventory ?? nextInv;
 
         const fishDef = level.items.find(i => i.id === caughtFish.type);
         const fishEmoji = fishDef?.emoji || '🐟';
@@ -3973,12 +3973,13 @@ export function GameInstance({
     setPathHistory(prev => [...prev, { x: clampedBoatX, y: 19, depth: 3, zone: 1 }]);
 
     scheduleTimeout(() => {
-      const nextInv = [...inventoryRef.current];
-      const idx = nextInv.indexOf(tradeReq);
-      if (idx > -1) nextInv.splice(idx, 1);
-      nextInv.push(boat.offeredItem);
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
+      // The undo step was taken when the hero swam out to the boat.
+      const traded = gameEngine.dispatch(
+        { type: 'boatTrade', itemId: boat.offeredItem, reqItem: tradeReq, x: clampedBoatX },
+        undefined,
+        { undo: false }
+      );
+      const nextInv = traded?.state.inventory ?? inventoryRef.current;
 
       setRoamingBoats(prev => prev.filter(b => b.id !== boat.id));
       const offeredDef = level.items.find(i => i.id === boat.offeredItem);
@@ -3998,86 +3999,37 @@ export function GameInstance({
 
   const handleStoreToCampChest = useCallback((itemId: string, moveAll = false) => {
     if (!chestConfig.enabled || isVictorious || isDemonstrating || isAnimatingLoot) return;
-    const result = storeItemInCampChest(
-      inventoryRef.current,
-      stateRefs.current.campItems || [],
-      itemId,
-      effectiveCampPos,
-      moveAll
-    );
-    if (!result.changed) return;
-    saveHistory();
-    inventoryRef.current = result.nextInventory;
-    setInventory(result.nextInventory);
-    setCampItems(result.nextCampItems);
-    if (!result.nextInventory.includes(itemId)) {
+    const prepared = gameEngine.prepare({ type: 'chestStore', itemId, all: moveAll });
+    if (!prepared || prepared.rejected) return;
+    gameEngine.commit(prepared, { type: 'chestStore', itemId, all: moveAll });
+    if (!prepared.state.inventory.includes(itemId)) {
       setSelectedItemTypes((prev) => prev.filter((t) => t !== itemId));
     }
-  }, [chestConfig.enabled, isVictorious, isDemonstrating, isAnimatingLoot, saveHistory, effectiveCampPos]);
+  }, [chestConfig.enabled, isVictorious, isDemonstrating, isAnimatingLoot, gameEngine.prepare, gameEngine.commit]);
 
   const handleTakeFromCampChest = useCallback((itemId: string, moveAll = false): boolean => {
     if (!chestConfig.enabled || isVictorious || isDemonstrating || isAnimatingLoot) return false;
-    const result = takeItemFromCampChest(
-      inventoryRef.current,
-      stateRefs.current.campItems || [],
-      level.id,
-      itemId,
-      moveAll
-    );
-    if (!result.ok) return false;
-
-    saveHistory();
-    setCampItems(result.nextCampItems);
-    inventoryRef.current = result.nextInventory;
-    setInventory(result.nextInventory);
+    const prepared = gameEngine.prepare({ type: 'chestTake', itemId, all: moveAll });
+    if (!prepared || prepared.rejected) return false;
+    gameEngine.commit(prepared, { type: 'chestTake', itemId, all: moveAll });
     return true;
-  }, [chestConfig.enabled, level.id, isVictorious, isDemonstrating, isAnimatingLoot, saveHistory]);
+  }, [chestConfig.enabled, isVictorious, isDemonstrating, isAnimatingLoot, gameEngine.prepare, gameEngine.commit]);
 
   const handleDropItemInWater = useCallback((itemId: string) => {
     if (level.id !== 'underwater' || isVictorious || isDemonstrating || isAnimatingLoot || outOfAirModal || fishingCatch) return;
-    const curInv = inventoryRef.current;
-    const idx = curInv.indexOf(itemId);
-    if (idx < 0) return;
-
-    saveHistory();
-    const nextInv = [...curInv];
-    nextInv.splice(idx, 1);
-    inventoryRef.current = nextInv;
-    setInventory(nextInv);
-    if (!nextInv.includes(itemId)) {
+    // Where it lands (the chest at the surface, floating, sunk, or a fish swimming off) is the engine's rule.
+    const prepared = gameEngine.prepare({ type: 'dropItem', itemId });
+    if (!prepared || prepared.rejected) return;
+    gameEngine.commit(prepared, { type: 'dropItem', itemId });
+    if (!prepared.state.inventory.includes(itemId)) {
       setSelectedItemTypes((prev) => prev.filter((t) => t !== itemId));
     }
 
     const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    if (curPos.y <= 20) {
-      setCampItems((prev) => [
-        ...prev,
-        { id: itemId, x: effectiveCampPos.x, y: effectiveCampPos.y, uid: Date.now() + Math.random(), isFloating: false, isSunken: false, inChest: true }
-      ]);
-      return;
-    }
-
-    if (isFishItem(itemId)) {
+    if (curPos.y > 20 && isFishItem(itemId)) {
       triggerAirLossBubbles(curPos.x, curPos.y, false, 6);
-      return;
     }
-
-    if (isFloatingUnderwaterItem(itemId)) {
-      const dropX = Number(Math.max(14, Math.min(86, curPos.x)).toFixed(2));
-      const dropY = Number(Math.max(24, Math.min(88, curPos.y)).toFixed(2));
-      setCampItems((prev) => [
-        ...prev,
-        { id: itemId, x: dropX, y: dropY, uid: Date.now() + Math.random(), isFloating: true, isSunken: false }
-      ]);
-      return;
-    }
-
-    const sinkPos = computeSeabedSinkPos(curPos.x, 0);
-    setCampItems((prev) => [
-      ...prev,
-      { id: itemId, x: sinkPos.x, y: sinkPos.y, uid: Date.now() + Math.random(), isFloating: false, isSunken: true }
-    ]);
-  }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, outOfAirModal, fishingCatch, saveHistory, pathHistory, effectiveCampPos, triggerAirLossBubbles]);
+  }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, outOfAirModal, fishingCatch, gameEngine.prepare, gameEngine.commit, pathHistory, effectiveCampPos, triggerAirLossBubbles]);
 
   const goToCamp = async (e: MouseEvent, openChestOnArrival = false) => {
     if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
@@ -4131,29 +4083,9 @@ export function GameInstance({
     const finalPos = newPath[newPath.length - 1];
     const applyCampArrival = () => {
       if (itemToDrop) {
-        if (chestConfig.enabled) {
-          const storeRes = storeItemInCampChest(
-            inventoryRef.current,
-            stateRefs.current.campItems || [],
-            itemToDrop,
-            effectiveCampPos,
-            false
-          );
-          if (storeRes.changed) {
-            inventoryRef.current = storeRes.nextInventory;
-            setInventory(storeRes.nextInventory);
-            setCampItems(storeRes.nextCampItems);
-          }
-        } else {
-          const nextInv = [...inventoryRef.current];
-          const idx = nextInv.indexOf(itemToDrop);
-          if (idx > -1) nextInv.splice(idx, 1);
-          inventoryRef.current = nextInv;
-          setInventory(nextInv);
-          const offsetX = effectiveCampPos.x + (Math.random() * 14 - 7);
-          const offsetY = effectiveCampPos.y + (useIsotropic ? (Math.random() * 8 + 4) : (Math.random() * 8 - 4));
-          setCampItems(prev => [...prev, { id: itemToDrop, x: offsetX, y: offsetY, uid: Date.now() + Math.random() }]);
-        }
+        // Stashed in the chest, or left next to the camp when there is none (engine rule). The undo step was
+        // taken when the hero set off.
+        gameEngine.dispatch({ type: 'goToCamp', offer: [itemToDrop] }, undefined, { undo: false });
         setSelectedItemTypes([]);
       }
       setIsAnimatingLoot(false);
@@ -4207,62 +4139,6 @@ export function GameInstance({
   const handleCampClick = (e: MouseEvent) => goToCamp(e, false);
   const handleOpenCampChest = (e: MouseEvent) => goToCamp(e, true);
 
-  const spawnAutoDroppedItems = (
-    itemId: string,
-    count: number,
-    anchorPos: PathHistoryPoint | Point2D,
-    towardPos?: Point2D
-  ) => {
-    const safeCount = Math.max(1, Math.floor(count || 1));
-    const baseY = level.id === 'underground'
-      ? Math.max(2, Math.min(98.5, anchorPos.y))
-      : anchorPos.y;
-    const baseX = anchorPos.x;
-    const nudgeDx = towardPos ? Math.max(-2.5, Math.min(2.5, (towardPos.x - baseX) * 0.25)) : 0;
-    const nudgeDy = towardPos ? Math.max(-1.8, Math.min(1.8, (towardPos.y - baseY) * 0.25)) : 0;
-    const anchorZone = 'zone' in anchorPos && typeof anchorPos.zone === 'number'
-      ? anchorPos.zone
-      : inferTargetZone(level, baseX, baseY, pathHistory[pathHistory.length - 1]?.zone || 1, puzzle?.geometry);
-
-    const existing = stateRefs.current.campItems || [];
-    const newDrops: CampItemState[] = [];
-    const batchTs = Date.now();
-
-    for (let i = 0; i < safeCount; i++) {
-      const fanX = safeCount > 1 ? (i - (safeCount - 1) / 2) * 4.5 : 0;
-      let dropX = baseX + nudgeDx + fanX;
-      let dropY = baseY + nudgeDy;
-
-      const allPlaced = [...existing, ...newDrops];
-      if (allPlaced.some(ci => Math.hypot(ci.x - dropX, ci.y - dropY) < 3)) {
-        dropX += (i % 2 === 0 ? 3.5 : -3.5);
-        dropY += 1.2;
-      }
-
-      if (level.id === 'underground') {
-        dropY = Math.max(2, Math.min(98.5, dropY));
-        const bounds = getCorridorBounds(dropY, CAVE_WALL_VERTICES, dropX >= 50);
-        const minSafe = bounds.xLeft + 3;
-        const maxSafe = bounds.xRight - 3;
-        dropX = minSafe <= maxSafe
-          ? Math.max(minSafe, Math.min(maxSafe, dropX))
-          : (bounds.xLeft + bounds.xRight) * 0.5;
-      } else if (!useIsotropic) {
-        dropX = Math.max(6, Math.min(94, dropX));
-      }
-
-      newDrops.push({
-        uid: `drop_${batchTs}_${i}_${Math.random().toString(36).slice(2, 7)}`,
-        id: itemId,
-        x: dropX,
-        y: dropY,
-        zone: anchorZone
-      });
-    }
-
-    setCampItems(prev => [...prev, ...newDrops]);
-  };
-
   const handleCampItemClick = async (e: MouseEvent, campItem: CampItemState) => {
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
@@ -4304,10 +4180,9 @@ export function GameInstance({
 
     const finalPos = newPath[newPath.length - 1];
     const applyCampItemPickup = () => {
-      setCampItems(prev => prev.filter(i => i.uid !== campItem.uid));
-      const nextInv = [...inventoryRef.current, campItem.id];
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
+      // The undo step was taken when the hero set off for the item.
+      const picked = gameEngine.dispatch({ type: 'pickUpItem', uid: campItem.uid }, undefined, { undo: false });
+      const nextInv = picked?.state.inventory ?? inventoryRef.current;
       setIsAnimatingLoot(false);
       if (level.mechanics.hasAir) {
         handlePostActionAir(campItem.y, false, {
@@ -4382,7 +4257,7 @@ export function GameInstance({
   const triggerNinjaScatter = useCallback((excludeSpotIds: string[] = [], extraDecoySpot?: { x: number; y: number } | null) => {
     if (!puzzle || level.id !== 'ninja_garden') return;
     const unfoundIds = puzzle.puzzleEntities
-      .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !stateRefs.current.defeated.includes(e.id))
+      .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !liveDefeated().includes(e.id))
       .map(e => e.id);
     if (unfoundIds.length === 0) return;
 
@@ -4576,7 +4451,7 @@ export function GameInstance({
       if (!alreadyLit && puzzle) {
         const nextPolys = computeBrazierLightPolygons(nextBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
         const unfoundIds = puzzle.puzzleEntities
-          .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !stateRefs.current.defeated.includes(e.id))
+          .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !liveDefeated().includes(e.id))
           .map(e => e.id);
         if (unfoundIds.length > 0) {
           ninjaScatterNonceRef.current += 1;
@@ -4663,7 +4538,7 @@ export function GameInstance({
     const heroApproachX = Math.max(8, Math.min(92, spot.x + (spot.x > 50 ? -6.5 : 6.5)));
     const heroApproachPt = { x: heroApproachX, y: spot.y, depth: 3, zone: spot.zone };
     walkNinjaGardenNonBlocking(lastPos, heroApproachPt, spot.zone, () => {
-      if (ninjaFoundRef.current.includes(ninja.id) || stateRefs.current.defeated.includes(ninja.id)) return;
+      if (ninjaFoundRef.current.includes(ninja.id) || liveDefeated().includes(ninja.id)) return;
       setNinjaAdaptationMoves(nextAdapt);
 
       if (!catchable) {
@@ -4726,6 +4601,10 @@ export function GameInstance({
     setNinjaSurrenderOffer(null);
     setCinematicZoom(null);
 
+    // Found (a ninja who wants nothing hands over its gift at once) is the engine's rule. The undo step was
+    // taken when the hero went for the hiding spot. It runs before the View's own found-list catches up, since
+    // `sync` copies that list into the engine state.
+    gameEngine.dispatch({ type: 'catchNinja', entityId: offer.ninjaId }, undefined, { undo: false });
     const nextFound = ninjaFoundRef.current.includes(offer.ninjaId)
       ? ninjaFoundRef.current
       : [...ninjaFoundRef.current, offer.ninjaId];
@@ -4733,18 +4612,8 @@ export function GameInstance({
     setNinjaFoundIds(nextFound);
 
     if (isDirectGift) {
-      const nextDefeated = stateRefs.current.defeated.includes(offer.ninjaId)
-        ? stateRefs.current.defeated
-        : [...stateRefs.current.defeated, offer.ninjaId];
-      stateRefs.current.defeated = nextDefeated;
-      setDefeated(nextDefeated);
-
       const giftItem = caughtEnt?.reward || 'banded_basalt';
       const giftDef = level.items.find(it => it.id === giftItem);
-      const nextInv = [...inventoryRef.current, giftItem];
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
-
       setFlyingItem({ itemId: giftItem, emoji: giftDef?.emoji || '🪨', x: offer.x, y: offer.y, zIndex: 216 });
       scheduleTimeout(() => setFlyingItem(null), 500);
     }
@@ -5445,6 +5314,12 @@ export function GameInstance({
           Math.hypot(finalPos.x - lastPos.x, (finalPos.y - lastPos.y) * GARDEN_SCREENS) > 2.5
       );
     const historyPathOverride = (shouldStepCaveWalk || shouldStepGardenWalk) ? preWalkPathHistory : undefined;
+    // Same decision, with the hero landing where the walk actually ends (loot that does not fit lands there).
+    const arrivalAction: InteractAction = {
+      ...interactAction,
+      arrivalPos: { x: finalPos.x, y: finalPos.y, zone: finalPos.zone ?? entity.zone }
+    };
+    const arrivalResult = gameEngine.prepare(arrivalAction) ?? result;
 
     const triggerTransientContainerOpen = (durationMs: number, finishPostAction: boolean) => {
       setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
@@ -5486,31 +5361,29 @@ export function GameInstance({
       }, interactSwimDuration);
       return;
     }
-    gameEngine.commit(result, interactAction, playInteractArrival);
+    // Committing takes the undo step (when the step is one), with the View as it was before the walk.
+    gameEngine.commit(arrivalResult, arrivalAction, playInteractArrival, { view: captureViewSnapshot(historyPathOverride) });
     };
 
     /** Event player for an interaction, run when the hero arrives: animations + applying the engine's events. */
     const playInteractArrival: EventPlayer = (result) => {
     const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
     const victory = findEngineEvent(result, 'Victory');
-    /** Records the engine's defeat tokens (phases, segments, the entity itself) in the View's state. */
+    /** Shows the engine's defeat tokens (phases, segments, the entity itself). */
     const applyDefeats = (onlyEntityId = entity.id) => {
-      const tokens = result.events.flatMap(ev => (ev.type === 'EntityDefeated' && ev.entityId === onlyEntityId ? [ev.token] : []));
-      if (tokens.length === 0) return;
-      setDefeated(prev => tokens.reduce((acc, token) => (acc.includes(token) ? acc : [...acc, token]), prev));
+      gameEngine.present(ev => ev.type === 'EntityDefeated' && ev.entityId === onlyEntityId);
     };
     const applyZoneUnlocks = () => {
-      const zones = result.events.flatMap(ev => (ev.type === 'ZoneUnlocked' ? [ev.zone] : []));
-      if (zones.length === 0) return;
-      setUnlockedZones(uz => zones.reduce((acc, zone) => (acc.includes(zone) ? acc : [...acc, zone]), uz));
+      gameEngine.present(ev => ev.type === 'ZoneUnlocked');
     };
+    /** Shows whatever the step changed that is not shown yet (the reward landing, loot on the floor). */
+    const showRest = () => gameEngine.present();
     const granted = findEngineEvent(result, 'ItemsGranted', ev => ev.entityId === entity.id);
     const dropped = findEngineEvent(result, 'ItemsDropped', ev => ev.entityId === entity.id);
 
     if (hasEngineEvent(result, 'EntityRevisited') || hasEngineEvent(result, 'ContainerOpened', ev => ev.revisit)) {
       if (isSearchableContainer) {
         setIsAnimatingLoot(true);
-        saveHistory(historyPathOverride);
         triggerTransientContainerOpen(550, true);
         return;
       }
@@ -5541,13 +5414,12 @@ export function GameInstance({
 
     if (entity.isPreset && !entity.isGatekeeper) {
       const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
-      const dropCrateRewardOnFloor = Boolean(dropped);
       if (rejectedReason === 'inventory_full') {
         triggerInventoryFullAlert(entity.id);
         return;
       }
 
-      setIsAnimatingLoot(true); saveHistory(historyPathOverride);
+      setIsAnimatingLoot(true);
 
       if (entity.isExit) {
         applyDefeats();
@@ -5563,7 +5435,7 @@ export function GameInstance({
       if (hoard) {
         const allTreasures = hoard.entityIds.flatMap(id => puzzle.puzzleEntities.filter(t => t.id === id));
         setMassFlyingTreasures(allTreasures.map((t, idx) => ({ itemId: t.reward || t.id, spriteSrc: t.spriteSrc, emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
-        setDefeated(prev => [...prev, ...hoard.entityIds]);
+        showRest();
         scheduleTimeout(() => {
           triggerVictory();
           setMassFlyingTreasures([]);
@@ -5598,17 +5470,9 @@ export function GameInstance({
           },
           ACTION_ANIM_MS,
           () => {
-            let nextInv = inventoryRef.current;
-            if (dropCrateRewardOnFloor) {
-              spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
-            } else {
-              nextInv = [...inventoryRef.current];
-              for (let rc = 0; rc < rewardCount; rc++) {
-                nextInv.push(rewardId);
-              }
-              inventoryRef.current = nextInv;
-              setInventory(nextInv);
-            }
+            // The reward lands in the backpack, or on the floor when a crate's loot does not fit.
+            showRest();
+            const nextInv = inventoryRef.current;
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
             if (isSearchableContainer) {
@@ -5638,7 +5502,6 @@ export function GameInstance({
     }
 
     if (hasEngineEvent(result, 'EntityInspected')) {
-      saveHistory(historyPathOverride);
       setSelectedEntityId(entity.id);
       setSelectedRockSegment(
         segmentedRock && targetSegIndex >= 0
@@ -5668,7 +5531,6 @@ export function GameInstance({
 
     const consumed = findEngineEvent(result, 'ItemsConsumed');
     if (consumed || rejectedReason === 'already_done') {
-      const itemsToConsume = consumed?.items ?? [];
       let transformedJustEnded = false;
 
       let isSeaWitchTransform = false;
@@ -5751,7 +5613,7 @@ export function GameInstance({
         setHasDeepTreasure(true);
       }
 
-      setIsAnimatingLoot(true); saveHistory(historyPathOverride);
+      setIsAnimatingLoot(true);
       if (isClamEntity(entity)) {
         setBuriedEntities(prev => prev.filter(id => id !== entity.id));
       }
@@ -5759,13 +5621,9 @@ export function GameInstance({
         setAnimatingEntities(prev => [...prev, entity.id]);
       }
 
-      const postConsumeInv = [...inventoryRef.current];
-      itemsToConsume.forEach(itemToDel => {
-        const idx = postConsumeInv.indexOf(itemToDel);
-        if (idx > -1) postConsumeInv.splice(idx, 1);
-      });
-      inventoryRef.current = postConsumeInv;
-      setInventory(postConsumeInv);
+      // The offered items leave the backpack now; any reward lands when its animation does.
+      gameEngine.present(ev => ev.type === 'ItemsConsumed');
+      const postConsumeInv = inventoryRef.current;
 
       const brokenSegment = findEngineEvent(result, 'RockSegmentBroken');
       if (brokenSegment) {
@@ -5791,7 +5649,6 @@ export function GameInstance({
 
         if (liveSegReward) {
           const rewardDef = level.items.find(i => i.id === liveSegReward);
-          const segRewardFits = Boolean(granted);
           setFlyingItem({
             itemId: rewardDef?.spriteId || liveSegReward,
             spriteSrc: rewardDef?.spriteSrc,
@@ -5801,20 +5658,16 @@ export function GameInstance({
             zIndex: 60
           });
           scheduleTimeout(() => {
-            let nextInv = postConsumeInv;
-            if (segRewardFits) {
-              nextInv = [...inventoryRef.current, liveSegReward];
-              inventoryRef.current = nextInv;
-              setInventory(nextInv);
-            } else {
-              spawnAutoDroppedItems(liveSegReward, 1, finalPos, { x: entity.x, y: targetY });
-            }
+            // In the backpack, or on the floor next to the hero when it does not fit.
+            showRest();
+            const nextInv = inventoryRef.current;
             setFlyingItem(null);
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
             handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
           }, ACTION_ANIM_MS);
         } else {
+          showRest();
           scheduleTimeout(() => {
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
@@ -5838,6 +5691,7 @@ export function GameInstance({
           }, 700);
         }
         applyDefeats();
+        showRest();
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
         setSelectedRockSegment(null);
@@ -5878,6 +5732,7 @@ export function GameInstance({
         } else {
           startDolphinDive();
         }
+        showRest();
         setSelectedItemTypes([]); setSelectedEntityId(null);
         return;
       } else if (entity.roamClass?.includes('elevator')) {
@@ -5894,7 +5749,6 @@ export function GameInstance({
         const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
         const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
         const rewardDef = level.items.find(i => i.id === rewardId);
-        const rewardFitsAfterConsume = Boolean(granted);
         launchFlyingReward(
           {
             itemId: rewardDef?.spriteId || rewardId,
@@ -5907,17 +5761,9 @@ export function GameInstance({
           },
           postActionDelay,
           () => {
-            let nextInv = postConsumeInv;
-            if (rewardFitsAfterConsume) {
-              nextInv = [...inventoryRef.current];
-              for (let rc = 0; rc < rewardCount; rc++) {
-                nextInv.push(rewardId);
-              }
-              inventoryRef.current = nextInv;
-              setInventory(nextInv);
-            } else if (dropped) {
-              spawnAutoDroppedItems(rewardId, rewardCount, finalPos, { x: entityX, y: targetY });
-            }
+            // The reward lands in the backpack (or on the floor when it does not fit), and any ending it opens.
+            showRest();
+            const nextInv = inventoryRef.current;
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
             if (refillsMaxAir && isDivingLevel(level)) {
@@ -5949,6 +5795,7 @@ export function GameInstance({
           }
         );
       } else {
+        showRest();
         if (!isSeaWitchTransform) {
           setIsAnimatingLoot(false);
           scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
@@ -6079,37 +5926,32 @@ export function GameInstance({
   };
   handleInteractRef.current = handleInteract;
 
-  const syncNinjaPortalProgress = useCallback((
+  /**
+   * Runs a Moon Gate action through the engine (which re-derives which sockets match and opens the gate when all
+   * do) and shows the outcome: the View's socket maps, the victory, or a sputter when every socket is filled but
+   * some stone is wrong. Returns false when the engine refused it.
+   */
+  const runPortalAction = useCallback((
     entity: PuzzleEntity,
-    nextPlaced: Record<number, string>,
-    nextOrientations: Record<number, PortalStoneOrientation>
-  ) => {
+    action: Action,
+    beforeShow?: () => void
+  ): boolean => {
+    const result = gameEngine.dispatch(action, undefined, { undo: false });
+    if (!result || result.rejected) return false;
+    const nextPlaced = portalPlacedOf(result.state) as Record<number, string>;
+    const nextOrientations = portalOrientationsOf(result.state) as Record<number, PortalStoneOrientation>;
+    ninjaPortalPlacedRef.current = nextPlaced;
+    ninjaPortalOrientationsRef.current = nextOrientations;
+    setNinjaPortalPlaced(nextPlaced);
+    setNinjaPortalOrientations(nextOrientations);
+    beforeShow?.();
+
     const sections = entity.portalSections || [];
-    const matchedTokens = new Set<string>();
-    for (const s of sections) {
-      if (isPortalSectionMatched(s, nextPlaced[s.index], nextOrientations[s.index])) {
-        matchedTokens.add(`${entity.id}#sec${s.index}`);
-      }
-    }
-
-    const prefix = `${entity.id}#sec`;
-    let nextDef = stateRefs.current.defeated.filter(id => !id.startsWith(prefix) && id !== entity.id);
-    for (const tok of matchedTokens) {
-      nextDef.push(tok);
-    }
-
-    const allMatched = sections.length > 0 && sections.every(s => isPortalSectionMatched(s, nextPlaced[s.index], nextOrientations[s.index]));
-    if (allMatched) {
-      nextDef.push(entity.id);
-      stateRefs.current.defeated = nextDef;
-      setDefeated(nextDef);
+    if (result.state.defeated.includes(entity.id)) {
       setInspectedPortalSection(null);
       triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
-      return;
+      return true;
     }
-
-    stateRefs.current.defeated = nextDef;
-    setDefeated(nextDef);
 
     const allFilled = sections.length > 0 && sections.every(s => Boolean(nextPlaced[s.index]));
     if (allFilled) {
@@ -6121,7 +5963,8 @@ export function GameInstance({
         scheduleTimeout(() => setPortalSputterIndices([]), 650);
       }
     }
-  }, [scheduleTimeout, triggerNinjaGardenPortalVictory]);
+    return true;
+  }, [gameEngine.dispatch, scheduleTimeout, triggerNinjaGardenPortalVictory]);
 
   const handlePortalSectionClick = useCallback((entity: PuzzleEntity, sectionIndex: number, _e: MouseEvent) => {
     if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
@@ -6168,31 +6011,11 @@ export function GameInstance({
 
     saveHistory();
     const applyPortalPlace = () => {
-      if (stateRefs.current.defeated.includes(entity.id)) return;
-      const livePlacedMap = ninjaPortalPlacedRef.current;
-      const liveOrientMap = ninjaPortalOrientationsRef.current;
-      const liveCurrent = livePlacedMap[sectionIndex];
-      const nextInv = [...inventoryRef.current];
-      const consumeIdx = nextInv.indexOf(chosenItem);
-      if (consumeIdx < 0) return;
-      nextInv.splice(consumeIdx, 1);
-      if (liveCurrent) nextInv.push(liveCurrent);
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
-      setSelectedItemTypes([]);
-
-      const nextPlaced: Record<number, string> = { ...livePlacedMap, [sectionIndex]: chosenItem };
-      const nextOrientations: Record<number, PortalStoneOrientation> = {
-        ...liveOrientMap,
-        [sectionIndex]: { ...DEFAULT_PORTAL_ORIENTATION }
-      };
-      ninjaPortalPlacedRef.current = nextPlaced;
-      ninjaPortalOrientationsRef.current = nextOrientations;
-      setNinjaPortalPlaced(nextPlaced);
-      setNinjaPortalOrientations(nextOrientations);
-      setInspectedPortalSection(sectionIndex);
-
-      syncNinjaPortalProgress(entity, nextPlaced, nextOrientations);
+      // The undo step was taken when the hero set off for the gate.
+      runPortalAction(entity, { type: 'placePortalStone', entityId: entity.id, section: sectionIndex, itemId: chosenItem }, () => {
+        setSelectedItemTypes([]);
+        setInspectedPortalSection(sectionIndex);
+      });
     };
 
     if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
@@ -6218,23 +6041,16 @@ export function GameInstance({
     saveHistory,
     walkNinjaGardenNonBlocking,
     updateGardenAdaptationAt,
-    syncNinjaPortalProgress
+    runPortalAction
   ]);
 
   const handleRotatePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
     if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
-    const currentPlaced = ninjaPortalPlacedRef.current;
-    if (!currentPlaced[sectionIndex]) return;
-    const currentOrient = ninjaPortalOrientationsRef.current;
-    const nextOrient: Record<number, PortalStoneOrientation> = {
-      ...currentOrient,
-      [sectionIndex]: rotatePortalOrientation(currentOrient[sectionIndex] ?? DEFAULT_PORTAL_ORIENTATION)
-    };
-    ninjaPortalOrientationsRef.current = nextOrient;
-    setNinjaPortalOrientations(nextOrient);
-    syncNinjaPortalProgress(entity, currentPlaced, nextOrient);
-  }, [level.id, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, syncNinjaPortalProgress]);
+    if (!ninjaPortalPlacedRef.current[sectionIndex]) return;
+    // Turning a stone is not an undo step.
+    runPortalAction(entity, { type: 'rotatePortalStone', entityId: entity.id, section: sectionIndex });
+  }, [level.id, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, runPortalAction]);
 
   const handleRemovePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
     if (level.id !== 'ninja_garden' || !puzzle || !isSectionedPortal(entity)) return;
@@ -6253,31 +6069,16 @@ export function GameInstance({
     const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
     saveHistory();
     const applyPortalRemove = () => {
-      if (stateRefs.current.defeated.includes(entity.id)) return;
-      const livePlacedMap = ninjaPortalPlacedRef.current;
-      const liveRemoved = livePlacedMap[sectionIndex];
-      if (!liveRemoved) return;
-      const liveFit = canFitInInventory(inventoryRef.current, [], liveRemoved);
-      if (!liveFit.fits) {
+      const liveRemoved = ninjaPortalPlacedRef.current[sectionIndex];
+      if (liveDefeated().includes(entity.id) || !liveRemoved) return;
+      if (!canFitInInventory(inventoryRef.current, [], liveRemoved).fits) {
         triggerInventoryFullAlert(entity.id);
         return;
       }
-
-      const nextPlaced = { ...livePlacedMap };
-      delete nextPlaced[sectionIndex];
-      const nextOrient = { ...ninjaPortalOrientationsRef.current };
-      delete nextOrient[sectionIndex];
-      ninjaPortalPlacedRef.current = nextPlaced;
-      ninjaPortalOrientationsRef.current = nextOrient;
-      setNinjaPortalPlaced(nextPlaced);
-      setNinjaPortalOrientations(nextOrient);
-
-      const nextInv = [...inventoryRef.current, liveRemoved];
-      inventoryRef.current = nextInv;
-      setInventory(nextInv);
-      setInspectedPortalSection(null);
-
-      syncNinjaPortalProgress(entity, nextPlaced, nextOrient);
+      // The undo step was taken when the hero set off for the gate.
+      runPortalAction(entity, { type: 'removePortalStone', entityId: entity.id, section: sectionIndex }, () => {
+        setInspectedPortalSection(null);
+      });
     };
 
     if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
@@ -6302,7 +6103,7 @@ export function GameInstance({
     saveHistory,
     walkNinjaGardenNonBlocking,
     updateGardenAdaptationAt,
-    syncNinjaPortalProgress
+    runPortalAction
   ]);
 
   const handleClosePortalInspect = useCallback(() => {

@@ -11,7 +11,7 @@ export interface InventoryBarProps {
   isDemonstrating: boolean;
   isAnimatingLoot: boolean;
   isRefillingAir: boolean;
-  historyStack: unknown[];
+  historyStack: ReadonlyArray<unknown>;
   level: LevelDefinition;
   dict: TranslationDictionary;
   isInventoryFullAlert?: boolean;

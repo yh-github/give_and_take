@@ -4,7 +4,14 @@
  * Everything in `GameState` is plain JSON data (no functions, no class instances), so a state can be
  * serialized, diffed, snapshotted for undo and replayed. The engine never mutates a state it was given.
  */
-import type { CampItemState, LevelDefinition, PuzzleData, PuzzleEntity, TradeEvaluationState } from '../types/index.ts';
+import type {
+  CampItemState,
+  CaveWallVertices,
+  LevelDefinition,
+  PuzzleData,
+  PuzzleEntity,
+  TradeEvaluationState
+} from '../types/index.ts';
 
 // ─── State ──────────────────────────────────────────────────────────────────────
 
@@ -71,6 +78,11 @@ export interface InteractAction {
    * Under the Sea dolphin, whose depth is still animated by the View; Phase 4 moves it into `levelState`).
    */
   entityPos?: { x: number; y: number };
+  /**
+   * Where the View's walk to the entity ends, when it computed one (Phase 2 bridge: paths are still found by the
+   * View until Phase 3). The hero lands there and loot that does not fit is dropped around it.
+   */
+  arrivalPos?: HeroPos;
 }
 
 /** An action contributed by a level rules module (catchFish, boatTrade, catchNinja, …). */
@@ -80,16 +92,42 @@ export interface LevelAction {
 }
 
 /**
- * Core actions (§2.1). Phase 1 implements `interact`; the camp/chest/drop actions arrive with Phase 2 and are
- * rejected as `'unsupported'` until then.
+ * Walk back to camp (the camp click / the chest button). `offer[0]` is the selected item to stash in the chest
+ * (or drop at camp where there is no chest); `openChest` = the chest button (nothing is stashed).
  */
+export interface GoToCampAction {
+  type: 'goToCamp';
+  openChest?: boolean;
+  offer?: string[];
+}
+
+/** Move 1 (or `all`) copies between the backpack and the camp chest. Only at camp. */
+export interface ChestAction {
+  type: 'chestStore' | 'chestTake';
+  itemId: string;
+  all?: boolean;
+}
+
+/** Pick up an item lying in the world (a cave floor drop, a floating or sunken sea item). */
+export interface PickUpItemAction {
+  type: 'pickUpItem';
+  uid: string | number;
+}
+
+/** Let go of one backpack item where the hero is (Under the Sea; the level module decides where it lands). */
+export interface DropItemAction {
+  type: 'dropItem';
+  itemId: string;
+}
+
+/** Core actions (§2.1). `moveTo` arrives with Phase 3 and is rejected as `'unsupported'` until then. */
 export type CoreAction =
   | InteractAction
   | { type: 'moveTo'; x: number; y: number }
-  | { type: 'goToCamp'; openChest?: boolean; offer?: string[] }
-  | { type: 'chestStore'; itemId: string; all?: boolean }
-  | { type: 'chestTake'; itemId: string; all?: boolean }
-  | { type: 'dropItem'; itemId: string };
+  | GoToCampAction
+  | ChestAction
+  | PickUpItemAction
+  | DropItemAction;
 
 export type Action = CoreAction | LevelAction;
 
@@ -140,8 +178,17 @@ export type EngineEvent =
   | { type: 'ItemsConsumed'; entityId: string; items: string[] }
   /** Items added to the backpack. */
   | { type: 'ItemsGranted'; entityId: string; item: string; count: number }
-  /** A reward that did not fit was dropped on the floor next to the hero. */
-  | { type: 'ItemsDropped'; entityId: string; item: string; count: number; at: HeroPos }
+  /**
+   * Items landed in the world without passing through the backpack (a reward that did not fit, rapids
+   * flotsam); `items` are the new world items (`campItems` entries).
+   */
+  | { type: 'ItemsDropped'; entityId: string; item: string; count: number; at: HeroPos; items: CampItemState[] }
+  /** Backpack items went into the world (`items`, stored in the chest or lying around; fish swim away). */
+  | { type: 'ItemsReleased'; item: string; count: number; items: CampItemState[] }
+  /** World or chest items went into the backpack (`uids` leave `campItems`). */
+  | { type: 'ItemsCollected'; item: string; count: number; uids: Array<string | number> }
+  /** Defeat tokens were withdrawn (a Moon Gate stone moved out of its matching position). */
+  | { type: 'DefeatsRevoked'; entityId: string; tokens: string[] }
   /** A defeat token was recorded; `final` = the entity itself is now done (not just a phase/segment). */
   | { type: 'EntityDefeated'; entityId: string; token: string; final: boolean }
   | { type: 'RockSegmentBroken'; entityId: string; index: number; opensGap: boolean }
@@ -186,6 +233,9 @@ export interface GameStateInit {
   status?: GameStatus;
   uidCounter?: number;
   clockMs?: number;
+  /** A saved game's RNG (default: seeded from `seed`). */
+  rng?: RngState;
+  outcome?: string | null;
 }
 
 /** What `interact` hooks see. `state` is the engine's working copy: hooks may mutate it and push events. */
@@ -243,4 +293,11 @@ export interface LevelRules {
   afterTrade?(ctx: InteractContext): void;
   /** Time-based mechanics (Phases 4–5). */
   tick?(state: GameState, dtMs: number, ctx: ActionContext): StepResult;
+  /**
+   * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
+   * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.
+   */
+  dropItemAt?(state: GameState, itemId: string, level: LevelDefinition): Omit<CampItemState, 'uid'> | null;
+  /** Cave corridor walls that floor drops are kept inside (Underground). */
+  floorDropCorridor?: CaveWallVertices;
 }
