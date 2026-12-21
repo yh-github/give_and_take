@@ -1,60 +1,15 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback, type MouseEvent } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  MAX_AIR,
-  MAX_UNIQUE_ITEMS,
-  INK_FOG_DURATION_MS,
-  DIGGER_BURY_DELAY_MS,
-  DIGGER_BURY_ANIM_MS,
-  ACTION_ANIM_MS,
-  ALERT_DURATION_MS,
-  UNDERWATER_FISHING_MODE,
-  UNDERWATER_INSPECT_RADIUS,
-  UNDERWATER_INSPECT_MOVES_HERO,
   CANONICAL_SCREEN_HEIGHT,
-  DEEP_CAVE_HERO_RADIUS
+  UNDERWATER_FISHING_MODE
 } from '../constants.ts';
 import STRINGS from '../strings.ts';
-import LEVEL_REGISTRY from '../levels/index.ts';
-import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
-import WaterfallRapidsMiniGame from '../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
-import { generateLevelPuzzle } from '../logic/generator.ts';
-import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
 import {
-  clampCaveWaypointsToLightRadius,
-  computeNavigationPath,
-  inferTargetZone
-} from '../logic/navigation.ts';
-import {
-  checkCollision,
-  isPointInVisibilityPolygon
-} from '../logic/visibility.ts';
-import { findGlobalPath } from '../logic/pathfinding.ts';
-import {
-  canFitInInventory,
-  getCompletedPortalSectionIndices,
-  isSegmentedRock
-} from '../logic/rules.ts';
-import {
-  createGameState,
-  findCaveBreach,
-  findEngineEvent,
   getLevelRules,
-  hasEngineEvent,
-  isPointRevealed,
-  navigationWorldHeight,
-  planEntityHit,
-  resolveRockSegment,
-  restoreGameState,
-  selectLightPolygon,
-  selectOccluderType,
-  serializeGameState,
-  type Action,
   type GameState,
-  type InteractAction,
-  type UndoEntry,
   type WalkGeometry
 } from '../engine/index.ts';
-import { useGameEngine, type EventPlayer } from './useGameEngine.ts';
+import { useGameEngine } from './useGameEngine.ts';
 import { useLightingAndVisibility } from './game/useLightingAndVisibility.ts';
 import { useNinjaGardenRuntime } from './game/useNinjaGardenRuntime.ts';
 import { useSeaActions } from './game/useSeaActions.ts';
@@ -62,49 +17,18 @@ import { useSeaEnvironment } from './game/useSeaEnvironment.ts';
 import { useSolutionDemo } from './game/useSolutionDemo.ts';
 import { useVictoryCinematics } from './game/useVictoryCinematics.ts';
 import { useViewportZoom } from './game/useViewportZoom.ts';
+import { useHeroMovement } from './game/useHeroMovement.ts';
+import { restoreSavedGame, useGamePersistence } from './game/useGamePersistence.ts';
+import { usePuzzleLifecycle } from './game/usePuzzleLifecycle.ts';
+import { useWorldNavigation } from './game/useWorldNavigation.ts';
+import { useEntityInteraction } from './game/useEntityInteraction.ts';
+import { GameWorldShell } from './game/GameWorldShell.tsx';
+import { getMaxAir } from '../logic/underwater.ts';
+import { DEFAULT_LIGHTING } from './GameMenu.tsx';
+import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
+import type { TransformCinematicState } from './WorldViewport.tsx';
+import { getCampChestConfig } from '../logic/campChest.ts';
 import {
-  getAquaticHeroFace,
-  getHeldLanternfishLightCount,
-  getDivingAirCost,
-  getDivingMoveDurationMs,
-  getMaxAir,
-  isAtAirRefillZone,
-  isDivingLevel,
-  isFishItem,
-  isHeavyDivingLoad,
-  isHeroSubmerged,
-  isPointIlluminatedByWildLight,
-  isUnderwaterBackpackFull,
-  shouldRefillAirOnTrade,
-  shouldSpookFishFromPoint
-} from '../logic/underwater.ts';
-import type { ReefKelpHabitat } from '../levels/underwater/data.ts';
-import { DOLPHIN_ID } from '../levels/sea_shared/rules.ts';
-import { CAVE_WALL_VERTICES } from '../levels/underground/components.tsx';
-import {
-  createSavePayload,
-  saveToAutoSave,
-  clearAutoSave,
-  exportStateToString,
-  importStateFromString,
-  migrateSavePayload
-} from '../logic/saveState.ts';
-
-import { GameMenu, GeneratingScreen, GenerationFailedScreen, DEFAULT_LIGHTING } from './GameMenu.tsx';
-import InventoryBar from './InventoryBar.tsx';
-import { SpriteIcon } from './sprites/SpriteIcon.tsx';
-import AirIndicator from './AirIndicator.tsx';
-import TopBar from './TopBar.tsx';
-import WorldViewport, { type TransformCinematicState } from './WorldViewport.tsx';
-import OutOfAirModal from './OutOfAirModal.tsx';
-import CampChestModal from './CampChestModal.tsx';
-import {
-  getCampChestConfig,
-  getCampChestItems,
-  isHeroAtCamp
-} from '../logic/campChest.ts';
-import {
-  gardenYToZ,
   readSavedNinjaEyeStyle,
   toggleNinjaEyeStyle,
   writeSavedNinjaEyeStyle,
@@ -114,47 +38,26 @@ import {
 } from '../levels/ninja_garden/components.tsx';
 import {
   GARDEN_SCREENS,
-  getNinjaGardenObstacleSegments,
-  isPointInGardenWallOrPond,
-  type GardenBrazierSpec,
-  type HidingSpotSpec
+  getNinjaGardenObstacleSegments
 } from '../levels/ninja_garden/data.ts';
 import {
-  clampGardenDarkStep,
   computeBrazierLightPolygons,
-  computeGardenWalkDurationMs,
-  computeGardenWalkPath,
-  computeGardenWaypointDurations,
   computeMoonlightPolygon,
-  computeNinjaGardenProgress,
   computeSweepLightPolygon,
-  createInitialCritters,
-  hopCritters,
-  isGardenPointClickable,
-  isPortalSectionMatched,
   type NinjaCritterState,
   type NinjaVanishGhost
 } from '../levels/ninja_garden/logic.ts';
 import { resolveNinjaGardenSettings } from '../levels/ninja_garden/presets.ts';
-import FishingCatchOverlay from './FishingCatchOverlay.tsx';
-import { DrowningVignetteOverlay, MagicTransformationOverlay, VictoryCelebration } from './EffectsOverlay.tsx';
-import LevelEditorOverlay from './LevelEditorOverlay.tsx';
 import type {
   ActiveGameSettings,
   AlertReason,
   CampItemState,
-  CaveBrazier,
   ClickIndicatorState,
-  CollarBounds,
-  CustomEntityMovement,
   FishReachCueState,
   FlyingItemState,
   GameHistoryEntry,
   GameInstanceProps,
   HeroBubbleBurst,
-  ImportStateResult,
-  LevelDefinition,
-  LevelRegistry,
   LightingSettings,
   MapNode,
   MenuView,
@@ -162,16 +65,10 @@ import type {
   Point2D,
   PortalStoneOrientation,
   PuzzleData,
-  PuzzleEntity,
   RoamingBoatState,
-  SavePayload,
   SchoolFishState,
-  SerializedHistoryEntry,
-  WaterSplashState,
-  Waypoint
+  WaterSplashState
 } from '../types/index.ts';
-
-const LEVEL_DICTIONARY: LevelRegistry = LEVEL_REGISTRY;
 
 /** The View's own game state, mirrored for handlers that run between renders (the engine's is in `gameEngine`). */
 interface GameStateSnapshotRef {
@@ -194,56 +91,6 @@ interface GameStateSnapshotRef {
 const NO_ITEMS: string[] = [];
 const START_ZONES: number[] = [1];
 const NO_CAMP_ITEMS: CampItemState[] = [];
-
-type UndoStep = UndoEntry<GameHistoryEntry>;
-
-/** The View's part of a saved undo entry. */
-const hydrateViewEntry = (entry: SerializedHistoryEntry, defaultMaxAir = MAX_AIR): GameHistoryEntry => ({
-    pathHistory: entry.pathHistory || [],
-    envItemState: entry.envItemState || 'active',
-    buriedEntities: entry.buriedEntities || [],
-    litBraziers: entry.litBraziers || [],
-    exploredPolygons: entry.exploredPolygons || [],
-    exploredEntityIds: entry.exploredEntityIds || [],
-    exploredBrazierIds: entry.exploredBrazierIds || [],
-    air: entry.air ?? defaultMaxAir,
-    isTransformed: Boolean(entry.isTransformed),
-    hasUnlockedMerman: Boolean(entry.hasUnlockedMerman || entry.isTransformed),
-    hasDeepTreasure: Boolean(entry.hasDeepTreasure),
-    inkFogEntities: new Set(entry.inkFogEntities || []),
-    dolphinState: entry.dolphinState || 'idle_surface',
-    dolphinYPos: typeof entry.dolphinYPos === 'number' ? entry.dolphinYPos : 22,
-    ...(entry.ninjaAdaptationMoves !== undefined ? { ninjaAdaptationMoves: entry.ninjaAdaptationMoves as number } : {}),
-    ...(entry.ninjaHidingSlots ? { ninjaHidingSlots: entry.ninjaHidingSlots as Record<string, string> } : {}),
-    ...(entry.ninjaFoundIds ? { ninjaFoundIds: entry.ninjaFoundIds as string[] } : {}),
-    ...(entry.ninjaPortalPlaced ? { ninjaPortalPlaced: entry.ninjaPortalPlaced as Record<number, string> } : {}),
-    ...(entry.ninjaPortalOrientations ? { ninjaPortalOrientations: entry.ninjaPortalOrientations as Record<number, PortalStoneOrientation> } : {}),
-    ...(entry.ninjaCritters ? { ninjaCritters: entry.ninjaCritters as Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }> } : {})
-  });
-
-/** A save's engine state and undo stack (a save of any version; older ones are migrated). */
-const restoreSavedGame = (
-  level: LevelDefinition,
-  puzzle: PuzzleData,
-  save: SavePayload,
-  defaultMaxAir = MAX_AIR
-): { state: GameState; history: UndoStep[] } => {
-  const saved = migrateSavePayload(save);
-  const meta = { seed: saved.seed ?? puzzle.seed ?? null, settings: saved.settings ?? puzzle.settings ?? null };
-  return {
-    state: restoreGameState(level, puzzle, saved.game, meta),
-    history: saved.history.map(entry => ({
-      state: restoreGameState(level, puzzle, entry.game, meta),
-      extra: hydrateViewEntry(entry.view, defaultMaxAir)
-    }))
-  };
-};
-
-/** The View's part of an undo entry, as saved. */
-const serializeViewEntry = (entry: GameHistoryEntry): SerializedHistoryEntry => ({
-  ...entry,
-  inkFogEntities: Array.from(entry.inkFogEntities)
-});
 
 export function GameInstance({
   level,
@@ -405,7 +252,7 @@ export function GameInstance({
   const drowningRafRef = useRef<number>(0);
   const fishUidRef = useRef(1);
   const fishCleanupTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  const [gameTime, setGameTime] = useState(0);
+  const [gameTime] = useState(0);
   const [attachedEntityId, setAttachedEntityId] = useState<string | null>(null);
   const [isMagicAnimating, setIsMagicAnimating] = useState(false);
   const [cinematicZoom, setCinematicZoom] = useState<{ scale: number; worldX: number; worldY: number; durationMs?: number } | null>(null);
@@ -504,38 +351,22 @@ export function GameInstance({
   const hasUnlockedMermanRef = useRef(hasUnlockedMerman); hasUnlockedMermanRef.current = hasUnlockedMerman;
   const schoolsOfFishRef = useRef(schoolsOfFish); schoolsOfFishRef.current = schoolsOfFish;
   const puzzleEntitiesRef = useRef(puzzle?.puzzleEntities ?? []); puzzleEntitiesRef.current = puzzle?.puzzleEntities ?? [];
-  // Where the lanternfish are right now; the `wildLightSources` state only follows them as far as anything on screen changes.
   const wildLightSourcesRef = useRef<Point2D[]>([]);
   const isDemoRef = useRef(isDemonstrating); isDemoRef.current = isDemonstrating;
   const isVicRef = useRef(isVictorious); isVicRef.current = isVictorious;
   const stateRefs = useRef<GameStateSnapshotRef>({
-    pathHistory,
-    envItemState,
-    buriedEntities,
-    litBraziers,
-    exploredPolygons: [],
-    exploredEntityIds: [],
-    exploredBrazierIds: [],
-    air,
-    isTransformed,
-    hasUnlockedMerman,
-    hasDeepTreasure,
-    inkFogEntities,
-    dolphinState,
-    dolphinYPos
+    pathHistory, envItemState, buriedEntities, litBraziers,
+    exploredPolygons: [], exploredEntityIds: [], exploredBrazierIds: [],
+    air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
+    inkFogEntities, dolphinState, dolphinYPos
   });
-  /**
-   * Copies what this component still owns (until Phases 3–5 move it into the engine) into an engine state:
-   * the hero's position and form, and the sea and Ninja Garden module values.
-   */
+
   function syncViewOwnedFields(state: GameState): GameState {
     const heroPos = pathHistory[pathHistory.length - 1] || { ...level.campPos, zone: 1 };
     const rules = getLevelRules(level.id);
     const viewModuleValues = {
       hasUnlockedMerman: hasUnlockedMermanRef.current,
       hasDeepTreasure,
-      // Air: the View charges it when a swim animation ends (same rule, `sea_shared/air.ts`) and plays the
-      // drowning modal itself, so the engine always starts from the gauge as shown.
       air: airRef.current,
       outOfAir: null,
       litBraziers,
@@ -559,7 +390,6 @@ export function GameInstance({
     };
   }
 
-  /** The View's part of an undo entry (taken when an undoable action starts). */
   function captureViewSnapshot(pathHistoryOverride?: PathHistoryPoint[]): GameHistoryEntry {
     return {
       pathHistory: [...(pathHistoryOverride ?? stateRefs.current.pathHistory)],
@@ -584,6 +414,7 @@ export function GameInstance({
       ninjaCritters: ninjaCrittersRef.current.map(c => ({ id: c.id, kind: c.kind, perchId: c.perchId }))
     };
   }
+
   const activeDigTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const managedTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const walkSessionRef = useRef(0);
@@ -598,11 +429,6 @@ export function GameInstance({
     return id;
   }, []);
 
-  /**
-   * Timers that only end a short-lived effect (an air-bubble burst, a splash). Undo and replay cancel
-   * the managed timers, which would leave such effects in the page for good, so these run on their own
-   * and are only cancelled when the game unmounts.
-   */
   const effectTimeoutsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const scheduleEffectEnd = useCallback((fn: () => void, delayMs: number) => {
     const id = setTimeout(() => {
@@ -619,10 +445,6 @@ export function GameInstance({
     };
   }, []);
 
-  /**
-   * Ends an alert unless a newer one replaced it. A drowning hero (`'out_of_air'`) in particular must
-   * stay drowning until its modal opens, even when the move that spent the last air also raised an alert.
-   */
   const clearAlertIfStill = useCallback((alertId: string | number | null) => {
     setAlertEntityId(prev => (prev === alertId ? null : prev));
   }, []);
@@ -644,14 +466,8 @@ export function GameInstance({
     setIsNinjaHeroWalking(false);
   }, []);
 
-  useEffect(() => {
-    return () => clearManagedTimeouts();
-  }, [clearManagedTimeouts]);
+  useEffect(() => () => clearManagedTimeouts(), [clearManagedTimeouts]);
 
-  /**
-   * Clears every short-lived Ninja Garden effect (smoke, offers, cooldowns, cues, cutscenes).
-   * Undo and replay cancel the timers that would normally end them, so each one must be ended here.
-   */
   const resetNinjaTransientState = useCallback(() => {
     setInspectedPortalSection(null);
     setPortalSputterIndices([]);
@@ -674,76 +490,27 @@ export function GameInstance({
   }, []);
 
   const useIsotropic = Boolean(level.mechanics.useIsotropicCoords);
-  const worldWidth = useIsotropic
-    ? (puzzle?.geometry?.worldWidth || 100)
-    : 100;
-  const screensX = useIsotropic
-    ? (worldWidth / 100)
-    : (level.mechanics.screensX || 1);
+  const worldWidth = useIsotropic ? (puzzle?.geometry?.worldWidth || 100) : 100;
+  const screensX = useIsotropic ? (worldWidth / 100) : (level.mechanics.screensX || 1);
   const screens = useIsotropic
     ? ((puzzle?.geometry?.worldHeight || CANONICAL_SCREEN_HEIGHT) / CANONICAL_SCREEN_HEIGHT)
     : (puzzle?.geometry?.screens || level.mechanics.screens || 1);
   const yScale = useIsotropic ? 1 : (level.mechanics.yScaleOverride ?? screens);
-  const worldHeight = useIsotropic
-    ? (puzzle?.geometry?.worldHeight || CANONICAL_SCREEN_HEIGHT)
-    : (100 * yScale);
+  const worldHeight = useIsotropic ? (puzzle?.geometry?.worldHeight || CANONICAL_SCREEN_HEIGHT) : (100 * yScale);
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
   const chestConfig = useMemo(() => getCampChestConfig(level), [level]);
 
   const {
-    exploredPolygons,
-    setExploredPolygons,
-    exploredEntityIds,
-    setExploredEntityIds,
-    exploredBrazierIds,
-    setExploredBrazierIds,
-    lastExploredSampleRef,
-    exploredSampleAnchorsRef,
-    needsExploredSeedFromSaveRef,
-    activeTorchRadius,
-    caveDarknessMode,
-    effectiveLighting,
-    obstacleSegments,
-    obstaclePolygons,
-    polyPoints,
-    isStrongroomGuardianDone,
-    staticExtraLightSources,
-    extraLightSources,
-    extraLightPolygons,
-    entityDetectRadius,
-    lightQuery,
-    visibleEntitiesSet,
-    visibleBraziersSet,
-    visibleCampItemsSet,
-    exploredPolygonPointsList,
-    effectiveVisibleEntitiesSet,
-    effectiveVisibleBraziersSet,
-    effectiveVisibleCampItemsSet,
-    debugSegments,
-    wallSegments
+    exploredPolygons, setExploredPolygons, exploredEntityIds, setExploredEntityIds,
+    exploredBrazierIds, setExploredBrazierIds, lastExploredSampleRef, exploredSampleAnchorsRef,
+    needsExploredSeedFromSaveRef, activeTorchRadius, caveDarknessMode, effectiveLighting,
+    obstacleSegments, obstaclePolygons, polyPoints, extraLightPolygons,
+    visibleEntitiesSet, exploredPolygonPointsList, effectiveVisibleEntitiesSet,
+    effectiveVisibleBraziersSet, effectiveVisibleCampItemsSet, debugSegments, wallSegments
   } = useLightingAndVisibility({
-    level,
-    puzzle,
-    savedState,
-    useIsotropic,
-    debugMode,
-    lightingSettings,
-    sea,
-    seaView,
-    inventory,
-    unlockedZones,
-    defeated,
-    campItems,
-    screens,
-    isTransformed,
-    litBraziers,
-    effectiveCampPos,
-    tempPlayerPos,
-    pathHistory,
-    wildLightSources,
-    deepCaveSettings,
-    targetSteps,
-    yScale
+    level, puzzle, savedState, useIsotropic, debugMode, lightingSettings, sea, seaView,
+    inventory, unlockedZones, defeated, campItems, screens, isTransformed, litBraziers,
+    effectiveCampPos, tempPlayerPos, pathHistory, wildLightSources, deepCaveSettings, targetSteps, yScale
   });
   stateRefs.current.exploredPolygons = exploredPolygons;
   stateRefs.current.exploredEntityIds = exploredEntityIds;
@@ -751,3083 +518,415 @@ export function GameInstance({
 
   useEffect(() => {
     stateRefs.current = {
-      pathHistory, envItemState,
-      buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds,
+      pathHistory, envItemState, buriedEntities, litBraziers,
+      exploredPolygons, exploredEntityIds, exploredBrazierIds,
       air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
       inkFogEntities, dolphinState, dolphinYPos
     };
   }, [pathHistory, envItemState, buriedEntities, litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities, dolphinState, dolphinYPos]);
 
-  useEffect(() => {
-    setGenerationFailed(false);
-    setGenerationFailureHint(null);
-
-    const applySavedProgress = (saved: SavePayload, loadedPuzzle: PuzzleData) => {
-      const fallbackCamp = loadedPuzzle?.geometry?.campPos || level.campPos;
-      setPuzzle(loadedPuzzle);
-      const restored = restoreSavedGame(level, loadedPuzzle, saved, maxAir);
-      gameEngine.load(restored.state, restored.history);
-      setPathHistory(
-        saved.pathHistory && saved.pathHistory.length > 0
-          ? saved.pathHistory
-          : [{ ...fallbackCamp, zone: 1 }]
-      );
-      setLitBraziers(saved.litBraziers ?? [...defaultLitBraziers]);
-      lastExploredSampleRef.current = null;
-      exploredSampleAnchorsRef.current = [];
-      needsExploredSeedFromSaveRef.current = Boolean(
-        (!saved.exploredPolygons || saved.exploredPolygons.length === 0) &&
-          (saved.pathHistory?.length || 0) > 1
-      );
-      setExploredPolygons(saved.exploredPolygons || []);
-      setExploredEntityIds(saved.exploredEntityIds || []);
-      setExploredBrazierIds(saved.exploredBrazierIds || []);
-      setIsMidMultiWaypoint(false);
-      setBuriedEntities(saved.buriedEntities || []);
-      const restoredAir = saved.air ?? maxAir;
-      airRef.current = restoredAir;
-      setAir(restoredAir);
-      const restoredTransformed = saved.isTransformed !== undefined ? Boolean(saved.isTransformed) : defaultTransformed;
-      const restoredUnlocked = Boolean(saved.hasUnlockedMerman || restoredTransformed || saved.hasDeepTreasure);
-      isTransformedRef.current = restoredTransformed;
-      hasUnlockedMermanRef.current = restoredUnlocked;
-      setIsTransformed(restoredTransformed);
-      setHasUnlockedMerman(restoredUnlocked);
-      setHasDeepTreasure(Boolean(saved.hasDeepTreasure));
-      hasTransformedOnceRef.current = Boolean(restoredUnlocked || defaultTransformed);
-      setEnvItemState(saved.envItemState || 'active');
-      setEnvItemCaughtPos(saved.envItemCaughtPos || { x: 50, y: 50 });
-      setDolphinState(saved.dolphinState || 'idle_surface');
-      setDolphinYPos(typeof saved.dolphinYPos === 'number' ? saved.dolphinYPos : 22);
-      if (saved.lightingSettings) setLightingSettings(saved.lightingSettings);
-      if (saved.debugMode !== undefined) setDebugMode(saved.debugMode);
-      if (saved.inkFogEntities) setInkFogEntities(new Set(saved.inkFogEntities));
-      setSelectedItemTypes([]);
-      setIsAnimatingLoot(false);
-      setIsSwimmingToSurface(false);
-      setIsRefillingAir(false);
-      setFishReachCue(null);
-      setTempPlayerPos(null);
-      setAlertEntityId(null);
-      setAttachedEntityId(null);
-      setOutOfAirModal(null);
-      setIsCampChestOpen(false);
-      setWitchCameoPhase('idle');
-      setHeroEnteredShip(false);
-      setRiverRaftCutsceneStage('idle');
-      setWaterfallRaftSailing(false);
-      setWaterfallRapidsActive(false);
-      setWaterfallOutcome(null);
-      setDrowningFloatPos(null);
-      setFishingCatch(null);
-      setRustlingKelpId(null);
-      if (garden) {
-        const initSlots: Record<string, string> = {};
-        loadedPuzzle.puzzleEntities.forEach(e => {
-          if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
-            initSlots[e.id] = e.hidingSpotId;
-          }
-        });
-        setNinjaHidingSlots(initSlots);
-        setNinjaFoundIds(saved.ninjaFoundIds || []);
-        setNinjaPortalPlaced(saved.ninjaPortalPlaced || {});
-        setNinjaPortalOrientations(saved.ninjaPortalOrientations || {});
-        const ngSet = resolveNinjaGardenSettings(targetSteps, loadedPuzzle.settings as Record<string, any> | undefined);
-        setNinjaCritters(createInitialCritters(ngSet.critterCount, loadedPuzzle.seed || 'ng'));
-        setNinjaAdaptationMoves(saved.ninjaAdaptationMoves ?? 0);
-        resetNinjaTransientState();
-      }
-    };
-
-    const applyFreshPuzzle = (generated: PuzzleData) => {
-      const startCamp = generated.geometry?.campPos || level.campPos;
-      setPuzzle(generated);
-      gameEngine.load(createGameState(level, generated));
-      setPathHistory([{ ...startCamp, zone: 1 }]);
-      setLitBraziers([...defaultLitBraziers]);
-      lastExploredSampleRef.current = null;
-      exploredSampleAnchorsRef.current = [];
-      needsExploredSeedFromSaveRef.current = false;
-      setExploredPolygons([]);
-      setExploredEntityIds([]);
-      setExploredBrazierIds([]);
-      setIsMidMultiWaypoint(false);
-      setBuriedEntities([]);
-      setSelectedItemTypes([]);
-      airRef.current = maxAir;
-      setAir(maxAir);
-      isTransformedRef.current = defaultTransformed;
-      hasUnlockedMermanRef.current = false;
-      setIsTransformed(defaultTransformed);
-      setHasUnlockedMerman(false);
-      setHasDeepTreasure(false);
-      hasTransformedOnceRef.current = defaultTransformed;
-      setIsAnimatingLoot(false);
-      setIsSwimmingToSurface(false);
-      setIsRefillingAir(false);
-      setFishReachCue(null);
-      setTempPlayerPos(null);
-      setAlertEntityId(null);
-      setAttachedEntityId(null);
-      setOutOfAirModal(null);
-      setIsCampChestOpen(false);
-      setWitchCameoPhase('idle');
-      setHeroEnteredShip(false);
-      setRiverRaftCutsceneStage('idle');
-      setWaterfallRaftSailing(false);
-      setWaterfallRapidsActive(Boolean(levelRules.hasIntroRapids));
-      setWaterfallOutcome(null);
-      setDrowningFloatPos(null);
-      setFishingCatch(null);
-      setRustlingKelpId(null);
-      setShipwreckChestClicks(0);
-      setIsChestShaking(false);
-      kelpCooldownsRef.current = {};
-      if (garden) {
-        const initSlots: Record<string, string> = {};
-        generated.puzzleEntities.forEach(e => {
-          if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
-            initSlots[e.id] = e.hidingSpotId;
-          }
-        });
-        setNinjaHidingSlots(initSlots);
-        setNinjaFoundIds([]);
-        setNinjaPortalPlaced({});
-        setNinjaPortalOrientations({});
-        const ngSet = resolveNinjaGardenSettings(targetSteps, generated.settings as Record<string, any> | undefined);
-        setNinjaCritters(createInitialCritters(ngSet.critterCount, generated.seed || 'ng'));
-        setNinjaAdaptationMoves(0);
-        resetNinjaTransientState();
-      }
-    };
-
-    if (savedState && savedState.puzzle) {
-      applySavedProgress(savedState, savedState.puzzle);
-      return;
-    }
-
-    const generatorSettings: Record<string, unknown> | null = resolvedLevelSettings;
-
-    if (level.generatePuzzleAsync) {
-      const generateAsync = level.generatePuzzleAsync;
-      let cancelled = false;
-      const controller = new AbortController();
-      const compactSavedState = (savedState && !savedState.puzzle && savedState.seed != null)
-        ? savedState
-        : null;
-      const requested = (compactSavedState?.settings as Record<string, unknown> | null | undefined) || generatorSettings || {};
-      const hydrateSettings = levelRules.normalizeSettings ? levelRules.normalizeSettings(requested) : requested;
-
-      setPuzzle(null);
-      generateAsync(hydrateSettings, {
-        seed: compactSavedState ? compactSavedState.seed : null,
-        signal: controller.signal
-      })
-        .then((result) => {
-          if (cancelled || !result?.puzzle) return;
-          if (compactSavedState) {
-            applySavedProgress(compactSavedState, result.puzzle);
-          } else {
-            applyFreshPuzzle(result.puzzle);
-          }
-        })
-        .catch((err: unknown) => {
-          const workerErr = err as { isCancelled?: boolean; isCustomTimeout?: boolean; message?: string } | null;
-          if (cancelled || workerErr?.isCancelled) return;
-          if (workerErr?.isCustomTimeout) {
-            setGenerationFailureHint(dict.deepCaveTimeoutHint || workerErr.message || null);
-          }
-          setGenerationFailed(true);
-        });
-
-      return () => {
-        cancelled = true;
-        controller.abort();
-      };
-    }
-
-    const p = generatorSettings
-      ? generateLevelPuzzle(level, targetSteps, numDiggers, null, generatorSettings)
-      : generateLevelPuzzle(level, targetSteps, numDiggers);
-    if (!p) {
-      setGenerationFailed(true);
-      return;
-    }
-    applyFreshPuzzle(p);
-  }, [level, levelRules, targetSteps, numDiggers, savedState, resolvedLevelSettings, dict.deepCaveTimeoutHint]);
+  usePuzzleLifecycle({
+    level, levelRules, garden, puzzle, targetSteps, numDiggers, savedState, resolvedLevelSettings,
+    dict, maxAir, defaultTransformed, defaultLitBraziers, pathHistory, unlockedZones,
+    isDemonstrating, isAnimatingLoot, buriedEntities, animatingEntities, defeated, isTransformed,
+    visibleEntitiesSet, load: gameEngine.load, resetNinjaTransientState,
+    lastExploredSampleRef, exploredSampleAnchorsRef, needsExploredSeedFromSaveRef,
+    airRef, isTransformedRef, hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef, activeDigTimers,
+    setPuzzle, setGenerationFailed, setGenerationFailureHint, setPathHistory, setLitBraziers,
+    setExploredPolygons, setExploredEntityIds, setExploredBrazierIds, setIsMidMultiWaypoint,
+    setBuriedEntities, setAir, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
+    setEnvItemState, setEnvItemCaughtPos, setDolphinState, setDolphinYPos, setLightingSettings,
+    setDebugMode, setInkFogEntities, setSelectedItemTypes, setIsAnimatingLoot,
+    setIsSwimmingToSurface, setIsRefillingAir, setFishReachCue, setTempPlayerPos,
+    setAlertEntityId, setAttachedEntityId, setOutOfAirModal, setIsCampChestOpen,
+    setWitchCameoPhase, setHeroEnteredShip, setRiverRaftCutsceneStage, setWaterfallRaftSailing,
+    setWaterfallRapidsActive, setWaterfallOutcome, setDrowningFloatPos, setFishingCatch,
+    setRustlingKelpId, setShipwreckChestClicks, setIsChestShaking, setAnimatingEntities,
+    setNinjaHidingSlots, setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations,
+    setNinjaCritters, setNinjaAdaptationMoves
+  });
 
   const mapRef = useRef<HTMLDivElement | null>(null);
   const innerMapRef = useRef<HTMLDivElement | null>(null);
   const zoomContainerRef = useRef<HTMLDivElement | null>(null);
   const demoRef = useRef(false);
 
-  const {
-    zoomState,
-    isPanning,
-    suppressNextClickRef,
-    resetZoom,
-    handleZoomPointerDown
-  } = useViewportZoom({
-    mapRef,
-    zoomContainerRef,
-    levelId: level.id,
-    puzzle,
-    isLevelEditor,
-    isCutsceneActive
+  const { zoomState, isPanning, suppressNextClickRef, resetZoom, handleZoomPointerDown } = useViewportZoom({
+    mapRef, zoomContainerRef, levelId: level.id, puzzle, isLevelEditor, isCutsceneActive
   });
 
   const {
-    massLootBurstIdRef,
-    triggerVictory,
-    handleWaterfallRapidsComplete,
-    triggerUnderwaterGoalVictory,
-    triggerNinjaGardenPortalVictory,
-    triggerRiverRaftVictory,
-    launchStrongroomChestFinale,
-    launchFlyingReward
+    massLootBurstIdRef, triggerVictory, handleWaterfallRapidsComplete,
+    triggerUnderwaterGoalVictory, triggerNinjaGardenPortalVictory,
+    triggerRiverRaftVictory, launchStrongroomChestFinale, launchFlyingReward
   } = useVictoryCinematics({
-    puzzle,
-    sea,
-    scheduleTimeout,
-    onVictory,
-    dispatch: gameEngine.dispatch,
-    isVicRef,
-    isTransformedRef,
-    hasUnlockedMermanRef,
-    setIsVictorious,
-    setShowTrophy,
-    setShowVictoryMsg,
-    setWaterfallRapidsActive,
-    setWitchCameoPhase,
-    setIsAnimatingLoot,
-    setCinematicZoom,
-    setIsMagicAnimating,
-    setTransformCinematic,
-    setIsTransformed,
-    setHasUnlockedMerman,
-    setMoveDurationMs,
-    setTempPlayerPos,
-    setHeroEnteredShip,
-    setNinjaLightningActive,
-    setNinjaLightningIntensity,
-    setNinjaPortalCutsceneStage,
-    setLitBraziers,
-    setRiverRaftCutsceneStage,
-    setFlyingItem,
+    puzzle, sea, scheduleTimeout, onVictory, dispatch: gameEngine.dispatch,
+    isVicRef, isTransformedRef, hasUnlockedMermanRef,
+    setIsVictorious, setShowTrophy, setShowVictoryMsg, setWaterfallRapidsActive,
+    setWitchCameoPhase, setIsAnimatingLoot, setCinematicZoom, setIsMagicAnimating,
+    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setMoveDurationMs,
+    setTempPlayerPos, setHeroEnteredShip, setNinjaLightningActive, setNinjaLightningIntensity,
+    setNinjaPortalCutsceneStage, setLitBraziers, setRiverRaftCutsceneStage, setFlyingItem,
     setMassFlyingTreasures
   });
 
   /** The walls the hero walks around, for the engine's reachability selectors (cave breaches). */
   const walkGeometry: WalkGeometry = useMemo(() => ({
-    segments: obstacleSegments,
-    polygons: obstaclePolygons,
-    worldWidth,
-    worldHeight,
-    yScale,
-    isotropic: useIsotropic
+    segments: obstacleSegments, polygons: obstaclePolygons, worldWidth, worldHeight, yScale, isotropic: useIsotropic
   }), [obstacleSegments, obstaclePolygons, worldWidth, worldHeight, yScale, useIsotropic]);
 
-  const navigateTo = useCallback((
-    targetX: number,
-    targetY: number,
-    targetZone: number,
-    targetDepth?: number,
-    isInteract = false,
-    occluderType: string | null = null,
-    collarBounds: CollarBounds | null = null
-  ): Waypoint[] => {
-    if (!puzzle) return [];
-    const lastPos = pathHistory[pathHistory.length - 1];
-    const primary = computeNavigationPath({
-      lastPos,
-      targetX,
-      targetY,
-      targetZone,
-      targetDepth,
-      isInteract,
-      occluderType,
-      collarBounds,
-      isCaveType: Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls),
-      useIsotropic,
-      worldWidth,
-      worldHeight: navigationWorldHeight(level.id, worldHeight),
-      yScale,
-      obstacleSegments,
-      obstaclePolygons,
-      caveWallVertices: CAVE_WALL_VERTICES
-    });
-    if (primary.length > 0 || !garden || !lastPos) return primary;
-    // Garden rescue: escape a statue/lantern blocker the hero is wedged in, and/or stop at
-    // the nearest standable point when the target itself sits inside a blocker.
-    const rescue = computeGardenWalkPath(lastPos, { x: targetX, y: targetY }, GARDEN_SCREENS);
-    return rescue.map(p => ({ x: p.x, y: p.y, depth: targetDepth || 3, zone: targetZone }));
-  }, [puzzle, pathHistory, level.id, level.mechanics.isCaveType, level.mechanics.hasWalls, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
-
   const {
-    triggerAirLossBubbles,
-    triggerWaterSplash,
-    maybeTriggerWaterSplash,
-    revertMermanOnSurface,
-    handlePostActionAir,
-    startDolphinDive,
-    startDolphinReturn
+    triggerAirLossBubbles, triggerWaterSplash, maybeTriggerWaterSplash,
+    revertMermanOnSurface, handlePostActionAir, startDolphinDive, startDolphinReturn
   } = useSeaEnvironment({
-    level,
-    puzzle,
-    sea,
-    seaHull,
-    seaView,
-    maxAir,
-    effectiveCampPos,
-    dolphinState,
-    schoolsOfFish,
-    scheduleTimeout,
-    scheduleEffectEnd,
-    inventoryRef,
-    liveDefeated,
-    stateRefs,
-    airRef,
-    isTransformedRef,
-    dolphinStateRef,
-    dolphinYPosRef,
-    dolphinAnimRef,
-    schoolsOfFishRef,
-    fishUidRef,
-    fishCleanupTimersRef,
-    puzzleEntitiesRef,
-    wildLightSourcesRef,
-    isDemoRef,
-    isVicRef,
-    setHeroBubbleBursts,
-    setWaterSplashes,
-    setAir,
-    setIsTransformed,
-    setIsMagicAnimating,
-    setAlertEntityId,
-    setOutOfAirModal,
-    setAttachedEntityId,
-    setIsAnimatingLoot,
-    setDolphinState,
-    setDolphinYPos,
-    setPathHistory,
-    setSchoolsOfFish,
-    setWildLightSources,
-    setRoamingBoats
+    level, puzzle, sea, seaHull, seaView, maxAir, effectiveCampPos, dolphinState, schoolsOfFish,
+    scheduleTimeout, scheduleEffectEnd, inventoryRef, liveDefeated, stateRefs,
+    airRef, isTransformedRef, dolphinStateRef, dolphinYPosRef, dolphinAnimRef,
+    schoolsOfFishRef, fishUidRef, fishCleanupTimersRef, puzzleEntitiesRef, wildLightSourcesRef,
+    isDemoRef, isVicRef,
+    setHeroBubbleBursts, setWaterSplashes, setAir, setIsTransformed, setIsMagicAnimating,
+    setAlertEntityId, setOutOfAirModal, setAttachedEntityId, setIsAnimatingLoot,
+    setDolphinState, setDolphinYPos, setPathHistory, setSchoolsOfFish, setWildLightSources, setRoamingBoats
   });
 
-  const walkWaypointsStepByStep = useCallback((
-    waypoints: readonly Waypoint[],
-    startPos: Point2D,
-    wasFullBeforeMove: boolean,
-    onArriveSync?: () => void
-  ): Promise<boolean> => {
-    if (waypoints.length === 0) {
-      if (onArriveSync) onArriveSync();
-      return Promise.resolve(true);
-    }
-    setIsAnimatingLoot(true);
-    let lastP: Point2D = startPos;
-    const sessionId = ++walkSessionRef.current;
-    setIsMultiWaypointWalk(waypoints.length > 1);
-    if (garden) setIsNinjaHeroWalking(true);
-    const gardenDurations = garden
-      ? computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS)
-      : null;
+  const { navigateTo, walkWaypointsStepByStep } = useHeroMovement({
+    level, puzzle, garden, seaView, pathHistory, useIsotropic, worldWidth, worldHeight, yScale,
+    obstacleSegments, obstaclePolygons, inventoryRef, isTransformedRef, walkSessionRef,
+    maybeTriggerWaterSplash, scheduleTimeout,
+    setIsAnimatingLoot, setIsMultiWaypointWalk, setIsNinjaHeroWalking, setIsMidMultiWaypoint,
+    setMoveDurationMs, setPathHistory
+  });
 
-    return new Promise<boolean>((resolve) => {
-      const runStep = (idx: number) => {
-        if (walkSessionRef.current !== sessionId) {
-          setIsMidMultiWaypoint(false);
-          setIsMultiWaypointWalk(false);
-          setIsNinjaHeroWalking(false);
-          resolve(false);
-          return;
-        }
-        const wp = waypoints[idx];
-        const dx = wp.x - lastP.x;
-        const dy = wp.y - lastP.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const pace = seaView?.stepWalk;
-        const stepRate = pace ? pace.stepRate : (useIsotropic ? 14 : 35);
-        const minStepMs = pace ? pace.minStepMs : (useIsotropic ? 180 : 250);
-        const maxStepMs = pace ? pace.maxStepMs : 800;
-        const baseDuration = gardenDurations
-          ? gardenDurations[idx]
-          : Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
-        const duration = getDivingMoveDurationMs(
-          level,
-          baseDuration,
-          inventoryRef.current,
-          isTransformedRef.current,
-          wasFullBeforeMove
-        );
-
-        maybeTriggerWaterSplash(lastP, wp);
-        if (waypoints.length > 1) {
-          setIsMidMultiWaypoint(idx < waypoints.length - 1);
-        }
-        setMoveDurationMs(duration);
-        setPathHistory(prev => [...prev, wp]);
-        lastP = wp;
-
-        scheduleTimeout(() => {
-          if (walkSessionRef.current !== sessionId) {
-            setIsMidMultiWaypoint(false);
-            setIsMultiWaypointWalk(false);
-            setIsNinjaHeroWalking(false);
-            resolve(false);
-            return;
-          }
-          if (idx + 1 < waypoints.length) {
-            runStep(idx + 1);
-          } else {
-            setIsMidMultiWaypoint(false);
-            setIsMultiWaypointWalk(false);
-            setIsNinjaHeroWalking(false);
-            if (onArriveSync) onArriveSync();
-            resolve(true);
-          }
-        }, duration);
-      };
-
-      runStep(0);
-    });
-  }, [level, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
-
-  const isClamEntity = (ent: Pick<PuzzleEntity, 'id'>) =>
-    Boolean(ent.id?.startsWith('clam') || ent.id?.startsWith('giant_clam'));
-
-  useEffect(() => {
-    if (!puzzle || isDemonstrating || isAnimatingLoot) return;
-    const currentPos = pathHistory[pathHistory.length - 1];
-    const screensY = level.mechanics.useIsotropicCoords ? 1 : (puzzle?.geometry?.screens || level.mechanics.screens || 1);
-    const screensX = level.mechanics.useIsotropicCoords ? 1 : (level.mechanics.screensX || 1);
-    const diggersToBury = puzzle.puzzleEntities.filter(ent => {
-      if (isClamEntity(ent)) return false;
-      const isDigger = level.specialEntityTemplate && ent.id?.startsWith(level.specialEntityTemplate) && !ent.isGoal;
-      const isVisibleToPlayer = level.mechanics.darknessType !== 'radial' || (visibleEntitiesSet && visibleEntitiesSet.has(ent.id));
-      const isNearOnScreen = level.mechanics.darknessType === 'radial'
-        ? true
-        : (!currentPos || (Math.abs(currentPos.y - ent.y) * screensY <= 45 && Math.hypot((currentPos.x - ent.x) * screensX, (currentPos.y - ent.y) * screensY) <= 62));
-      const isZoneAccessible = level.mechanics.hasTransformation
-        ? (ent.zone <= 2 || (isTransformed && currentPos && currentPos.y >= 70))
-        : unlockedZones.includes(ent.zone);
-      return isDigger && isVisibleToPlayer && isNearOnScreen && isZoneAccessible && pathHistory.length > 1 && !buriedEntities.includes(ent.id) && !animatingEntities.includes(ent.id) && !defeated.includes(ent.id);
-    });
-
-    diggersToBury.forEach(ent => {
-      if (!activeDigTimers.current[ent.id]) {
-        activeDigTimers.current[ent.id] = setTimeout(() => {
-          setAnimatingEntities(prev => [...prev, ent.id]);
-          activeDigTimers.current[`${ent.id}_anim`] = setTimeout(() => {
-            setAnimatingEntities(prev => prev.filter(id => id !== ent.id));
-            setBuriedEntities(prev => [...new Set([...prev, ent.id])]);
-            delete activeDigTimers.current[ent.id];
-            delete activeDigTimers.current[`${ent.id}_anim`];
-          }, DIGGER_BURY_ANIM_MS);
-        }, DIGGER_BURY_DELAY_MS);
-      }
-    });
-  }, [pathHistory, unlockedZones, puzzle, isDemonstrating, isAnimatingLoot, buriedEntities, animatingEntities, defeated, level, visibleEntitiesSet]);
-
-  /**
-   * Pushes an undo entry (the engine state plus the View's own state) for an action the View settles later or
-   * that the engine does not model yet. Engine steps push their own entry when committed.
-   */
-  const saveHistory = useCallback((pathHistoryOverride?: PathHistoryPoint[]) => {
-    // `captureViewSnapshot` reads refs only, so the first render's copy stays valid.
-    gameEngine.checkpoint(captureViewSnapshot(pathHistoryOverride));
-  }, []);
-
-  const handleUndo = () => {
-    if (historyStack.length === 0 || isDemonstrating || isAnimatingLoot || Boolean(outOfAirModal) || Boolean(fishingCatch)) return;
-    clearManagedTimeouts();
-    setClickIndicator(null);
-    setOutOfAirModal(null);
-    setWitchCameoPhase('idle');
-    setHeroEnteredShip(false);
-    setRiverRaftCutsceneStage('idle');
-    setWaterfallOutcome(null);
-    setDrowningFloatPos(null);
-    setFishingCatch(null);
-    setRustlingKelpId(null);
-    setAlertEntityId(null);
-    setAlertReason(null);
-    setIsInventoryFullAlert(false);
-    setFishReachCue(null);
-    // Their end timers were just cancelled; left set, a restored rock would stay drawn mid-break.
-    setBreakingRockIds({});
-    setCrackingRockIds({});
-    setBreakingRockSegment({});
-    setOpeningCrateIds({});
-    setBridgingChasmIds({});
-    setIsMagicAnimating(false);
-    // The engine returns to the state before the last undo step; the View restores its own part.
-    const undone = gameEngine.undo();
-    if (!undone) return;
-    const prevState = undone.extra;
-    const restoredAir = prevState.air ?? maxAir;
-    airRef.current = restoredAir;
-    const restoredTransformed = prevState.isTransformed ?? defaultTransformed;
-    const restoredUnlocked = Boolean(prevState.hasUnlockedMerman || restoredTransformed);
-    isTransformedRef.current = restoredTransformed;
-    hasUnlockedMermanRef.current = restoredUnlocked;
-    setPathHistory(prevState.pathHistory);
-    setEnvItemState(prevState.envItemState);
-    setBuriedEntities(prevState.buriedEntities || []); setLitBraziers(prevState.litBraziers || []);
-    lastExploredSampleRef.current = null;
-    exploredSampleAnchorsRef.current = [];
-    needsExploredSeedFromSaveRef.current = false;
-    setExploredPolygons(prevState.exploredPolygons || []);
-    setExploredEntityIds(prevState.exploredEntityIds || []);
-    setExploredBrazierIds(prevState.exploredBrazierIds || []);
-    setAir(restoredAir);
-    setIsTransformed(restoredTransformed);
-    setHasUnlockedMerman(restoredUnlocked);
-    setHasDeepTreasure(prevState.hasDeepTreasure || false);
-    setInkFogEntities(new Set(prevState.inkFogEntities || []));
-    if (prevState.dolphinState) {
-      setDolphinState(prevState.dolphinState);
-      setDolphinYPos(prevState.dolphinYPos ?? (prevState.dolphinState === 'idle_deep' ? 58 : 22));
-    }
-    if (garden) {
-      if (prevState.ninjaAdaptationMoves !== undefined) setNinjaAdaptationMoves(prevState.ninjaAdaptationMoves);
-      if (prevState.ninjaHidingSlots) setNinjaHidingSlots(prevState.ninjaHidingSlots);
-      if (prevState.ninjaFoundIds) setNinjaFoundIds(prevState.ninjaFoundIds);
-      if (prevState.ninjaPortalPlaced) setNinjaPortalPlaced(prevState.ninjaPortalPlaced as Record<number, string>);
-      setNinjaPortalOrientations((prevState.ninjaPortalOrientations || {}) as Record<number, PortalStoneOrientation>);
-      if (prevState.ninjaCritters) setNinjaCritters(prevState.ninjaCritters);
-      resetNinjaTransientState();
-    }
-    setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
-    const prevPos = prevState.pathHistory?.[prevState.pathHistory.length - 1];
-    if (!isHeroAtCamp(level, prevPos, effectiveCampPos, yScale)) {
-      setIsCampChestOpen(false);
-    }
-    setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
-    massLootBurstIdRef.current += 1;
-    setMassFlyingTreasures([]);
-    setShipwreckChestClicks(0);
-    setIsChestShaking(false);
-  };
-
-  const resetGameState = () => {
-    if (!puzzle) return;
-    clearManagedTimeouts();
-    setClickIndicator(null);
-    setOutOfAirModal(null);
-    setIsCampChestOpen(false);
-    setWitchCameoPhase('idle');
-    setHeroEnteredShip(false);
-    setRiverRaftCutsceneStage('idle');
-    setWaterfallRaftSailing(false);
-    setWaterfallRapidsActive(Boolean(levelRules.hasIntroRapids));
-    setWaterfallOutcome(null);
-    setDrowningFloatPos(null);
-    setFishingCatch(null);
-    setRustlingKelpId(null);
-    kelpCooldownsRef.current = {};
-    isTransformedRef.current = defaultTransformed;
-    hasUnlockedMermanRef.current = false;
-    gameEngine.load(createGameState(level, puzzle));
-    setPathHistory([{ ...effectiveCampPos, zone: 1 }]);
-    setBreakingRockIds({});
-    setCrackingRockIds({});
-    setBreakingRockSegment({});
-    setOpeningCrateIds({});
-    setBridgingChasmIds({});
-    setDolphinState('idle_surface');
-    setDolphinYPos(22);
-    dolphinAnimRef.current = { startTime: 0, startY: 22, targetY: 22, duration: 0, isDiving: false, attachPlayer: false };
-    airRef.current = maxAir;
-    setAir(maxAir);
-    setLitBraziers([...defaultLitBraziers]);
-    lastExploredSampleRef.current = null;
-    exploredSampleAnchorsRef.current = [];
-    needsExploredSeedFromSaveRef.current = false;
-    setExploredPolygons([]);
-    setExploredEntityIds([]);
-    setExploredBrazierIds([]);
-    setSelectedItemTypes([]);
-    setSelectedEntityId(null);
-    setSelectedRockSegment(null);
-    setIsVictorious(false);
-    setShowTrophy(false);
-    setShowVictoryMsg(false);
-    setIsDemonstrating(false);
-    setIsAnimatingLoot(false);
-    setShipwreckChestClicks(0);
-    setIsChestShaking(false);
-    setIsSwimmingToSurface(false);
-    setIsRefillingAir(false);
-    setFishReachCue(null);
-    setAlertEntityId(null);
-    setAlertReason(null);
-    setIsInventoryFullAlert(false);
-    setFishReachCue(null);
-    setFlyingItem(null);
-    setTempPlayerPos(null);
-    setEnvItemState('active');
-    setSchoolsOfFish([]);
-    setAnimatingEntities([]);
-    setBuriedEntities([]);
-    setMassFlyingTreasures([]);
-    setIsTransformed(defaultTransformed);
-    setHasUnlockedMerman(false);
-    setHasDeepTreasure(false);
-    hasTransformedOnceRef.current = defaultTransformed;
-    setInkFogEntities(new Set());
-    setRoamingBoats([]);
-    setAttachedEntityId(null);
-    setWitchCameoPhase('idle');
-    setHeroEnteredShip(false);
-    setRiverRaftCutsceneStage('idle');
-    setIsMagicAnimating(false);
-    setHeroBubbleBursts([]);
-    if (garden) {
-      const initSlots: Record<string, string> = {};
-      puzzle.puzzleEntities.forEach(e => {
-        if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
-          initSlots[e.id] = e.hidingSpotId;
-        }
-      });
-      setNinjaHidingSlots(initSlots);
-      setNinjaFoundIds([]);
-      setNinjaPortalPlaced({});
-      setNinjaPortalOrientations({});
-      setNinjaCritters(createInitialCritters(resolvedNinjaGardenSettings.critterCount, puzzle.seed || 'ng'));
-      setNinjaAdaptationMoves(0);
-      resetNinjaTransientState();
-    }
-  };
-
-  const inventoryAlertNonceRef = useRef(0);
-  const triggerInventoryFullAlert = useCallback((targetId: string | number) => {
-    const nonce = ++inventoryAlertNonceRef.current;
-    setAlertEntityId(targetId);
-    setAlertReason('inventory_full');
-    setIsInventoryFullAlert(true);
-    scheduleTimeout(() => {
-      if (inventoryAlertNonceRef.current !== nonce) return;
-      clearAlertIfStill(targetId);
-      setAlertReason(prev => (prev === 'inventory_full' ? null : prev));
-      setIsInventoryFullAlert(false);
-    }, 1800);
-  }, [scheduleTimeout, clearAlertIfStill]);
-
-  const triggerSqueezeFeedback = useCallback((rockId: string, nudgePt: Point2D, rockZone: number) => {
-    setAlertEntityId(rockId);
-    setAlertReason('squeeze');
-    setMoveDurationMs(140);
-    setTempPlayerPos({ x: nudgePt.x, y: nudgePt.y, depth: 3, zone: rockZone });
-    scheduleTimeout(() => {
-      setMoveDurationMs(170);
-      setTempPlayerPos(null);
-    }, 150);
-    scheduleTimeout(() => {
-      setAlertEntityId(prev => (prev === rockId ? null : prev));
-      setAlertReason(prev => (prev === 'squeeze' ? null : prev));
-    }, 1050);
-  }, [scheduleTimeout]);
-
-  const getGameStatePayload = useCallback((compact = false) => {
-    if (!puzzle) return null;
-    return createSavePayload({
-      levelId: level.id,
-      targetSteps,
-      numDiggers,
-      puzzle,
-      seed: puzzle?.seed ?? savedState?.seed ?? null,
-      settings: puzzle?.settings || resolvedLevelSettings || null,
-      generatorVersion: puzzle?.generatorVersion ?? savedState?.generatorVersion ?? null,
-      compact,
-      ...(() => {
-        // The engine's state and undo stack; the View's own fields follow.
-        const engineState = gameEngine.getState();
-        return engineState
-          ? {
-              game: serializeGameState(engineState),
-              history: historyStack.map(entry => ({ game: serializeGameState(entry.state), view: serializeViewEntry(entry.extra) }))
-            }
-          : {};
-      })(),
-      pathHistory,
-      buriedEntities,
-      litBraziers,
-      ninjaFoundIds: ninjaFoundRef.current,
-      ninjaPortalPlaced: ninjaPortalPlacedRef.current,
-      ninjaPortalOrientations: ninjaPortalOrientationsRef.current,
-      ninjaAdaptationMoves: ninjaAdaptRef.current,
-      exploredPolygons,
-      exploredEntityIds,
-      exploredBrazierIds,
-      air,
-      isTransformed,
-      hasUnlockedMerman,
-      hasDeepTreasure,
-      envItemState,
-      envItemCaughtPos,
-      dolphinState,
-      dolphinYPos,
-      lightingSettings,
-      debugMode,
-      inkFogEntities,
-      gameMode,
-      campaignNodeId,
-      campaignDifficulty
-    });
-  }, [
-    level.id, targetSteps, numDiggers, puzzle, resolvedLevelSettings, inventory, unlockedZones, defeated,
-    pathHistory, historyStack, campItems, buriedEntities, litBraziers, gameEngine.getState,
-    exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
+  const {
+    saveHistory, handleUndo, resetGameState, triggerInventoryFullAlert,
+    triggerSqueezeFeedback, handleExportStateString, handleImportStateString, handleReplay
+  } = useGamePersistence({
+    level, levelRules, garden, puzzle, targetSteps, numDiggers, savedState, resolvedLevelSettings,
+    resolvedNinjaGardenSettings, dict, gameMode, campaignNodeId, campaignDifficulty, onLoadState,
+    onCampaignRestart, maxAir, defaultTransformed, defaultLitBraziers, effectiveCampPos, yScale,
+    inventory, unlockedZones, defeated, campItems, historyStack, pathHistory, buriedEntities,
+    litBraziers, exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
     hasUnlockedMerman, hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
-    lightingSettings, debugMode, inkFogEntities, gameMode, campaignNodeId, campaignDifficulty
-  ]);
-
-  // Auto-save whenever game state updates (deferred during active multi-waypoint movement)
-  useEffect(() => {
-    if (!puzzle || isVictorious || isDemonstrating || generationFailed || isAnimatingLoot) return;
-    const hasProgress = Boolean(
-      savedState ||
-      historyStack.length > 0 ||
-      pathHistory.length > 1 ||
-      defeated.length > 0 ||
-      campItems.length > 0 ||
-      buriedEntities.length > 0 ||
-      (litBraziers.length !== defaultLitBraziers.length || litBraziers.some(id => !defaultLitBraziers.includes(id))) ||
-      air < maxAir ||
-      isTransformed !== defaultTransformed ||
-      hasUnlockedMerman ||
-      hasDeepTreasure ||
-      envItemState !== 'active' ||
-      dolphinState !== 'idle_surface' ||
-      Object.keys(ninjaPortalPlaced).length > 0 ||
-      Object.keys(ninjaPortalOrientations).length > 0 ||
-      ninjaFoundIds.length > 0 ||
-      (puzzle && JSON.stringify(inventory) !== JSON.stringify(puzzle.startItems))
-    );
-    if (!hasProgress) return;
-
-    const payload = getGameStatePayload(Boolean(levelRules.regeneratesFromSeed));
-    if (payload) {
-      saveToAutoSave(payload);
-    }
-  }, [
-    level.id, puzzle, inventory, unlockedZones, defeated, pathHistory, historyStack,
-    campItems, buriedEntities, litBraziers, ninjaFoundIds, ninjaPortalPlaced, ninjaPortalOrientations, air, isTransformed, hasUnlockedMerman, hasDeepTreasure,
-    envItemState, dolphinState, dolphinYPos, lightingSettings, debugMode,
-    isVictorious, isDemonstrating, isAnimatingLoot, generationFailed, getGameStatePayload,
-    savedState
-  ]);
-
-  // Clear auto-save when quest is successfully completed
-  useEffect(() => {
-    if (isVictorious) {
-      clearAutoSave();
-    }
-  }, [isVictorious]);
-
-  const handleExportStateString = useCallback(() => {
-    const payload = getGameStatePayload(false);
-    return payload ? exportStateToString(payload) : '';
-  }, [getGameStatePayload]);
-
-  const handleImportStateString = useCallback((jsonString: string): ImportStateResult => {
-    const res = importStateFromString(jsonString, LEVEL_DICTIONARY);
-    if (!res.success) {
-      if (res.versionMismatch) {
-        return {
-          ...res,
-          error: dict.saveVersionMismatch || res.error
-        };
-      }
-      return res;
-    }
-    if (onLoadState && res.state) {
-      onLoadState(res.state);
-    }
-    return { success: true };
-  }, [onLoadState, dict.saveVersionMismatch]);
-
-  const handleReplay = () => {
-    if (gameMode === 'campaign' && onCampaignRestart && campaignDifficulty && campaignDifficulty !== 'easy') {
-      demoRef.current = false;
-      setIsMenuOpen(false);
-      onCampaignRestart();
-      return;
-    }
-    demoRef.current = false;
-    resetGameState();
-    setIsMenuOpen(false);
-  };
+    lightingSettings, debugMode, inkFogEntities, ninjaFoundIds, ninjaPortalPlaced,
+    ninjaPortalOrientations, isVictorious, isDemonstrating, isAnimatingLoot, generationFailed,
+    outOfAirModal, fishingCatch, checkpoint: gameEngine.checkpoint, undo: gameEngine.undo,
+    load: gameEngine.load, getState: gameEngine.getState, captureViewSnapshot,
+    clearManagedTimeouts, scheduleTimeout, clearAlertIfStill, resetNinjaTransientState,
+    airRef, isTransformedRef, hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef,
+    dolphinAnimRef, lastExploredSampleRef, exploredSampleAnchorsRef, needsExploredSeedFromSaveRef,
+    massLootBurstIdRef, demoRef, ninjaFoundRef, ninjaPortalPlacedRef, ninjaPortalOrientationsRef, ninjaAdaptRef,
+    setClickIndicator, setOutOfAirModal, setIsCampChestOpen, setWitchCameoPhase, setHeroEnteredShip,
+    setRiverRaftCutsceneStage, setWaterfallRaftSailing, setWaterfallRapidsActive, setWaterfallOutcome,
+    setDrowningFloatPos, setFishingCatch, setRustlingKelpId, setAlertEntityId, setAlertReason,
+    setIsInventoryFullAlert, setFishReachCue, setBreakingRockIds, setCrackingRockIds,
+    setBreakingRockSegment, setOpeningCrateIds, setBridgingChasmIds, setIsMagicAnimating,
+    setPathHistory, setEnvItemState, setBuriedEntities, setLitBraziers, setExploredPolygons,
+    setExploredEntityIds, setExploredBrazierIds, setAir, setIsTransformed, setHasUnlockedMerman,
+    setHasDeepTreasure, setInkFogEntities, setDolphinState, setDolphinYPos, setNinjaAdaptationMoves,
+    setNinjaHidingSlots, setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations,
+    setNinjaCritters, setSelectedItemTypes, setSelectedEntityId, setSelectedRockSegment,
+    setFlyingItem, setTempPlayerPos, setIsVictorious, setShowTrophy, setShowVictoryMsg,
+    setIsDemonstrating, setIsAnimatingLoot, setAnimatingEntities, setMassFlyingTreasures,
+    setShipwreckChestClicks, setIsChestShaking, setIsSwimmingToSurface, setIsRefillingAir,
+    setSchoolsOfFish, setRoamingBoats, setAttachedEntityId, setHeroBubbleBursts, setMoveDurationMs,
+    setIsMenuOpen
+  });
 
   const { handleShowSolution } = useSolutionDemo({
-    level,
-    levelRules,
-    puzzle,
-    sea,
-    seaView,
-    garden,
-    chestConfig,
-    effectiveCampPos,
-    defaultTransformed,
-    maxAir,
-    useIsotropic,
-    screens,
-    worldWidth,
-    worldHeight,
-    yScale,
-    obstaclePolygons,
-    resolvedNinjaGardenSettings,
-    isAnimatingLoot,
-    resetGameState,
-    scheduleTimeout,
-    getShown: gameEngine.getShown,
-    replaceShown: gameEngine.replace,
-    launchStrongroomChestFinale,
-    triggerVictory,
-    triggerRiverRaftVictory,
-    schoolsOfFishRef,
-    airRef,
-    hasUnlockedMermanRef,
-    ninjaSlotsRef,
-    massLootBurstIdRef,
-    demoRef,
-    setWaterfallRapidsActive,
-    setIsDemonstrating,
-    setIsMenuOpen,
-    setPathHistory,
-    setSchoolsOfFish,
-    setFlyingItem,
-    setMassFlyingTreasures,
-    setIsCampChestOpen,
-    setIsTransformed,
-    setAir,
-    setEnvItemState,
-    setEnvItemCaughtPos,
-    setSelectedItemTypes,
-    setNinjaFoundIds,
-    setNinjaAdaptationMoves,
-    setNinjaPortalPlaced,
-    setNinjaPortalOrientations,
-    setBreakingRockSegment,
-    setHasUnlockedMerman,
-    setHasDeepTreasure,
-    setSelectedEntityId,
-    setSelectedRockSegment,
-    setShipwreckChestClicks,
-    setIsChestShaking
+    level, levelRules, puzzle, sea, seaView, garden, chestConfig, effectiveCampPos,
+    defaultTransformed, maxAir, useIsotropic, screens, worldWidth, worldHeight, yScale,
+    obstaclePolygons, resolvedNinjaGardenSettings, isAnimatingLoot, resetGameState,
+    scheduleTimeout, getShown: gameEngine.getShown, replaceShown: gameEngine.replace,
+    launchStrongroomChestFinale, triggerVictory, triggerRiverRaftVictory,
+    schoolsOfFishRef, airRef, hasUnlockedMermanRef, ninjaSlotsRef, massLootBurstIdRef, demoRef,
+    setWaterfallRapidsActive, setIsDemonstrating, setIsMenuOpen, setPathHistory, setSchoolsOfFish,
+    setFlyingItem, setMassFlyingTreasures, setIsCampChestOpen, setIsTransformed, setAir,
+    setEnvItemState, setEnvItemCaughtPos, setSelectedItemTypes, setNinjaFoundIds,
+    setNinjaAdaptationMoves, setNinjaPortalPlaced, setNinjaPortalOrientations,
+    setBreakingRockSegment, setHasUnlockedMerman, setHasDeepTreasure, setSelectedEntityId,
+    setSelectedRockSegment, setShipwreckChestClicks, setIsChestShaking
   });
 
   const {
-    spookFishById,
-    handleConfirmOutOfAir,
-    handleResolveFishingCatch,
-    handleFlushKelp,
-    handleCatchRiverFish,
-    handleCatchSchoolFish,
-    handleBoatTrade,
-    triggerAirPocketBlocked,
-    handleStrongroomChestClick,
-    handleSwimToSurface
+    spookFishById, handleConfirmOutOfAir, handleResolveFishingCatch, handleFlushKelp,
+    handleCatchRiverFish, handleCatchSchoolFish, handleBoatTrade, triggerAirPocketBlocked,
+    handleStrongroomChestClick, handleSwimToSurface
   } = useSeaActions({
-    level,
-    puzzle,
-    sea,
-    seaHull,
-    seaView,
-    maxAir,
-    fishingMode,
-    targetSteps,
-    useIsotropic,
-    worldWidth,
-    worldHeight,
-    effectiveCampPos,
-    defeated,
-    pathHistory,
-    envItemState,
-    isVictorious,
-    isDemonstrating,
-    isAnimatingLoot,
-    isCutsceneActive,
-    isRefillingAir,
-    alertEntityId,
-    outOfAirModal,
-    fishingCatch,
-    shipwreckChestClicks,
-    mapRef,
-    innerMapRef,
-    schoolsOfFishRef,
-    fishUidRef,
-    fishCleanupTimersRef,
-    kelpCooldownsRef,
-    drowningRafRef,
-    dolphinStateRef,
-    stateRefs,
-    airRef,
-    isTransformedRef,
-    inventoryRef,
-    prepare: gameEngine.prepare,
-    commit: gameEngine.commit,
-    present: gameEngine.present,
-    dispatch: gameEngine.dispatch,
-    scheduleTimeout,
-    clearAlertIfStill,
-    triggerInventoryFullAlert,
-    resetGameState,
-    saveHistory,
-    navigateTo,
-    walkWaypointsStepByStep,
-    triggerAirLossBubbles,
-    triggerWaterSplash,
-    maybeTriggerWaterSplash,
-    revertMermanOnSurface,
-    handlePostActionAir,
-    startDolphinReturn,
-    launchStrongroomChestFinale,
-    setSchoolsOfFish,
-    setClickIndicator,
-    setOutOfAirModal,
-    setSelectedItemTypes,
-    setSelectedEntityId,
-    setSelectedRockSegment,
-    setAttachedEntityId,
-    setIsAnimatingLoot,
-    setDrowningFloatPos,
-    setPathHistory,
-    setAlertEntityId,
-    setIsRefillingAir,
-    setFishingCatch,
-    setRustlingKelpId,
-    setAir,
-    setEnvItemCaughtPos,
-    setEnvItemState,
-    setMoveDurationMs,
-    setFishReachCue,
-    setFlyingItem,
-    setRoamingBoats,
-    setShipwreckChestClicks,
-    setIsChestShaking,
-    setIsSwimmingToSurface
+    level, puzzle, sea, seaHull, seaView, maxAir, fishingMode, targetSteps, useIsotropic,
+    worldWidth, worldHeight, effectiveCampPos, defeated, pathHistory, envItemState,
+    isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, isRefillingAir,
+    alertEntityId, outOfAirModal, fishingCatch, shipwreckChestClicks, mapRef, innerMapRef,
+    schoolsOfFishRef, fishUidRef, fishCleanupTimersRef, kelpCooldownsRef, drowningRafRef,
+    dolphinStateRef, stateRefs, airRef, isTransformedRef, inventoryRef,
+    prepare: gameEngine.prepare, commit: gameEngine.commit, present: gameEngine.present,
+    dispatch: gameEngine.dispatch, scheduleTimeout, clearAlertIfStill, triggerInventoryFullAlert,
+    resetGameState, saveHistory, navigateTo, walkWaypointsStepByStep, triggerAirLossBubbles,
+    triggerWaterSplash, maybeTriggerWaterSplash, revertMermanOnSurface, handlePostActionAir,
+    startDolphinReturn, launchStrongroomChestFinale,
+    setSchoolsOfFish, setClickIndicator, setOutOfAirModal, setSelectedItemTypes,
+    setSelectedEntityId, setSelectedRockSegment, setAttachedEntityId, setIsAnimatingLoot,
+    setDrowningFloatPos, setPathHistory, setAlertEntityId, setIsRefillingAir, setFishingCatch,
+    setRustlingKelpId, setAir, setEnvItemCaughtPos, setEnvItemState, setMoveDurationMs,
+    setFishReachCue, setFlyingItem, setRoamingBoats, setShipwreckChestClicks,
+    setIsChestShaking, setIsSwimmingToSurface
   });
-
-  const campChestItems = useMemo(
-    () => getCampChestItems(level, campItems),
-    [level, campItems]
-  );
-
-  const handleStoreToCampChest = useCallback((itemId: string, moveAll = false) => {
-    if (!chestConfig.enabled || isVictorious || isDemonstrating || isAnimatingLoot) return;
-    const prepared = gameEngine.prepare({ type: 'chestStore', itemId, all: moveAll });
-    if (!prepared || prepared.rejected) return;
-    gameEngine.commit(prepared, { type: 'chestStore', itemId, all: moveAll });
-    if (!prepared.state.inventory.includes(itemId)) {
-      setSelectedItemTypes((prev) => prev.filter((t) => t !== itemId));
-    }
-  }, [chestConfig.enabled, isVictorious, isDemonstrating, isAnimatingLoot, gameEngine.prepare, gameEngine.commit]);
-
-  const handleTakeFromCampChest = useCallback((itemId: string, moveAll = false): boolean => {
-    if (!chestConfig.enabled || isVictorious || isDemonstrating || isAnimatingLoot) return false;
-    const prepared = gameEngine.prepare({ type: 'chestTake', itemId, all: moveAll });
-    if (!prepared || prepared.rejected) return false;
-    gameEngine.commit(prepared, { type: 'chestTake', itemId, all: moveAll });
-    return true;
-  }, [chestConfig.enabled, isVictorious, isDemonstrating, isAnimatingLoot, gameEngine.prepare, gameEngine.commit]);
-
-  const handleDropItemInWater = useCallback((itemId: string) => {
-    if (!sea?.canDropItems || isVictorious || isDemonstrating || isAnimatingLoot || outOfAirModal || fishingCatch) return;
-    // Where it lands (the chest at the surface, floating, sunk, or a fish swimming off) is the engine's rule.
-    const prepared = gameEngine.prepare({ type: 'dropItem', itemId });
-    if (!prepared || prepared.rejected) return;
-    gameEngine.commit(prepared, { type: 'dropItem', itemId });
-    if (!prepared.state.inventory.includes(itemId)) {
-      setSelectedItemTypes((prev) => prev.filter((t) => t !== itemId));
-    }
-
-    const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    if (curPos.y > 20 && isFishItem(itemId)) {
-      triggerAirLossBubbles(curPos.x, curPos.y, false, 6);
-    }
-  }, [level.id, isVictorious, isDemonstrating, isAnimatingLoot, outOfAirModal, fishingCatch, gameEngine.prepare, gameEngine.commit, pathHistory, effectiveCampPos, triggerAirLossBubbles]);
-
-  const goToCamp = async (e: MouseEvent, openChestOnArrival = false) => {
-    if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
-    const itemToDrop = openChestOnArrival ? undefined : selectedItemTypes[0];
-    if (!openChestOnArrival && !itemToDrop && !level.mechanics.hasAir && !chestConfig.enabled) return;
-
-    e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir) return;
-    if (garden && Boolean(ninjaSurrenderOffer)) return;
-
-    const lastPos = pathHistory[pathHistory.length - 1];
-    const alreadyAtCamp = isHeroAtCamp(level, lastPos, effectiveCampPos, yScale);
-    if (alreadyAtCamp && !itemToDrop) {
-      if (level.mechanics.hasAir && isAtAirRefillZone(level, lastPos, effectiveCampPos)) {
-        revertMermanOnSurface();
-        airRef.current = maxAir;
-        setAir(maxAir);
-      }
-      if (chestConfig.enabled) {
-        setIsCampChestOpen(true);
-      }
-      return;
-    }
-
-    const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-    const swimDuration = isDivingLevel(level)
-      ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
-      : ACTION_ANIM_MS;
-
-    const isCaveOrWalled = Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls);
-    let newPath: Waypoint[];
-    if (alreadyAtCamp) {
-      newPath = [{ x: lastPos.x, y: lastPos.y, depth: effectiveCampPos.depth || 3, zone: 1 }];
-    } else {
-      newPath = navigateTo(effectiveCampPos.x, effectiveCampPos.y, 1, effectiveCampPos.depth || 3, false);
-      if (!newPath || newPath.length === 0) {
-        if (isCaveOrWalled) return;
-        newPath = [{ x: effectiveCampPos.x, y: effectiveCampPos.y, depth: effectiveCampPos.depth || 3, zone: 1 }];
-      }
-    }
-
-    if (isDivingLevel(level)) setMoveDurationMs(swimDuration);
-
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
-    setAttachedEntityId(null);
-    saveHistory();
-
-    const finalPos = newPath[newPath.length - 1];
-    const applyCampArrival = () => {
-      if (itemToDrop) {
-        // Stashed in the chest, or left next to the camp when there is none (engine rule). The undo step was
-        // taken when the hero set off.
-        gameEngine.dispatch({ type: 'goToCamp', offer: [itemToDrop] }, undefined, { undo: false });
-        setSelectedItemTypes([]);
-      }
-      setIsAnimatingLoot(false);
-      if (level.mechanics.hasAir) {
-        const landedPos = finalPos || lastPos;
-        if (isAtAirRefillZone(level, landedPos, effectiveCampPos)) {
-          revertMermanOnSurface();
-          airRef.current = maxAir;
-          setAir(maxAir);
-        } else if (!alreadyAtCamp) {
-          handlePostActionAir(landedPos.y, false, {
-            nextInventory: inventoryRef.current,
-            wasFullBeforeMove,
-            preMoveItemCount,
-            dropPos: landedPos
-          });
-        }
-      }
-      if (garden && finalPos) {
-        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-      }
-      if (chestConfig.enabled && (openChestOnArrival || (!itemToDrop && !level.mechanics.hasAir))) {
-        setIsCampChestOpen(true);
-      }
-    };
-
-    if (isCaveOrWalled && newPath.length > 1) {
-      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-      }
-      const completed = await walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove);
-      if (!completed) return;
-      applyCampArrival();
-      return;
-    }
-
-    setIsAnimatingLoot(true);
-    if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-      triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-      maybeTriggerWaterSplash(lastPos, finalPos);
-    }
-
-    setPathHistory(prev => {
-      if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
-      return [...prev, ...newPath];
-    });
-
-    scheduleTimeout(applyCampArrival, swimDuration);
-  };
-
-  const handleCampClick = (e: MouseEvent) => goToCamp(e, false);
-  const handleOpenCampChest = (e: MouseEvent) => goToCamp(e, true);
-
-  const handleCampItemClick = async (e: MouseEvent, campItem: CampItemState) => {
-    e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-
-    const { fits } = canFitInInventory(inventoryRef.current, [], campItem.id);
-    if (!fits) {
-      triggerInventoryFullAlert(campItem.uid);
-      return;
-    }
-
-    const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-    const swimDuration = isDivingLevel(level)
-      ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
-      : ACTION_ANIM_MS;
-
-    const isCaveOrWalled = Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls);
-    const lastPos = pathHistory[pathHistory.length - 1];
-    const currentZone = lastPos?.zone || 1;
-    const targetZone = campItem.zone ?? inferTargetZone(level, campItem.x, campItem.y, currentZone, puzzle?.geometry);
-    let newPath = navigateTo(campItem.x, campItem.y, targetZone, level.campPos.depth || 3, false);
-    if (!newPath || newPath.length === 0) {
-      if (isCaveOrWalled) {
-        const distToItem = lastPos ? Math.hypot(campItem.x - lastPos.x, campItem.y - lastPos.y) : Infinity;
-        if (distToItem > 8) return;
-        newPath = [{ x: lastPos.x, y: lastPos.y, depth: level.campPos.depth || 3, zone: targetZone }];
-      } else {
-        newPath = [{ x: campItem.x, y: campItem.y, depth: level.campPos.depth || 3, zone: targetZone }];
-      }
-    }
-
-    if (isDivingLevel(level)) setMoveDurationMs(swimDuration);
-
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
-    setAttachedEntityId(null);
-    saveHistory();
-
-    const finalPos = newPath[newPath.length - 1];
-    const applyCampItemPickup = () => {
-      // The undo step was taken when the hero set off for the item.
-      const picked = gameEngine.dispatch({ type: 'pickUpItem', uid: campItem.uid }, undefined, { undo: false });
-      const nextInv = picked?.state.inventory ?? inventoryRef.current;
-      setIsAnimatingLoot(false);
-      if (level.mechanics.hasAir) {
-        handlePostActionAir(campItem.y, false, {
-          nextInventory: nextInv,
-          wasFullBeforeMove,
-          dropPos: { x: finalPos.x, y: finalPos.y }
-        });
-      }
-    };
-
-    if (level.mechanics.isCaveType && newPath.length > 1) {
-      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-      }
-      const completed = await walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove);
-      if (!completed) return;
-      applyCampItemPickup();
-      return;
-    }
-
-    setIsAnimatingLoot(true);
-    if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-      triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-      maybeTriggerWaterSplash(lastPos, finalPos);
-    }
-
-    setPathHistory(prev => {
-      if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
-      return [...prev, ...newPath];
-    });
-
-    scheduleTimeout(applyCampItemPickup, swimDuration);
-  };
 
   const {
-    triggerNinjaScatter,
-    updateGardenAdaptationAt,
-    handleTriggerGardenSweep,
-    handlePortalSectionClick,
-    handleRotatePortalSection,
-    handleRemovePortalSection,
-    handleClosePortalInspect,
-    isNinjaNightVision,
-    memoizedNinjaGardenProps
+    updateGardenAdaptationAt, handlePortalSectionClick, handleRotatePortalSection,
+    handleRemovePortalSection, handleClosePortalInspect, isNinjaNightVision, memoizedNinjaGardenProps
   } = useNinjaGardenRuntime({
-    level,
-    puzzle,
-    garden,
-    resolvedNinjaGardenSettings,
-    ninjaObstacleSegments,
-    ninjaMoonlightPoly,
-    ninjaBrazierPolys,
-    ninjaSweepOrigin,
-    ninjaSweepPoly,
-    effectiveCampPos,
-    defeated,
-    pathHistory,
-    litBraziers,
-    selectedItemTypes,
-    selectedEntityId,
-    gameTime,
-    moveDurationMs,
-    isMidMultiWaypoint,
-    isMultiWaypointWalk,
-    isNinjaHeroWalking,
-    isVictorious,
-    isDemonstrating,
-    isAnimatingLoot,
-    isCutsceneActive,
-    ninjaAdaptationMoves,
-    ninjaHidingSlots,
-    ninjaFoundIds,
-    inspectedPortalSection,
-    ninjaCritters,
-    ninjaVanishGhosts,
-    ninjaHideUntilMap,
-    ninjaDecoyLogs,
-    ninjaSurrenderOffer,
-    ninjaWalkOffs,
-    ninjaSpookedSpotId,
-    ninjaSpookReason,
-    ninjaSweepActive,
-    ninjaSweepCoolingDown,
-    ninjaLightningActive,
-    ninjaLightningIntensity,
-    ninjaPortalCutsceneStage,
-    ninjaBellRippleAt,
-    ninjaBellCoolingDown,
-    ninjaDarkStepCue,
-    ninjaEyeStyle,
-    ninjaAdaptRef,
-    ninjaSlotsRef,
-    ninjaFoundRef,
-    ninjaPortalPlacedRef,
-    ninjaPortalOrientationsRef,
-    ninjaCrittersRef,
-    ninjaHideUntilRef,
-    ninjaSweepActiveRef,
-    ninjaScatterNonceRef,
-    ninjaSpookNonceRef,
-    ninjaWalkTargetRef,
-    walkSessionRef,
-    stateRefs,
-    inventoryRef,
-    liveDefeated,
-    navigateTo,
-    scheduleTimeout,
-    saveHistory,
-    triggerInventoryFullAlert,
-    triggerNinjaGardenPortalVictory,
-    dispatch: gameEngine.dispatch,
-    setMoveDurationMs,
-    setPathHistory,
-    setIsMidMultiWaypoint,
-    setIsMultiWaypointWalk,
-    setIsNinjaHeroWalking,
-    setLitBraziers,
-    setNinjaAdaptationMoves,
-    setNinjaHidingSlots,
-    setNinjaFoundIds,
-    setNinjaPortalPlaced,
-    setNinjaPortalOrientations,
-    setInspectedPortalSection,
-    setPortalSputterIndices,
-    setNinjaCritters,
-    setNinjaVanishGhosts,
-    setNinjaHideUntilMap,
-    setNinjaDecoyLogs,
-    setNinjaSurrenderOffer,
-    setNinjaWalkOffs,
-    setNinjaSpookedSpotId,
-    setNinjaSpookReason,
-    setNinjaSweepActive,
-    setNinjaSweepCoolingDown,
-    setNinjaLightningActive,
-    setNinjaLightningIntensity,
-    setNinjaBellRippleAt,
-    setNinjaBellCoolingDown,
-    setCinematicZoom,
-    setFlyingItem,
-    setSelectedItemTypes
+    level, puzzle, garden, resolvedNinjaGardenSettings, ninjaObstacleSegments,
+    ninjaMoonlightPoly, ninjaBrazierPolys, ninjaSweepOrigin, ninjaSweepPoly, effectiveCampPos,
+    defeated, pathHistory, litBraziers, selectedItemTypes, selectedEntityId, gameTime,
+    moveDurationMs, isMidMultiWaypoint, isMultiWaypointWalk, isNinjaHeroWalking,
+    isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive,
+    ninjaAdaptationMoves, ninjaHidingSlots, ninjaFoundIds, inspectedPortalSection,
+    ninjaCritters, ninjaVanishGhosts, ninjaHideUntilMap, ninjaDecoyLogs, ninjaSurrenderOffer,
+    ninjaWalkOffs, ninjaSpookedSpotId, ninjaSpookReason, ninjaSweepActive, ninjaSweepCoolingDown,
+    ninjaLightningActive, ninjaLightningIntensity, ninjaPortalCutsceneStage, ninjaBellRippleAt,
+    ninjaBellCoolingDown, ninjaDarkStepCue, ninjaEyeStyle,
+    ninjaAdaptRef, ninjaSlotsRef, ninjaFoundRef, ninjaPortalPlacedRef, ninjaPortalOrientationsRef,
+    ninjaCrittersRef, ninjaHideUntilRef, ninjaSweepActiveRef, ninjaScatterNonceRef,
+    ninjaSpookNonceRef, ninjaWalkTargetRef, walkSessionRef, stateRefs, inventoryRef, liveDefeated,
+    navigateTo, scheduleTimeout, saveHistory, triggerInventoryFullAlert,
+    triggerNinjaGardenPortalVictory, dispatch: gameEngine.dispatch,
+    setMoveDurationMs, setPathHistory, setIsMidMultiWaypoint, setIsMultiWaypointWalk,
+    setIsNinjaHeroWalking, setLitBraziers, setNinjaAdaptationMoves, setNinjaHidingSlots,
+    setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations, setInspectedPortalSection,
+    setPortalSputterIndices, setNinjaCritters, setNinjaVanishGhosts, setNinjaHideUntilMap,
+    setNinjaDecoyLogs, setNinjaSurrenderOffer, setNinjaWalkOffs, setNinjaSpookedSpotId,
+    setNinjaSpookReason, setNinjaSweepActive, setNinjaSweepCoolingDown, setNinjaLightningActive,
+    setNinjaLightningIntensity, setNinjaBellRippleAt, setNinjaBellCoolingDown,
+    setCinematicZoom, setFlyingItem, setSelectedItemTypes
   });
 
-  const handleCellClick = async (e: MouseEvent, targetX: number, targetY: number) => {
-    e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-
-    if (screens > 1 || screensX > 1 || useIsotropic || garden || level.mechanics.allowFreeMovement) {
-      let isValidClick = true;
-      let effectiveTargetX = targetX;
-      let effectiveTargetY = targetY;
-      let darkStepClamped = false;
-
-      if (garden) {
-        if (inspectedPortalSection !== null) {
-          setInspectedPortalSection(null);
-          return;
-        }
-        const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-        if (
-          targetY < 4.5 ||
-          targetX < 6.5 ||
-          targetX > 93.5 ||
-          isPointInGardenWallOrPond({ x: targetX, y: targetY })
-        ) {
-          // Outer courtyard wall/fence, terrace retaining walls, and Koi Pond water are impassable
-          isValidClick = false;
-        } else {
-          const darkStep = clampGardenDarkStep(
-            { x: targetX, y: targetY },
-            curPos,
-            ninjaBrazierPolys,
-            ninjaSweepPoly,
-            ninjaAdaptationMoves,
-            resolvedNinjaGardenSettings.adaptMoves,
-            ninjaLightningActive,
-            GARDEN_SCREENS
-          );
-          effectiveTargetX = darkStep.point.x;
-          effectiveTargetY = darkStep.point.y;
-          darkStepClamped = darkStep.clamped;
-        }
-      }
-
-      let hasCaveReveal = true;
-      if (level.mechanics.isCaveType && polyPoints) {
-        hasCaveReveal = isPointRevealed({ x: targetX, y: targetY * yScale }, {
-          polygon: polyPoints,
-          extraPolygons: extraLightPolygons.map(lp => lp.polygon),
-          explored: exploredPolygonPointsList,
-          mode: caveDarknessMode
-        });
-      }
-
-      const hullClicks = seaView?.hullClicks;
-      if (hullClicks) {
-        if (hullClicks.isInsideShell(targetX, targetY)) {
-          isValidClick = false;
-        } else if (hullClicks.isInsideHull(targetX, targetY)) {
-          const curPos = pathHistory[pathHistory.length - 1];
-          const testPt = { x: targetX, y: targetY * yScale };
-          const inCurrentLight =
-            Boolean(polyPoints && isPointInVisibilityPolygon(testPt, polyPoints)) ||
-            extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
-          const inExploredFog = exploredPolygonPointsList.some((pts) => (
-            pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts)
-          ));
-          const nearAndClear = Boolean(
-            curPos &&
-            Math.hypot(targetX - curPos.x, targetY - curPos.y) <= 26 &&
-            !checkCollision(curPos, { x: targetX, y: targetY }, wallSegments)
-          );
-          if (!inCurrentLight && !inExploredFog && !nearAndClear) {
-            isValidClick = false;
-          }
-        }
-      }
-
-      const resolveBreachClick = () =>
-        level.mechanics.isCaveType && puzzle
-          ? findCaveBreach({ levelId: level.id, puzzle, defeated }, pathHistory[pathHistory.length - 1], { x: targetX, y: targetY }, walkGeometry)
-          : null;
-
-      let directPeekBreach = null;
-      if ((!isValidClick || (level.mechanics.isCaveType && !hasCaveReveal)) && level.mechanics.isCaveType && puzzle) {
-        const candidateBreach = resolveBreachClick();
-        if (
-          candidateBreach &&
-          candidateBreach.intent === 'peek' &&
-          (!visibleEntitiesSet || visibleEntitiesSet.has(candidateBreach.rock.id))
-        ) {
-          directPeekBreach = candidateBreach;
-          isValidClick = true;
-        }
-      }
-
-      const indicatorId = Date.now();
-      const indicatorX = directPeekBreach ? directPeekBreach.peepPoint.x : effectiveTargetX;
-      const indicatorY = directPeekBreach ? directPeekBreach.peepPoint.y : effectiveTargetY;
-      const showClickIndicator = (x: number, y: number, isValid: boolean) => {
-        setClickIndicator({ x, y, isValid, id: indicatorId });
-        scheduleTimeout(() => {
-          setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
-        }, 750);
-      };
-      if (darkStepClamped) {
-        setNinjaDarkStepCue({ x: effectiveTargetX, y: effectiveTargetY, id: indicatorId });
-        scheduleTimeout(() => {
-          setNinjaDarkStepCue(prev => prev?.id === indicatorId ? null : prev);
-        }, 950);
-      }
-
-      if (!isValidClick) {
-        showClickIndicator(indicatorX, indicatorY, false);
-        return;
-      }
-
-      if (seaHull && isTransformedRef.current && seaHull.isInAirPocket(effectiveTargetX, effectiveTargetY)) {
-        showClickIndicator(indicatorX, indicatorY, false);
-        triggerAirPocketBlocked();
-        return;
-      }
-
-      const preMoveItemCount = inventoryRef.current.length;
-      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-
-      if (dolphinStateRef.current === 'idle_deep') {
-        startDolphinReturn(false);
-      }
-      setAttachedEntityId(null);
-
-      const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
-      const targetZone = inferTargetZone(level, effectiveTargetX, effectiveTargetY, currentZone, puzzle?.geometry);
-
-      const startP = pathHistory[pathHistory.length - 1];
-      let newPath = directPeekBreach
-        ? directPeekBreach.path
-        : navigateTo(effectiveTargetX, effectiveTargetY, targetZone, 3, false);
-
-      if (
-        newPath &&
-        newPath.length > 0 &&
-        level.mechanics.isCaveType &&
-        polyPoints &&
-        !hasCaveReveal &&
-        !directPeekBreach
-      ) {
-        const stepLimit = Math.max(18, activeTorchRadius * 0.9);
-        const clampedStep = clampCaveWaypointsToLightRadius(startP, newPath, stepLimit, yScale);
-        newPath = clampedStep.waypoints;
-        if (newPath.length > 0) {
-          const clampedEnd = newPath[newPath.length - 1];
-          effectiveTargetX = clampedEnd.x;
-          effectiveTargetY = clampedEnd.y;
-        }
-      }
-
-      if (!newPath || newPath.length === 0) {
-        if (directPeekBreach) {
-          showClickIndicator(indicatorX, indicatorY, true);
-          return; // Already centered in the peek spot
-        }
-        const blockedBreach = resolveBreachClick();
-        if (blockedBreach) {
-          setClickIndicator(
-            blockedBreach.path.length > 0
-              ? { x: blockedBreach.peepPoint.x, y: blockedBreach.peepPoint.y, isValid: true, id: indicatorId }
-              : null
-          );
-          if (blockedBreach.path.length > 0) {
-            scheduleTimeout(() => {
-              setClickIndicator(prev => prev?.id === indicatorId ? null : prev);
-            }, 750);
-            saveHistory();
-            const completed = await walkWaypointsStepByStep(blockedBreach.path, startP, wasFullBeforeMove);
-            if (!completed) return;
-            setIsAnimatingLoot(false);
-          }
-          if (blockedBreach.intent === 'squeeze') {
-            triggerSqueezeFeedback(blockedBreach.rock.id, blockedBreach.nudgePoint, blockedBreach.rock.zone);
-          }
-          return;
-        }
-        const zone2GatekeeperId = levelRules.zone2GatekeeperId;
-        if (zone2GatekeeperId && !unlockedZones.includes(2) && targetZone === 2) {
-          const gateEnt = puzzle?.puzzleEntities.find(e => e.id === zone2GatekeeperId);
-          if (gateEnt) {
-            setSelectedEntityId(zone2GatekeeperId);
-            setAlertEntityId(zone2GatekeeperId);
-            scheduleTimeout(() => clearAlertIfStill(zone2GatekeeperId), ALERT_DURATION_MS);
-          }
-        }
-        if (level.mechanics.hasWalls || level.mechanics.isCaveType) {
-          showClickIndicator(targetX, targetY, false);
-        }
-        return;
-      }
-
-      const finalDest = newPath[newPath.length - 1];
-      showClickIndicator(
-        directPeekBreach ? directPeekBreach.peepPoint.x : finalDest.x,
-        directPeekBreach ? directPeekBreach.peepPoint.y : finalDest.y,
-        true
-      );
-
-      saveHistory();
-
-      triggerAirLossBubbles(startP.x, startP.y, wasFullBeforeMove);
-
-    const lastP: Point2D = newPath[newPath.length - 1];
-      const onFloorArrive = () => {
-        setIsAnimatingLoot(false);
-        if (sea?.fishSchools && fishingMode === 'chase') {
-          const arrivalNow = Date.now();
-          const fishToSpook = schoolsOfFishRef.current.filter(f =>
-            shouldSpookFishFromPoint(f, lastP, arrivalNow, isTransformedRef.current)
-          );
-          fishToSpook.forEach(f => spookFishById(f.id));
-        }
-
-        if (level.mechanics.hasAir) {
-          handlePostActionAir(effectiveTargetY, false, { wasFullBeforeMove, dropPos: lastP });
-        }
-        if (garden) {
-          updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers, startP, stateRefs.current.litBraziers);
-          ninjaScatterNonceRef.current += 1;
-          if (ninjaScatterNonceRef.current % 3 === 0) {
-            setNinjaCritters(prev => {
-              if (prev.length === 0) return prev;
-              const picked = prev[ninjaScatterNonceRef.current % prev.length];
-              return hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`, picked.id, {
-                startled: false,
-                nowMs: Date.now()
-              });
-            });
-          }
-        }
-      };
-
-      if (garden) {
-        walkWaypointsStepByStep(newPath, startP, wasFullBeforeMove, onFloorArrive);
-        return;
-      }
-
-      const completed = await walkWaypointsStepByStep(newPath, startP, wasFullBeforeMove);
-      if (!completed) return;
-      onFloorArrive();
-    } else {
-      if (sea?.hasSurface && Math.abs(targetY - level.campPos.y) < 5) {
-        handlePostActionAir(targetY);
-      }
-    }
-  };
-
-  const toggleInventoryType = (itemId: string) => {
-    if (isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || outOfAirModal || fishingCatch) return;
-    if (chestConfig.enabled && isCampChestOpen) {
-      handleStoreToCampChest(itemId, false);
-      return;
-    }
-    setInspectedPortalSection(null);
-    if (selectedItemTypes.includes(itemId)) setSelectedItemTypes(prev => prev.filter(i => i !== itemId));
-    else setSelectedItemTypes(prev => [...prev, itemId]);
-  };
-
-  const getCustomEntityMovement = useCallback((ent: PuzzleEntity): CustomEntityMovement | null => {
-    if (ent.id === 'sea_witch' && transformCinematic && !witchCameoActive) {
-      return {
-        x: transformCinematic.fromX,
-        y: transformCinematic.fromY,
-        rotate: 0,
-        flip: transformCinematic.fromX > transformCinematic.heroX,
-        isActiveMotion: false
-      };
-    }
-    if (!sea?.hasDolphin) return null;
-    if (ent.id === DOLPHIN_ID) {
-      const state = dolphinStateRef.current;
-
-      if (state === 'diving') {
-        const startY = dolphinAnimRef.current.startY || 22;
-        const targetY = dolphinAnimRef.current.targetY || 58;
-        const rawProg = Math.min(1, Math.max(0, (dolphinYPos - startY) / Math.max(1, targetY - startY)));
-        const waveX = 50 + Math.sin(rawProg * Math.PI * 2.5) * 14;
-        const isMovingLeft = Math.cos(rawProg * Math.PI * 2.5) < 0;
-        const diveTilt = 28 * (isMovingLeft ? -1 : 1);
-        return { x: waveX, y: dolphinYPos, rotate: diveTilt, flip: !isMovingLeft, isActiveMotion: true };
-      }
-
-      if (state === 'rising') {
-        const startY = dolphinAnimRef.current.startY || 58;
-        const targetY = dolphinAnimRef.current.targetY || 22;
-        const rawProg = Math.min(1, Math.max(0, (startY - dolphinYPos) / Math.max(1, startY - targetY)));
-        const waveX = 50 + Math.sin(rawProg * Math.PI * 2.5) * 14;
-        const isMovingLeft = Math.cos(rawProg * Math.PI * 2.5) < 0;
-        const riseTilt = -28 * (isMovingLeft ? -1 : 1);
-        return { x: waveX, y: dolphinYPos, rotate: riseTilt, flip: !isMovingLeft, isActiveMotion: true };
-      }
-
-      if (state === 'idle_deep') {
-        return { x: 50, y: 58, rotate: 0, flip: false, isActiveMotion: false };
-      }
-
-      return { x: ent.x || 50, y: ent.y || 22, rotate: 0, flip: false, isActiveMotion: false };
-    }
-    return null;
-  }, [sea, defeated, transformCinematic, witchCameoActive, dolphinYPos]);
-
-  const handleInteractRef = useRef<((entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => void) | null>(null);
-  const handleInteractStable = useCallback(
-    (entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => {
-      handleInteractRef.current?.(entity, e, segmentIndex);
-    },
-    []
-  );
-
-  const handleLightBrazier = async (brazier: CaveBrazier, e: MouseEvent) => {
-    e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-    if (!puzzle) return;
-
-    // The engine decides (`cave_shared` `lightBrazier`): a locked zone names the gate that opens it.
-    const lightAction = { type: 'lightBrazier', brazierId: brazier.id };
-    const decision = gameEngine.prepare(lightAction);
-    if (!decision) return;
-    if (decision.rejected) {
-      const blockingGateId = decision.rejected.entityId ?? null;
-      setAlertEntityId(blockingGateId);
-      scheduleTimeout(() => clearAlertIfStill(blockingGateId), ALERT_DURATION_MS);
-      return;
-    }
-
-    const newPath = navigateTo(brazier.x, brazier.y, brazier.zone, 3, false);
-    if (!newPath || newPath.length === 0) return;
-
-    saveHistory();
-    const lastPos = pathHistory[pathHistory.length - 1];
-    const finalPos = newPath[newPath.length - 1];
-    // On arrival: the step is committed (the undo entry was taken above) and the View shows the flame.
-    const lightOnArrival = () => {
-      const lit = gameEngine.dispatch(
-        { ...lightAction, arrivalPos: { x: finalPos.x, y: finalPos.y, zone: finalPos.zone ?? brazier.zone } },
-        undefined,
-        { undo: false }
-      );
-      const litEvent = lit && findEngineEvent(lit, 'LevelEvent');
-      if (litEvent?.name === 'brazierLit') {
-        setLitBraziers(prev => (prev.includes(brazier.id) ? prev : [...prev, brazier.id]));
-      }
-    };
-    if (level.mechanics.isCaveType && newPath.length > 1) {
-      const completed = await walkWaypointsStepByStep(newPath, lastPos, false);
-      if (!completed) return;
-      setIsAnimatingLoot(false);
-      lightOnArrival();
-      return;
-    }
-
-    const moveDist = lastPos && finalPos ? Math.hypot(finalPos.x - lastPos.x, finalPos.y - lastPos.y) : 0;
-    setMoveDurationMs(Math.min(700, Math.max(180, Math.round(moveDist * 14))));
-    setPathHistory(prev => {
-      if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
-      return [...prev, ...newPath];
-    });
-    lightOnArrival();
-  };
-
-  const handleInteract = async (entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => {
-    e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-    if (!puzzle) return;
-
-    const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-    const interactSwimDuration = isDivingLevel(level)
-      ? getDivingMoveDurationMs(level, 500, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
-      : ACTION_ANIM_MS;
-
-    if (attachedEntityId && attachedEntityId !== entity.id) setAttachedEntityId(null);
-    if (dolphinStateRef.current === 'idle_deep' && entity.id !== 'dolphin_1') {
-      startDolphinReturn(false);
-    }
-
-    let targetY = entity.y;
-
-    if (sea?.hasDolphin && entity.id === DOLPHIN_ID) {
-      const cm = getCustomEntityMovement(entity);
-      if (cm) targetY = cm.y;
-    }
-
-    // The engine decides what the click does; the rest of this handler plays it.
-    const isWildLit = isPointIlluminatedByWildLight(level, entity, wildLightSourcesRef.current);
-    const interactAction: InteractAction = {
-      type: 'interact',
-      entityId: entity.id,
-      offer: [...selectedItemTypes],
-      ...(typeof segmentIndex === 'number' ? { segment: segmentIndex } : {}),
-      inspectInPlace:
-        selectedEntityId === entity.id || ((!isDivingLevel(level) || !UNDERWATER_INSPECT_MOVES_HERO) && isWildLit),
-      ...(targetY !== entity.y ? { entityPos: { x: entity.x, y: targetY } } : {})
-    };
-    const result = gameEngine.prepare(interactAction);
-    if (!result) return;
-    const rejectedReason = result.rejected?.reason ?? null;
-    const heroWalks = result.events.some(ev => ev.type === 'HeroMoved');
-
-    if (rejectedReason === 'requires_human') {
-      triggerAirPocketBlocked();
-      return;
-    }
-
-    const isBlockedByTransformation = rejectedReason === 'requires_transformation';
-    if (isBlockedByTransformation && selectedItemTypes.length === 0) {
-      setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
-      return;
-    }
-
-    if (rejectedReason === 'zone_locked' || isBlockedByTransformation) {
-      // Peeking (caves): a creature across a barrier, clicked with empty hands, shows what it wants without moving.
-      if (!isBlockedByTransformation && hasEngineEvent(result, 'EntityInspected')) {
-        setSelectedRockSegment(null);
-        setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
-        return;
-      }
-
-      setSelectedItemTypes([]);
-      setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
-
-      // The blocking gatekeeper (or the Sea Witch) named by the engine.
-      const targetAlert = puzzle.puzzleEntities.find(ent => ent.id === result.rejected?.entityId) || entity;
-
-      if (level.mechanics.isCaveType && !isBlockedByTransformation) {
-        const startPos = pathHistory[pathHistory.length - 1];
-        const breach = findCaveBreach({ levelId: level.id, puzzle, defeated }, startPos, { x: entity.x, y: targetY }, walkGeometry);
-        if (breach) {
-          if (breach.path.length > 0) {
-            saveHistory();
-            const completed = await walkWaypointsStepByStep(breach.path, startPos, wasFullBeforeMove);
-            if (!completed) return;
-            setIsAnimatingLoot(false);
-          }
-          triggerSqueezeFeedback(breach.rock.id, breach.nudgePoint, breach.rock.zone);
-          return;
-        }
-        setAlertReason(null);
-        setAlertEntityId(targetAlert.id);
-        scheduleTimeout(() => clearAlertIfStill(targetAlert.id), ALERT_DURATION_MS);
-        return;
-      }
-
-      if (useIsotropic && !isBlockedByTransformation) {
-        setAlertEntityId(targetAlert.id);
-        scheduleTimeout(() => clearAlertIfStill(targetAlert.id), ALERT_DURATION_MS);
-        return;
-      }
-
-      setIsAnimatingLoot(true);
-
-      const prevPoint = pathHistory[pathHistory.length - 1];
-      let alertX = (targetAlert.roamClass && !targetAlert.roamClass.includes('elevator')) ? 50 : targetAlert.x;
-      let alertY = targetAlert.roamClass?.includes('elevator') ? targetY : targetAlert.y;
-
-      if (!targetAlert.roamClass) {
-        const dx = alertX - prevPoint.x;
-        const dy = alertY - prevPoint.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > 0) {
-          alertX = alertX - (dx / dist) * 3.5;
-          alertY = alertY - (dy / dist) * 3.5;
-        }
-      }
-
-      setTempPlayerPos({ x: alertX, y: alertY, depth: 3 });
-      scheduleTimeout(() => {
-        setAlertEntityId(targetAlert.id);
-        scheduleTimeout(() => {
-          clearAlertIfStill(targetAlert.id);
-          setTempPlayerPos(null);
-          scheduleTimeout(() => setIsAnimatingLoot(false), 700);
-        }, ALERT_DURATION_MS);
-      }, 700);
-      return;
-    }
-
-    // Nothing else stops the hero before moving: a rock with no segment left, an unknown entity, an item that
-    // is not in the backpack, a hidden ninja (none of these are reachable from the UI).
-    if (rejectedReason && !heroWalks && rejectedReason !== 'requirements_unmet') return;
-
-    const segmentedRock = isSegmentedRock(entity);
-    const targetSegIndex = segmentedRock ? resolveRockSegment(entity, defeated, segmentIndex) : -1;
-    const lastPos = pathHistory[pathHistory.length - 1];
-    if (
-      garden &&
-      entity.id.startsWith('pickup_') &&
-      !entity.isShiny &&
-      lastPos &&
-      !isGardenPointClickable(
-        { x: entity.x, y: targetY },
-        lastPos,
-        ninjaBrazierPolys,
-        ninjaSweepPoly,
-        ninjaAdaptationMoves,
-        resolvedNinjaGardenSettings.adaptMoves,
-        ninjaLightningActive,
-        GARDEN_SCREENS
-      )
-    ) {
-      const indicatorId = Date.now();
-      setClickIndicator({ x: entity.x, y: targetY, isValid: false, id: indicatorId });
-      scheduleTimeout(() => setClickIndicator(prev => prev?.id === indicatorId ? null : prev), 750);
-      return;
-    }
-    if (!heroWalks && hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'portalInspected')) {
-      // Ninja Garden: clicking the Moon Gate opens its first open / mismatched socket.
-      const sections = entity.portalSections || [];
-      const firstTarget =
-        sections.find(s => !ninjaPortalPlacedRef.current[s.index]) ||
-        sections.find(
-          s =>
-            !isPortalSectionMatched(
-              s,
-              ninjaPortalPlacedRef.current[s.index],
-              ninjaPortalOrientationsRef.current[s.index]
-            )
-        );
-      if (firstTarget) {
-        setInspectedPortalSection(prev => (prev === firstTarget.index ? null : firstTarget.index));
-      }
-      return;
-    }
-    if (!heroWalks && rejectedReason === 'requirements_unmet') {
-      // Refused on the spot (an item offered to the Moon Gate itself instead of a socket).
-      setAlertEntityId(entity.id);
-      scheduleTimeout(() => clearAlertIfStill(entity.id), 650);
-      return;
-    }
-
-    // Requirement bubble shown without walking (nearby, already selected, or lit).
-    if (!heroWalks && hasEngineEvent(result, 'EntityInspected')) {
-      if (isClamEntity(entity) && selectedEntityId !== entity.id && !buriedEntities.includes(entity.id)) {
-        saveHistory();
-        setBuriedEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-      }
-      if (segmentedRock && targetSegIndex >= 0) {
-        const sameSegSelected =
-          selectedEntityId === entity.id &&
-          selectedRockSegment?.entityId === entity.id &&
-          selectedRockSegment.segmentIndex === targetSegIndex;
-        if (sameSegSelected) {
-          setSelectedEntityId(null);
-          setSelectedRockSegment(null);
-        } else {
-          setSelectedEntityId(entity.id);
-          setSelectedRockSegment({ entityId: entity.id, segmentIndex: targetSegIndex });
-        }
-      } else {
-        setSelectedRockSegment(null);
-        const wasAlreadySelected = selectedEntityId === entity.id;
-        setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
-        if (entity.isGatekeeper && !defeated.includes(entity.id) && wasAlreadySelected) {
-          setAlertEntityId(entity.id);
-          scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
-        }
-      }
-      return;
-    }
-
-    const walkTo = findEngineEvent(result, 'HeroMoved');
-    if (!walkTo) return;
-    // Where the engine sends the hero (a segmented rock: the clicked segment) and what the walk goes around.
-    const targetX = walkTo.to.x;
-    const approachY = walkTo.to.y;
-    const occluderType = selectOccluderType(level.id, entity);
-    const isRock = occluderType === 'rock';
-    const isChasm = occluderType === 'chasm';
-    const newPath = navigateTo(targetX, approachY, entity.zone, 3, true, occluderType, entity.collarBounds || null);
-    if (!newPath || newPath.length === 0) return;
-    const finalPos = newPath[newPath.length - 1];
-    const preWalkPathHistory = [...stateRefs.current.pathHistory];
-    const shouldStepCaveWalk = Boolean((level.mechanics.isCaveType || seaView?.stepWalk) && newPath.length > 1);
-    const shouldStepGardenWalk =
-      Boolean(garden) &&
-      newPath.length > 0 &&
-      Boolean(
-        lastPos &&
-          finalPos &&
-          Math.hypot(finalPos.x - lastPos.x, (finalPos.y - lastPos.y) * GARDEN_SCREENS) > 2.5
-      );
-    const historyPathOverride = (shouldStepCaveWalk || shouldStepGardenWalk) ? preWalkPathHistory : undefined;
-    // Same decision, with the hero landing where the walk actually ends (loot that does not fit lands there).
-    const arrivalAction: InteractAction = {
-      ...interactAction,
-      arrivalPos: { x: finalPos.x, y: finalPos.y, zone: finalPos.zone ?? entity.zone }
-    };
-    const arrivalResult = gameEngine.prepare(arrivalAction) ?? result;
-
-    const triggerTransientContainerOpen = (durationMs: number, finishPostAction: boolean) => {
-      setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
-      setAnimatingEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-      scheduleTimeout(() => {
-        setOpeningCrateIds(prev => {
-          const copy = { ...prev };
-          delete copy[entity.id];
-          return copy;
-        });
-        setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-        if (finishPostAction) {
-          setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-        }
-      }, durationMs);
-    };
-
-    const completeInteractAtArrival = () => {
-    if (garden && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-      updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-    }
-
-    // Under the Sea: a human reaching the Giant Octopus on the last breath is refused (engine rule); the swim
-    // there is still paid for, which drowns the hero.
-    if (rejectedReason === 'not_enough_air') {
-      setSelectedItemTypes([]);
-      setSelectedEntityId(null);
-      setIsAnimatingLoot(true);
-      scheduleTimeout(() => {
-        setIsAnimatingLoot(false);
-        handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-      }, interactSwimDuration);
-      return;
-    }
-    // Committing takes the undo step (when the step is one), with the View as it was before the walk.
-    gameEngine.commit(arrivalResult, arrivalAction, playInteractArrival, { view: captureViewSnapshot(historyPathOverride) });
-    };
-
-    /** Event player for an interaction, run when the hero arrives: animations + applying the engine's events. */
-    const playInteractArrival: EventPlayer = (result) => {
-    const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
-    const victory = findEngineEvent(result, 'Victory');
-    /** Shows the engine's defeat tokens (phases, segments, the entity itself). */
-    const applyDefeats = (onlyEntityId = entity.id) => {
-      gameEngine.present(ev => ev.type === 'EntityDefeated' && ev.entityId === onlyEntityId);
-    };
-    const applyZoneUnlocks = () => {
-      gameEngine.present(ev => ev.type === 'ZoneUnlocked');
-    };
-    /** Shows whatever the step changed that is not shown yet (the reward landing, loot on the floor). */
-    const showRest = () => gameEngine.present();
-    const granted = findEngineEvent(result, 'ItemsGranted', ev => ev.entityId === entity.id);
-    const dropped = findEngineEvent(result, 'ItemsDropped', ev => ev.entityId === entity.id);
-
-    if (hasEngineEvent(result, 'EntityRevisited') || hasEngineEvent(result, 'ContainerOpened', ev => ev.revisit)) {
-      if (isSearchableContainer) {
-        setIsAnimatingLoot(true);
-        triggerTransientContainerOpen(550, true);
-        return;
-      }
-      if (entity.id === 'dolphin_1') {
-        if (dolphinStateRef.current === 'idle_deep' || dolphinYPosRef.current > 40) {
-          startDolphinReturn(true);
-        } else {
-          startDolphinDive();
-        }
-        return;
-      }
-      if (entity.roamClass?.includes('elevator')) {
-        setAttachedEntityId(entity.id);
-      }
-      if (sea?.hasSurface && entity.isVent) {
-        setIsAnimatingLoot(true);
-        setAnimatingEntities(prev => [...prev, entity.id]);
-        scheduleTimeout(() => {
-          setIsAnimatingLoot(false);
-          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          handlePostActionAir(targetY, true, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-        }, interactSwimDuration);
-      } else {
-        handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-      }
-      return;
-    }
-
-    if (entity.isPreset && !entity.isGatekeeper) {
-      const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
-      if (rejectedReason === 'inventory_full') {
-        triggerInventoryFullAlert(entity.id);
-        return;
-      }
-
-      setIsAnimatingLoot(true);
-
-      if (entity.isExit) {
-        applyDefeats();
-        scheduleTimeout(() => {
-          triggerVictory();
-          setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
-        }, ACTION_ANIM_MS);
-        return;
-      }
-
-      const hoard = findEngineEvent(result, 'TreasureHoardCollected');
-      if (hoard) {
-        const allTreasures = hoard.entityIds.flatMap(id => puzzle.puzzleEntities.filter(t => t.id === id));
-        setMassFlyingTreasures(allTreasures.map((t, idx) => ({ itemId: t.reward || t.id, spriteSrc: t.spriteSrc, emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
-        showRest();
-        scheduleTimeout(() => {
-          triggerVictory();
-          setMassFlyingTreasures([]);
-          setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
-        }, ACTION_ANIM_MS + (allTreasures.length * 150));
-        return;
-      }
-
-      if (entity.reward) {
-        if (isSearchableContainer) {
-          setOpeningCrateIds(prev => ({ ...prev, [entity.id]: true }));
-        }
-        setAnimatingEntities(prev => [...prev, entity.id]);
-        applyDefeats();
-        // Collecting the last treasure of a vertical level wins while the loot is still flying.
-        if (victory) triggerVictory();
-
-        const rewardId = entity.reward;
-        const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
-        const rewardDef = level.items.find(i => i.id === rewardId);
-        const rewardEmoji = rewardDef?.emoji || entity.emoji || '';
-        launchFlyingReward(
-          {
-            itemId: rewardDef?.spriteId || rewardId,
-            spriteSrc: rewardDef?.spriteSrc,
-            emoji: rewardEmoji,
-            x: entityX,
-            y: targetY,
-            count: rewardCount,
-            zIndex: 60
-          },
-          ACTION_ANIM_MS,
-          () => {
-            // The reward lands in the backpack, or on the floor when a crate's loot does not fit.
-            showRest();
-            const nextInv = inventoryRef.current;
-            setIsAnimatingLoot(false);
-            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-            if (isSearchableContainer) {
-              setOpeningCrateIds(prev => {
-                const copy = { ...prev };
-                delete copy[entity.id];
-                return copy;
-              });
-            }
-            handlePostActionAir(targetY, Boolean(entity.isVent), {
-              nextInventory: nextInv,
-              wasFullBeforeMove,
-              dropPos: finalPos
-            });
-          }
-        );
-      } else if (isSearchableContainer) {
-        triggerTransientContainerOpen(550, true);
-      } else {
-        setAnimatingEntities(prev => [...prev, entity.id]);
-        applyDefeats();
-        setIsAnimatingLoot(false);
-        scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
-        handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, dropPos: finalPos });
-      }
-      return;
-    }
-
-    if (hasEngineEvent(result, 'EntityInspected')) {
-      setSelectedEntityId(entity.id);
-      setSelectedRockSegment(
-        segmentedRock && targetSegIndex >= 0
-          ? { entityId: entity.id, segmentIndex: targetSegIndex }
-          : null
-      );
-      if (isClamEntity(entity) && !buriedEntities.includes(entity.id)) {
-        setBuriedEntities(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-      }
-      if (isDivingLevel(level)) {
-        setIsAnimatingLoot(true);
-        scheduleTimeout(() => {
-          setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
-        }, interactSwimDuration);
-      } else {
-        handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
-        setIsAnimatingLoot(false);
-      }
-      return;
-    }
-
-    if (rejectedReason === 'inventory_full') {
-      triggerInventoryFullAlert(entity.id);
-      return;
-    }
-
-    const consumed = findEngineEvent(result, 'ItemsConsumed');
-    if (consumed || rejectedReason === 'already_done') {
-      let transformedJustEnded = false;
-
-      let isSeaWitchTransform = false;
-      const startSeaWitchTransformCutscene = (toMerman: boolean, onFlipForm: () => void) => {
-        isSeaWitchTransform = true;
-        const legsStage = seaView?.legsCutsceneStage?.(entity) ?? { hero: { x: 26, y: 74, zone: 1 }, witch: { x: 10, y: 69 } };
-        const heroStage = toMerman ? { x: 36, y: 56, zone: 2 } : legsStage.hero;
-        const witchStage = toMerman ? { x: 64, y: 56 } : legsStage.witch;
-
-        setIsMagicAnimating(true);
-        setMoveDurationMs(450);
-        setTempPlayerPos(heroStage);
-        setCinematicZoom({
-          scale: 1.42,
-          worldX: (witchStage.x + heroStage.x) / 2,
-          worldY: (witchStage.y + heroStage.y) / 2,
-          durationMs: 700
-        });
-        setTransformCinematic({
-          stage: 'pose',
-          fromX: witchStage.x,
-          fromY: witchStage.y,
-          heroX: heroStage.x,
-          heroY: heroStage.y,
-          toMerman
-        });
-        scheduleTimeout(() => {
-          setTransformCinematic((prev) => (prev ? { ...prev, stage: 'beam' } : null));
-        }, 420);
-        scheduleTimeout(() => {
-          setTransformCinematic((prev) => (prev ? { ...prev, stage: 'burst' } : null));
-        }, 1150);
-        scheduleTimeout(() => {
-          onFlipForm();
-        }, 1380);
-        scheduleTimeout(() => {
-          setCinematicZoom(null);
-          setTempPlayerPos(null);
-        }, 1850);
-        scheduleTimeout(() => {
-          setTransformCinematic(null);
-          setIsMagicAnimating(false);
-          setIsAnimatingLoot(false);
-          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-        }, 2350);
-      };
-
-      if (!consumed) {
-        // The level refused a valid offer (the Sea Witch has nothing more for a merman).
-        setAlertEntityId(entity.id);
-        scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
-        return;
-      }
-      const transformation = findEngineEvent(result, 'HeroTransformed');
-      if (transformation?.form === 'merman') {
-        startSeaWitchTransformCutscene(true, () => {
-          isTransformedRef.current = true;
-          setIsTransformed(true);
-          hasUnlockedMermanRef.current = true;
-          setHasUnlockedMerman(true);
-          hasTransformedOnceRef.current = true;
-        });
-      } else if (transformation?.form === 'human') {
-        transformedJustEnded = true;
-        startSeaWitchTransformCutscene(false, () => {
-          isTransformedRef.current = false;
-          setIsTransformed(false);
-          airRef.current = maxAir;
-          setAir(maxAir);
-        });
-      }
-      if (hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'deepTreasureFound')) {
-        setHasDeepTreasure(true);
-      }
-
-      setIsAnimatingLoot(true);
-      if (isClamEntity(entity)) {
-        setBuriedEntities(prev => prev.filter(id => id !== entity.id));
-      }
-      if (!entity.roamClass?.includes('elevator')) {
-        setAnimatingEntities(prev => [...prev, entity.id]);
-      }
-
-      // The offered items leave the backpack now; any reward lands when its animation does.
-      gameEngine.present(ev => ev.type === 'ItemsConsumed');
-      const postConsumeInv = inventoryRef.current;
-
-      const brokenSegment = findEngineEvent(result, 'RockSegmentBroken');
-      if (brokenSegment) {
-        const liveSegIdx = brokenSegment.index;
-        const liveSegReward = granted?.item ?? dropped?.item ?? null;
-        const opensGapNow = brokenSegment.opensGap;
-
-        setBreakingRockSegment(prev => ({ ...prev, [entity.id]: liveSegIdx }));
-        scheduleTimeout(() => {
-          setBreakingRockSegment(prev => {
-            const copy = { ...prev };
-            delete copy[entity.id];
-            return copy;
-          });
-        }, 750);
-
-        applyDefeats();
-        applyZoneUnlocks();
-
-        setSelectedItemTypes([]);
-        setSelectedEntityId(null);
-        setSelectedRockSegment(null);
-
-        if (liveSegReward) {
-          const rewardDef = level.items.find(i => i.id === liveSegReward);
-          setFlyingItem({
-            itemId: rewardDef?.spriteId || liveSegReward,
-            spriteSrc: rewardDef?.spriteSrc,
-            emoji: rewardDef?.emoji || '💎',
-            x: entity.x,
-            y: targetY,
-            zIndex: 60
-          });
-          scheduleTimeout(() => {
-            // In the backpack, or on the floor next to the hero when it does not fit.
-            showRest();
-            const nextInv = inventoryRef.current;
-            setFlyingItem(null);
-            setIsAnimatingLoot(false);
-            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-            handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-          }, ACTION_ANIM_MS);
-        } else {
-          showRest();
-          scheduleTimeout(() => {
-            setIsAnimatingLoot(false);
-            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-          }, opensGapNow ? 550 : 450);
-          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-        }
-        return;
-      }
-
-      const isFinalDefeat = !hasEngineEvent(result, 'EntityDefeated', ev => !ev.final);
-
-      if (!isFinalDefeat) {
-        if (isRock) {
-          setCrackingRockIds(prev => ({ ...prev, [entity.id]: true }));
-          scheduleTimeout(() => {
-            setCrackingRockIds(prev => {
-              const copy = { ...prev };
-              delete copy[entity.id];
-              return copy;
-            });
-          }, 700);
-        }
-        applyDefeats();
-        showRest();
-        setSelectedItemTypes([]);
-        setSelectedEntityId(null);
-        setSelectedRockSegment(null);
-        scheduleTimeout(() => {
-          setIsAnimatingLoot(false);
-          setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-        }, 450);
-        handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-        return;
-      }
-
-      if (isRock) {
-        setBreakingRockIds(prev => ({ ...prev, [entity.id]: true }));
-        scheduleTimeout(() => {
-          setBreakingRockIds(prev => {
-            const copy = { ...prev };
-            delete copy[entity.id];
-            return copy;
-          });
-        }, 1000);
-      } else if (isChasm) {
-        setBridgingChasmIds(prev => ({ ...prev, [entity.id]: true }));
-        scheduleTimeout(() => {
-          setBridgingChasmIds(prev => {
-            const copy = { ...prev };
-            delete copy[entity.id];
-            return copy;
-          });
-        }, 900);
-      }
-
-      applyDefeats();
-      applyZoneUnlocks();
-
-      if (hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'dolphinRide')) {
-        if (dolphinStateRef.current === 'idle_deep' || dolphinYPosRef.current > 40) {
-          startDolphinReturn(true);
-        } else {
-          startDolphinDive();
-        }
-        showRest();
-        setSelectedItemTypes([]); setSelectedEntityId(null);
-        return;
-      } else if (entity.roamClass?.includes('elevator')) {
-        setAttachedEntityId(entity.id);
-      }
-
-      setSelectedItemTypes([]); setSelectedEntityId(null);
-
-      const postActionDelay = isDivingLevel(level) ? Math.max(ACTION_ANIM_MS, interactSwimDuration) : ACTION_ANIM_MS;
-      const refillsMaxAir = shouldRefillAirOnTrade(entity, transformedJustEnded);
-
-      if (entity.reward) {
-        const rewardId = entity.reward;
-        const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
-        const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
-        const rewardDef = level.items.find(i => i.id === rewardId);
-        launchFlyingReward(
-          {
-            itemId: rewardDef?.spriteId || rewardId,
-            spriteSrc: rewardDef?.spriteSrc,
-            emoji: rewardDef?.emoji || '',
-            x: entityX,
-            y: targetY,
-            count: rewardCount,
-            zIndex: 60
-          },
-          postActionDelay,
-          () => {
-            // The reward lands in the backpack (or on the floor when it does not fit), and any ending it opens.
-            showRest();
-            const nextInv = inventoryRef.current;
-            setIsAnimatingLoot(false);
-            setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-            if (refillsMaxAir && isDivingLevel(level)) {
-              airRef.current = maxAir;
-              setAir(maxAir);
-            } else {
-              handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-            }
-            const endingEntity = victory?.entityId && victory.entityId !== entity.id
-              ? puzzle.puzzleEntities.find((e) => e.id === victory.entityId)
-              : null;
-            if (victory && endingEntity) {
-              // The reward opens another ending (Waterfall Rapids: the dwarf's lantern lights the hidden cavern).
-              applyDefeats(endingEntity.id);
-              setIsAnimatingLoot(true);
-              setWaterfallOutcome((victory.outcome as 'sea' | 'cave' | undefined) ?? null);
-              setMoveDurationMs(420);
-              setTempPlayerPos({ x: endingEntity.x, y: endingEntity.y, zone: endingEntity.zone });
-              scheduleTimeout(() => {
-                setIsAnimatingLoot(false);
-                triggerVictory(victory.outcome);
-              }, 480);
-              return;
-            }
-            if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
-              if (sea?.goalWitchCameo) triggerUnderwaterGoalVictory();
-              else triggerVictory(victory.outcome);
-            }
-          }
-        );
-      } else {
-        showRest();
-        if (!isSeaWitchTransform) {
-          setIsAnimatingLoot(false);
-          scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
-        }
-        if (refillsMaxAir && isDivingLevel(level)) {
-          airRef.current = maxAir;
-          setAir(maxAir);
-        } else {
-          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-        }
-        if (seaView?.goalCrownBurst && entity.id === puzzle.goalEntityId) {
-          setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
-          scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
-        }
-        // The trade carries the hero on (Waterfall Rapids: behind the waterfall curtain).
-        const carriedTo = result.events.filter(ev => ev.type === 'HeroMoved')[1];
-        if (carriedTo?.type === 'HeroMoved') {
-          setMoveDurationMs(420);
-          setPathHistory(prev => [...prev, { ...carriedTo.to }]);
-        }
-        if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
-          if (garden) {
-            triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
-          } else if (levelRules.victoryCinematic === 'riverRaft') {
-            triggerRiverRaftVictory();
-          } else if (victory.outcome === 'sea') {
-            setIsAnimatingLoot(true);
-            setWaterfallOutcome('sea');
-            setMoveDurationMs(280);
-            setTempPlayerPos({ x: entity.x, y: entity.y, zone: 1 });
-            scheduleTimeout(() => {
-              setWaterfallRaftSailing(true);
-            }, 300);
-            scheduleTimeout(() => {
-              setMoveDurationMs(620);
-              setTempPlayerPos({ x: 91, y: 95, zone: 1 });
-            }, 350);
-            scheduleTimeout(() => {
-              setIsAnimatingLoot(false);
-              triggerVictory('sea');
-            }, 1020);
-          } else if (victory.outcome === 'cave') {
-            setIsAnimatingLoot(true);
-            setWaterfallOutcome('cave');
-            setMoveDurationMs(450);
-            setTempPlayerPos({ x: entity.x, y: entity.y, zone: 2 });
-            scheduleTimeout(() => {
-              setIsAnimatingLoot(false);
-              triggerVictory('cave');
-            }, 500);
-          } else if (sea?.goalWitchCameo) {
-            triggerUnderwaterGoalVictory();
-          } else {
-            triggerVictory();
-          }
-        }
-      }
-
-    } else {
-      if (entity.id.startsWith('octopus') && !defeated.includes(entity.id)) {
-        const sprayRadius = 25;
-        const affected = puzzle.puzzleEntities.filter(e => {
-          const dist = Math.sqrt(Math.pow(e.x - entity.x, 2) + Math.pow(e.y - entity.y, 2));
-          return dist < sprayRadius && e.id !== entity.id;
-        });
-        setInkFogEntities(prev => {
-          const next = new Set(prev);
-          affected.forEach(e => next.add(e.id));
-          return next;
-        });
-        setAlertEntityId(`ink_${entity.id}`);
-        scheduleTimeout(() => {
-          clearAlertIfStill(`ink_${entity.id}`);
-          scheduleTimeout(() => {
-            setInkFogEntities(prev => {
-              const next = new Set(prev);
-              affected.forEach(e => next.delete(e.id));
-              return next;
-            });
-          }, INK_FOG_DURATION_MS);
-        }, ALERT_DURATION_MS);
-        setIsAnimatingLoot(false);
-        setSelectedItemTypes([]);
-      } else {
-        setAlertEntityId(entity.id);
-        scheduleTimeout(() => clearAlertIfStill(entity.id), ALERT_DURATION_MS);
-        setSelectedItemTypes([]);
-        setIsAnimatingLoot(false);
-      }
-      handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-    }
-    };
-
-    if (shouldStepGardenWalk) {
-      walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove, () => {
-        setIsAnimatingLoot(false);
-        completeInteractAtArrival();
-      });
-      return;
-    }
-
-    if (shouldStepCaveWalk) {
-      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-      }
-      const completed = await walkWaypointsStepByStep(newPath, lastPos, wasFullBeforeMove);
-      if (!completed) return;
-      setIsAnimatingLoot(false);
-    } else {
-      if (isDivingLevel(level) && entity.id !== 'dolphin_1') {
-        setMoveDurationMs(interactSwimDuration);
-      } else if (garden && lastPos && finalPos) {
-        setMoveDurationMs(computeGardenWalkDurationMs(lastPos, finalPos, GARDEN_SCREENS));
-      }
-
-      if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
-        maybeTriggerWaterSplash(lastPos, finalPos);
-      }
-
-      setPathHistory(prev => {
-        if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
-        return [...prev, ...newPath];
-      });
-    }
-
-    completeInteractAtArrival();
-  };
-  handleInteractRef.current = handleInteract;
-
-  /**
-   * Runs a Moon Gate action through the engine (which re-derives which sockets match and opens the gate when all
-   * do) and shows the outcome: the View's socket maps, the victory, or a sputter when every socket is filled but
-   * some stone is wrong. Returns false when the engine refused it.
-   */
-  if (generationFailed) {
-    return (
-      <div className="relative min-h-screen bg-stone-900">
-        <GenerationFailedScreen 
-          dict={dict} 
-          failureHint={generationFailureHint}
-          onOpenSettings={() => { setMenuView('settings'); setIsMenuOpen(true); }} 
-        />
-        <GameMenu 
-          isOpen={isMenuOpen}
-          onClose={() => setIsMenuOpen(false)}
-          menuView={menuView}
-          setMenuView={setMenuView}
-          dict={dict}
-          lang={lang}
-          levelDictionary={LEVEL_DICTIONARY}
-          menuSettings={menuSettings}
-          setMenuSettings={setMenuSettings}
-          onReplay={handleReplay}
-          onShowSolution={handleShowSolution}
-          onGenerateNew={(newSettings) => { setIsMenuOpen(false); onGenerateNew(newSettings); }}
-          onExportState={handleExportStateString}
-          onImportState={handleImportStateString}
-          isVictorious={isVictorious}
-          isDemonstrating={isDemonstrating}
-          isAnimatingLoot={isAnimatingLoot}
-          puzzle={puzzle}
-          debugMode={debugMode}
-          setDebugMode={setDebugMode}
-          lightingSettings={lightingSettings}
-          setLightingSettings={setLightingSettings}
-          currentLevelId={level.id}
-          activeGameSettings={activeGameSettings}
-          caveDarknessMode={caveDarknessMode}
-          gameMode={gameMode}
-          campaignDifficulty={campaignDifficulty}
-          onReturnToMap={onReturnToMap ? () => { setIsMenuOpen(false); onReturnToMap(); } : null}
-          onReturnToMainMenu={onReturnToMainMenu ? () => { setIsMenuOpen(false); onReturnToMainMenu(); } : null}
-          ninjaEyeStyle={ninjaEyeStyle}
-          onToggleNinjaEyeStyle={handleToggleNinjaEyeStyle}
-        />
-      </div>
-    );
-  }
-
-  if (!puzzle) {
-    return <GeneratingScreen dict={dict} isDeepCave={Boolean(level.generatePuzzleAsync)} />;
-  }
-
-  const playerPos = pathHistory[pathHistory.length - 1];
-  const displayPlayerPos = tempPlayerPos || playerPos;
-  const playerScale = heroEnteredShip ? 'scale-50 opacity-0' : 'scale-100';
-  const playerFilter = '';
-  const playerZ = garden ? garden.playerZ : 35;
-
-  const totalMapWidth = screensX > 1 ? `${screensX * 100}%` : '100%';
-  const totalMapHeight = (level.mechanics.isVertical || useIsotropic) ? `${screens * 100}%` : '100%';
-  const isDrowning = alertEntityId === 'out_of_air';
-  const isDrowningAscending = Boolean(drowningFloatPos);
-
-  let mapTranslateX = '0%';
-  let scrollOffsetXPct = 0;
-  if (!isLevelEditor && screensX > 1) {
-    const screenPctX = 100 / screensX;
-    const maxScrollPctX = Math.max(0, 100 - screenPctX);
-    const _scrollX = drowningFloatPos ? drowningFloatPos.x : displayPlayerPos.x;
-    const scrollXAsPct = useIsotropic ? (_scrollX / worldWidth) * 100 : _scrollX;
-    let targetScrollX = scrollXAsPct - (screenPctX / 2);
-    if (targetScrollX < 0) targetScrollX = 0;
-    if (targetScrollX > maxScrollPctX) targetScrollX = maxScrollPctX;
-    scrollOffsetXPct = targetScrollX;
-    mapTranslateX = `-${targetScrollX}%`;
-  }
-
-  let mapTranslateY = '0%';
-  let scrollOffsetYPct = 0;
-  if (isLevelEditor) {
-    scrollOffsetYPct = editorScrollY;
-    mapTranslateY = `-${editorScrollY}%`;
-  } else if (level.mechanics.isVertical || useIsotropic) {
-    const screenPct = 100 / screens;
-    const bottomOverscrollPct = level.mechanics.bottomOverscrollPct ?? 0;
-    const maxScrollPct = Math.max(0, 100 - screenPct + bottomOverscrollPct);
-    const _attachedEnt = puzzle ? puzzle.puzzleEntities.find(e => e.id === attachedEntityId) : null;
-    let _scrollY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;
-    if (_attachedEnt && _attachedEnt.id === 'dolphin_1') {
-      _scrollY = dolphinYPos;
-    }
-    const scrollYAsPct = useIsotropic ? (_scrollY / worldHeight) * 100 : _scrollY;
-    let targetScroll = scrollYAsPct - (screenPct / 2);
-    if (targetScroll < 0) targetScroll = 0;
-    if (targetScroll > maxScrollPct) targetScroll = maxScrollPct;
-    scrollOffsetYPct = targetScroll;
-    mapTranslateY = `-${targetScroll}%`;
-  }
-
-  const getCinematicZoomOrigin = (worldX: number, worldY: number) => {
-    const wxAsPct = useIsotropic ? (worldX / worldWidth) * 100 : worldX;
-    const wyAsPct = useIsotropic ? (worldY / worldHeight) * 100 : worldY;
-    const screenPctX = screensX > 1 ? 100 / screensX : 100;
-    const screenPctY = (level.mechanics.isVertical || useIsotropic) ? 100 / screens : 100;
-    const vpX = Math.max(12, Math.min(88, ((wxAsPct - scrollOffsetXPct) / screenPctX) * 100));
-    const vpY = Math.max(12, Math.min(88, ((wyAsPct - scrollOffsetYPct) / screenPctY) * 100));
-    return `${vpX.toFixed(1)}% ${vpY.toFixed(1)}%`;
-  };
-
-  const playerTransition = (attachedEntityId || isDrowningAscending)
-    ? 'transition-none'
-    : isMidMultiWaypoint
-      ? 'ease-linear'
-      : garden
-        ? (isMultiWaypointWalk ? 'ease-out' : 'ease-in-out')
-        : 'ease-out';
-  const playerTransitionDuration = (attachedEntityId || isDrowningAscending) ? '0ms' : `${moveDurationMs}ms`;
-
-  let playerVisualX = drowningFloatPos ? drowningFloatPos.x : displayPlayerPos.x;
-  let playerVisualY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;
-  let playerRotation = isDrowning ? 180 : 0;
-
-  if (attachedEntityId) {
-    const attachedEnt = puzzle.puzzleEntities.find(e => e.id === attachedEntityId);
-    if (attachedEnt) {
-      const custom = getCustomEntityMovement(attachedEnt);
-      if (custom) {
-        const xOffset = custom.flip ? 2 : -2;
-        playerVisualX = custom.x + xOffset;
-        playerVisualY = custom.y - 4.5;
-        playerRotation = (custom.rotate || 0) * 0.6;
-      }
-    }
-  }
-
-  const isHeavyUnderwater = isHeavyDivingLoad(level, inventory, isTransformed);
-  const isSubmerged = isHeroSubmerged(level, { x: playerVisualX, y: playerVisualY });
-  const heroFace = getAquaticHeroFace({
-    isDrowning,
-    isRefillingAir,
-    isTransformed,
-    isInventoryFullAlert,
-    isSubmerged
+  const {
+    campChestItems, handleStoreToCampChest, handleTakeFromCampChest, handleDropItemInWater,
+    handleCampClick, handleOpenCampChest, handleCampItemClick, handleCellClick,
+    toggleInventoryType, getCustomEntityMovement, handleLightBrazier
+  } = useWorldNavigation({
+    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig, maxAir, fishingMode,
+    screens, screensX, useIsotropic, yScale, effectiveCampPos, walkGeometry, wallSegments,
+    polyPoints, extraLightPolygons, exploredPolygonPointsList, caveDarknessMode, activeTorchRadius,
+    visibleEntitiesSet, campItems, unlockedZones, defeated, pathHistory, selectedItemTypes,
+    isCampChestOpen, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive,
+    isRefillingAir, alertEntityId, outOfAirModal, fishingCatch, dolphinYPos, transformCinematic,
+    witchCameoActive, inspectedPortalSection, ninjaBrazierPolys, ninjaSweepPoly,
+    ninjaAdaptationMoves, resolvedNinjaGardenSettings, ninjaLightningActive, ninjaSurrenderOffer,
+    inventoryRef, isTransformedRef, dolphinStateRef, dolphinAnimRef, schoolsOfFishRef, stateRefs,
+    airRef, ninjaScatterNonceRef, prepare: gameEngine.prepare, commit: gameEngine.commit,
+    dispatch: gameEngine.dispatch, navigateTo, walkWaypointsStepByStep, scheduleTimeout,
+    clearAlertIfStill, saveHistory, triggerInventoryFullAlert, triggerSqueezeFeedback,
+    triggerAirLossBubbles, maybeTriggerWaterSplash, revertMermanOnSurface, handlePostActionAir,
+    startDolphinReturn, triggerAirPocketBlocked, spookFishById, updateGardenAdaptationAt,
+    setSelectedItemTypes, setSelectedEntityId, setIsCampChestOpen, setAttachedEntityId,
+    setMoveDurationMs, setIsAnimatingLoot, setPathHistory, setAir, setInspectedPortalSection,
+    setClickIndicator, setNinjaDarkStepCue, setAlertEntityId, setAlertReason, setLitBraziers,
+    setNinjaCritters
+  });
+
+  const { handleInteractStable } = useEntityInteraction({
+    level, levelRules, puzzle, sea, seaView, garden, maxAir, useIsotropic, walkGeometry,
+    pathHistory, defeated, buriedEntities, selectedItemTypes, selectedEntityId,
+    selectedRockSegment, attachedEntityId, isVictorious, isDemonstrating, isAnimatingLoot,
+    isCutsceneActive, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch,
+    ninjaBrazierPolys, ninjaSweepPoly, ninjaAdaptationMoves, resolvedNinjaGardenSettings,
+    ninjaLightningActive, inventoryRef, isTransformedRef, hasUnlockedMermanRef,
+    hasTransformedOnceRef, airRef, dolphinStateRef, dolphinYPosRef, wildLightSourcesRef,
+    ninjaPortalPlacedRef, ninjaPortalOrientationsRef, stateRefs,
+    prepare: gameEngine.prepare, commit: gameEngine.commit, present: gameEngine.present,
+    captureViewSnapshot, getCustomEntityMovement, navigateTo, walkWaypointsStepByStep,
+    scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,
+    triggerSqueezeFeedback, triggerAirPocketBlocked, triggerAirLossBubbles,
+    maybeTriggerWaterSplash, handlePostActionAir, startDolphinDive, startDolphinReturn,
+    updateGardenAdaptationAt, triggerVictory, triggerUnderwaterGoalVictory,
+    triggerNinjaGardenPortalVictory, triggerRiverRaftVictory, launchFlyingReward,
+    setAttachedEntityId, setSelectedEntityId, setSelectedItemTypes, setSelectedRockSegment,
+    setAlertReason, setAlertEntityId, setIsAnimatingLoot, setTempPlayerPos, setClickIndicator,
+    setInspectedPortalSection, setBuriedEntities, setOpeningCrateIds, setAnimatingEntities,
+    setMassFlyingTreasures, setIsMagicAnimating, setMoveDurationMs, setCinematicZoom,
+    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setAir, setHasDeepTreasure,
+    setBreakingRockSegment, setFlyingItem, setCrackingRockIds, setBreakingRockIds,
+    setBridgingChasmIds, setWaterfallOutcome, setWaterfallRaftSailing, setPathHistory,
+    setInkFogEntities
   });
 
   return (
-    <div className="h-[100dvh] w-full bg-stone-900 flex flex-col items-center justify-center p-0 sm:p-4 font-serif select-none overflow-hidden relative">
-      <LevelEditorOverlay 
-        isLevelEditor={isLevelEditor}
-        editorNodes={editorNodes}
-        setEditorNodes={setEditorNodes}
-        level={level}
-        innerMapRef={innerMapRef}
-      />
-
-      <MagicTransformationOverlay 
-        isMagicAnimating={Boolean(isMagicAnimating && !transformCinematic)}
-        playerVisualX={playerVisualX}
-        playerVisualY={playerVisualY}
-      />
-
-      <div 
-        className="flex flex-col w-full h-[100dvh] sm:w-auto sm:h-[95dvh] sm:aspect-[9/19.5] sm:max-w-[45dvh] sm:rounded-3xl shadow-2xl relative ring-0 sm:ring-8 ring-stone-950 overflow-hidden mx-auto" 
-        style={{ containerType: 'inline-size', containerName: 'game' }}
-      >
-        <div 
-          ref={mapRef} 
-          className={`@container isolate relative w-full flex-1 ${
-            useIsotropic
-              ? 'bg-stone-950 flex items-center justify-center'
-              : sea
-                ? 'bg-slate-950 shadow-[inset_0_0_60px_rgba(2,6,23,0.75),0_10px_30px_rgba(0,0,0,0.5)]'
-                : level.mechanics.isCaveType
-                  ? 'bg-[#14100d]'
-                  : 'bg-[#dcb27b] shadow-[inset_0_0_80px_rgba(100,50,0,0.6),0_10px_30px_rgba(0,0,0,0.5)]'
-          } overflow-hidden cursor-pointer`}
-          style={useIsotropic ? { containerType: 'size', contain: 'layout paint' } : { contain: 'layout paint' }}
-          onWheel={(e) => {
-            if (isLevelEditor) {
-              setEditorScrollY(prev => {
-                const screenPct = 100 / (screens || 1);
-                const maxScrollPct = Math.max(0, 100 - screenPct);
-                let newScroll = prev + (e.deltaY > 0 ? 5 : -5);
-                if (newScroll < 0) newScroll = 0;
-                if (newScroll > maxScrollPct) newScroll = maxScrollPct;
-                return newScroll;
-              });
-            }
-          }}
-        >
-          <AirIndicator 
-            air={air}
-            level={level}
-            isTransformed={isTransformed}
-            isHeavy={isHeavyUnderwater}
-            airCost={getDivingAirCost(level, inventory, isTransformed)}
-            onSwimToSurface={handleSwimToSurface}
-          />
-
-          <div
-            className={useIsotropic ? 'relative overflow-hidden bg-[#181310]' : 'contents'}
-            style={useIsotropic ? {
-              width: `min(100cqw, calc(100cqh * 100 / ${CANONICAL_SCREEN_HEIGHT}))`,
-              height: `min(100cqh, calc(100cqw * ${CANONICAL_SCREEN_HEIGHT} / 100))`,
-              containerType: 'inline-size'
-            } : undefined}
-          >
-            <div
-              ref={zoomContainerRef}
-              data-testid="zoom-viewport"
-              className={`relative w-full h-full overflow-hidden ${isPanning ? 'cursor-grabbing' : zoomState.zoom > 1 ? 'cursor-grab' : ''}`}
-              style={{ touchAction: isLevelEditor ? 'auto' : 'none' }}
-              onPointerDown={handleZoomPointerDown}
-              onDragOver={(e) => {
-                if (sea?.canDropItems) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                if (!sea?.canDropItems) return;
-                const dropItemId = e.dataTransfer?.getData('application/x-gt-water-drop');
-                if (dropItemId) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleDropItemInWater(dropItemId);
-                }
-              }}
-              onClickCapture={(e) => {
-                if (suppressNextClickRef.current) {
-                  suppressNextClickRef.current = false;
-                  e.stopPropagation();
-                  e.preventDefault();
-                }
-              }}
-            >
-              <div
-                data-testid="zoom-transform"
-                data-cinematic-zoom={cinematicZoom ? String(cinematicZoom.scale) : undefined}
-                className="relative w-full h-full"
-                style={zoomState.zoom > 1 ? {
-                  transformOrigin: '0 0',
-                  transform: `translate3d(${zoomState.pan.x}px, ${zoomState.pan.y}px, 0) scale(${zoomState.zoom})`
-                } : cinematicZoom ? {
-                  transformOrigin: getCinematicZoomOrigin(cinematicZoom.worldX, cinematicZoom.worldY),
-                  transform: `scale(${cinematicZoom.scale})`,
-                  transition: `transform ${cinematicZoom.durationMs ?? 700}ms cubic-bezier(0.22, 1, 0.36, 1)`
-                } : undefined}
-              >
-                <WorldViewport 
-                  innerMapRef={innerMapRef}
-              level={level}
-              totalMapWidth={totalMapWidth}
-              totalMapHeight={totalMapHeight}
-              mapTranslateX={mapTranslateX}
-              mapTranslateY={mapTranslateY}
-              unlockedZones={unlockedZones}
-              isTransformed={isTransformed}
-              hasUnlockedMerman={hasUnlockedMerman}
-              hasDeepTreasure={hasDeepTreasure}
-              attachedEntityId={attachedEntityId}
-              debugMode={debugMode}
-              polyPoints={polyPoints}
-              extraLightPolygons={extraLightPolygons}
-              exploredPolygons={exploredPolygons}
-              caveDarknessMode={caveDarknessMode}
-              litBraziers={litBraziers}
-              visibleBraziersSet={effectiveVisibleBraziersSet}
-              onLightBrazier={handleLightBrazier}
-              displayPlayerPos={displayPlayerPos}
-              debugSegments={debugSegments}
-              lightingSettings={effectiveLighting}
-              gameTime={gameTime}
-              isLevelEditor={isLevelEditor}
-              clickIndicator={clickIndicator}
-              heroBubbleBursts={heroBubbleBursts}
-              waterSplashes={waterSplashes}
-              envItemState={envItemState}
-              envItemCaughtPos={envItemCaughtPos}
-              handleCatchRiverFish={handleCatchRiverFish}
-              schoolsOfFish={schoolsOfFish}
-              handleCatchSchoolFish={handleCatchSchoolFish}
-              roamingBoats={roamingBoats}
-              handleBoatTrade={handleBoatTrade}
-              alertEntityId={alertEntityId}
-              alertReason={alertReason}
-              isInventoryFullAlert={isInventoryFullAlert}
-              pathHistory={pathHistory}
-              tempPlayerPos={tempPlayerPos}
-              playerPos={playerPos}
-              campItems={campItems}
-              visibleCampItemsSet={effectiveVisibleCampItemsSet}
-              handleCampItemClick={handleCampItemClick}
-              handleCampClick={handleCampClick}
-              campChestCount={campChestItems.length}
-              onOpenCampChest={chestConfig.enabled ? handleOpenCampChest : undefined}
-              witchCameoActive={witchCameoActive}
-              witchCameoPhase={witchCameoPhase}
-              transformCinematic={transformCinematic}
-              selectedItemTypes={selectedItemTypes}
-              flyingItem={flyingItem}
-              massFlyingTreasures={massFlyingTreasures}
-              puzzle={puzzle}
-              defeated={defeated}
-              dict={dict}
-              selectedEntityId={selectedEntityId}
-              animatingEntities={animatingEntities}
-              buriedEntities={buriedEntities}
-              inkFogEntities={inkFogEntities}
-              visibleEntitiesSet={effectiveVisibleEntitiesSet}
-              wallSegments={wallSegments}
-              breakingRockIds={breakingRockIds}
-              crackingRockIds={crackingRockIds}
-              breakingRockSegment={breakingRockSegment}
-              selectedRockSegment={selectedRockSegment}
-              openingCrateIds={openingCrateIds}
-              bridgingChasmIds={bridgingChasmIds}
-              inventory={inventory}
-              wildLightSources={wildLightSources}
-              lanternfishLightCount={getHeldLanternfishLightCount(inventory)}
-              fishReachCue={fishReachCue}
-              showFishGrabHint={targetSteps < SEA_PRESETS.expert.targetSteps}
-              isMagicAnimating={isMagicAnimating}
-              getCustomEntityMovement={getCustomEntityMovement}
-              handleInteract={handleInteractStable}
-              playerVisualX={playerVisualX}
-              playerVisualY={playerVisualY}
-              playerRotation={playerRotation}
-              playerScale={playerScale}
-              playerFilter={playerFilter}
-              playerZ={playerZ}
-              playerTransition={playerTransition}
-              playerTransitionDuration={playerTransitionDuration}
-              isSubmerged={isSubmerged}
-              isDrowning={isDrowning}
-              isDrowningAscending={isDrowningAscending}
-              isSwimmingToSurface={isSwimmingToSurface}
-              isMidMultiWaypoint={isMidMultiWaypoint}
-              heroFace={heroFace}
-              isAnimatingLoot={isAnimatingLoot}
-              isHeavyUnderwater={isHeavyUnderwater}
-              onFlushKelp={handleFlushKelp}
-              rustlingKelpId={rustlingKelpId}
-              shipwreckChestClicks={shipwreckChestClicks}
-              isChestShaking={isChestShaking}
-              onStrongroomChestClick={handleStrongroomChestClick}
-              ninjaGardenProps={memoizedNinjaGardenProps}
-              ninjaPortalPlaced={ninjaPortalPlaced}
-              ninjaPortalOrientations={ninjaPortalOrientations}
-              inspectedPortalSection={inspectedPortalSection}
-              portalSputterIndices={portalSputterIndices}
-              onPortalSectionClick={handlePortalSectionClick}
-              onPortalSectionRotate={handleRotatePortalSection}
-              onPortalSectionRemove={handleRemovePortalSection}
-              onPortalCloseInspect={handleClosePortalInspect}
-              isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
-              riverRaftCutsceneStage={riverRaftCutsceneStage}
-              waterfallRaftSailing={waterfallRaftSailing}
-              showTrophy={showTrophy}
-              onCellClick={(e) => {
-                if (!innerMapRef.current) return;
-                const rect = innerMapRef.current.getBoundingClientRect();
-                const clickX = ((e.clientX - rect.left) / rect.width) * (useIsotropic ? worldWidth : 100);
-                const clickY = ((e.clientY - rect.top) / rect.height) * (useIsotropic ? worldHeight : 100);
-                handleCellClick(e, clickX, clickY);
-              }}
-            />
-              </div>
-            </div>
-          </div>
-
-          {!isLevelEditor && zoomState.zoom > 1.01 && (
-            <button
-              type="button"
-              data-testid="zoom-reset-button"
-              onClick={(e) => {
-                e.stopPropagation();
-                resetZoom();
-              }}
-              className="absolute bottom-3 right-3 z-[150] bg-stone-900/85 hover:bg-stone-800 text-amber-100 text-xs font-bold px-2.5 py-1 rounded-full border border-stone-600 shadow-lg backdrop-blur-sm flex items-center gap-1.5 transition-colors"
-              title="Reset Zoom (1×)"
-            >
-              <span>🔍 {zoomState.zoom.toFixed(1)}×</span>
-              <span className="text-stone-400">✕</span>
-            </button>
-          )}
-
-          {!sea && !garden && (
-            <div className="absolute inset-0 opacity-10 z-[140] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#5c3a21 1px, transparent 1px)', backgroundSize: '30px 30px' }} />
-          )}
-          
-          <TopBar 
-            onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
-          />
-
-          {Boolean(levelRules.hasIntroRapids) && waterfallRapidsActive && !isLevelEditor && (
-            <WaterfallRapidsMiniGame
-              dict={dict}
-              isHardMode={activeGameSettings.steps >= 6}
-              onComplete={handleWaterfallRapidsComplete}
-            />
-          )}
-
-          <VictoryCelebration
-            showVictoryMsg={showVictoryMsg}
-            dict={dict}
-            victoryActions={victoryActions}
-            headingOverride={
-              waterfallOutcome === 'cave'
-                ? (dict.waterfallCaveVictoryTitle || dict.questComplete)
-                : waterfallOutcome === 'sea'
-                  ? (dict.waterfallSeaVictoryTitle || dict.questComplete)
-                  : null
-            }
-            nextLevelLabel={!victoryActions && level.mechanics.nextLevelId ? dict.descendDeeper : null}
-            onNextLevel={
-              !victoryActions && level.mechanics.nextLevelId && onGenerateNew
-                ? () => {
-                    const nextId = level.mechanics.nextLevelId!;
-                    // The level's rules may say how the next level starts (Underground → Abyssal Descent preset).
-                    const start = levelRules.nextLevelStart?.(
-                      (puzzle?.settings as Record<string, unknown> | null | undefined) || resolvedLevelSettings || {}
-                    );
-                    if (start && start.levelId === nextId) {
-                      onGenerateNew({
-                        levelId: start.levelId,
-                        steps: start.steps,
-                        diggers: start.diggers,
-                        deepCaveSettings: start.settings
-                      });
-                    } else {
-                      onGenerateNew({
-                        levelId: nextId,
-                        steps: targetSteps,
-                        diggers: numDiggers,
-                        deepCaveSettings: null
-                      });
-                    }
-                  }
-                : null
-            }
-          />
-
-          <DrowningVignetteOverlay
-            isDrowning={isDrowning && Boolean(sea)}
-            isAscending={isDrowningAscending}
-            dict={dict}
-          />
-
-          {seaHull && alertEntityId === 'air_pocket_blocked' && (
-            <div
-              data-testid="air-pocket-blocked-banner"
-              dir={lang === 'he' ? 'rtl' : 'ltr'}
-              className="absolute top-16 inset-x-4 z-[245] mx-auto max-w-xs bg-sky-950/95 border-2 border-cyan-300 text-cyan-100 px-3 py-2 rounded-2xl shadow-2xl text-center font-sans animate-bounce flex flex-col items-center gap-0.5"
-            >
-              <span className="text-base tracking-widest inline-flex items-center gap-1">
-                <span>🧜‍♂️ 💦 🚫 ➔</span>
-                <SpriteIcon id="sea_witch" emoji="😈" />
-              </span>
-              {seaView?.airPocketBannerText && (
-                <span className="text-xs sm:text-sm font-bold">{dict.airPocketBlocked}</span>
-              )}
-            </div>
-          )}
-
-          {fishingCatch && (
-            <FishingCatchOverlay
-              fishType={fishingCatch.fish.type}
-              fishEmoji={level.items.find(i => i.id === fishingCatch.fish.type)?.emoji || '🐟'}
-              fishName={dict.items?.[fishingCatch.fish.type] || fishingCatch.fish.type}
-              isTransformed={isTransformed}
-              dict={dict}
-              lang={lang}
-              onResolve={handleResolveFishingCatch}
-            />
-          )}
-
-          {outOfAirModal && (
-            <OutOfAirModal
-              items={outOfAirModal.items}
-              level={level}
-              dict={dict}
-              lang={lang}
-              lostAtSea={Boolean(outOfAirModal.lostAtSea)}
-              onConfirmKeep={handleConfirmOutOfAir}
-              onRestartLevel={handleReplay}
-            />
-          )}
-
-          {chestConfig.enabled && isCampChestOpen && (
-            <CampChestModal
-              chestItems={campChestItems}
-              level={level}
-              dict={dict}
-              lang={lang}
-              onStoreItem={handleStoreToCampChest}
-              onTakeItem={handleTakeFromCampChest}
-              onClose={() => setIsCampChestOpen(false)}
-            />
-          )}
-
-          {campaignBanner && (
-            <div
-              data-testid="campaign-difficulty-banner"
-              className="absolute top-16 inset-x-4 z-[220] mx-auto max-w-md bg-cyan-950/95 border-2 border-cyan-400 text-cyan-100 px-4 py-2.5 rounded-xl shadow-2xl flex items-center justify-between gap-3 text-xs sm:text-sm font-sans"
-              dir={lang === 'he' ? 'rtl' : 'ltr'}
-            >
-              <span>🧭 {campaignBanner}</span>
-              {onDismissCampaignBanner && (
-                <button
-                  type="button"
-                  onClick={onDismissCampaignBanner}
-                  className="shrink-0 bg-cyan-800 hover:bg-cyan-700 px-2.5 py-1 rounded-lg font-bold text-white cursor-pointer"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          )}
-
-          {saveVersionWarning && dict.saveVersionMismatch && (
-            <div
-              data-testid="save-version-warning"
-              className="absolute top-16 inset-x-4 z-[220] mx-auto max-w-md bg-amber-950/95 border-2 border-amber-500 text-amber-100 px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 text-xs sm:text-sm font-sans"
-              dir={lang === 'he' ? 'rtl' : 'ltr'}
-            >
-              <span>⚠️ {dict.saveVersionMismatch}</span>
-              {onDismissSaveVersionWarning && (
-                <button
-                  type="button"
-                  onClick={onDismissSaveVersionWarning}
-                  className="shrink-0 bg-amber-800 hover:bg-amber-700 px-2.5 py-1 rounded-lg font-bold text-white"
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <InventoryBar 
-          isGreyscale={isNinjaNightVision}
-          inventory={inventory}
-          selectedItemTypes={selectedItemTypes}
-          toggleInventoryType={toggleInventoryType}
-          handleUndo={handleUndo}
-          isDemonstrating={isDemonstrating}
-          isAnimatingLoot={isAnimatingLoot}
-          isRefillingAir={isRefillingAir || Boolean(outOfAirModal) || Boolean(fishingCatch)}
-          historyStack={historyStack}
-          level={level}
-          dict={dict}
-          isInventoryFullAlert={isInventoryFullAlert}
-          isSubmerged={isSubmerged}
-          onDropItemInWater={sea?.canDropItems ? handleDropItemInWater : undefined}
-          isCampChestOpen={chestConfig.enabled && isCampChestOpen}
-          onChestDropToBackpack={(itemId) => {
-            const ok = handleTakeFromCampChest(itemId, false);
-            if (!ok) triggerInventoryFullAlert('camp_chest');
-          }}
-          onStoreAllToChest={(itemId) => handleStoreToCampChest(itemId, true)}
-        />
-      </div>
-
-      <GameMenu 
-        isOpen={isMenuOpen}
-        onClose={() => setIsMenuOpen(false)}
-        menuView={menuView}
-        setMenuView={setMenuView}
-        dict={dict}
-        lang={lang}
-        setLang={setLang}
-        levelDictionary={LEVEL_DICTIONARY}
-        menuSettings={menuSettings}
-        setMenuSettings={setMenuSettings}
-        onReplay={handleReplay}
-        onShowSolution={handleShowSolution}
-        onGenerateNew={(newSettings) => { setIsMenuOpen(false); onGenerateNew(newSettings); }}
-        onExportState={handleExportStateString}
-        onImportState={handleImportStateString}
-        isVictorious={isVictorious}
-        isDemonstrating={isDemonstrating}
-        isAnimatingLoot={isAnimatingLoot}
-        puzzle={puzzle}
-        debugMode={debugMode}
-        setDebugMode={setDebugMode}
-        lightingSettings={lightingSettings}
-        setLightingSettings={setLightingSettings}
-        currentLevelId={level.id}
-        activeGameSettings={activeGameSettings}
-        caveDarknessMode={caveDarknessMode}
-        gameMode={gameMode}
-        campaignDifficulty={campaignDifficulty}
-        onReturnToMap={onReturnToMap ? () => { setIsMenuOpen(false); onReturnToMap(); } : null}
-        onReturnToMainMenu={onReturnToMainMenu ? () => { setIsMenuOpen(false); onReturnToMainMenu(); } : null}
-        ninjaEyeStyle={ninjaEyeStyle}
-        onToggleNinjaEyeStyle={handleToggleNinjaEyeStyle}
-      />
-    </div>
+    <GameWorldShell
+      level={level}
+      levelRules={levelRules}
+      sea={sea}
+      seaHull={seaHull}
+      seaView={seaView}
+      garden={garden}
+      chestConfig={chestConfig}
+      puzzle={puzzle}
+      generationFailed={generationFailed}
+      generationFailureHint={generationFailureHint}
+      dict={dict}
+      lang={lang}
+      setLang={setLang}
+      targetSteps={targetSteps}
+      numDiggers={numDiggers}
+      resolvedLevelSettings={resolvedLevelSettings}
+      activeGameSettings={activeGameSettings}
+      menuSettings={menuSettings}
+      setMenuSettings={setMenuSettings}
+      isMenuOpen={isMenuOpen}
+      setIsMenuOpen={setIsMenuOpen}
+      menuView={menuView}
+      setMenuView={setMenuView}
+      gameMode={gameMode}
+      campaignDifficulty={campaignDifficulty}
+      campaignBanner={campaignBanner}
+      onDismissCampaignBanner={onDismissCampaignBanner}
+      saveVersionWarning={saveVersionWarning}
+      onDismissSaveVersionWarning={onDismissSaveVersionWarning}
+      victoryActions={victoryActions}
+      onGenerateNew={onGenerateNew}
+      onReturnToMap={onReturnToMap}
+      onReturnToMainMenu={onReturnToMainMenu}
+      isLevelEditor={isLevelEditor}
+      editorScrollY={editorScrollY}
+      setEditorScrollY={setEditorScrollY}
+      editorNodes={editorNodes}
+      setEditorNodes={setEditorNodes}
+      mapRef={mapRef}
+      innerMapRef={innerMapRef}
+      zoomContainerRef={zoomContainerRef}
+      zoomState={zoomState}
+      isPanning={isPanning}
+      suppressNextClickRef={suppressNextClickRef}
+      resetZoom={resetZoom}
+      handleZoomPointerDown={handleZoomPointerDown}
+      cinematicZoom={cinematicZoom}
+      useIsotropic={useIsotropic}
+      worldWidth={worldWidth}
+      worldHeight={worldHeight}
+      screens={screens}
+      screensX={screensX}
+      pathHistory={pathHistory}
+      tempPlayerPos={tempPlayerPos}
+      drowningFloatPos={drowningFloatPos}
+      attachedEntityId={attachedEntityId}
+      dolphinYPos={dolphinYPos}
+      moveDurationMs={moveDurationMs}
+      isMidMultiWaypoint={isMidMultiWaypoint}
+      isMultiWaypointWalk={isMultiWaypointWalk}
+      heroEnteredShip={heroEnteredShip}
+      alertEntityId={alertEntityId}
+      alertReason={alertReason}
+      isInventoryFullAlert={isInventoryFullAlert}
+      isTransformed={isTransformed}
+      hasUnlockedMerman={hasUnlockedMerman}
+      hasDeepTreasure={hasDeepTreasure}
+      unlockedZones={unlockedZones}
+      defeated={defeated}
+      inventory={inventory}
+      selectedItemTypes={selectedItemTypes}
+      selectedEntityId={selectedEntityId}
+      selectedRockSegment={selectedRockSegment}
+      historyStack={historyStack}
+      campItems={campItems}
+      campChestItems={campChestItems}
+      isCampChestOpen={isCampChestOpen}
+      setIsCampChestOpen={setIsCampChestOpen}
+      air={air}
+      debugMode={debugMode}
+      setDebugMode={setDebugMode}
+      lightingSettings={lightingSettings}
+      setLightingSettings={setLightingSettings}
+      effectiveLighting={effectiveLighting}
+      polyPoints={polyPoints}
+      extraLightPolygons={extraLightPolygons}
+      exploredPolygons={exploredPolygons}
+      caveDarknessMode={caveDarknessMode}
+      litBraziers={litBraziers}
+      effectiveVisibleBraziersSet={effectiveVisibleBraziersSet}
+      effectiveVisibleCampItemsSet={effectiveVisibleCampItemsSet}
+      effectiveVisibleEntitiesSet={effectiveVisibleEntitiesSet}
+      debugSegments={debugSegments}
+      wallSegments={wallSegments}
+      gameTime={gameTime}
+      clickIndicator={clickIndicator}
+      heroBubbleBursts={heroBubbleBursts}
+      waterSplashes={waterSplashes}
+      envItemState={envItemState}
+      envItemCaughtPos={envItemCaughtPos}
+      schoolsOfFish={schoolsOfFish}
+      roamingBoats={roamingBoats}
+      witchCameoActive={witchCameoActive}
+      witchCameoPhase={witchCameoPhase}
+      transformCinematic={transformCinematic}
+      flyingItem={flyingItem}
+      massFlyingTreasures={massFlyingTreasures}
+      animatingEntities={animatingEntities}
+      buriedEntities={buriedEntities}
+      inkFogEntities={inkFogEntities}
+      breakingRockIds={breakingRockIds}
+      crackingRockIds={crackingRockIds}
+      breakingRockSegment={breakingRockSegment}
+      openingCrateIds={openingCrateIds}
+      bridgingChasmIds={bridgingChasmIds}
+      wildLightSources={wildLightSources}
+      fishReachCue={fishReachCue}
+      isMagicAnimating={isMagicAnimating}
+      isAnimatingLoot={isAnimatingLoot}
+      isDemonstrating={isDemonstrating}
+      isVictorious={isVictorious}
+      isSwimmingToSurface={isSwimmingToSurface}
+      isRefillingAir={isRefillingAir}
+      showTrophy={showTrophy}
+      showVictoryMsg={showVictoryMsg}
+      rustlingKelpId={rustlingKelpId}
+      shipwreckChestClicks={shipwreckChestClicks}
+      isChestShaking={isChestShaking}
+      memoizedNinjaGardenProps={memoizedNinjaGardenProps}
+      ninjaPortalPlaced={ninjaPortalPlaced}
+      ninjaPortalOrientations={ninjaPortalOrientations}
+      inspectedPortalSection={inspectedPortalSection}
+      portalSputterIndices={portalSputterIndices}
+      ninjaPortalCutsceneStage={ninjaPortalCutsceneStage}
+      isNinjaNightVision={isNinjaNightVision}
+      ninjaEyeStyle={ninjaEyeStyle}
+      handleToggleNinjaEyeStyle={handleToggleNinjaEyeStyle}
+      riverRaftCutsceneStage={riverRaftCutsceneStage}
+      waterfallRaftSailing={waterfallRaftSailing}
+      waterfallRapidsActive={waterfallRapidsActive}
+      waterfallOutcome={waterfallOutcome}
+      fishingCatch={fishingCatch}
+      outOfAirModal={outOfAirModal}
+      handleReplay={handleReplay}
+      handleShowSolution={handleShowSolution}
+      handleExportStateString={handleExportStateString}
+      handleImportStateString={handleImportStateString}
+      handleSwimToSurface={handleSwimToSurface}
+      handleDropItemInWater={handleDropItemInWater}
+      handleLightBrazier={handleLightBrazier}
+      handleCatchRiverFish={handleCatchRiverFish}
+      handleCatchSchoolFish={handleCatchSchoolFish}
+      handleBoatTrade={handleBoatTrade}
+      handleCampItemClick={handleCampItemClick}
+      handleCampClick={handleCampClick}
+      handleOpenCampChest={handleOpenCampChest}
+      handleStoreToCampChest={handleStoreToCampChest}
+      handleTakeFromCampChest={handleTakeFromCampChest}
+      handleFlushKelp={handleFlushKelp}
+      handleStrongroomChestClick={handleStrongroomChestClick}
+      getCustomEntityMovement={getCustomEntityMovement}
+      handleInteractStable={handleInteractStable}
+      handlePortalSectionClick={handlePortalSectionClick}
+      handleRotatePortalSection={handleRotatePortalSection}
+      handleRemovePortalSection={handleRemovePortalSection}
+      handleClosePortalInspect={handleClosePortalInspect}
+      handleCellClick={handleCellClick}
+      handleWaterfallRapidsComplete={handleWaterfallRapidsComplete}
+      handleResolveFishingCatch={handleResolveFishingCatch}
+      handleConfirmOutOfAir={handleConfirmOutOfAir}
+      toggleInventoryType={toggleInventoryType}
+      handleUndo={handleUndo}
+      triggerInventoryFullAlert={triggerInventoryFullAlert}
+    />
   );
 }
 

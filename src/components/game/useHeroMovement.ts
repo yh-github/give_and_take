@@ -1,0 +1,183 @@
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { computeNavigationPath } from '../../logic/navigation.ts';
+import { getDivingMoveDurationMs } from '../../logic/underwater.ts';
+import { navigationWorldHeight, type NinjaGardenConfig, type SeaViewConfig } from '../../engine/index.ts';
+import { GARDEN_SCREENS } from '../../levels/ninja_garden/data.ts';
+import { computeGardenWalkPath, computeGardenWaypointDurations } from '../../levels/ninja_garden/logic.ts';
+import { CAVE_WALL_VERTICES } from '../../levels/underground/components.tsx';
+import type {
+  CollarBounds,
+  LevelDefinition,
+  ObstacleSegment,
+  PathHistoryPoint,
+  Point2D,
+  PuzzleData,
+  Waypoint
+} from '../../types/index.ts';
+
+export interface UseHeroMovementParams {
+  level: LevelDefinition;
+  puzzle: PuzzleData | null;
+  garden: NinjaGardenConfig | null;
+  seaView: SeaViewConfig | null;
+  pathHistory: PathHistoryPoint[];
+  useIsotropic: boolean;
+  worldWidth: number;
+  worldHeight: number;
+  yScale: number;
+  obstacleSegments: ObstacleSegment[];
+  obstaclePolygons: Point2D[][];
+  inventoryRef: { readonly current: string[] };
+  isTransformedRef: MutableRefObject<boolean>;
+  walkSessionRef: MutableRefObject<number>;
+  maybeTriggerWaterSplash: (fromPos: Point2D, toPos: Point2D) => void;
+  scheduleTimeout: (fn: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
+  setIsAnimatingLoot: Dispatch<SetStateAction<boolean>>;
+  setIsMultiWaypointWalk: Dispatch<SetStateAction<boolean>>;
+  setIsNinjaHeroWalking: Dispatch<SetStateAction<boolean>>;
+  setIsMidMultiWaypoint: Dispatch<SetStateAction<boolean>>;
+  setMoveDurationMs: Dispatch<SetStateAction<number>>;
+  setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
+}
+
+export function useHeroMovement({
+  level,
+  puzzle,
+  garden,
+  seaView,
+  pathHistory,
+  useIsotropic,
+  worldWidth,
+  worldHeight,
+  yScale,
+  obstacleSegments,
+  obstaclePolygons,
+  inventoryRef,
+  isTransformedRef,
+  walkSessionRef,
+  maybeTriggerWaterSplash,
+  scheduleTimeout,
+  setIsAnimatingLoot,
+  setIsMultiWaypointWalk,
+  setIsNinjaHeroWalking,
+  setIsMidMultiWaypoint,
+  setMoveDurationMs,
+  setPathHistory
+}: UseHeroMovementParams) {
+  const navigateTo = useCallback((
+    targetX: number,
+    targetY: number,
+    targetZone: number,
+    targetDepth?: number,
+    isInteract = false,
+    occluderType: string | null = null,
+    collarBounds: CollarBounds | null = null
+  ): Waypoint[] => {
+    if (!puzzle) return [];
+    const lastPos = pathHistory[pathHistory.length - 1];
+    const primary = computeNavigationPath({
+      lastPos,
+      targetX,
+      targetY,
+      targetZone,
+      targetDepth,
+      isInteract,
+      occluderType,
+      collarBounds,
+      isCaveType: Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls),
+      useIsotropic,
+      worldWidth,
+      worldHeight: navigationWorldHeight(level.id, worldHeight),
+      yScale,
+      obstacleSegments,
+      obstaclePolygons,
+      caveWallVertices: CAVE_WALL_VERTICES
+    });
+    if (primary.length > 0 || !garden || !lastPos) return primary;
+    // Garden rescue: escape a statue/lantern blocker the hero is wedged in, and/or stop at
+    // the nearest standable point when the target itself sits inside a blocker.
+    const rescue = computeGardenWalkPath(lastPos, { x: targetX, y: targetY }, GARDEN_SCREENS);
+    return rescue.map(p => ({ x: p.x, y: p.y, depth: targetDepth || 3, zone: targetZone }));
+  }, [puzzle, pathHistory, level.id, level.mechanics.isCaveType, level.mechanics.hasWalls, garden, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
+
+  const walkWaypointsStepByStep = useCallback((
+    waypoints: readonly Waypoint[],
+    startPos: Point2D,
+    wasFullBeforeMove: boolean,
+    onArriveSync?: () => void
+  ): Promise<boolean> => {
+    if (waypoints.length === 0) {
+      if (onArriveSync) onArriveSync();
+      return Promise.resolve(true);
+    }
+    setIsAnimatingLoot(true);
+    let lastP: Point2D = startPos;
+    const sessionId = ++walkSessionRef.current;
+    setIsMultiWaypointWalk(waypoints.length > 1);
+    if (garden) setIsNinjaHeroWalking(true);
+    const gardenDurations = garden
+      ? computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS)
+      : null;
+
+    return new Promise<boolean>((resolve) => {
+      const runStep = (idx: number) => {
+        if (walkSessionRef.current !== sessionId) {
+          setIsMidMultiWaypoint(false);
+          setIsMultiWaypointWalk(false);
+          setIsNinjaHeroWalking(false);
+          resolve(false);
+          return;
+        }
+        const wp = waypoints[idx];
+        const dx = wp.x - lastP.x;
+        const dy = wp.y - lastP.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const pace = seaView?.stepWalk;
+        const stepRate = pace ? pace.stepRate : (useIsotropic ? 14 : 35);
+        const minStepMs = pace ? pace.minStepMs : (useIsotropic ? 180 : 250);
+        const maxStepMs = pace ? pace.maxStepMs : 800;
+        const baseDuration = gardenDurations
+          ? gardenDurations[idx]
+          : Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
+        const duration = getDivingMoveDurationMs(
+          level,
+          baseDuration,
+          inventoryRef.current,
+          isTransformedRef.current,
+          wasFullBeforeMove
+        );
+
+        maybeTriggerWaterSplash(lastP, wp);
+        if (waypoints.length > 1) {
+          setIsMidMultiWaypoint(idx < waypoints.length - 1);
+        }
+        setMoveDurationMs(duration);
+        setPathHistory(prev => [...prev, wp]);
+        lastP = wp;
+
+        scheduleTimeout(() => {
+          if (walkSessionRef.current !== sessionId) {
+            setIsMidMultiWaypoint(false);
+            setIsMultiWaypointWalk(false);
+            setIsNinjaHeroWalking(false);
+            resolve(false);
+            return;
+          }
+          if (idx + 1 < waypoints.length) {
+            runStep(idx + 1);
+          } else {
+            setIsMidMultiWaypoint(false);
+            setIsMultiWaypointWalk(false);
+            setIsNinjaHeroWalking(false);
+            if (onArriveSync) onArriveSync();
+            resolve(true);
+          }
+        }, duration);
+      };
+
+      runStep(0);
+    });
+  }, [level, garden, seaView, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
+
+  return { navigateTo, walkWaypointsStepByStep };
+}

@@ -989,3 +989,25 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   - No logic/generator/solver code changed, so `level-check` was not rerun.
 - **Next:** Phase 7c (extract `useEntityInteraction`, `useWorldNavigation`, `useGamePersistence`, and `GameWorldHud`
   to bring `GameInstance.tsx` under 1,500 lines, plus clear `level.id` branches from remaining components).
+
+### 2026-12-21: Phase 7c (Thin View slice 3: `GameInstance.tsx` under 1,500 lines)
+- **Extracted 6 cohesive modules into `src/components/game/`:**
+  - `useHeroMovement.ts` (167 lines): `navigateTo` + `walkWaypointsStepByStep`.
+  - `useGamePersistence.ts` (574 lines): `restoreSavedGame`/`hydrateViewEntry`/`serializeViewEntry`, `saveHistory`,
+    `handleUndo`, `resetGameState`, `triggerInventoryFullAlert`, `triggerSqueezeFeedback`, autosave/clear effects,
+    export/import, and `handleReplay`.
+  - `usePuzzleLifecycle.ts` (325 lines): `isClamEntity`, puzzle init/async generation/save-hydration effect, and
+    digger-bury effect.
+  - `useWorldNavigation.ts` (716 lines): camp chest/drop/pickup/goToCamp handlers, `handleCellClick`,
+    `toggleInventoryType`, `getCustomEntityMovement`, and `handleLightBrazier`.
+  - `useEntityInteraction.ts` (1,012 lines): `handleInteract` + `handleInteractStable` event player.
+  - `GameWorldShell.tsx` (877 lines): `generationFailed`/`!puzzle` views, camera/visual position calculations, and
+    the full JSX shell (`WorldViewport`, overlays, modals, `InventoryBar`, `GameMenu`).
+- **Measurements:**
+  - `src/components/GameInstance.tsx`: **3,834 → 933 lines** (−2,901 lines in 7c; **−6,303** from 7,236; **< 1,500 target met**).
+  - Ratchet: unchanged (`GameInstance.tsx` **0**; total outside `src/levels/`: **116**).
+  - `npm run typecheck`: clean (0 errors).
+  - `npm test`: **40/40 files, 434/434 passed** in **7.99 s** (under the 9 s budget).
+  - `npm run test:full -- --maxWorkers=4`: **63/63 files, 593/593 passed** in **58.96 s**.
+  - `npm run test:e2e`: **PASSED** (0 errors).
+- **Next:** Phase 7d (eliminate all 116 remaining `level.id` branches outside `src/levels/`).
