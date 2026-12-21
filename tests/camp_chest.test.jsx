@@ -155,60 +155,7 @@ describe('Camp Chest Single Source of Truth', () => {
       expect(screen.getByTestId('camp-chest-count').textContent).toBe('2');
     });
 
-    it('renders camp chest button on all 6 registered levels and keeps underground floor drops out of chest', async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-
-      for (const levelId of ['home_village', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden']) {
-        const level = LEVEL_REGISTRY[levelId];
-        const puzzle = loadFrozenPuzzle(levelId);
-        const camp = puzzle.geometry?.campPos || level.campPos;
-        const floorDrop = levelId === 'underground'
-          ? [{ uid: 'floor-gem', id: 'gem', x: camp.x + 8, y: camp.y + 8, zone: 1 }]
-          : [];
-
-        const saved = createSavePayload({
-          levelId,
-          targetSteps: 3,
-          numDiggers: 0,
-          puzzle,
-          campItems: floorDrop,
-          pathHistory: [{ ...camp, zone: 1 }]
-        });
-
-        render(
-          <GameInstance
-            level={level}
-            targetSteps={3}
-            numDiggers={0}
-            onGenerateNew={() => {}}
-            onLoadState={() => {}}
-            savedState={saved}
-            lang="en"
-            setLang={() => {}}
-          />
-        );
-
-        await act(async () => {
-          vi.advanceTimersByTime(100);
-        });
-
-        const btn = screen.getByTestId('camp-chest-btn');
-        expect(btn).toBeDefined();
-
-        if (levelId === 'underground') {
-          // Floor-dropped gem renders on the cave floor, NOT inside the chest
-          expect(screen.getByTestId('ground-item-gem')).toBeDefined();
-          expect(screen.queryByTestId('camp-chest-count')).toBeNull();
-        }
-
-        await act(async () => {
-          fireEvent.click(btn);
-        });
-        expect(screen.getByTestId('camp-chest-modal')).toBeDefined();
-
-        cleanup();
-      }
-    });
+    // The 6-level GameInstance render sweep lives in tests/camp_chest_levels.full.test.jsx (extended tier).
 
     it('walks hero back to camp before opening chest when afar and closes modal on Undo back to field', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });

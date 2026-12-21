@@ -145,17 +145,28 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
     return puzzleCache.get(key);
   };
 
-  it('produces identical puzzles when given the same seed and varied puzzles for different seeds across all 4 procedural levels', () => {
-    for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
-      const level = LEVEL_REGISTRY[levelId];
-      // Intentionally uncached calls to verify true determinism across repeated generation
-      const p1 = generateLevelPuzzle(level, 5, 1, 'fixed-seed-2026');
-      const p2 = generateLevelPuzzle(level, 5, 1, 'fixed-seed-2026');
-      const pDiff = getCachedPuzzle(levelId, 5, 1, 'different-seed-9999');
+  // One shared puzzle pool feeds the determinism, invariant and underwater checks so each
+  // expensive generation runs once. Underground uses 3 steps: its 5-step solver search is
+  // ~10x slower, and 5-step underground across 15 seeds lives in generator_fuzz.full.test.js.
+  const GEN_PARAMS = {
+    home_village: [5, 1],
+    underground: [3, 1],
+    underwater: [5, 1],
+    shipwreck: [5, 1]
+  };
+  const SEED_A = 'fixed-seed-2026';
+  const SEED_B = 'different-seed-9999';
+  const getPoolPuzzle = (levelId, seed) => getCachedPuzzle(levelId, ...GEN_PARAMS[levelId], seed);
 
-      expect(p1.goalEntityId).toBe(p2.goalEntityId);
-      expect(p1.startItems).toEqual(p2.startItems);
-      expect(p1.solution).toEqual(p2.solution);
+  it('produces identical puzzles when given the same seed and varied puzzles for different seeds across all 4 procedural levels', () => {
+    for (const levelId of Object.keys(GEN_PARAMS)) {
+      const p1 = getPoolPuzzle(levelId, SEED_A);
+      // Intentionally uncached call to verify true determinism across repeated generation
+      const p2 = generateLevelPuzzle(LEVEL_REGISTRY[levelId], ...GEN_PARAMS[levelId], SEED_A);
+      const pDiff = getPoolPuzzle(levelId, SEED_B);
+
+      expect(p1, levelId).toBeTruthy();
+      expect(p2, levelId).toEqual(p1);
 
       // Different seeds should produce different starting items or solution steps
       const isDifferent =
@@ -166,10 +177,12 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   });
 
   it('scales quest chain length and respects numDiggers (fast check; full 4-level matrix in generator_fuzz.full.test.js)', () => {
-    for (const levelId of ['home_village', 'underwater']) {
+    // home_village bottoms out at ~8 steps (river layout), so it needs targetSteps 8 to exceed "easy";
+    // underwater already reaches 9 steps at targetSteps 6, ~4x cheaper than 8.
+    for (const [levelId, hardSteps] of [['home_village', 8], ['underwater', 6]]) {
       const level = LEVEL_REGISTRY[levelId];
       const easy = getCachedPuzzle(levelId, 3, 0, 'scale-seed');
-      const hard = getCachedPuzzle(levelId, 8, 3, 'scale-seed');
+      const hard = getCachedPuzzle(levelId, hardSteps, 3, 'scale-seed');
 
       expect(easy.steps).toBeGreaterThanOrEqual(3);
       expect(hard.steps).toBeGreaterThanOrEqual(7);
@@ -187,7 +200,7 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   });
 
   it('spawns circling mermaids, unlockable sea witch, giant_octopus goal, and zero vents in Underwater level', () => {
-    const puzzle = getCachedPuzzle('underwater', 5, 1, 'underwater-seed');
+    const puzzle = getPoolPuzzle('underwater', SEED_A);
 
     const vents = puzzle.puzzleEntities.filter(e => e.isVent === true);
     expect(vents.length).toBe(0);
@@ -210,11 +223,10 @@ describe('Deterministic Level Generation & Underwater Fixes', () => {
   });
 
   it('strictly enforces across all levels and seeds that no entity ever asks for the item it guards/rewards', () => {
-    // Fast suite checks 1 seed per level; extended 15-seed fuzz lives in tests/generator_fuzz.full.test.js
-    for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
-      for (let s = 1; s <= 1; s++) {
-        const seed = `invariant-test-${levelId}-${s}`;
-        const puzzle = getCachedPuzzle(levelId, 5, 1, seed);
+    // Fast suite checks the 2 shared pool seeds per level; extended 15-seed fuzz lives in tests/generator_fuzz.full.test.js
+    for (const levelId of Object.keys(GEN_PARAMS)) {
+      for (const seed of [SEED_A, SEED_B]) {
+        const puzzle = getPoolPuzzle(levelId, seed);
 
         expect(puzzle).toBeDefined();
         expect(puzzle.puzzleEntities.length).toBeGreaterThan(0);
