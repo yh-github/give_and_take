@@ -1,7 +1,8 @@
-// Phase 0 safety net (docs/HEADLESS_ENGINE_PLAN.md): replay every frozen fixture's certified solution
-// through the scenario runner. Later phases swap the driver; the replay must still end in victory.
+// Phase 0 safety net (docs/HEADLESS_ENGINE_PLAN.md): replay each frozen fixture's certified solution through
+// the scenario runner. Later phases swap the driver; the replay must still end in victory.
 import { describe, it, expect } from 'vitest';
 import { legacyDriver } from './scenarios/legacyDriver.ts';
+import { engineDriver } from './scenarios/engineDriver.ts';
 import { runScenario } from './scenarios/runner.ts';
 import { solutionToSteps } from './scenarios/solutionReplay.ts';
 import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
@@ -56,6 +57,66 @@ describe('Frozen fixture solutions replay to victory (legacy driver)', () => {
         finalRest.hasUnlockedMerman = startRest.hasUnlockedMerman;
       }
       expect(finalRest).toEqual(startRest);
+    });
+  }
+});
+
+/**
+ * Fixtures whose solutions use only engine actions (Phase 1: interact + river fish). Under the Sea needs
+ * school fish and boats (Phase 4) and Ninja Garden needs ninja catching and the Moon Gate (Phase 5).
+ * Ship Wreck replays without air (the engine does not charge air until Phase 4).
+ */
+const ENGINE_REPLAYED_FIXTURES = ['home_village', 'underground', 'deep_cave', 'shipwreck'];
+
+describe('Frozen fixture solutions replay to victory (engine driver)', () => {
+  it('replays every fixture whose solution uses engine actions only', () => {
+    const supported = REPLAYED_FIXTURES.filter(levelId => {
+      const steps = solutionToSteps(levelId, loadFrozenPuzzle(levelId));
+      return !engineDriver.supports({ name: levelId, fixture: { level: levelId, puzzle: 'frozen' }, actions: steps, expect: {} });
+    });
+    expect(supported).toEqual(ENGINE_REPLAYED_FIXTURES);
+  });
+
+  for (const levelId of ENGINE_REPLAYED_FIXTURES) {
+    it(`${levelId}: wins, and undoing every step returns exactly to the start`, () => {
+      const steps = solutionToSteps(levelId, loadFrozenPuzzle(levelId));
+      const fixture = { level: levelId, puzzle: 'frozen' };
+      const won = runScenario(
+        { name: `engine replay ${levelId}`, fixture, actions: steps, expect: { status: 'won', historyDepth: steps.length } },
+        engineDriver
+      );
+      expect(won.failures).toEqual([]);
+
+      const start = engineDriver.observe(engineDriver.init(fixture, {}));
+      const undone = runScenario(
+        {
+          name: `engine replay+undo ${levelId}`,
+          fixture,
+          actions: [...steps, ...steps.map(() => ({ type: 'undo' }))],
+          expect: { historyDepth: 0, status: 'playing' }
+        },
+        engineDriver
+      );
+      expect(undone.failures).toEqual([]);
+      expect(JSON.stringify(undone.final)).toBe(JSON.stringify(start));
+    });
+
+    it(`${levelId}: the engine and the legacy driver agree after every step`, () => {
+      const steps = solutionToSteps(levelId, loadFrozenPuzzle(levelId));
+      const scenario = { name: `agree ${levelId}`, fixture: { level: levelId, puzzle: 'frozen' }, actions: steps, expect: {} };
+      const legacy = runScenario(scenario, legacyDriver).trace;
+      const engine = runScenario(scenario, engineDriver).trace;
+      const pick = o => ({
+        inventory: o.inventory,
+        defeated: o.defeated,
+        unlockedZones: o.unlockedZones,
+        chest: o.chest,
+        worldItems: o.worldItems,
+        isTransformed: o.isTransformed,
+        status: o.status,
+        historyDepth: o.historyDepth
+      });
+      expect(engine.map(t => [t.rejected, pick(t.observed)])).toEqual(legacy.map(t => [t.rejected, pick(t.observed)]));
     });
   }
 });

@@ -7,6 +7,7 @@
  * add an engine driver (`init` → initial `GameState`, `step` → `step(state, action)`, `observe` → selectors)
  * and run the same scenario catalog against it; the scenarios themselves must not change.
  */
+import type { RejectReason } from '../../src/engine/types.ts';
 import type { CampItemState, PuzzleData } from '../../src/types/index.ts';
 
 // ─── Fixture ────────────────────────────────────────────────────────────────────
@@ -64,26 +65,8 @@ export type ScenarioAction =
 
 export type ScenarioActionType = ScenarioAction['type'];
 
-/** Why an action did nothing (or only moved the hero). Mirrors the planned engine `RejectReason`. */
-export type RejectReason =
-  | 'inventory_full'
-  | 'zone_locked'
-  | 'requirements_unmet'
-  | 'requires_transformation'
-  | 'requires_human'
-  | 'already_done'
-  | 'not_in_inventory'
-  | 'not_at_camp'
-  | 'chest_disabled'
-  | 'chest_empty'
-  | 'nothing_to_undo'
-  | 'not_enough_air'
-  | 'out_of_air_pending'
-  | 'no_out_of_air'
-  | 'hidden'
-  | 'game_over'
-  | 'unknown_entity'
-  | 'unsupported';
+/** Why an action did nothing (or only moved the hero): the engine's `RejectReason`. */
+export type { RejectReason };
 
 // ─── Observation (driver-neutral view of the state) ─────────────────────────────
 
@@ -118,6 +101,11 @@ export interface StepOutcome<S> {
 /** What a scenario runner needs from a rules implementation. */
 export interface ScenarioDriver<S = unknown> {
   name: string;
+  /**
+   * `null` when the driver can run `scenario`, else why not (a mechanic it does not model yet). Drivers
+   * without it run every scenario.
+   */
+  supports?(scenario: Scenario): string | null;
   init(fixture: ScenarioFixture, settings: ScenarioSettings): S;
   step(state: S, action: ScenarioAction): StepOutcome<S>;
   observe(state: S): ObservedState;
