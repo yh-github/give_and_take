@@ -9,7 +9,7 @@
 > visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine — Expert surfacing
 > decision Option 2 accepted), Phase 5 (Ninja Garden module + time-based `tick`, Sweet Alien Planet mini-game
 > engines) and Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification) done; Phase 7
-> in progress (7a: 0 `level.id` branches in `GameInstance.tsx`, first 4 hooks extracted).
+> in progress (7a–7b done: 0 `level.id` branches in `GameInstance.tsx`, 6,739 → 3,834 lines, 7 hooks extracted).
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -967,3 +967,25 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Next:** Phase 7b (extract `useSeaRuntime`, `useNinjaGardenRuntime`, `useWorldNavigation`, and
   `useEntityInteraction` to bring `GameInstance.tsx` under 1,500 lines, and clear `level.id` branches from the
   remaining components).
+
+### 2026-12-21: Phase 7b (Thin View slice 2: Sea and Ninja Garden runtime hooks extracted)
+- **Extracted 3 per-level View runtime hooks into `src/components/game/`** (and removed 43 now-unused imports
+  from `GameInstance.tsx`):
+  - `useSeaEnvironment.ts` (516 lines): bubbles/splashes, `revertMermanOnSurface`, `handlePostActionAir`, dolphin
+    shuttle animation loop, school-fish spawner, lanternfish light sync, and roaming boat spawner.
+  - `useSeaActions.ts` (948 lines): `spookFishById`, `handleConfirmOutOfAir`, `handleResolveFishingCatch`,
+    `handleFlushKelp`, air-refill interval, `handleCatchRiverFish`, `handleCatchSchoolFish`, `handleBoatTrade`,
+    `triggerAirPocketBlocked`, `handleStrongroomChestClick`, and `handleSwimToSurface`.
+  - `useNinjaGardenRuntime.ts` (1,139 lines): non-blocking stepper, ambient effects (dark adaptation, critter
+    hops, storm lightning), lantern/gong/stealth/critter handlers, Moon Gate portal handlers + keyboard
+    shortcuts, `isNinjaNightVision`, and `memoizedNinjaGardenProps`.
+- **Measurements:**
+  - `src/components/GameInstance.tsx`: **5,489 → 3,834 lines** (−1,655 lines in 7b; **−3,402** from 7,236).
+  - Ratchet: unchanged (`GameInstance.tsx` **0**; total outside `src/levels/`: **116**).
+  - `npm run typecheck`: clean (0 errors).
+  - `npm test`: **40/40 files, 434/434 passed** in **8.53 s** (under the 9 s budget).
+  - `npm run test:full -- --maxWorkers=4`: **63/63 files, 593/593 passed** in **61.54 s**.
+  - `npm run test:e2e`: **PASSED** (0 errors).
+  - No logic/generator/solver code changed, so `level-check` was not rerun.
+- **Next:** Phase 7c (extract `useEntityInteraction`, `useWorldNavigation`, `useGamePersistence`, and `GameWorldHud`
+  to bring `GameInstance.tsx` under 1,500 lines, plus clear `level.id` branches from remaining components).

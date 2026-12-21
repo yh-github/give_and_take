@@ -2,23 +2,16 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, type MouseEve
 import {
   MAX_AIR,
   MAX_UNIQUE_ITEMS,
-  FISH_SPAWN_INTERVAL_MS,
-  BOAT_SPAWN_INTERVAL_MS,
   INK_FOG_DURATION_MS,
   DIGGER_BURY_DELAY_MS,
   DIGGER_BURY_ANIM_MS,
   ACTION_ANIM_MS,
   ALERT_DURATION_MS,
-  AIR_REFILL_INTERVAL_MS,
-  DROWNING_ALERT_DELAY_MS,
-  DROWNING_RETURN_DELAY_MS,
   UNDERWATER_FISHING_MODE,
   UNDERWATER_INSPECT_RADIUS,
   UNDERWATER_INSPECT_MOVES_HERO,
-  LANTERNFISH_LIGHT_SYNC_MS,
   CANONICAL_SCREEN_HEIGHT,
-  DEEP_CAVE_HERO_RADIUS,
-  SURFACING_REVERTS_MERMAN
+  DEEP_CAVE_HERO_RADIUS
 } from '../constants.ts';
 import STRINGS from '../strings.ts';
 import LEVEL_REGISTRY from '../levels/index.ts';
@@ -39,7 +32,6 @@ import { findGlobalPath } from '../logic/pathfinding.ts';
 import {
   canFitInInventory,
   getCompletedPortalSectionIndices,
-  isSectionedPortal,
   isSegmentedRock
 } from '../logic/rules.ts';
 import {
@@ -64,41 +56,30 @@ import {
 } from '../engine/index.ts';
 import { useGameEngine, type EventPlayer } from './useGameEngine.ts';
 import { useLightingAndVisibility } from './game/useLightingAndVisibility.ts';
+import { useNinjaGardenRuntime } from './game/useNinjaGardenRuntime.ts';
+import { useSeaActions } from './game/useSeaActions.ts';
+import { useSeaEnvironment } from './game/useSeaEnvironment.ts';
 import { useSolutionDemo } from './game/useSolutionDemo.ts';
 import { useVictoryCinematics } from './game/useVictoryCinematics.ts';
 import { useViewportZoom } from './game/useViewportZoom.ts';
 import {
-  canDirectGrabFish,
-  createSpookedFishState,
-  findInterceptedFish,
   getAquaticHeroFace,
-  getDirectGrabRadius,
   getHeldLanternfishLightCount,
   getDivingAirCost,
   getDivingMoveDurationMs,
   getMaxAir,
-  getSchoolFishPosition,
-  getSurfaceSwimDurationMs,
-  getUnderwaterMoveDurationMs,
-  getWaterlineSplashPoint,
   isAtAirRefillZone,
   isDivingLevel,
   isFishItem,
   isHeavyDivingLoad,
   isHeroSubmerged,
   isPointIlluminatedByWildLight,
-  getWildLitEntityKey,
-  isSchoolFishExpired,
-  isSchoolFishFacingRight,
   isUnderwaterBackpackFull,
   shouldRefillAirOnTrade,
   shouldSpookFishFromPoint
 } from '../logic/underwater.ts';
 import type { ReefKelpHabitat } from '../levels/underwater/data.ts';
-import { chargeAir, drowningReturnPos } from '../levels/sea_shared/air.ts';
-import { DOLPHIN_ID, STRONGROOM_CHEST_CLICKS, strongroomChestPos } from '../levels/sea_shared/rules.ts';
-import { boatPlanOf, dolphinEase, pickBoatOffer } from '../levels/sea_shared/time.ts';
-import { createShuffleBag } from '../logic/rng.ts';
+import { DOLPHIN_ID } from '../levels/sea_shared/rules.ts';
 import { CAVE_WALL_VERTICES } from '../levels/underground/components.tsx';
 import {
   createSavePayload,
@@ -132,43 +113,29 @@ import {
   type NinjaWalkOffState
 } from '../levels/ninja_garden/components.tsx';
 import {
-  CRITTER_PERCHES,
   GARDEN_SCREENS,
-  TEMPLE_GONG_POS,
   getNinjaGardenObstacleSegments,
   isPointInGardenWallOrPond,
   type GardenBrazierSpec,
   type HidingSpotSpec
 } from '../levels/ninja_garden/data.ts';
 import {
-  SWEEP_COOLDOWN_MS,
-  SWEEP_DURATION_MS,
   clampGardenDarkStep,
   computeBrazierLightPolygons,
   computeGardenWalkDurationMs,
   computeGardenWalkPath,
   computeGardenWaypointDurations,
-  computeLightningFlashIntensity,
   computeMoonlightPolygon,
-  computeNextLightningDelayMs,
   computeNinjaGardenProgress,
   computeSweepLightPolygon,
   createInitialCritters,
-  findNearestGardenStandPoint,
-  fleeNinjasFromLight,
-  generateLightningFlashProfile,
   hopCritters,
   isGardenPointClickable,
-  isGardenStandable,
-  isPointInBrazierLight,
   isPortalSectionMatched,
-  scatterHiddenNinjas,
   type NinjaCritterState,
   type NinjaVanishGhost
 } from '../levels/ninja_garden/logic.ts';
 import { resolveNinjaGardenSettings } from '../levels/ninja_garden/presets.ts';
-import { portalOrientationsOf, portalPlacedOf } from '../levels/ninja_garden/rules.ts';
-import { computeNextAdaptation, evaluateNinjaCatch } from '../levels/ninja_garden/time.ts';
 import FishingCatchOverlay from './FishingCatchOverlay.tsx';
 import { DrowningVignetteOverlay, MagicTransformationOverlay, VictoryCelebration } from './EffectsOverlay.tsx';
 import LevelEditorOverlay from './LevelEditorOverlay.tsx';
@@ -1096,41 +1063,57 @@ export function GameInstance({
     return rescue.map(p => ({ x: p.x, y: p.y, depth: targetDepth || 3, zone: targetZone }));
   }, [puzzle, pathHistory, level.id, level.mechanics.isCaveType, level.mechanics.hasWalls, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
 
-  const triggerAirLossBubbles = useCallback((x: number, y: number, isHeavy = false, countOverride?: number) => {
-    if (!isDivingLevel(level) || isTransformedRef.current) return;
-    if (!isHeroSubmerged(level, { x, y })) return;
-    const burstId = Date.now() + Math.random();
-    const bubbleCount = countOverride ?? (isHeavy ? 12 : 6);
-    const bubbles = Array.from({ length: bubbleCount }, (_, i) => ({
-      id: i,
-      dx: (Math.random() - 0.5) * 30,
-      endDx: (Math.random() - 0.5) * 50,
-      delay: i * (isHeavy ? 45 : 70),
-      scale: 0.7 + Math.random() * 0.5,
-      speed: 0.9 + Math.random() * 0.4
-    }));
-    setHeroBubbleBursts(prev => [...prev, { id: burstId, x, y, bubbles }]);
-    scheduleEffectEnd(() => {
-      setHeroBubbleBursts(prev => prev.filter(b => b.id !== burstId));
-    }, 1600);
-  }, [level, scheduleEffectEnd]);
-
-  const triggerWaterSplash = useCallback((x: number, y: number, intensity: 'normal' | 'bounce' = 'normal') => {
-    const splashId = Date.now() + Math.random();
-    setWaterSplashes(prev => [...prev, { id: splashId, x, y, intensity }]);
-    scheduleEffectEnd(() => {
-      setWaterSplashes(prev => prev.filter(s => s.id !== splashId));
-    }, 850);
-  }, [scheduleEffectEnd]);
-
-  const maybeTriggerWaterSplash = useCallback((fromPos: Point2D | null | undefined, toPos: Point2D | null | undefined) => {
-    // A merman in a wreck never breaks the surface.
-    if (seaHull && isTransformedRef.current) return;
-    const splashPt = getWaterlineSplashPoint(level, fromPos, toPos);
-    if (splashPt) {
-      triggerWaterSplash(splashPt.x, splashPt.y, 'normal');
-    }
-  }, [level, triggerWaterSplash]);
+  const {
+    triggerAirLossBubbles,
+    triggerWaterSplash,
+    maybeTriggerWaterSplash,
+    revertMermanOnSurface,
+    handlePostActionAir,
+    startDolphinDive,
+    startDolphinReturn
+  } = useSeaEnvironment({
+    level,
+    puzzle,
+    sea,
+    seaHull,
+    seaView,
+    maxAir,
+    effectiveCampPos,
+    dolphinState,
+    schoolsOfFish,
+    scheduleTimeout,
+    scheduleEffectEnd,
+    inventoryRef,
+    liveDefeated,
+    stateRefs,
+    airRef,
+    isTransformedRef,
+    dolphinStateRef,
+    dolphinYPosRef,
+    dolphinAnimRef,
+    schoolsOfFishRef,
+    fishUidRef,
+    fishCleanupTimersRef,
+    puzzleEntitiesRef,
+    wildLightSourcesRef,
+    isDemoRef,
+    isVicRef,
+    setHeroBubbleBursts,
+    setWaterSplashes,
+    setAir,
+    setIsTransformed,
+    setIsMagicAnimating,
+    setAlertEntityId,
+    setOutOfAirModal,
+    setAttachedEntityId,
+    setIsAnimatingLoot,
+    setDolphinState,
+    setDolphinYPos,
+    setPathHistory,
+    setSchoolsOfFish,
+    setWildLightSources,
+    setRoamingBoats
+  });
 
   const walkWaypointsStepByStep = useCallback((
     waypoints: readonly Waypoint[],
@@ -1210,435 +1193,6 @@ export function GameInstance({
       runStep(0);
     });
   }, [level, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
-
-  /**
-   * Non-blocking stair-respecting waypoint stepper for interactive Ninja Garden props
-   * (Tōrō lanterns, critters, gong, stealth catches, portal sockets) so multiple rapid
-   * interactions can smoothly re-route from the current step without locking UI.
-   */
-  const walkNinjaGardenNonBlocking = useCallback((
-    startPos: Point2D,
-    targetPos: Point2D,
-    zone = 1,
-    onArrive?: (arrivedPt: Point2D) => void
-  ) => {
-    // Never stand inside a statue/lantern blocker: retarget to the nearest standable spot.
-    const standPt = isGardenStandable(targetPos, GARDEN_SCREENS)
-      ? targetPos
-      : (findNearestGardenStandPoint(targetPos, GARDEN_SCREENS, startPos) ?? targetPos);
-    const nav = navigateTo(standPt.x, standPt.y, zone, 3, false);
-    const distToStand = Math.hypot(standPt.x - startPos.x, (standPt.y - startPos.y) * GARDEN_SCREENS);
-    if (nav.length === 0) {
-      if (distToStand <= 4.5) {
-        onArrive?.(startPos);
-      }
-      // No safe route: stay put rather than teleporting into a blocker.
-      return { x: startPos.x, y: startPos.y, depth: 3, zone };
-    }
-    const waypoints: Waypoint[] = nav;
-    const finalPt = waypoints[waypoints.length - 1];
-    const distToFinal = Math.hypot(finalPt.x - startPos.x, (finalPt.y - startPos.y) * GARDEN_SCREENS);
-    const activeWalk = ninjaWalkTargetRef.current;
-    if (distToFinal <= 3.0) {
-      const remainingMs =
-        activeWalk &&
-        activeWalk.sessionId === walkSessionRef.current &&
-        Math.hypot(activeWalk.pt.x - finalPt.x, (activeWalk.pt.y - finalPt.y) * GARDEN_SCREENS) <= 3.5
-          ? activeWalk.arrivalAt - Date.now()
-          : 0;
-      if (remainingMs > 40) {
-        const sid = activeWalk!.sessionId;
-        scheduleTimeout(() => {
-          if (walkSessionRef.current === sid) {
-            onArrive?.(finalPt);
-          }
-        }, remainingMs);
-        return activeWalk!.pt;
-      }
-      walkSessionRef.current += 1;
-      ninjaWalkTargetRef.current = null;
-      setIsMidMultiWaypoint(false);
-      setIsMultiWaypointWalk(false);
-      // The walk this one replaces will never report its arrival.
-      setIsNinjaHeroWalking(false);
-      onArrive?.(startPos);
-      return { x: startPos.x, y: startPos.y, depth: 3, zone };
-    }
-    const durations = computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS);
-    const totalDuration = durations.reduce((sum, d) => sum + (d || 360), 0);
-    const sessionId = ++walkSessionRef.current;
-    ninjaWalkTargetRef.current = { pt: finalPt, arrivalAt: Date.now() + totalDuration, sessionId };
-    setIsMultiWaypointWalk(waypoints.length > 1);
-    setIsNinjaHeroWalking(true);
-
-    const advance = (idx: number) => {
-      if (walkSessionRef.current !== sessionId || idx >= waypoints.length) return;
-      const dur = durations[idx] || 360;
-      const hasMore = idx + 1 < waypoints.length;
-      if (waypoints.length > 1) {
-        setIsMidMultiWaypoint(hasMore);
-      } else {
-        setIsMidMultiWaypoint(false);
-      }
-      setMoveDurationMs(dur);
-      setPathHistory(prev => [...prev, waypoints[idx]]);
-      if (hasMore) {
-        scheduleTimeout(() => advance(idx + 1), dur);
-      } else {
-        scheduleTimeout(() => {
-          if (walkSessionRef.current === sessionId) {
-            ninjaWalkTargetRef.current = null;
-            setIsMidMultiWaypoint(false);
-            setIsMultiWaypointWalk(false);
-            setIsNinjaHeroWalking(false);
-            onArrive?.(waypoints[waypoints.length - 1]);
-          }
-        }, dur);
-      }
-    };
-    advance(0);
-    return finalPt;
-  }, [navigateTo, scheduleTimeout]);
-
-  const revertMermanOnSurface = useCallback(() => {
-    if (!sea?.hasSurface) return;
-    airRef.current = maxAir;
-    setAir(maxAir);
-    if (SURFACING_REVERTS_MERMAN && isTransformedRef.current) {
-      isTransformedRef.current = false;
-      setIsTransformed(false);
-      setIsMagicAnimating(true);
-      scheduleTimeout(() => setIsMagicAnimating(false), 800);
-    }
-  }, [sea, maxAir, scheduleTimeout]);
-
-  /** Applies one action's air (the rule is `sea_shared/air.ts`, shared with the engine) when its swim ends. */
-  const handlePostActionAir = useCallback((
-    finalY: number,
-    isVentAction = false,
-    options?: { nextInventory?: string[]; wasFullBeforeMove?: boolean; preMoveItemCount?: number; dropPos?: Point2D }
-  ) => {
-    if (!isDivingLevel(level)) return;
-    const effectiveInv = options?.nextInventory ?? inventoryRef.current;
-    const fallbackPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1] || level.campPos;
-    const dropPos = options?.dropPos || { x: fallbackPos.x, y: fallbackPos.y };
-    const charge = chargeAir({
-      level,
-      air: airRef.current,
-      isMerman: isTransformedRef.current,
-      at: { x: options?.dropPos?.x ?? effectiveCampPos.x, y: finalY },
-      campPos: effectiveCampPos,
-      inventory: effectiveInv,
-      preMoveItemCount: options?.preMoveItemCount,
-      isVent: isVentAction,
-      dropPos
-    });
-    if (charge.surfaced) revertMermanOnSurface();
-    if (charge.air !== airRef.current || charge.refilled) {
-      airRef.current = charge.air;
-      setAir(charge.air);
-    }
-    const drowning = charge.outOfAir;
-    if (drowning) {
-      triggerAirLossBubbles(dropPos.x, dropPos.y, true, 18);
-      setAlertEntityId('out_of_air');
-      scheduleTimeout(() => {
-        setOutOfAirModal(drowning);
-      }, DROWNING_ALERT_DELAY_MS);
-    }
-  }, [level, effectiveCampPos, revertMermanOnSurface, scheduleTimeout, triggerAirLossBubbles]);
-
-  const startDolphinDive = useCallback(() => {
-    setAttachedEntityId('dolphin_1');
-    setIsAnimatingLoot(true);
-    setDolphinState('diving');
-    dolphinAnimRef.current = {
-      startTime: performance.now(),
-      startY: dolphinYPosRef.current,
-      targetY: 58,
-      duration: 1500,
-      isDiving: true,
-      attachPlayer: true
-    };
-  }, []);
-
-  const startDolphinReturn = useCallback((attachPlayer = false) => {
-    if (attachPlayer) {
-      setAttachedEntityId('dolphin_1');
-      setIsAnimatingLoot(true);
-    }
-    setDolphinState('rising');
-    dolphinAnimRef.current = {
-      startTime: performance.now(),
-      startY: dolphinYPosRef.current,
-      targetY: 22,
-      duration: 1400,
-      isDiving: false,
-      attachPlayer
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!sea?.hasDolphin) return;
-    if (dolphinState !== 'diving' && dolphinState !== 'rising') return;
-
-    let frameId = 0;
-    let lastRenderTime = 0;
-    const update = () => {
-      const anim = dolphinAnimRef.current;
-      const state = dolphinStateRef.current;
-
-      if (state === 'diving' || state === 'rising') {
-        const now = performance.now();
-        const elapsed = now - anim.startTime;
-        const progress = Math.min(1, Math.max(0, elapsed / anim.duration));
-        const shouldUpdate = now - lastRenderTime >= 40 || progress >= 1;
-        if (shouldUpdate) {
-          lastRenderTime = now;
-          const ease = dolphinEase(progress);
-          const currentY = anim.startY + (anim.targetY - anim.startY) * ease;
-          setDolphinYPos(currentY);
-        }
-
-        if (progress >= 1) {
-          if (state === 'diving') {
-            setDolphinState('idle_deep');
-            setAttachedEntityId(null);
-            setIsAnimatingLoot(false);
-            setPathHistory(prev => [...prev, { x: 50, y: 58, zone: 2 }]);
-          } else if (state === 'rising') {
-            setDolphinState('idle_surface');
-            if (anim.attachPlayer) {
-              setAttachedEntityId(null);
-              setIsAnimatingLoot(false);
-              setPathHistory(prev => [...prev, { x: 50, y: 20, zone: 1 }]);
-              handlePostActionAir(20);
-            }
-          }
-          return;
-        }
-        frameId = requestAnimationFrame(update);
-      }
-    };
-    frameId = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frameId);
-  }, [sea, dolphinState, handlePostActionAir]);
-
-  useEffect(() => {
-    if (!level.mechanics.hasSchoolsOfFish) return;
-    const timeoutIds: Array<ReturnType<typeof setTimeout>> = [];
-    let sw2LastActiveAt = 0;
-    let sw2LaneIndex = 0;
-    const spawnFish = (
-      tierOverride?: 'fish' | 'gold_fish' | 'blowfish',
-      customY?: number,
-      forceRight?: boolean,
-      isInitial = false
-    ) => {
-      if (isDemoRef.current || isVicRef.current) return;
-      const now = Date.now();
-      // Ship Wreck v2's trench: one lanternfish at a time, swimming in and back out on two lanes.
-      const isTrench = sea?.fishSchools === 'trench';
-      if (isTrench) {
-        const activeSw2 = schoolsOfFishRef.current.filter(f => !isSchoolFishExpired(f, now));
-        if (activeSw2.length >= 1) {
-          sw2LastActiveAt = now;
-          return;
-        }
-        if (!isInitial && sw2LastActiveAt > 0 && now - sw2LastActiveAt < 6500) {
-          return;
-        }
-      }
-      const id = `fish_${fishUidRef.current++}`;
-      let type: 'fish' | 'gold_fish' | 'blowfish' = tierOverride || (isTrench ? 'blowfish' : 'fish');
-      if (!tierOverride && sea?.fishSchools === 'reef') {
-        const roll = Math.random();
-        type = roll < 0.48 ? 'fish' : roll < 0.80 ? 'gold_fish' : 'blowfish';
-      }
-
-      let yPos: number;
-      let speed: number;
-      let isRight: boolean;
-      let startX: number;
-      let endX: number;
-      let turnaroundX: number | undefined;
-      let startY: number | undefined;
-      let endY: number | undefined;
-
-      if (isTrench) {
-        type = 'blowfish';
-        const lane = sw2LaneIndex++ % 2;
-        isRight = true;
-        // Spawn strictly offscreen left (-30), swim smoothly into left trench channel (x = 62), turn around, and exit offscreen left (-30)
-        startX = -30;
-        endX = -30;
-        turnaroundX = 62;
-        startY = lane === 0 ? 220 : 285;
-        endY = lane === 0 ? 305 : 360;
-        yPos = startY;
-        speed = 20 + Math.random() * 4;
-        sw2LastActiveAt = now;
-      } else {
-        yPos =
-          customY !== undefined
-            ? customY
-            : type === 'fish'
-              ? 18 + Math.random() * 16
-              : type === 'gold_fish'
-                ? 30 + Math.random() * 22
-                : Math.random() < 0.65
-                  ? 76 + Math.random() * 19
-                  : 54 + Math.random() * 22;
-        speed =
-          type === 'fish'
-            ? 10 + Math.random() * 5
-            : type === 'gold_fish'
-              ? 9 + Math.random() * 3
-              : 11 + Math.random() * 3;
-        isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
-        startX = type === 'blowfish'
-          ? (isRight ? -26 : 126)
-          : (isRight ? -12 : 112);
-        endX = type === 'blowfish'
-          ? (isRight ? 128 : -28)
-          : (isRight ? 115 : -15);
-      }
-
-      const fishObj: SchoolFishState = {
-        id,
-        type,
-        y: yPos,
-        depth: 3,
-        isRight,
-        speed,
-        spawnTime: now,
-        startX,
-        endX,
-        ...(turnaroundX !== undefined ? { turnaroundX } : {}),
-        ...(startY !== undefined ? { startY } : {}),
-        ...(endY !== undefined ? { endY } : {}),
-        isSpooked: false,
-        spookCount: 0
-      };
-      setSchoolsOfFish(prev => {
-        const activePrev = prev.filter(f => !isSchoolFishExpired(f, now));
-        const keptPrev = isTrench ? [] : activePrev.slice(-11);
-        const next = [...keptPrev, fishObj];
-        schoolsOfFishRef.current = next;
-        return next;
-      });
-      const tId = setTimeout(() => {
-        delete fishCleanupTimersRef.current[String(id)];
-        if (isTrench) sw2LastActiveAt = Date.now();
-        setSchoolsOfFish(prev => {
-          const next = prev.filter(f => f.id !== id);
-          schoolsOfFishRef.current = next;
-          return next;
-        });
-      }, Math.round(speed * 1000) + 400);
-      fishCleanupTimersRef.current[String(id)] = tId;
-      timeoutIds.push(tId);
-    };
-    if (sea?.fishSchools === 'reef') {
-      spawnFish('fish');
-      spawnFish('fish');
-      spawnFish('gold_fish');
-      spawnFish('blowfish', 62);
-      spawnFish('blowfish', 88);
-    } else if (sea?.fishSchools === 'trench') {
-      Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
-      fishCleanupTimersRef.current = {};
-      schoolsOfFishRef.current = [];
-      setSchoolsOfFish([]);
-      spawnFish('blowfish', undefined, true, true);
-    }
-    const intervalId = setInterval(() => {
-      spawnFish();
-    }, FISH_SPAWN_INTERVAL_MS);
-    return () => {
-      clearInterval(intervalId);
-      timeoutIds.forEach(clearTimeout);
-      Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
-      fishCleanupTimersRef.current = {};
-      if (sea?.fishSchools === 'trench') {
-        schoolsOfFishRef.current = [];
-        setSchoolsOfFish([]);
-      }
-    };
-  }, [level.mechanics.hasSchoolsOfFish, sea]);
-
-  const hasActiveLanternfish =
-    Boolean(level.mechanics.hasMurkyWater) &&
-    schoolsOfFish.some((f) => f.type === 'blowfish');
-
-  useEffect(() => {
-    if (!hasActiveLanternfish) {
-      wildLightSourcesRef.current = [];
-      setWildLightSources((prev) => (prev.length === 0 ? prev : []));
-      return;
-    }
-    // Drawn lanternfish lights (Ship Wreck v2) follow the fish closely; elsewhere they only reveal murky creatures.
-    const drawn = seaView?.wildLights ?? null;
-    const syncIntervalMs = drawn ? drawn.syncMs : LANTERNFISH_LIGHT_SYNC_MS;
-    const moveThreshold = drawn ? drawn.moveThreshold : 0.6;
-    const updateLights = () => {
-      const now = Date.now();
-      const activeFish = schoolsOfFishRef.current.filter((f) => !isSchoolFishExpired(f, now));
-      if (activeFish.length !== schoolsOfFishRef.current.length) {
-        schoolsOfFishRef.current = activeFish;
-        setSchoolsOfFish(activeFish);
-      }
-      const nextRaw = activeFish
-        .filter((f) => f.type === 'blowfish')
-        .map((f) => getSchoolFishPosition(f, now));
-      const next = drawn ? nextRaw.filter((p) => p.x >= drawn.minX) : nextRaw;
-      wildLightSourcesRef.current = next;
-      setWildLightSources((prev) => {
-        if (prev.length !== next.length) return next;
-        // Only Shipwreck v2 draws these lights; elsewhere they only decide which entities murky water hides.
-        const unchanged = drawn
-          ? prev.every((p, idx) => Math.hypot(p.x - next[idx].x, p.y - next[idx].y) < moveThreshold)
-          : getWildLitEntityKey(level, puzzleEntitiesRef.current, prev) ===
-            getWildLitEntityKey(level, puzzleEntitiesRef.current, next);
-        return unchanged ? prev : next;
-      });
-    };
-    updateLights();
-    const timer = setInterval(updateLights, syncIntervalMs);
-    return () => clearInterval(timer);
-  }, [hasActiveLanternfish, seaView]);
-
-  useEffect(() => {
-    if (!sea?.hasBoats || !puzzle) return;
-    const timeoutIds: Array<ReturnType<typeof setTimeout>> = [];
-    // What each boat offers is the module's rule (`sea_shared/time.ts`); the View sails them on its own clock.
-    const plan = boatPlanOf(puzzle);
-    const requiredBag = createShuffleBag(plan.required);
-    const junkBag = plan.junk.length > 0 ? createShuffleBag(plan.junk) : null;
-    let boatSpawnCount = 0;
-
-    const spawnBoat = () => {
-      if (isDemoRef.current || isVicRef.current) return;
-      const spawnTime = Date.now();
-      const id = spawnTime + Math.random();
-      const { offeredItem, reqItem, isRight } = pickBoatOffer(
-        puzzle,
-        boatSpawnCount,
-        inventoryRef.current,
-        liveDefeated(),
-        bag => (bag === 'required' ? requiredBag.next() : junkBag!.next())
-      );
-      boatSpawnCount++;
-      const lane: 'far' | 'near' = isRight ? 'near' : 'far';
-      setRoamingBoats(prev => [...prev.slice(-3), { id, spawnTime, offeredItem, reqItem, lane, x: isRight ? -20 : 120, isRight }]);
-      const tId = setTimeout(() => { setRoamingBoats(prev => prev.filter(b => b.id !== id)); }, 20000);
-      timeoutIds.push(tId);
-    };
-    const initialBoatTimer = setTimeout(spawnBoat, 400);
-    timeoutIds.push(initialBoatTimer);
-    const intervalId = setInterval(spawnBoat, BOAT_SPAWN_INTERVAL_MS);
-    return () => { clearInterval(intervalId); timeoutIds.forEach(clearTimeout); };
-  }, [sea, puzzle]);
 
   const isClamEntity = (ent: Pick<PuzzleEntity, 'id'>) =>
     Boolean(ent.id?.startsWith('clam') || ent.id?.startsWith('giant_clam'));
@@ -2065,516 +1619,97 @@ export function GameInstance({
     setIsChestShaking
   });
 
-  const spookFishById = useCallback((fishId: string | number) => {
-    const now = Date.now();
-    let nextSpookedDuration = 4000;
-    let spookBurst: { x: number; y: number; flipX: boolean } | null = null;
-    const nextList = schoolsOfFishRef.current.map(f => {
-      if (f.id !== fishId) return f;
-      const livePos = getSchoolFishPosition(f, now);
-      const spooked = createSpookedFishState(f, now);
-      nextSpookedDuration = ((spooked.speed || 3) * 1000) + 400;
-      const fleeRight = Boolean(spooked.isRight);
-      spookBurst = {
-        x: livePos.x + (fleeRight ? -3 : 3),
-        y: livePos.y,
-        flipX: fleeRight
-      };
-      return spooked;
-    });
-    schoolsOfFishRef.current = nextList;
-    setSchoolsOfFish(nextList);
-
-    if (spookBurst) {
-      const burstInfo: { x: number; y: number; flipX: boolean } = spookBurst;
-      const spookIndicatorId = `spook_${fishId}_${now}`;
-      setClickIndicator({
-        x: burstInfo.x,
-        y: burstInfo.y,
-        isValid: false,
-        kind: 'fish_spook',
-        flipX: burstInfo.flipX,
-        id: spookIndicatorId
-      });
-      scheduleTimeout(() => {
-        setClickIndicator(prev => prev?.id === spookIndicatorId ? null : prev);
-      }, 650);
-    }
-
-    const key = String(fishId);
-    if (fishCleanupTimersRef.current[key]) {
-      clearTimeout(fishCleanupTimersRef.current[key]);
-    }
-    fishCleanupTimersRef.current[key] = scheduleTimeout(() => {
-      delete fishCleanupTimersRef.current[key];
-      setSchoolsOfFish(prev => {
-        const filtered = prev.filter(f => f.id !== fishId);
-        schoolsOfFishRef.current = filtered;
-        return filtered;
-      });
-    }, nextSpookedDuration);
-  }, [scheduleTimeout]);
-
-  const handleConfirmOutOfAir = useCallback((keepItemId: string | null) => {
-    if (!outOfAirModal) return;
-    if (outOfAirModal.lostAtSea) {
-      setOutOfAirModal(null);
-      resetGameState();
-      return;
-    }
-    // The hero keeps one item; the rest float or sink around where air ran out (engine rule).
-    gameEngine.dispatch({ type: 'outOfAirDrop', keep: keepItemId, dropPos: outOfAirModal.dropPos });
-    setSelectedItemTypes([]);
-    setOutOfAirModal(null);
-
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
-    setAttachedEntityId(null);
-    setIsAnimatingLoot(true);
-
-    const curPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1] || level.campPos;
-    const startPos: Point2D = { x: curPos.x, y: curPos.y };
-    // A wreck's drowned diver floats to the air pocket; elsewhere up to the camp (`sea_shared/air.ts`).
-    const isShipwreck = Boolean(seaHull);
-    const targetNode = drowningReturnPos(level, outOfAirModal.dropPos) || { ...level.campPos, zone: 1 };
-    const precomputedReturnPath = isShipwreck
-      ? navigateTo(targetNode.x, targetNode.y, targetNode.zone, 3, false)
-      : [];
-    const floatWaypoints: Point2D[] = [
-      startPos,
-      ...(precomputedReturnPath.length > 0 ? precomputedReturnPath : [targetNode])
-    ];
-    const segLengths = floatWaypoints.slice(1).map((pt, idx) =>
-      Math.hypot(pt.x - floatWaypoints[idx].x, pt.y - floatWaypoints[idx].y)
-    );
-    const totalLen = segLengths.reduce((sum, d) => sum + d, 0);
-
-    const startTime = performance.now();
-    let lastRenderTime = 0;
-    let lastBubbleStep = -1;
-    let splashFired = false;
-
-    if (drowningRafRef.current) {
-      cancelAnimationFrame(drowningRafRef.current);
-      drowningRafRef.current = 0;
-    }
-    setDrowningFloatPos(startPos);
-
-    const stepAscent = () => {
-      const now = performance.now();
-      const elapsed = now - startTime;
-      const progress = Math.min(1, Math.max(0, elapsed / DROWNING_RETURN_DELAY_MS));
-      const ease = 0.5 - Math.cos(Math.PI * progress) / 2;
-
-      const shouldCommitFrame = now - lastRenderTime >= 40 || progress >= 1;
-      if (shouldCommitFrame) {
-        lastRenderTime = now;
-        let curX: number;
-        let curY: number;
-        if (isShipwreck && totalLen > 0) {
-          let remaining = ease * totalLen;
-          let segIdx = 0;
-          while (segIdx < segLengths.length - 1 && remaining > segLengths[segIdx]) {
-            remaining -= segLengths[segIdx];
-            segIdx++;
-          }
-          const segD = Math.max(0.0001, segLengths[segIdx] || 1);
-          const t = Math.min(1, Math.max(0, remaining / segD));
-          const a = floatWaypoints[segIdx];
-          const b = floatWaypoints[segIdx + 1] || a;
-          curX = a.x + (b.x - a.x) * t;
-          curY = a.y + (b.y - a.y) * t;
-          if (!splashFired && seaHull?.isInAirPocket(curX, curY)) {
-            splashFired = true;
-            const [splashMinX, splashMaxX] = seaHull.airPocketSplashX;
-            triggerWaterSplash(Math.max(splashMinX, Math.min(splashMaxX, curX)), seaHull.airPocketY, 'normal');
-          }
-        } else {
-          const swayX = Math.sin(progress * Math.PI * 3.5) * 4.5 * Math.sin(progress * Math.PI);
-          curX = Math.max(10, Math.min(90, startPos.x + (targetNode.x - startPos.x) * ease + swayX));
-          curY = startPos.y + (targetNode.y - startPos.y) * ease;
-          if (!splashFired && !isHeroSubmerged(level, { x: curX, y: curY })) {
-            splashFired = true;
-            maybeTriggerWaterSplash(startPos, { x: curX, y: curY });
-          }
-        }
-
-        setDrowningFloatPos({ x: curX, y: curY });
-
-        const bubbleStep = Math.floor(progress * 5);
-        if (bubbleStep > lastBubbleStep && progress < 0.92) {
-          lastBubbleStep = bubbleStep;
-          triggerAirLossBubbles(curX, curY, true, 6);
-        }
-      }
-
-      if (progress < 1) {
-        drowningRafRef.current = requestAnimationFrame(stepAscent);
-      } else {
-        drowningRafRef.current = 0;
-      }
-    };
-
-    if (typeof requestAnimationFrame === 'function') {
-      drowningRafRef.current = requestAnimationFrame(stepAscent);
-    }
-
-    scheduleTimeout(() => {
-      if (drowningRafRef.current) {
-        cancelAnimationFrame(drowningRafRef.current);
-        drowningRafRef.current = 0;
-      }
-      setDrowningFloatPos(null);
-      const returnPath = isShipwreck
-        ? precomputedReturnPath
-        : navigateTo(targetNode.x, targetNode.y, targetNode.zone, 3, false);
-      const nextCampPoint = returnPath.length > 0
-        ? returnPath
-        : [{ x: targetNode.x, y: targetNode.y, depth: 3, zone: targetNode.zone }];
-      setPathHistory(prev => [...prev, ...nextCampPoint]);
-      setIsAnimatingLoot(false);
-      setAlertEntityId(null);
-      setIsRefillingAir(true);
-    }, DROWNING_RETURN_DELAY_MS);
-  }, [outOfAirModal, startDolphinReturn, navigateTo, level, scheduleTimeout, triggerAirLossBubbles, triggerWaterSplash, maybeTriggerWaterSplash]);
-
-  const handleResolveFishingCatch = useCallback((caught: boolean) => {
-    const active = fishingCatch;
-    setFishingCatch(null);
-    if (!active) {
-      setIsAnimatingLoot(false);
-      return;
-    }
-
-    const updatedFish = schoolsOfFishRef.current.filter(f => f.id !== active.fish.id);
-    schoolsOfFishRef.current = updatedFish;
-    setSchoolsOfFish(updatedFish);
-
-    let nextInv = inventoryRef.current;
-    if (caught) {
-      // The undo step was taken when the hero swam out for the fish.
-      const result = gameEngine.dispatch({ type: 'catchFish', fishType: active.fish.type }, undefined, { undo: false });
-      nextInv = result?.state.inventory ?? nextInv;
-    }
-
-    setIsAnimatingLoot(false);
-    handlePostActionAir(active.targetPos.y, false, {
-      nextInventory: nextInv,
-      wasFullBeforeMove: active.wasFullBeforeMove,
-      dropPos: active.targetPos
-    });
-  }, [fishingCatch, handlePostActionAir]);
-
-  const handleFlushKelp = useCallback((habitat: ReefKelpHabitat, e: MouseEvent) => {
-    e.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) {
-      return;
-    }
-    const now = Date.now();
-    if (now - (kelpCooldownsRef.current[habitat.id] || 0) < 2500) return;
-    kelpCooldownsRef.current[habitat.id] = now;
-
-    setRustlingKelpId(habitat.id);
-    scheduleTimeout(() => {
-      setRustlingKelpId(prev => (prev === habitat.id ? null : prev));
-    }, 600);
-
-    const id = `kelp_fish_${fishUidRef.current++}`;
-    const speed = habitat.fishType === 'fish' ? 12 : habitat.fishType === 'gold_fish' ? 10 : 12;
-    const isRight = habitat.x < 50;
-    const startX = habitat.x;
-    const endX = habitat.fishType === 'blowfish'
-      ? (isRight ? 128 : -28)
-      : (isRight ? 115 : -15);
-    const yPos = Math.max(18, Math.min(habitat.fishType === 'blowfish' ? 95 : 62, habitat.y));
-
-    const flushedFish: SchoolFishState = {
-      id,
-      type: habitat.fishType,
-      y: yPos,
-      depth: 3,
-      isRight,
-      speed,
-      spawnTime: now,
-      startX,
-      endX,
-      isSpooked: false,
-      spookCount: 0
-    };
-
-    setSchoolsOfFish(prev => {
-      const next = [...prev.slice(-11), flushedFish];
-      schoolsOfFishRef.current = next;
-      return next;
-    });
-    fishCleanupTimersRef.current[String(id)] = scheduleTimeout(() => {
-      delete fishCleanupTimersRef.current[String(id)];
-      setSchoolsOfFish(prev => {
-        const next = prev.filter(f => f.id !== id);
-        schoolsOfFishRef.current = next;
-        return next;
-      });
-    }, Math.round(speed * 1000) + 400);
-  }, [isVictorious, isDemonstrating, isAnimatingLoot, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch, scheduleTimeout]);
-
-  useEffect(() => {
-    if (!isRefillingAir) return;
-    const timer = setInterval(() => {
-      setAir(prev => {
-        if (prev >= maxAir - 1) {
-          clearInterval(timer);
-          setIsRefillingAir(false);
-          airRef.current = maxAir;
-          return maxAir;
-        }
-        const nextVal = prev + 1;
-        airRef.current = nextVal;
-        return nextVal;
-      });
-    }, AIR_REFILL_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [isRefillingAir, maxAir]);
-
-  const handleCatchRiverFish = (e: MouseEvent) => {
-    e.stopPropagation();
-    if (outOfAirModal || alertEntityId === 'out_of_air') return;
-    const catchAction = { type: 'catchFish', fishType: 'fish' };
-    const result = gameEngine.prepare(catchAction);
-    if (!result) return;
-    if (result.rejected) {
-      if (result.rejected.reason === 'inventory_full') triggerInventoryFullAlert(result.rejected.entityId ?? 'river_fish');
-      return;
-    }
-    if (envItemState !== 'active' || isDemonstrating || isAnimatingLoot || isRefillingAir) return;
-    const parentRect = e.currentTarget.parentElement?.getBoundingClientRect();
-    if (!parentRect) return;
-    // The commit takes the undo step; the fish lands in the backpack when its animation ends.
-    gameEngine.commit(result, catchAction, () => {
-      setEnvItemCaughtPos({ x: ((e.clientX - parentRect.left) / parentRect.width) * 100, y: ((e.clientY - parentRect.top) / parentRect.height) * 100 });
-      setEnvItemState('caught');
-      scheduleTimeout(() => {
-        setEnvItemState('hidden');
-        gameEngine.present();
-        handlePostActionAir(53, false, { nextInventory: inventoryRef.current });
-      }, ACTION_ANIM_MS);
-    });
-  };
-
-  const handleCatchSchoolFish = (e: MouseEvent, fishObj: SchoolFishState) => {
-    e.stopPropagation();
-    if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
-    const { fits } = canFitInInventory(inventoryRef.current, [], fishObj.type);
-    if (!fits) {
-      triggerInventoryFullAlert('school_fish');
-      return;
-    }
-    if (isDemonstrating || isAnimatingLoot || isRefillingAir) return;
-    if (!mapRef.current) return;
-
-    if (fishingMode === 'timing_ring') {
-      const rect = (innerMapRef.current || mapRef.current).getBoundingClientRect();
-      const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-      const swimDuration = isDivingLevel(level)
-        ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
-        : 700;
-      setMoveDurationMs(swimDuration);
-
-      saveHistory(); setIsAnimatingLoot(true);
-      const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
-      const startPos = pathHistory[pathHistory.length - 1];
-      triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
-      const rawTargetX = ((e.clientX - rect.left) / rect.width) * 100;
-      const targetX = Math.max(10, Math.min(90, rawTargetX));
-      const targetY = fishObj.y;
-      maybeTriggerWaterSplash(startPos, { x: targetX, y: targetY });
-      setPathHistory(prev => [...prev, { x: targetX, y: targetY, depth: fishObj.depth, zone: currentZone }]);
-      scheduleTimeout(() => {
-        setFishingCatch({
-          fish: fishObj,
-          wasFullBeforeMove,
-          targetPos: { x: targetX, y: targetY }
-        });
-      }, swimDuration);
-      return;
-    }
-
-    // Spatial Chase Mode ('chase'):
-    // Clicking a distant fish startles it into a guaranteed miss; swim ahead into its path and grab it up close!
-    const clickRefEl = innerMapRef.current || mapRef.current;
-    const rect = clickRefEl.getBoundingClientRect();
-    const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-    const startPos = pathHistory[pathHistory.length - 1];
-    const currentZone = startPos.zone || 1;
-    const now = Date.now();
-    const liveFishPos = getSchoolFishPosition(fishObj, now);
-    // Trench fish (Ship Wreck v2) are reached along the navigation mesh, at the walking pace.
-    const isTrench = sea?.fishSchools === 'trench';
-    const rawTargetX = rect.width > 0
-      ? ((e.clientX - rect.left) / rect.width) * (useIsotropic ? worldWidth : 100)
-      : liveFishPos.x;
-    let targetX = useIsotropic
-      ? Math.max(6, Math.min(worldWidth - 6, Number.isFinite(rawTargetX) ? rawTargetX : liveFishPos.x))
-      : Math.max(10, Math.min(90, Number.isFinite(rawTargetX) ? rawTargetX : 50));
-    const maxFishY = fishObj.type === 'blowfish' ? 96 : 66;
-    let targetY = isTrench
-      ? Math.max(10, Math.min(worldHeight - 10, liveFishPos.y))
-      : Math.max(14, Math.min(maxFishY, liveFishPos.y));
-
-    if (isTrench) {
-      const fishNav = navigateTo(liveFishPos.x, liveFishPos.y, currentZone, 3, false);
-      if (fishNav.length > 0) {
-        targetX = fishNav[fishNav.length - 1].x;
-        targetY = fishNav[fishNav.length - 1].y;
-      } else {
-        targetX = startPos.x;
-        targetY = startPos.y;
-      }
-    }
-
-    const dist = Math.hypot(targetX - startPos.x, targetY - startPos.y);
-    const baseDuration = Math.min(800, Math.max(250, Math.round(dist * (isTrench ? (seaView?.stepWalk?.fishSwimRate ?? 12) : 35))));
-    const swimDuration = getDivingMoveDurationMs(level, baseDuration, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove);
-    setMoveDurationMs(swimDuration);
-
-    const targetPos = { x: targetX, y: targetY };
-    const isMerman = isTransformedRef.current;
-    const canGrab = canDirectGrabFish(fishObj, startPos, now, isMerman);
-    const showFishGrabHint = targetSteps < SEA_PRESETS.expert.targetSteps;
-
-    if (!canGrab) {
-      spookFishById(fishObj.id);
-      if (showFishGrabHint) {
-        const cueId = now;
-        const rawGrabDist = getDirectGrabRadius(fishObj.type, isMerman, fishObj.endY !== undefined);
-        const radiusCqw = useIsotropic ? (rawGrabDist / worldWidth) * 100 : rawGrabDist;
-        setFishReachCue({
-          id: cueId,
-          radiusCqw
-        });
-        scheduleTimeout(() => {
-          setFishReachCue(prev => (prev?.id === cueId ? null : prev));
-        }, 650);
-      }
-    }
-
-    saveHistory();
-    setIsAnimatingLoot(true);
-    triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
-    maybeTriggerWaterSplash(startPos, targetPos);
-    setPathHistory(prev => [...prev, { x: targetX, y: targetY, depth: fishObj.depth || 3, zone: currentZone }]);
-
-    scheduleTimeout(() => {
-      const arrivalNow = Date.now();
-      let caughtFish: SchoolFishState | null = null;
-      if (canGrab) {
-        const live = schoolsOfFishRef.current.find(f => f.id === fishObj.id);
-        caughtFish = live ? findInterceptedFish([live], targetPos, arrivalNow, isMerman) : null;
-      }
-      let nextInv = inventoryRef.current;
-
-      if (caughtFish) {
-        const catchFit = canFitInInventory(inventoryRef.current, [], caughtFish.type);
-        if (!catchFit.fits) {
-          setIsAnimatingLoot(false);
-          triggerInventoryFullAlert('school_fish');
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: targetPos });
-          return;
-        }
-
-        const cKey = String(caughtFish.id);
-        if (fishCleanupTimersRef.current[cKey]) {
-          clearTimeout(fishCleanupTimersRef.current[cKey]);
-          delete fishCleanupTimersRef.current[cKey];
-        }
-        const remainingFish = schoolsOfFishRef.current.filter(f => f.id !== caughtFish.id);
-        schoolsOfFishRef.current = remainingFish;
-        setSchoolsOfFish(remainingFish);
-
-        // The undo step was taken when the hero swam out for the fish.
-        const caught = gameEngine.dispatch({ type: 'catchFish', fishType: caughtFish.type }, undefined, { undo: false });
-        nextInv = caught?.state.inventory ?? nextInv;
-
-        const fishDef = level.items.find(i => i.id === caughtFish.type);
-        const fishEmoji = fishDef?.emoji || '🐟';
-        setFlyingItem({ itemId: fishDef?.spriteId || caughtFish.type, spriteSrc: fishDef?.spriteSrc, emoji: fishEmoji, x: targetX, y: targetY, zIndex: 90 });
-        scheduleTimeout(() => setFlyingItem(null), Math.round(ACTION_ANIM_MS * 0.6));
-      } else if (canGrab) {
-        const missId = Date.now();
-        setClickIndicator({
-          x: targetX,
-          y: targetY,
-          isValid: false,
-          kind: 'fish_whiff',
-          flipX: isSchoolFishFacingRight(fishObj, arrivalNow),
-          id: missId
-        });
-        scheduleTimeout(() => setClickIndicator(prev => prev?.id === missId ? null : prev), 650);
-      }
-
-      setIsAnimatingLoot(false);
-      handlePostActionAir(targetY, false, {
-        nextInventory: nextInv,
-        wasFullBeforeMove,
-        dropPos: targetPos
-      });
-    }, swimDuration);
-  };
-
-  const handleBoatTrade = (e: MouseEvent, boat: RoamingBoatState) => {
-    e.stopPropagation();
-    if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
-    const tradeReq = boat.reqItem || 'fish';
-    const { fits } = canFitInInventory(inventoryRef.current, [tradeReq], boat.offeredItem);
-
-    if (inventoryRef.current.includes(tradeReq) && !fits) {
-      triggerInventoryFullAlert(boat.id);
-      return;
-    }
-
-    if (!inventoryRef.current.includes(tradeReq) || !fits || isDemonstrating || isAnimatingLoot || isRefillingAir) {
-      setAlertEntityId(boat.id);
-      scheduleTimeout(() => clearAlertIfStill(boat.id), ALERT_DURATION_MS);
-      return;
-    }
-    const preMoveItemCount = inventoryRef.current.length;
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-    const swimDuration = isDivingLevel(level)
-      ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
-      : 700;
-    setMoveDurationMs(swimDuration);
-
-    saveHistory(); setIsAnimatingLoot(true);
-    const startPos = pathHistory[pathHistory.length - 1];
-    triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
-    const elapsed = Date.now() - (boat.spawnTime || Math.floor(boat.id));
-    const progress = Math.min(1, Math.max(0, elapsed / 20000));
-    const boatX = boat.isRight ? (-20 + progress * 140) : (120 - progress * 140);
-    const clampedBoatX = Math.max(10, Math.min(90, boatX));
-    maybeTriggerWaterSplash(startPos, { x: clampedBoatX, y: 19 });
-    setPathHistory(prev => [...prev, { x: clampedBoatX, y: 19, depth: 3, zone: 1 }]);
-
-    scheduleTimeout(() => {
-      // The undo step was taken when the hero swam out to the boat.
-      const traded = gameEngine.dispatch(
-        { type: 'boatTrade', itemId: boat.offeredItem, reqItem: tradeReq, x: clampedBoatX },
-        undefined,
-        { undo: false }
-      );
-      const nextInv = traded?.state.inventory ?? inventoryRef.current;
-
-      setRoamingBoats(prev => prev.filter(b => b.id !== boat.id));
-      const offeredDef = level.items.find(i => i.id === boat.offeredItem);
-      setFlyingItem({ itemId: offeredDef?.spriteId || boat.offeredItem, spriteSrc: offeredDef?.spriteSrc, emoji: offeredDef?.emoji || '', x: clampedBoatX, y: 19 });
-      scheduleTimeout(() => {
-        setFlyingItem(null);
-        setIsAnimatingLoot(false);
-        handlePostActionAir(19, false, { nextInventory: nextInv, wasFullBeforeMove });
-      }, ACTION_ANIM_MS);
-    }, swimDuration);
-  };
+  const {
+    spookFishById,
+    handleConfirmOutOfAir,
+    handleResolveFishingCatch,
+    handleFlushKelp,
+    handleCatchRiverFish,
+    handleCatchSchoolFish,
+    handleBoatTrade,
+    triggerAirPocketBlocked,
+    handleStrongroomChestClick,
+    handleSwimToSurface
+  } = useSeaActions({
+    level,
+    puzzle,
+    sea,
+    seaHull,
+    seaView,
+    maxAir,
+    fishingMode,
+    targetSteps,
+    useIsotropic,
+    worldWidth,
+    worldHeight,
+    effectiveCampPos,
+    defeated,
+    pathHistory,
+    envItemState,
+    isVictorious,
+    isDemonstrating,
+    isAnimatingLoot,
+    isCutsceneActive,
+    isRefillingAir,
+    alertEntityId,
+    outOfAirModal,
+    fishingCatch,
+    shipwreckChestClicks,
+    mapRef,
+    innerMapRef,
+    schoolsOfFishRef,
+    fishUidRef,
+    fishCleanupTimersRef,
+    kelpCooldownsRef,
+    drowningRafRef,
+    dolphinStateRef,
+    stateRefs,
+    airRef,
+    isTransformedRef,
+    inventoryRef,
+    prepare: gameEngine.prepare,
+    commit: gameEngine.commit,
+    present: gameEngine.present,
+    dispatch: gameEngine.dispatch,
+    scheduleTimeout,
+    clearAlertIfStill,
+    triggerInventoryFullAlert,
+    resetGameState,
+    saveHistory,
+    navigateTo,
+    walkWaypointsStepByStep,
+    triggerAirLossBubbles,
+    triggerWaterSplash,
+    maybeTriggerWaterSplash,
+    revertMermanOnSurface,
+    handlePostActionAir,
+    startDolphinReturn,
+    launchStrongroomChestFinale,
+    setSchoolsOfFish,
+    setClickIndicator,
+    setOutOfAirModal,
+    setSelectedItemTypes,
+    setSelectedEntityId,
+    setSelectedRockSegment,
+    setAttachedEntityId,
+    setIsAnimatingLoot,
+    setDrowningFloatPos,
+    setPathHistory,
+    setAlertEntityId,
+    setIsRefillingAir,
+    setFishingCatch,
+    setRustlingKelpId,
+    setAir,
+    setEnvItemCaughtPos,
+    setEnvItemState,
+    setMoveDurationMs,
+    setFishReachCue,
+    setFlyingItem,
+    setRoamingBoats,
+    setShipwreckChestClicks,
+    setIsChestShaking,
+    setIsSwimmingToSurface
+  });
 
   const campChestItems = useMemo(
     () => getCampChestItems(level, campItems),
@@ -2801,434 +1936,114 @@ export function GameInstance({
     scheduleTimeout(applyCampItemPickup, swimDuration);
   };
 
-  const triggerAirPocketBlocked = useCallback(() => {
-    setSelectedItemTypes([]);
-    setSelectedEntityId(null);
-    setSelectedRockSegment(null);
-    const curPos = pathHistory[pathHistory.length - 1];
-    if (!seaHull) return;
-    const targetY = seaHull.airPocketY;
-    const bounceTarget = seaHull.airPocketBounce;
-    const shouldApproach = Boolean(curPos && seaHull.approachesBounceFrom(curPos));
-    if (shouldApproach && curPos) {
-      const approachPath = navigateTo(bounceTarget.x, bounceTarget.y, bounceTarget.zone, 3, false);
-      if (seaView?.stepWalk && approachPath && approachPath.length > 1) {
-        setAlertEntityId('air_pocket_blocked');
-        const wasFull = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-        void walkWaypointsStepByStep(approachPath, curPos, wasFull).then((completed) => {
-          if (!completed) return;
-          setIsAnimatingLoot(false);
-          triggerWaterSplash(bounceTarget.x, targetY, 'bounce');
-          scheduleTimeout(() => {
-            setAlertEntityId(prev => (prev === 'air_pocket_blocked' ? null : prev));
-          }, 1800);
-        });
-        return;
-      }
-      if (approachPath && approachPath.length > 0) {
-        setPathHistory(prev => [...prev, ...approachPath]);
-      }
-    }
-    triggerWaterSplash(bounceTarget.x, targetY, 'bounce');
-    setAlertEntityId('air_pocket_blocked');
-    scheduleTimeout(() => {
-      setAlertEntityId(prev => (prev === 'air_pocket_blocked' ? null : prev));
-    }, 1800);
-  }, [level, pathHistory, navigateTo, walkWaypointsStepByStep, scheduleTimeout, triggerWaterSplash]);
-
-  const triggerNinjaScatter = useCallback((excludeSpotIds: string[] = [], extraDecoySpot?: { x: number; y: number } | null) => {
-    if (!puzzle || !garden) return;
-    const unfoundIds = puzzle.puzzleEntities
-      .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !liveDefeated().includes(e.id))
-      .map(e => e.id);
-    if (unfoundIds.length === 0) return;
-
-    ninjaScatterNonceRef.current += 1;
-    const activePolys = computeBrazierLightPolygons(stateRefs.current.litBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
-    const { nextSlotMap, vanishGhosts } = scatterHiddenNinjas(
-      unfoundIds,
-      ninjaSlotsRef.current,
-      activePolys,
-      `${puzzle.seed || 'ng'}_scatter_${ninjaScatterNonceRef.current}`,
-      excludeSpotIds,
-      GARDEN_SCREENS
-    );
-    setNinjaHidingSlots(nextSlotMap);
-    setNinjaVanishGhosts(vanishGhosts);
-    const nextHideUntil = Date.now() + 1800;
-    const hideMap: Record<string, number> = {};
-    unfoundIds.forEach(id => { hideMap[id] = nextHideUntil; });
-    setNinjaHideUntilMap(hideMap);
-    scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), 1150);
-
-    if (resolvedNinjaGardenSettings.hasKawarimiDecoy) {
-      const decoyPoints = [
-        ...(extraDecoySpot ? [extraDecoySpot] : []),
-        ...vanishGhosts.slice(0, 2).map(g => ({ x: g.x, y: g.y }))
-      ];
-      const nextLogs = decoyPoints.map((pt, idx) => ({
-        id: `log_${ninjaScatterNonceRef.current}_${idx}`,
-        x: pt.x,
-        y: pt.y
-      }));
-      setNinjaDecoyLogs(nextLogs);
-      scheduleTimeout(() => setNinjaDecoyLogs(prev => (prev === nextLogs ? [] : prev)), 2200);
-    }
-  }, [puzzle, garden, ninjaObstacleSegments, resolvedNinjaGardenSettings.hasKawarimiDecoy, scheduleTimeout]);
-
-  const updateGardenAdaptationAt = useCallback((
-    pos: Point2D,
-    nextBraziers: readonly string[],
-    prevPos?: Point2D,
-    prevBraziers?: readonly string[]
-  ) => {
-    if (!garden) return;
-    setNinjaAdaptationMoves(prev =>
-      computeNextAdaptation(
-        pos,
-        nextBraziers,
-        prev,
-        resolvedNinjaGardenSettings.adaptMoves,
-        prevPos,
-        prevBraziers,
-        ninjaObstacleSegments
-      )
-    );
-  }, [garden, ninjaObstacleSegments, resolvedNinjaGardenSettings.adaptMoves]);
-
-  // Gentle passive dark-adaptation recovery when standing quietly in moonlight/shadows outside Tōrō light
-  useEffect(() => {
-    if (!garden) return;
-    if (ninjaAdaptationMoves >= resolvedNinjaGardenSettings.adaptMoves) return;
-    if (isNinjaHeroWalking || isAnimatingLoot) return;
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
-    const curPos = pathHistory[pathHistory.length - 1];
-    if (curPos && isPointInBrazierLight(curPos, ninjaBrazierPolys, GARDEN_SCREENS)) return;
-    const timer = window.setTimeout(() => {
-      setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
-    }, 6500);
-    return () => window.clearTimeout(timer);
-  }, [garden, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, isNinjaHeroWalking, isAnimatingLoot, pathHistory, ninjaBrazierPolys]);
-
-  // Occasional autonomous nocturnal critter movement (natural garden life & subtle misdirection)
-  useEffect(() => {
-    if (!garden || isVictorious || Boolean(ninjaSurrenderOffer)) return;
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
-    const timer = window.setInterval(() => {
-      const current = ninjaCrittersRef.current;
-      if (current.length === 0) return;
-      ninjaScatterNonceRef.current += 1;
-      const picked = current[ninjaScatterNonceRef.current % current.length];
-      setNinjaCritters(prev =>
-        hopCritters(prev, `critter_auto_${ninjaScatterNonceRef.current}`, picked.id, {
-          startled: false,
-          nowMs: Date.now()
-        })
-      );
-    }, 7600);
-    return () => window.clearInterval(timer);
-  }, [garden, isVictorious, ninjaSurrenderOffer]);
-
-  // Realistic randomized multi-stroke storm lightning flash (1-4 return strokes, irregular cadence)
-  useEffect(() => {
-    if (!garden || isVictorious || !puzzle || ninjaPortalCutsceneStage !== 'idle') return;
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
-    const shrines = puzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'));
-    const restoredCount = shrines.filter(s => defeated.includes(s.id)).length;
-    const isRainingNow = restoredCount < Math.min(2, Math.max(1, shrines.length));
-    let nextTimer: number | null = null;
-    let tickTimer: number | null = null;
-    let cancelled = false;
-
-    const scheduleNext = () => {
-      if (cancelled) return;
-      const delayMs = computeNextLightningDelayMs(isRainingNow);
-      nextTimer = window.setTimeout(() => {
-        if (!cancelled) triggerMultiStrokeFlash();
-      }, delayMs);
-    };
-
-    const triggerMultiStrokeFlash = () => {
-      const profile = generateLightningFlashProfile();
-      const startedAt = Date.now();
-      setNinjaLightningActive(true);
-      setNinjaLightningIntensity(computeLightningFlashIntensity(0, profile));
-
-      // Scotopic photostress: bright storm flash momentarily bumps eye adaptation down 1 step when in darkness
-      const curPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1];
-      const polys = computeBrazierLightPolygons(stateRefs.current.litBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
-      const inLanternLight = curPos ? isPointInBrazierLight(curPos, polys, GARDEN_SCREENS) : false;
-      if (!inLanternLight && ninjaAdaptRef.current > 0) {
-        setNinjaAdaptationMoves(prev => Math.max(0, prev - 1));
-      }
-
-      if (tickTimer !== null) window.clearInterval(tickTimer);
-      tickTimer = window.setInterval(() => {
-        const elapsed = Date.now() - startedAt;
-        const intensity = computeLightningFlashIntensity(elapsed, profile);
-        if (elapsed >= profile.totalDurationMs || intensity <= 0) {
-          setNinjaLightningIntensity(0);
-          setNinjaLightningActive(false);
-          if (tickTimer !== null) {
-            window.clearInterval(tickTimer);
-            tickTimer = null;
-          }
-          scheduleNext();
-        } else {
-          setNinjaLightningIntensity(intensity);
-        }
-      }, 16);
-    };
-
-    scheduleNext();
-    return () => {
-      cancelled = true;
-      if (nextTimer !== null) window.clearTimeout(nextTimer);
-      if (tickTimer !== null) window.clearInterval(tickTimer);
-    };
-  }, [garden, isVictorious, puzzle, defeated, ninjaObstacleSegments, ninjaPortalCutsceneStage]);
-
-  const handleTriggerGardenSweep = () => {
-    if (!garden || isVictorious || Boolean(ninjaSurrenderOffer) || ninjaSweepActive || ninjaSweepCoolingDown) return;
-    setNinjaSweepActive(true);
-    scheduleTimeout(() => {
-      setNinjaSweepActive(false);
-      setNinjaSweepCoolingDown(true);
-      scheduleTimeout(() => setNinjaSweepCoolingDown(false), SWEEP_COOLDOWN_MS);
-    }, SWEEP_DURATION_MS);
-  };
-
-  const handleMoveToGardenBrazier = (brazier: GardenBrazierSpec, _e: MouseEvent) => {
-    if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
-    saveHistory();
-    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone, (arrivedPt) => {
-      const currentBraziers = stateRefs.current.litBraziers;
-      updateGardenAdaptationAt(arrivedPt, currentBraziers, lastPos, currentBraziers);
-    });
-  };
-
-  const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
-    if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
-    saveHistory();
-    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone, (arrivedPt) => {
-      const prevBraziers = stateRefs.current.litBraziers;
-      const alreadyLit = prevBraziers.includes(brazier.id);
-      const nextBraziers = alreadyLit
-        ? prevBraziers.filter(id => id !== brazier.id)
-        : [...prevBraziers, brazier.id];
-      setLitBraziers(nextBraziers);
-      updateGardenAdaptationAt(
-        arrivedPt,
-        nextBraziers,
-        arrivedPt,
-        prevBraziers
-      );
-
-      if (!alreadyLit && puzzle) {
-        const nextPolys = computeBrazierLightPolygons(nextBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
-        const unfoundIds = puzzle.puzzleEntities
-          .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !liveDefeated().includes(e.id))
-          .map(e => e.id);
-        if (unfoundIds.length > 0) {
-          ninjaScatterNonceRef.current += 1;
-          const { fledIds, nextSlotMap, vanishGhosts } = fleeNinjasFromLight(
-            unfoundIds,
-            ninjaSlotsRef.current,
-            nextPolys,
-            `${puzzle.seed || 'ng'}_flee_${ninjaScatterNonceRef.current}`,
-            GARDEN_SCREENS
-          );
-          if (fledIds.length > 0) {
-            setNinjaHidingSlots(nextSlotMap);
-            setNinjaVanishGhosts(vanishGhosts);
-            const until = Date.now() + 1500;
-            setNinjaHideUntilMap(prev => {
-              const copy = { ...prev };
-              fledIds.forEach(id => { copy[id] = until; });
-              return copy;
-            });
-            scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), 1350);
-          }
-        }
-      }
-    });
-  };
-
-  const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
-    if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
-    if (ninjaFoundRef.current.includes(ninja.id) || defeated.includes(ninja.id)) return;
-
-    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const catchEval = evaluateNinjaCatch({
-      ninjaId: ninja.id,
-      spot,
-      heroPos: lastPos,
-      brazierPolys: ninjaBrazierPolys,
-      sweepActive: ninjaSweepActiveRef.current,
-      obstacleSegments: ninjaObstacleSegments,
-      nowMs: Date.now(),
-      hideUntilMs: ninjaHideUntilRef.current[ninja.id] || 0,
-      adaptationMoves: ninjaAdaptRef.current,
-      settings: resolvedNinjaGardenSettings
-    });
-    const { nextAdapt, catchable, spookReason: reason, approachPos, adaptHideDeltaMs } = catchEval;
-    const heroApproachX = approachPos.x;
-    const heroApproachPt = { x: approachPos.x, y: approachPos.y, depth: 3, zone: approachPos.zone };
-
-    saveHistory();
-    walkNinjaGardenNonBlocking(lastPos, heroApproachPt, spot.zone, () => {
-      if (ninjaFoundRef.current.includes(ninja.id) || liveDefeated().includes(ninja.id)) return;
-      setNinjaAdaptationMoves(nextAdapt);
-
-      if (!catchable) {
-        setNinjaSpookReason(reason);
-        setNinjaSpookedSpotId(spot.id);
-        const spookId = ++ninjaSpookNonceRef.current;
-        scheduleTimeout(() => {
-          if (ninjaSpookNonceRef.current !== spookId) return;
-          setNinjaSpookedSpotId(null);
-          setNinjaSpookReason(null);
-        }, 1050);
-        if (adaptHideDeltaMs > 0) {
-          const until = Date.now() + adaptHideDeltaMs;
-          setNinjaHideUntilMap(prev => ({ ...prev, [ninja.id]: until }));
-        }
-        return;
-      }
-
-      // Caught! Cutscene zoom in -> ninja steps out -> bows & presents truthful offer (player clicks to accept)
-      setCinematicZoom({
-        scale: 1.65,
-        worldX: (spot.x + heroApproachX) * 0.5,
-        worldY: spot.y,
-        durationMs: 550
-      });
-      setNinjaSurrenderOffer({
-        ninjaId: ninja.id,
-        spotId: spot.id,
-        x: spot.x,
-        y: spot.y,
-        stage: 'stepping_out',
-        requires: ninja.requires || [],
-        reward: ninja.reward || null,
-        isDirectGift: !ninja.requires || ninja.requires.length === 0
-      });
-
-      scheduleTimeout(() => {
-        setNinjaSurrenderOffer(prev => (
-          prev && prev.ninjaId === ninja.id ? { ...prev, stage: 'bowing_offer' } : prev
-        ));
-      }, 450);
-    });
-  };
-
-  const handleAcceptNinjaOffer = (_e: MouseEvent) => {
-    const offer = ninjaSurrenderOffer;
-    if (!offer || offer.stage !== 'bowing_offer' || !puzzle) return;
-
-    const caughtEnt = puzzle.puzzleEntities.find(ent => ent.id === offer.ninjaId);
-    const destX = (caughtEnt?.meditateX as number | undefined) ?? caughtEnt?.x ?? 12;
-    const destY = (caughtEnt?.meditateY as number | undefined) ?? caughtEnt?.y ?? 80;
-    const isDirectGift = !caughtEnt?.requires || caughtEnt.requires.length === 0;
-
-    setNinjaSurrenderOffer(null);
-    setCinematicZoom(null);
-
-    // Found (a ninja who wants nothing hands over its gift at once) is the engine's rule. The undo step was
-    // taken when the hero went for the hiding spot. It runs before the View's own found-list catches up, since
-    // `sync` copies that list into the engine state.
-    gameEngine.dispatch({ type: 'catchNinja', entityId: offer.ninjaId }, undefined, { undo: false });
-    const nextFound = ninjaFoundRef.current.includes(offer.ninjaId)
-      ? ninjaFoundRef.current
-      : [...ninjaFoundRef.current, offer.ninjaId];
-    ninjaFoundRef.current = nextFound;
-    setNinjaFoundIds(nextFound);
-
-    if (isDirectGift) {
-      const giftItem = caughtEnt?.reward || 'banded_basalt';
-      const giftDef = level.items.find(it => it.id === giftItem);
-      setFlyingItem({ itemId: giftItem, emoji: giftDef?.emoji || '🪨', x: offer.x, y: offer.y, zIndex: 216 });
-      scheduleTimeout(() => setFlyingItem(null), 500);
-    }
-
-    // Caught ninja walks slowly with animated sprite to their nearby Meditation Cushion
-    const walkWaypoints = computeGardenWalkPath(
-      { x: offer.x, y: offer.y },
-      { x: destX, y: destY },
-      GARDEN_SCREENS
-    );
-    const walkDist = Math.hypot(destX - offer.x, (destY - offer.y) * GARDEN_SCREENS);
-    const walkDurationMs = Math.min(3600, Math.max(1500, Math.round(walkDist * 85)));
-    const walkEntry: NinjaWalkOffState = {
-      ninjaId: offer.ninjaId,
-      fromX: offer.x,
-      fromY: offer.y,
-      toX: destX,
-      toY: destY,
-      waypoints: walkWaypoints.length > 0 ? walkWaypoints : undefined,
-      startedAt: Date.now(),
-      durationMs: walkDurationMs
-    };
-    setNinjaWalkOffs(prev => [...prev, walkEntry]);
-    scheduleTimeout(() => {
-      setNinjaWalkOffs(prev => prev.filter(w => w.ninjaId !== offer.ninjaId));
-    }, walkDurationMs + 50);
-  };
-
-  const handleClickGardenCritter = (critter: NinjaCritterState, _e: MouseEvent) => {
-    if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
-    saveHistory();
-    const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId);
-    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const triggerHop = () => {
-      ninjaScatterNonceRef.current += 1;
-      setNinjaCritters(prev =>
-        hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id, {
-          startled: true,
-          nowMs: Date.now()
-        })
-      );
-    };
-    if (perch) {
-      const heroApproachX = perch.x + (perch.x > 50 ? -6.5 : 6.5);
-      const approachPt = { x: heroApproachX, y: perch.y, depth: 3, zone: 1 };
-      walkNinjaGardenNonBlocking(lastPos, approachPt, 1, (arrivedPt) => {
-        updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-        triggerHop();
-      });
-    } else {
-      triggerHop();
-    }
-  };
-
-  const walkToGardenGong = (onArrive?: () => void) => {
-    saveHistory();
-    const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const approachPt = { x: TEMPLE_GONG_POS.x + (lastPos.x < TEMPLE_GONG_POS.x ? -5 : 5), y: TEMPLE_GONG_POS.y + 3, depth: 3, zone: 1 };
-    walkNinjaGardenNonBlocking(lastPos, approachPt, 1, (arrivedPt) => {
-      updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-      onArrive?.();
-    });
-  };
-
-  const handleMoveToGardenGong = () => {
-    if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || Boolean(ninjaSurrenderOffer)) return;
-    walkToGardenGong();
-  };
-
-  const handleRingGardenGong = () => {
-    if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || ninjaBellCoolingDown) return;
-    walkToGardenGong(() => {
-      const now = Date.now();
-      setNinjaBellRippleAt(now);
-      setNinjaBellCoolingDown(true);
-      scheduleTimeout(() => setNinjaBellRippleAt(prev => (prev === now ? null : prev)), 1550);
-      scheduleTimeout(() => setNinjaBellCoolingDown(false), 2200);
-      triggerNinjaScatter();
-    });
-  };
+  const {
+    triggerNinjaScatter,
+    updateGardenAdaptationAt,
+    handleTriggerGardenSweep,
+    handlePortalSectionClick,
+    handleRotatePortalSection,
+    handleRemovePortalSection,
+    handleClosePortalInspect,
+    isNinjaNightVision,
+    memoizedNinjaGardenProps
+  } = useNinjaGardenRuntime({
+    level,
+    puzzle,
+    garden,
+    resolvedNinjaGardenSettings,
+    ninjaObstacleSegments,
+    ninjaMoonlightPoly,
+    ninjaBrazierPolys,
+    ninjaSweepOrigin,
+    ninjaSweepPoly,
+    effectiveCampPos,
+    defeated,
+    pathHistory,
+    litBraziers,
+    selectedItemTypes,
+    selectedEntityId,
+    gameTime,
+    moveDurationMs,
+    isMidMultiWaypoint,
+    isMultiWaypointWalk,
+    isNinjaHeroWalking,
+    isVictorious,
+    isDemonstrating,
+    isAnimatingLoot,
+    isCutsceneActive,
+    ninjaAdaptationMoves,
+    ninjaHidingSlots,
+    ninjaFoundIds,
+    inspectedPortalSection,
+    ninjaCritters,
+    ninjaVanishGhosts,
+    ninjaHideUntilMap,
+    ninjaDecoyLogs,
+    ninjaSurrenderOffer,
+    ninjaWalkOffs,
+    ninjaSpookedSpotId,
+    ninjaSpookReason,
+    ninjaSweepActive,
+    ninjaSweepCoolingDown,
+    ninjaLightningActive,
+    ninjaLightningIntensity,
+    ninjaPortalCutsceneStage,
+    ninjaBellRippleAt,
+    ninjaBellCoolingDown,
+    ninjaDarkStepCue,
+    ninjaEyeStyle,
+    ninjaAdaptRef,
+    ninjaSlotsRef,
+    ninjaFoundRef,
+    ninjaPortalPlacedRef,
+    ninjaPortalOrientationsRef,
+    ninjaCrittersRef,
+    ninjaHideUntilRef,
+    ninjaSweepActiveRef,
+    ninjaScatterNonceRef,
+    ninjaSpookNonceRef,
+    ninjaWalkTargetRef,
+    walkSessionRef,
+    stateRefs,
+    inventoryRef,
+    liveDefeated,
+    navigateTo,
+    scheduleTimeout,
+    saveHistory,
+    triggerInventoryFullAlert,
+    triggerNinjaGardenPortalVictory,
+    dispatch: gameEngine.dispatch,
+    setMoveDurationMs,
+    setPathHistory,
+    setIsMidMultiWaypoint,
+    setIsMultiWaypointWalk,
+    setIsNinjaHeroWalking,
+    setLitBraziers,
+    setNinjaAdaptationMoves,
+    setNinjaHidingSlots,
+    setNinjaFoundIds,
+    setNinjaPortalPlaced,
+    setNinjaPortalOrientations,
+    setInspectedPortalSection,
+    setPortalSputterIndices,
+    setNinjaCritters,
+    setNinjaVanishGhosts,
+    setNinjaHideUntilMap,
+    setNinjaDecoyLogs,
+    setNinjaSurrenderOffer,
+    setNinjaWalkOffs,
+    setNinjaSpookedSpotId,
+    setNinjaSpookReason,
+    setNinjaSweepActive,
+    setNinjaSweepCoolingDown,
+    setNinjaLightningActive,
+    setNinjaLightningIntensity,
+    setNinjaBellRippleAt,
+    setNinjaBellCoolingDown,
+    setCinematicZoom,
+    setFlyingItem,
+    setSelectedItemTypes
+  });
 
   const handleCellClick = async (e: MouseEvent, targetX: number, targetY: number) => {
     e.stopPropagation();
@@ -4420,347 +3235,6 @@ export function GameInstance({
    * do) and shows the outcome: the View's socket maps, the victory, or a sputter when every socket is filled but
    * some stone is wrong. Returns false when the engine refused it.
    */
-  const runPortalAction = useCallback((
-    entity: PuzzleEntity,
-    action: Action,
-    beforeShow?: () => void
-  ): boolean => {
-    const result = gameEngine.dispatch(action, undefined, { undo: false });
-    if (!result || result.rejected) return false;
-    const nextPlaced = portalPlacedOf(result.state) as Record<number, string>;
-    const nextOrientations = portalOrientationsOf(result.state) as Record<number, PortalStoneOrientation>;
-    ninjaPortalPlacedRef.current = nextPlaced;
-    ninjaPortalOrientationsRef.current = nextOrientations;
-    setNinjaPortalPlaced(nextPlaced);
-    setNinjaPortalOrientations(nextOrientations);
-    beforeShow?.();
-
-    const sections = entity.portalSections || [];
-    if (result.state.defeated.includes(entity.id)) {
-      setInspectedPortalSection(null);
-      triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
-      return true;
-    }
-
-    const allFilled = sections.length > 0 && sections.every(s => Boolean(nextPlaced[s.index]));
-    if (allFilled) {
-      const mismatched = sections
-        .filter(s => !isPortalSectionMatched(s, nextPlaced[s.index], nextOrientations[s.index]))
-        .map(s => s.index);
-      if (mismatched.length > 0) {
-        setPortalSputterIndices(mismatched);
-        scheduleTimeout(() => setPortalSputterIndices([]), 650);
-      }
-    }
-    return true;
-  }, [gameEngine.dispatch, scheduleTimeout, triggerNinjaGardenPortalVictory]);
-
-  const handlePortalSectionClick = useCallback((entity: PuzzleEntity, sectionIndex: number, _e: MouseEvent) => {
-    if (!garden || !puzzle || !isSectionedPortal(entity)) return;
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive) return;
-
-    const sections = entity.portalSections || [];
-    const sec = sections.find(s => s.index === sectionIndex);
-    if (!sec) return;
-
-    const currentPlacedMap = ninjaPortalPlacedRef.current;
-    const currentOrientMap = ninjaPortalOrientationsRef.current;
-    const currentlyPlaced = currentPlacedMap[sectionIndex];
-    if (defeated.includes(entity.id)) return;
-
-    const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
-
-    // Empty-handed click on a socket: toggle inspection/adjuster popover
-    if (selectedItemTypes.length === 0) {
-      setInspectedPortalSection(prev => (prev === sectionIndex ? null : sectionIndex));
-      return;
-    }
-
-    // Placing or swapping a selected item into this socket
-    const chosenItem = selectedItemTypes.find(id => inventoryRef.current.includes(id));
-    if (!chosenItem) {
-      setSelectedItemTypes([]);
-      return;
-    }
-    if (chosenItem === currentlyPlaced) {
-      setSelectedItemTypes([]);
-      setInspectedPortalSection(sectionIndex);
-      return;
-    }
-
-    // Check inventory fit if swapping out a previously placed item
-    if (currentlyPlaced) {
-      const swapFit = canFitInInventory(inventoryRef.current, [chosenItem], currentlyPlaced);
-      if (!swapFit.fits) {
-        triggerInventoryFullAlert(entity.id);
-        return;
-      }
-    }
-
-    saveHistory();
-    const applyPortalPlace = () => {
-      // The undo step was taken when the hero set off for the gate.
-      runPortalAction(entity, { type: 'placePortalStone', entityId: entity.id, section: sectionIndex, itemId: chosenItem }, () => {
-        setSelectedItemTypes([]);
-        setInspectedPortalSection(sectionIndex);
-      });
-    };
-
-    if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
-      walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1, (arrivedPt) => {
-        updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
-        applyPortalPlace();
-      });
-      return;
-    }
-
-    applyPortalPlace();
-  }, [
-    garden,
-    puzzle,
-    isVictorious,
-    isDemonstrating,
-    isAnimatingLoot,
-    isCutsceneActive,
-    defeated,
-    pathHistory,
-    effectiveCampPos,
-    selectedItemTypes,
-    saveHistory,
-    walkNinjaGardenNonBlocking,
-    updateGardenAdaptationAt,
-    runPortalAction
-  ]);
-
-  const handleRotatePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
-    if (!garden || !puzzle || !isSectionedPortal(entity)) return;
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
-    if (!ninjaPortalPlacedRef.current[sectionIndex]) return;
-    // Turning a stone is not an undo step.
-    runPortalAction(entity, { type: 'rotatePortalStone', entityId: entity.id, section: sectionIndex });
-  }, [garden, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, runPortalAction]);
-
-  const handleRemovePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
-    if (!garden || !puzzle || !isSectionedPortal(entity)) return;
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
-    const currentPlacedMap = ninjaPortalPlacedRef.current;
-    const currentlyPlaced = currentPlacedMap[sectionIndex];
-    if (!currentlyPlaced) return;
-
-    const fit = canFitInInventory(inventoryRef.current, [], currentlyPlaced);
-    if (!fit.fits) {
-      triggerInventoryFullAlert(entity.id);
-      return;
-    }
-
-    const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
-    saveHistory();
-    const applyPortalRemove = () => {
-      const liveRemoved = ninjaPortalPlacedRef.current[sectionIndex];
-      if (liveDefeated().includes(entity.id) || !liveRemoved) return;
-      if (!canFitInInventory(inventoryRef.current, [], liveRemoved).fits) {
-        triggerInventoryFullAlert(entity.id);
-        return;
-      }
-      // The undo step was taken when the hero set off for the gate.
-      runPortalAction(entity, { type: 'removePortalStone', entityId: entity.id, section: sectionIndex }, () => {
-        setInspectedPortalSection(null);
-      });
-    };
-
-    if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
-      walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1, (arrivedPt) => {
-        updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
-        applyPortalRemove();
-      });
-      return;
-    }
-
-    applyPortalRemove();
-  }, [
-    garden,
-    puzzle,
-    isVictorious,
-    isDemonstrating,
-    isAnimatingLoot,
-    isCutsceneActive,
-    defeated,
-    pathHistory,
-    effectiveCampPos,
-    saveHistory,
-    walkNinjaGardenNonBlocking,
-    updateGardenAdaptationAt,
-    runPortalAction
-  ]);
-
-  const handleClosePortalInspect = useCallback(() => {
-    setInspectedPortalSection(null);
-  }, []);
-
-  useEffect(() => {
-    if (
-      !garden ||
-      inspectedPortalSection === null ||
-      !puzzle ||
-      isVictorious ||
-      isDemonstrating ||
-      isAnimatingLoot ||
-      isCutsceneActive
-    ) {
-      return;
-    }
-    const portalEnt = puzzle.puzzleEntities.find(e => e.id === 'zen_cairn' || isSectionedPortal(e));
-    if (!portalEnt) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setInspectedPortalSection(null);
-        return;
-      }
-      if (!ninjaPortalPlacedRef.current[inspectedPortalSection]) return;
-      if (e.key === 'r' || e.key === 'R' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        handleRotatePortalSection(portalEnt, inspectedPortalSection);
-      } else if (e.key === 'Backspace' || e.key === 'Delete') {
-        e.preventDefault();
-        handleRemovePortalSection(portalEnt, inspectedPortalSection);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    garden,
-    inspectedPortalSection,
-    puzzle,
-    isVictorious,
-    isDemonstrating,
-    isAnimatingLoot,
-    isCutsceneActive,
-    handleRotatePortalSection,
-    handleRemovePortalSection
-  ]);
-
-  const ninjaHandlersRef = useRef({
-    onCatchNinja: handleCatchGardenNinja,
-    onAcceptSurrender: handleAcceptNinjaOffer,
-    onClickCritter: handleClickGardenCritter,
-    onMoveToBrazier: handleMoveToGardenBrazier,
-    onToggleBrazier: handleToggleGardenBrazier,
-    onMoveToGong: handleMoveToGardenGong,
-    onRingGong: handleRingGardenGong
-  });
-  ninjaHandlersRef.current = {
-    onCatchNinja: handleCatchGardenNinja,
-    onAcceptSurrender: handleAcceptNinjaOffer,
-    onClickCritter: handleClickGardenCritter,
-    onMoveToBrazier: handleMoveToGardenBrazier,
-    onToggleBrazier: handleToggleGardenBrazier,
-    onMoveToGong: handleMoveToGardenGong,
-    onRingGong: handleRingGardenGong
-  };
-  const stableCatchNinja = useCallback((n: PuzzleEntity, s: HidingSpotSpec, e: MouseEvent) => ninjaHandlersRef.current.onCatchNinja(n, s, e), []);
-  const stableAcceptSurrender = useCallback((e: MouseEvent) => ninjaHandlersRef.current.onAcceptSurrender(e), []);
-  const stableClickCritter = useCallback((c: NinjaCritterState, e: MouseEvent) => ninjaHandlersRef.current.onClickCritter(c, e), []);
-  const stableMoveToBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onMoveToBrazier(b, e), []);
-  const stableToggleBrazier = useCallback((b: GardenBrazierSpec, e: MouseEvent) => ninjaHandlersRef.current.onToggleBrazier(b, e), []);
-  const stableMoveToGong = useCallback(() => ninjaHandlersRef.current.onMoveToGong(), []);
-  const stableRingGong = useCallback(() => ninjaHandlersRef.current.onRingGong(), []);
-  const ninjaHeroTransitionEasing = isMidMultiWaypoint
-    ? 'linear'
-    : isMultiWaypointWalk
-      ? 'ease-out'
-      : 'ease-in-out';
-
-  const isNinjaNightVision =
-    Boolean(garden) &&
-    !isPointInBrazierLight(ninjaSweepOrigin, ninjaBrazierPolys, GARDEN_SCREENS);
-
-  const memoizedNinjaGardenProps = useMemo(() => {
-    if (!garden || !puzzle) return null;
-    return {
-      puzzleEntities: puzzle.puzzleEntities,
-      defeated,
-      foundNinjaIds: ninjaFoundIds,
-      heroPos: ninjaSweepOrigin,
-      heroTransitionDurationMs: moveDurationMs,
-      heroTransitionEasing: ninjaHeroTransitionEasing,
-      litBraziers,
-      adaptationMoves: ninjaAdaptationMoves,
-      settings: resolvedNinjaGardenSettings,
-      hidingSlots: ninjaHidingSlots,
-      critters: ninjaCritters,
-      vanishGhosts: ninjaVanishGhosts,
-      hideUntilMap: ninjaHideUntilMap,
-      decoyLogs: ninjaDecoyLogs,
-      surrenderOffer: ninjaSurrenderOffer,
-      walkOffs: ninjaWalkOffs,
-      sweepActive: ninjaSweepActive,
-      lightningActive: ninjaLightningActive,
-      lightningIntensity: ninjaLightningIntensity,
-      portalCutsceneStage: ninjaPortalCutsceneStage,
-      spookedSpotId: ninjaSpookedSpotId,
-      spookReason: ninjaSpookReason,
-      gameTime,
-      hintedEntityId: selectedEntityId,
-      bellRippleAt: ninjaBellRippleAt,
-      bellCoolingDown: ninjaBellCoolingDown,
-      darkStepCue: ninjaDarkStepCue,
-      obstacleSegments: ninjaObstacleSegments,
-      moonlightPoly: ninjaMoonlightPoly,
-      brazierPolygons: ninjaBrazierPolys,
-      sweepPolygon: ninjaSweepPoly,
-      eyeStyle: ninjaEyeStyle,
-      onCatchNinja: stableCatchNinja,
-      onAcceptSurrender: stableAcceptSurrender,
-      onClickCritter: stableClickCritter,
-      onMoveToBrazier: stableMoveToBrazier,
-      onToggleBrazier: stableToggleBrazier,
-      onMoveToGong: stableMoveToGong,
-      onRingGong: stableRingGong
-    };
-  }, [
-    level.id,
-    puzzle,
-    defeated,
-    ninjaFoundIds,
-    ninjaSweepOrigin,
-    moveDurationMs,
-    ninjaHeroTransitionEasing,
-    litBraziers,
-    ninjaAdaptationMoves,
-    resolvedNinjaGardenSettings,
-    ninjaHidingSlots,
-    ninjaCritters,
-    ninjaVanishGhosts,
-    ninjaHideUntilMap,
-    ninjaDecoyLogs,
-    ninjaSurrenderOffer,
-    ninjaWalkOffs,
-    ninjaSweepActive,
-    ninjaLightningActive,
-    ninjaLightningIntensity,
-    ninjaPortalCutsceneStage,
-    ninjaSpookedSpotId,
-    ninjaSpookReason,
-    gameTime,
-    selectedEntityId,
-    ninjaBellRippleAt,
-    ninjaBellCoolingDown,
-    ninjaDarkStepCue,
-    ninjaObstacleSegments,
-    ninjaMoonlightPoly,
-    ninjaBrazierPolys,
-    ninjaSweepPoly,
-    ninjaEyeStyle,
-    stableCatchNinja,
-    stableAcceptSurrender,
-    stableClickCritter,
-    stableMoveToBrazier,
-    stableToggleBrazier,
-    stableRingGong
-  ]);
-
   if (generationFailed) {
     return (
       <div className="relative min-h-screen bg-stone-900">
@@ -4902,135 +3376,6 @@ export function GameInstance({
     isInventoryFullAlert,
     isSubmerged
   });
-
-  const handleStrongroomChestClick = async (e: MouseEvent) => {
-    e.stopPropagation();
-    const strongroom = sea?.strongroom;
-    if (!strongroom || !puzzle) return;
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-    if (shipwreckChestClicks >= STRONGROOM_CHEST_CLICKS) return;
-
-    if (isTransformedRef.current) {
-      triggerAirPocketBlocked();
-      return;
-    }
-
-    const chestPos = strongroomChestPos({ puzzle });
-    const curPos = pathHistory[pathHistory.length - 1];
-    const guardianId = strongroom.guardianId;
-
-    if (!defeated.includes(guardianId)) {
-      const spiritEnt = puzzle.puzzleEntities.find(ent => ent.id === guardianId);
-      if (spiritEnt && Math.hypot(curPos.x - chestPos.x, curPos.y - chestPos.y) > 22) {
-        const approachPath = navigateTo(spiritEnt.x, spiritEnt.y, 5, 3, true);
-        if (approachPath && approachPath.length > 0) {
-          const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, false);
-          saveHistory();
-          const completed = await walkWaypointsStepByStep(approachPath, curPos, wasFullBeforeMove);
-          setIsAnimatingLoot(false);
-          if (!completed) return;
-          const landed = approachPath[approachPath.length - 1];
-          handlePostActionAir(landed.y, false, { wasFullBeforeMove, dropPos: landed });
-        }
-      }
-      setAlertEntityId(guardianId);
-      scheduleTimeout(() => clearAlertIfStill(guardianId), ALERT_DURATION_MS);
-      return;
-    }
-
-    if (!seaHull?.isInAirPocket(curPos.x, curPos.y) || Math.hypot(curPos.x - chestPos.x, curPos.y - chestPos.y) > 20) {
-      const walkPath = navigateTo(chestPos.x, chestPos.y, 5, 3, true);
-      if (!walkPath || walkPath.length === 0) return;
-      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, false);
-      saveHistory();
-      const completed = await walkWaypointsStepByStep(walkPath, curPos, wasFullBeforeMove);
-      setIsAnimatingLoot(false);
-      if (!completed) return;
-      const landed = walkPath[walkPath.length - 1];
-      handlePostActionAir(landed.y, false, { wasFullBeforeMove, dropPos: landed });
-    }
-
-    const nextClicks = Math.min(STRONGROOM_CHEST_CLICKS, shipwreckChestClicks + 1);
-    setShipwreckChestClicks(nextClicks);
-
-    if (nextClicks < STRONGROOM_CHEST_CLICKS) {
-      setIsChestShaking(true);
-      scheduleTimeout(() => setIsChestShaking(false), 380);
-    } else {
-      launchStrongroomChestFinale(chestPos);
-    }
-  };
-
-  const handleSwimToSurface = async (e?: MouseEvent) => {
-    e?.stopPropagation();
-    if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-    const curPos = pathHistory[pathHistory.length - 1];
-    // A wreck's air is in its air pocket (human only); elsewhere at the surface.
-    const isShipwreckLevel = Boolean(seaHull);
-    if (seaHull) {
-      if (isTransformedRef.current) return;
-      if (seaHull.isInAirPocket(curPos.x, curPos.y)) {
-        if (airRef.current < maxAir) {
-          airRef.current = maxAir;
-          setAir(maxAir);
-        }
-        return;
-      }
-    } else if (curPos.y <= effectiveCampPos.y + 2) {
-      return;
-    }
-
-    const airTarget = seaHull
-      ? { ...seaHull.airPocketReturnPos, depth: 3 }
-      : { ...effectiveCampPos, zone: 1, depth: effectiveCampPos.depth || 3 };
-
-    const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
-    const returnPath = navigateTo(airTarget.x, airTarget.y, airTarget.zone, airTarget.depth || 3, false);
-    if (isShipwreckLevel && returnPath.length === 0) return;
-
-    const resolvedReturnPath = returnPath.length > 0
-      ? returnPath
-      : [{ x: airTarget.x, y: airTarget.y, depth: airTarget.depth || 3, zone: airTarget.zone || 1 }];
-
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
-    setAttachedEntityId(null);
-    saveHistory();
-    setIsSwimmingToSurface(true);
-
-    if (seaView?.stepWalk && resolvedReturnPath.length > 1) {
-      triggerAirLossBubbles(curPos.x, curPos.y, wasFullBeforeMove);
-      const completed = await walkWaypointsStepByStep(resolvedReturnPath, curPos, wasFullBeforeMove);
-      setIsSwimmingToSurface(false);
-      setIsAnimatingLoot(false);
-      if (!completed) return;
-      airRef.current = maxAir;
-      setAir(maxAir);
-      return;
-    }
-
-    const swimDuration = getSurfaceSwimDurationMs(
-      level,
-      curPos,
-      airTarget,
-      inventoryRef.current,
-      isTransformedRef.current,
-      wasFullBeforeMove
-    );
-    setMoveDurationMs(swimDuration);
-    triggerAirLossBubbles(curPos.x, curPos.y, wasFullBeforeMove);
-    setIsAnimatingLoot(true);
-    maybeTriggerWaterSplash(curPos, resolvedReturnPath[resolvedReturnPath.length - 1]);
-    setPathHistory(prev => [...prev, ...resolvedReturnPath]);
-    scheduleTimeout(() => {
-      setIsSwimmingToSurface(false);
-      setIsAnimatingLoot(false);
-      revertMermanOnSurface();
-      airRef.current = maxAir;
-      setAir(maxAir);
-    }, swimDuration);
-  };
 
   return (
     <div className="h-[100dvh] w-full bg-stone-900 flex flex-col items-center justify-center p-0 sm:p-4 font-serif select-none overflow-hidden relative">
