@@ -5,7 +5,60 @@
 > the solver, the generators, the Level Checker and the tests.
 >
 > **Status**: Proposal. Phase 0 groundwork exists (pure `src/logic/`, `logicRegistry.ts`, frozen fixtures).
-> Level Checker v0 is live (`npm run level-check`).
+> Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
+
+**To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
+
+---
+
+## 0. How to work on this plan (read first, every session)
+
+### 0.1 Session protocol
+1. **Read this whole document**, then the **Progress log** (end of file) to see where the last session stopped.
+2. **Pick the work**: the first phase in §3 with unchecked boxes, unless the log says a phase is in progress.
+   Phases run in order; never start a phase before the previous one meets its exit criteria.
+   §5.5 (Level Checker roadmap) and §6.3 (sea difficulty ladder) are separate tracks: do them only when the
+   user asks for them by name. §6.3 needs the user's decision first.
+3. **Check the setup** against §0.3. If this session's model or effort is below the recommendation for the
+   phase, tell the user in one line before starting, and continue only if they confirm.
+4. **State a short plan** for this session (which boxes, which files), then do it.
+5. **One phase per session.** If a phase is too large, finish a coherent, green slice (for example one action
+   type or one level module), and record exactly where you stopped in the Progress log.
+6. **Before finishing**: tick the boxes you completed, add a Progress log entry, run the checks in §0.2,
+   then commit and push (per `AGENTS.md`).
+
+### 0.2 Working rules
+- **Phase 0 comes first and is never skipped.** Its scenario and replay tests are the proof that later phases
+  did not change behaviour.
+- **Behaviour-preserving refactor.** The game must play exactly as before. No gameplay, balance or difficulty
+  changes, and generated puzzles stay byte-identical for the same seed and settings, unless the user asked for
+  the change. If you find a bug, record it in the Progress log (or fix it in its own commit with a test, if small
+  and clear-cut).
+- **Exit criteria are the definition of done**, not "it seems to work". Measure them (for example the
+  `level.id ===` count) and write the numbers into the Progress log.
+- **Every session ends green**: `npm test` (under 9 s), `npm run test:full`, `npm run typecheck`, and
+  `npm run level-check` if generators, the solver or `src/logic/` changed (compare against the previous report:
+  regenerations, rejections and violations must not increase).
+- **New engine code is pure**: no React, DOM, timers, `Date.now()` or `Math.random()` in `src/engine/`;
+  randomness comes from the RNG in `GameState`.
+- **Stop and ask the user** when a step needs a product decision (gameplay, difficulty, art, UX) or when the
+  plan turns out to be wrong. Propose the change to this document; don't silently deviate from it.
+- **Keep this document true.** If the design in §2 changes during implementation, update §2 in the same commit
+  and note it in the log.
+
+### 0.3 Recommended model and effort per phase
+| Work | Model / effort |
+|---|---|
+| Phase 0: scenario tests, replay harness | Opus, medium |
+| Phases 1–2: engine core, trades, camp chest, undo, save | Opus, **high** |
+| Phase 3: caves | Opus, high |
+| Phases 4–5: sea levels, Ninja Garden, time-based `tick` | Opus, **high** |
+| Phase 6: solver rebuilt on the engine | Opus, **xhigh** (max only if stuck on performance) |
+| Phases 7–8: thin View, test tiering | Sonnet, medium |
+| Level Checker v1 (§5.5) | Sonnet or Opus, medium |
+| Sea difficulty ladder (§6.3), after the user decides | Opus, high |
+
+Haiku is fine only for small mechanical follow-ups (renames, moving tests between tiers).
 
 ---
 
@@ -349,3 +402,17 @@ Expert both get 3 clams** and Hard's "4 diggers" is not honoured.
    asserted by the Level Checker ladder test.
 4. **Structural variety**: 2–3 trade-graph variants per tier, chosen by seed, each generated constructively.
 5. **Air feasibility**: after Phase 4, every tier's certified solution must replay under the air model.
+
+---
+
+## Progress log
+
+Newest entry last. Each session adds: date, phase, what was done, measurements, where it stopped, open issues.
+
+### 2026-12-21: Plan written, Level Checker v0 (no engine phase started)
+- Added Level Checker v0 (`tests/level_check.full.test.js`, `npm run level-check`); see §5.2–5.4.
+- Fixed free-item regeneration in Ship Wreck and Under the Sea (§5.3): 0 regenerations for Ship Wreck,
+  4/1000 for Under the Sea Hard/Expert.
+- Baseline measurements for the ratchet: `level.id ===` = **120** in `GameInstance.tsx`, **203** in `src/`
+  outside `src/levels/`.
+- **Next:** Phase 0.
