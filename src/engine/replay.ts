@@ -73,7 +73,15 @@ export function solutionToActions(levelId: string, puzzle: PuzzleData): Action[]
 }
 
 export interface ReplayOptions {
-  /** On diving levels, insert a `swimToSurface` refill whenever the next action would drown the hero. */
+  /**
+   * On diving levels, insert a `swimToSurface` refill whenever the next action would drown the hero.
+   *
+   * Phase 4/6 certification policy (Option 2): `generateLevelPuzzle` passes `allowSurfacing: true` so
+   * Under the Sea Expert (play-tested and balanced, requiring 1 surfacing trip across 100/100 seeds with
+   * min air 3) stays certified without raising max air (which would trivialize air across all sea levels)
+   * or making the BFS solver air-aware (which expands the search space for no gameplay benefit).
+   * Trade-off: `puzzle.solution` records quest order, not necessarily a single-breath path.
+   */
   allowSurfacing?: boolean;
 }
 
@@ -96,7 +104,12 @@ function describeAction(action: Action): string {
 const isDrowning = (r: StepResult) => Boolean(r.state.levelState.outOfAir);
 const airOf = (s: GameState) => (typeof s.levelState.air === 'number' ? (s.levelState.air as number) : Number.NaN);
 
-/** Replays `puzzle.solution` through the real engine `step()`. */
+/**
+ * Replays `puzzle.solution` through the real engine `step()`.
+ * With `allowSurfacing: true` (used by `certifyPuzzle` in `src/logic/generator.ts`), diving levels insert
+ * `swimToSurface` refills whenever an action would hit 0 air — see `ReplayOptions.allowSurfacing` for the
+ * Phase 4/6 trade-offs.
+ */
 export function replaySolution(
   level: LevelDefinition,
   puzzle: PuzzleData,

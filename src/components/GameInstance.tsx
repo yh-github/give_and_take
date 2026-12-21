@@ -16,7 +16,6 @@ import {
   UNDERWATER_INSPECT_RADIUS,
   UNDERWATER_INSPECT_MOVES_HERO,
   LANTERNFISH_LIGHT_SYNC_MS,
-  LANTERNFISH_WILD_LIGHT_RADIUS,
   CANONICAL_SCREEN_HEIGHT,
   DEEP_CAVE_HERO_RADIUS,
   SURFACING_REVERTS_MERMAN
@@ -24,33 +23,23 @@ import {
 import STRINGS from '../strings.ts';
 import LEVEL_REGISTRY from '../levels/index.ts';
 import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
-import WaterfallRapidsMiniGame, { type RapidsResult } from '../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
+import WaterfallRapidsMiniGame from '../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
 import { generateLevelPuzzle } from '../logic/generator.ts';
-import {
-  isFogPersistentCaveStructure,
-  resolveCaveDarknessMode,
-  type CaveDarknessMode
-} from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
 import {
   clampCaveWaypointsToLightRadius,
   computeNavigationPath,
-  computeWaypoints,
   inferTargetZone
 } from '../logic/navigation.ts';
 import {
   checkCollision,
-  getObstacleSegments,
-  getProceduralObstacleSegments,
   isPointInVisibilityPolygon
 } from '../logic/visibility.ts';
 import { findGlobalPath } from '../logic/pathfinding.ts';
 import {
-  buildFlyingRewardBurst,
   canFitInInventory,
   getCompletedPortalSectionIndices,
   isSectionedPortal,
-  isSectionedPortalComplete,
   isSegmentedRock
 } from '../logic/rules.ts';
 import {
@@ -64,22 +53,20 @@ import {
   planEntityHit,
   resolveRockSegment,
   restoreGameState,
-  selectCaveLightSources,
   selectLightPolygon,
   selectOccluderType,
-  selectVisibleBrazierIds,
-  selectVisibleEntityIds,
-  selectVisibleWorldItemIds,
   serializeGameState,
-  settingsTorchRadius,
   type Action,
   type GameState,
   type InteractAction,
-  type LightSource,
   type UndoEntry,
   type WalkGeometry
 } from '../engine/index.ts';
 import { useGameEngine, type EventPlayer } from './useGameEngine.ts';
+import { useLightingAndVisibility } from './game/useLightingAndVisibility.ts';
+import { useSolutionDemo } from './game/useSolutionDemo.ts';
+import { useVictoryCinematics } from './game/useVictoryCinematics.ts';
+import { useViewportZoom } from './game/useViewportZoom.ts';
 import {
   canDirectGrabFish,
   createSpookedFishState,
@@ -121,13 +108,6 @@ import {
   importStateFromString,
   migrateSavePayload
 } from '../logic/saveState.ts';
-import {
-  DEFAULT_ZOOM_STATE,
-  clampPan,
-  computePinchZoom,
-  computeZoomAtPoint,
-  type ZoomState
-} from '../logic/zoom.ts';
 
 import { GameMenu, GeneratingScreen, GenerationFailedScreen, DEFAULT_LIGHTING } from './GameMenu.tsx';
 import InventoryBar from './InventoryBar.tsx';
@@ -140,10 +120,7 @@ import CampChestModal from './CampChestModal.tsx';
 import {
   getCampChestConfig,
   getCampChestItems,
-  isCampChestItem,
-  isHeroAtCamp,
-  storeItemInCampChest,
-  takeItemFromCampChest
+  isHeroAtCamp
 } from '../logic/campChest.ts';
 import {
   gardenYToZ,
@@ -156,9 +133,7 @@ import {
 } from '../levels/ninja_garden/components.tsx';
 import {
   CRITTER_PERCHES,
-  GARDEN_BRAZIERS,
   GARDEN_SCREENS,
-  HIDING_SPOTS,
   TEMPLE_GONG_POS,
   getNinjaGardenObstacleSegments,
   isPointInGardenWallOrPond,
@@ -205,7 +180,6 @@ import type {
   ClickIndicatorState,
   CollarBounds,
   CustomEntityMovement,
-  ExtraLightPolygon,
   FishReachCueState,
   FlyingItemState,
   GameHistoryEntry,
@@ -225,7 +199,6 @@ import type {
   RoamingBoatState,
   SavePayload,
   SchoolFishState,
-  SolutionStep,
   SerializedHistoryEntry,
   WaterSplashState,
   Waypoint
@@ -373,14 +346,6 @@ export function GameInstance({
   const [litBraziers, setLitBraziers] = useState<string[]>(() =>
     savedState?.litBraziers ?? [...defaultLitBraziers]
   );
-  const [exploredPolygons, setExploredPolygons] = useState<string[]>(() => savedState?.exploredPolygons || []);
-  const [exploredEntityIds, setExploredEntityIds] = useState<string[]>(() => savedState?.exploredEntityIds || []);
-  const [exploredBrazierIds, setExploredBrazierIds] = useState<string[]>(() => savedState?.exploredBrazierIds || []);
-  const lastExploredSampleRef = useRef<{ x: number; y: number; defLen: number; radius: number } | null>(null);
-  const exploredSampleAnchorsRef = useRef<Array<{ x: number; y: number; radius: number; defLen: number }>>([]);
-  const needsExploredSeedFromSaveRef = useRef(
-    Boolean(savedState && (!savedState.exploredPolygons || savedState.exploredPolygons.length === 0) && (savedState.pathHistory?.length || 0) > 1)
-  );
   const [selectedItemTypes, setSelectedItemTypes] = useState<string[]>([]);
   const [pathHistory, setPathHistory] = useState<PathHistoryPoint[]>(() => savedState?.pathHistory || [{ ...level.campPos, zone: 1 }]);
   const [air, setAir] = useState<number>(() => savedState?.air ?? maxAir);
@@ -404,7 +369,6 @@ export function GameInstance({
   const [schoolsOfFish, setSchoolsOfFish] = useState<SchoolFishState[]>([]);
   const [wildLightSources, setWildLightSources] = useState<Point2D[]>([]);
   const [massFlyingTreasures, setMassFlyingTreasures] = useState<FlyingItemState[]>([]);
-  const massLootBurstIdRef = useRef(0);
   const [clickIndicator, setClickIndicator] = useState<ClickIndicatorState | null>(null);
   const [fishReachCue, setFishReachCue] = useState<FishReachCueState | null>(null);
   const [heroBubbleBursts, setHeroBubbleBursts] = useState<HeroBubbleBurst[]>([]);
@@ -484,7 +448,7 @@ export function GameInstance({
   const [ninjaPortalCutsceneStage, setNinjaPortalCutsceneStage] = useState<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>('idle');
   const [riverRaftCutsceneStage, setRiverRaftCutsceneStage] = useState<RiverRaftBuildStage>('idle');
   const [waterfallRaftSailing, setWaterfallRaftSailing] = useState(false);
-  const [waterfallRapidsActive, setWaterfallRapidsActive] = useState<boolean>(() => level.id === 'waterfall_cove' && !savedState);
+  const [waterfallRapidsActive, setWaterfallRapidsActive] = useState<boolean>(() => Boolean(levelRules.hasIntroRapids) && !savedState);
   const [waterfallOutcome, setWaterfallOutcome] = useState<'sea' | 'cave' | null>(null);
   const isCutsceneActive = witchCameoActive || Boolean(transformCinematic) || Boolean(ninjaSurrenderOffer) || ninjaPortalCutsceneStage !== 'idle' || riverRaftCutsceneStage !== 'idle' || waterfallRaftSailing || waterfallRapidsActive;
   const [debugMode, setDebugMode] = useState(() => Boolean(savedState?.debugMode));
@@ -582,9 +546,9 @@ export function GameInstance({
     envItemState,
     buriedEntities,
     litBraziers,
-    exploredPolygons,
-    exploredEntityIds,
-    exploredBrazierIds,
+    exploredPolygons: [],
+    exploredEntityIds: [],
+    exploredBrazierIds: [],
     air,
     isTransformed,
     hasUnlockedMerman,
@@ -759,305 +723,64 @@ export function GameInstance({
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
   const chestConfig = useMemo(() => getCampChestConfig(level), [level]);
 
-  const activeTorchRadius = useMemo(() => {
-    const customTorchRadius =
-      puzzle?.settings && typeof puzzle.settings.torchRadius === 'number'
-        ? puzzle.settings.torchRadius
-        : null;
-    if (useIsotropic && !debugMode && customTorchRadius) {
-      return customTorchRadius;
-    }
-    const caveTorchRadius = puzzle && !debugMode
-      ? settingsTorchRadius({ levelId: level.id, puzzle }, lightingSettings.radius !== DEFAULT_LIGHTING.radius)
-      : null;
-    if (caveTorchRadius) {
-      return caveTorchRadius;
-    }
-    if (seaView?.torchRadius && !debugMode) {
-      const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-      return seaView.torchRadius(pPos ?? null, inventory);
-    }
-    return lightingSettings?.radius || lightingSettings?.torchRadius || 50;
-  }, [useIsotropic, debugMode, puzzle?.settings, lightingSettings, level.id, seaView, inventory, tempPlayerPos, pathHistory]);
-
-  const caveDarknessMode: CaveDarknessMode = useMemo(() => {
-    if (seaView?.fogOfWar) return 'fog';
-    if (!level.mechanics.isCaveType || level.mechanics.darknessType !== 'radial') return 'darkness';
-    return resolveCaveDarknessMode(
-      level.id,
-      (puzzle?.settings as Record<string, any> | null) ||
-        (deepCaveSettings as Record<string, any> | null) ||
-        { targetSteps }
-    );
-  }, [level.mechanics.isCaveType, level.mechanics.darknessType, level.id, puzzle?.settings, deepCaveSettings, targetSteps]);
-
-  const effectiveLighting = useMemo(() => ({
-    ...lightingSettings,
-    radius: activeTorchRadius
-  }), [lightingSettings, activeTorchRadius]);
-
-  const obstacleSegments = useMemo(() => {
-    if (!puzzle) return [];
-    if (level.getObstacleSegments) return level.getObstacleSegments(puzzle.puzzleEntities, unlockedZones, defeated, screens, puzzle.geometry, isTransformed);
-    if (useIsotropic && puzzle.geometry) return getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, defeated);
-    return getObstacleSegments(puzzle.puzzleEntities, CAVE_WALL_VERTICES, unlockedZones, defeated, screens);
-  }, [puzzle?.puzzleEntities, puzzle?.geometry, unlockedZones, defeated, screens, level, useIsotropic, isTransformed]);
-
-  const obstaclePolygons = useMemo(() => {
-    if (level.getObstaclePolygons) return level.getObstaclePolygons(screens, puzzle?.geometry);
-    return (useIsotropic && puzzle?.geometry?.obstaclePolygons) ? puzzle.geometry.obstaclePolygons : [];
-  }, [level, screens, useIsotropic, puzzle?.geometry]);
-
-  const polyPoints = useMemo(() => {
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return null;
-    if (activeTorchRadius <= 0) return null;
-    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-    if (!pPos) return null;
-    return selectLightPolygon({ from: pPos, segments: obstacleSegments, radius: activeTorchRadius, yScale });
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, activeTorchRadius, yScale]);
-
-  /** Ship Wreck v2: the strongroom's guardian (the Marooned Spirit) is satisfied. */
-  const isStrongroomGuardianDone = Boolean(sea?.strongroom && defeated.includes(sea.strongroom.guardianId));
-
-  const staticExtraLightSources = useMemo(() => {
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return [];
-    // The camp fire and lit braziers (engine selector), plus the sea's own lights.
-    const sources: LightSource[] = selectCaveLightSources(
-      { levelId: level.id, puzzle, levelState: { litBraziers } },
-      effectiveCampPos
-    );
-    if (seaView?.extraLightSources) sources.push(...seaView.extraLightSources(puzzle, isStrongroomGuardianDone));
-    return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, seaView, effectiveCampPos, litBraziers, isStrongroomGuardianDone]);
-
-  const wildExtraLightSources = useMemo(() => {
-    const wild = seaView?.wildLights;
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || !wild) {
-      return [];
-    }
-    const sources: Array<{ id: string; x: number; y: number; radius: number; ambientColor?: string }> = [];
-    const { bounds } = wild;
-    wildLightSources.forEach((wl, idx) => {
-      if (wl.x < bounds.minX || wl.x > bounds.maxX || wl.y < bounds.minY || wl.y > bounds.maxY) return;
-      sources.push({
-        id: `wild_lantern_${idx}`,
-        x: wl.x,
-        y: wl.y,
-        radius: LANTERNFISH_WILD_LIGHT_RADIUS + 12,
-        ambientColor: '#67e8f9'
-      });
-    });
-    return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, seaView, wildLightSources]);
-
-  const extraLightSources = useMemo(
-    () => (wildExtraLightSources.length === 0 ? staticExtraLightSources : [...staticExtraLightSources, ...wildExtraLightSources]),
-    [staticExtraLightSources, wildExtraLightSources]
-  );
-
-  const staticExtraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || staticExtraLightSources.length === 0) return [];
-    return staticExtraLightSources.map(src => ({
-      id: src.id,
-      x: src.x,
-      y: src.y,
-      radius: src.radius,
-      ambientColor: src.ambientColor,
-      polygon: selectLightPolygon({ from: src, segments: obstacleSegments, radius: src.radius, yScale })
-    }));
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, staticExtraLightSources, obstacleSegments, yScale]);
-
-  const wildExtraLightPolygons: ExtraLightPolygon[] = useMemo(() => {
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || wildExtraLightSources.length === 0) return [];
-    return wildExtraLightSources.map(src => ({
-      id: src.id,
-      x: src.x,
-      y: src.y,
-      radius: src.radius,
-      ambientColor: src.ambientColor,
-      polygon: selectLightPolygon({ from: src, segments: obstacleSegments, radius: src.radius, yScale })
-    }));
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, wildExtraLightSources, obstacleSegments, yScale]);
-
-  const extraLightPolygons: ExtraLightPolygon[] = useMemo(
-    () => (wildExtraLightPolygons.length === 0 ? staticExtraLightPolygons : [...staticExtraLightPolygons, ...wildExtraLightPolygons]),
-    [staticExtraLightPolygons, wildExtraLightPolygons]
-  );
-
-  const entityDetectRadius = (seaView?.fogOfWar && activeTorchRadius <= 0) ? seaView.fogOfWar.unlitDetectRadius : activeTorchRadius;
-
-  // What the torch and the other lights reach (engine selectors); `null` = no radial darkness on this level.
-  const lightQuery = useMemo(() => {
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return null;
-    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-    if (!pPos) return null;
-    return {
-      scene: { levelId: level.id, puzzle },
-      query: { from: pPos, segments: obstacleSegments, radius: entityDetectRadius, yScale, extraLightSources }
-    };
-  }, [puzzle, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, extraLightSources]);
-
-  const visibleEntitiesSet = useMemo(
-    () => (lightQuery ? selectVisibleEntityIds(lightQuery.scene, level, lightQuery.query) : null),
-    [lightQuery, level]
-  );
-
-  const visibleBraziersSet = useMemo(
-    () => (lightQuery ? selectVisibleBrazierIds(lightQuery.scene, level, lightQuery.query) : null),
-    [lightQuery, level]
-  );
-
-  const visibleCampItemsSet = useMemo(() => {
-    if (!lightQuery || campItems.length === 0) return null;
-    const worldCampItems = campItems.filter(ci => !isCampChestItem(level.id, ci));
-    return selectVisibleWorldItemIds(lightQuery.scene, level, worldCampItems, lightQuery.query);
-  }, [lightQuery, campItems, level]);
-
-  useEffect(() => {
-    if (!puzzle || caveDarknessMode === 'darkness' || !polyPoints || polyPoints.length < 3) return;
-    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-    if (!pPos) return;
-
-    const toPointsStr = (pts: ReadonlyArray<{ x: number; y: number }>) =>
-      pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-
-    // Seed explored polygons along saved pathHistory ONLY when hydrating a compact save
-    if (needsExploredSeedFromSaveRef.current) {
-      needsExploredSeedFromSaveRef.current = false;
-      const seededPolys: string[] = [];
-      const seededAnchors: Array<{ x: number; y: number; radius: number; defLen: number }> = [];
-      const seededEntities = new Set<string>(visibleEntitiesSet ? Array.from(visibleEntitiesSet) : []);
-      const seededBraziers = new Set<string>(visibleBraziersSet ? Array.from(visibleBraziersSet) : []);
-      let prevPt: Point2D | null = null;
-      for (const wp of pathHistory) {
-        if (prevPt && Math.hypot(wp.x - prevPt.x, (wp.y - prevPt.y) * yScale) < 6) continue;
-        prevPt = wp;
-        const wpQuery = { from: wp, segments: obstacleSegments, radius: activeTorchRadius, yScale, extraLightSources };
-        const wpPoly = selectLightPolygon(wpQuery);
-        if (wpPoly && wpPoly.length >= 3) {
-          seededPolys.push(toPointsStr(wpPoly));
-          seededAnchors.push({ x: wp.x, y: wp.y, radius: activeTorchRadius, defLen: defeated.length });
-        }
-        selectVisibleEntityIds({ levelId: level.id, puzzle }, level, wpQuery).forEach(id => seededEntities.add(id));
-      }
-      const curStr = toPointsStr(polyPoints);
-      if (seededPolys[seededPolys.length - 1] !== curStr) {
-        seededPolys.push(curStr);
-        seededAnchors.push({ x: pPos.x, y: pPos.y, radius: activeTorchRadius, defLen: defeated.length });
-      }
-      lastExploredSampleRef.current = { x: pPos.x, y: pPos.y, defLen: defeated.length, radius: activeTorchRadius };
-      exploredSampleAnchorsRef.current = seededAnchors.slice(-56);
-      setExploredPolygons(seededPolys.slice(-56));
-      setExploredEntityIds(Array.from(seededEntities));
-      setExploredBrazierIds(Array.from(seededBraziers));
-      return;
-    }
-
-    const last = lastExploredSampleRef.current;
-    const minSampleDist = seaView?.fogOfWar?.exploreSampleDist ?? 4.5;
-    const distFromLast = last ? Math.hypot(pPos.x - last.x, (pPos.y - last.y) * yScale) : Infinity;
-    const shouldSamplePoly =
-      exploredPolygons.length === 0 ||
-      !last ||
-      distFromLast >= minSampleDist ||
-      defeated.length !== last.defLen ||
-      activeTorchRadius !== last.radius;
-
-    if (shouldSamplePoly) {
-      const alreadyCoveredByAnchor =
-        exploredPolygons.length > 0 &&
-        last &&
-        defeated.length === last.defLen &&
-        exploredSampleAnchorsRef.current.some(
-          (a) =>
-            a.defLen === defeated.length &&
-            a.radius >= activeTorchRadius &&
-            Math.hypot(pPos.x - a.x, (pPos.y - a.y) * yScale) < minSampleDist * 0.85
-        );
-      lastExploredSampleRef.current = { x: pPos.x, y: pPos.y, defLen: defeated.length, radius: activeTorchRadius };
-      if (!alreadyCoveredByAnchor) {
-        const nextStr = toPointsStr(polyPoints);
-        exploredSampleAnchorsRef.current = [
-          ...exploredSampleAnchorsRef.current.slice(-55),
-          { x: pPos.x, y: pPos.y, radius: activeTorchRadius, defLen: defeated.length }
-        ];
-        setExploredPolygons(prev => {
-          if (prev[prev.length - 1] === nextStr) return prev;
-          const next = [...prev, nextStr];
-          return next.length > 56 ? next.slice(next.length - 56) : next;
-        });
-      }
-    }
-
-    if (visibleEntitiesSet && visibleEntitiesSet.size > 0) {
-      setExploredEntityIds(prev => {
-        const missing: string[] = [];
-        visibleEntitiesSet.forEach(id => {
-          if (!prev.includes(id)) missing.push(id);
-        });
-        return missing.length > 0 ? [...prev, ...missing] : prev;
-      });
-    }
-
-    if (visibleBraziersSet && visibleBraziersSet.size > 0) {
-      setExploredBrazierIds(prev => {
-        const missing: string[] = [];
-        visibleBraziersSet.forEach(id => {
-          if (!prev.includes(id)) missing.push(id);
-        });
-        return missing.length > 0 ? [...prev, ...missing] : prev;
-      });
-    }
-  }, [
-    puzzle, caveDarknessMode, polyPoints, tempPlayerPos, pathHistory, defeated.length,
-    activeTorchRadius, yScale, obstacleSegments, level.id, level.mechanics.hasPickaxe,
-    extraLightSources, visibleEntitiesSet, visibleBraziersSet, exploredPolygons.length
-  ]);
-
-  const exploredPolygonPointsList = useMemo(
-    () =>
-      exploredPolygons.map((polyStr) =>
-        polyStr
-          .split(' ')
-          .map((pair) => {
-            const [px, py] = pair.split(',').map(Number);
-            return { x: px, y: py };
-          })
-          .filter((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y))
-      ),
-    [exploredPolygons]
-  );
-
-  const effectiveVisibleEntitiesSet = useMemo(() => {
-    if (caveDarknessMode === 'darkness' || !visibleEntitiesSet) return visibleEntitiesSet;
-    if (caveDarknessMode === 'revealed' || seaView?.fogOfWar) {
-      return new Set([...visibleEntitiesSet, ...exploredEntityIds]);
-    }
-    const entityById = new Map((puzzle?.puzzleEntities || []).map(e => [e.id, e]));
-    const persistentStructuralIds = exploredEntityIds.filter((id) =>
-      isFogPersistentCaveStructure(entityById.get(id), Boolean(level.mechanics.hasPickaxe))
-    );
-    return new Set([...visibleEntitiesSet, ...persistentStructuralIds]);
-  }, [caveDarknessMode, seaView, visibleEntitiesSet, exploredEntityIds, puzzle?.puzzleEntities, level.mechanics.hasPickaxe]);
-
-  const effectiveVisibleBraziersSet = useMemo(() => {
-    if (caveDarknessMode === 'darkness' || !visibleBraziersSet) return visibleBraziersSet;
-    return new Set([...visibleBraziersSet, ...exploredBrazierIds]);
-  }, [caveDarknessMode, visibleBraziersSet, exploredBrazierIds]);
-
-  const effectiveVisibleCampItemsSet = useMemo(() => {
-    if (caveDarknessMode !== 'revealed' || !visibleCampItemsSet) return visibleCampItemsSet;
-    return new Set(campItems.map(ci => String(ci.uid)));
-  }, [caveDarknessMode, visibleCampItemsSet, campItems]);
-
-  const debugSegments = useMemo(() => {
-    if (!debugMode || !obstacleSegments) return [];
-    return obstacleSegments;
-  }, [debugMode, obstacleSegments]);
-
-  const wallSegments = useMemo(() => {
-    return obstacleSegments.filter(s => !s.isRock);
-  }, [obstacleSegments]);
+  const {
+    exploredPolygons,
+    setExploredPolygons,
+    exploredEntityIds,
+    setExploredEntityIds,
+    exploredBrazierIds,
+    setExploredBrazierIds,
+    lastExploredSampleRef,
+    exploredSampleAnchorsRef,
+    needsExploredSeedFromSaveRef,
+    activeTorchRadius,
+    caveDarknessMode,
+    effectiveLighting,
+    obstacleSegments,
+    obstaclePolygons,
+    polyPoints,
+    isStrongroomGuardianDone,
+    staticExtraLightSources,
+    extraLightSources,
+    extraLightPolygons,
+    entityDetectRadius,
+    lightQuery,
+    visibleEntitiesSet,
+    visibleBraziersSet,
+    visibleCampItemsSet,
+    exploredPolygonPointsList,
+    effectiveVisibleEntitiesSet,
+    effectiveVisibleBraziersSet,
+    effectiveVisibleCampItemsSet,
+    debugSegments,
+    wallSegments
+  } = useLightingAndVisibility({
+    level,
+    puzzle,
+    savedState,
+    useIsotropic,
+    debugMode,
+    lightingSettings,
+    sea,
+    seaView,
+    inventory,
+    unlockedZones,
+    defeated,
+    campItems,
+    screens,
+    isTransformed,
+    litBraziers,
+    effectiveCampPos,
+    tempPlayerPos,
+    pathHistory,
+    wildLightSources,
+    deepCaveSettings,
+    targetSteps,
+    yScale
+  });
+  stateRefs.current.exploredPolygons = exploredPolygons;
+  stateRefs.current.exploredEntityIds = exploredEntityIds;
+  stateRefs.current.exploredBrazierIds = exploredBrazierIds;
 
   useEffect(() => {
     stateRefs.current = {
@@ -1185,7 +908,7 @@ export function GameInstance({
       setHeroEnteredShip(false);
       setRiverRaftCutsceneStage('idle');
       setWaterfallRaftSailing(false);
-      setWaterfallRapidsActive(level.id === 'waterfall_cove');
+      setWaterfallRapidsActive(Boolean(levelRules.hasIntroRapids));
       setWaterfallOutcome(null);
       setDrowningFloatPos(null);
       setFishingCatch(null);
@@ -1269,472 +992,63 @@ export function GameInstance({
   const mapRef = useRef<HTMLDivElement | null>(null);
   const innerMapRef = useRef<HTMLDivElement | null>(null);
   const zoomContainerRef = useRef<HTMLDivElement | null>(null);
-  const [zoomState, setZoomState] = useState<ZoomState>(DEFAULT_ZOOM_STATE);
-  const zoomStateRef = useRef<ZoomState>(DEFAULT_ZOOM_STATE);
-  const [isPanning, setIsPanning] = useState(false);
-  const suppressNextClickRef = useRef(false);
   const demoRef = useRef(false);
 
-  const resetZoom = useCallback(() => {
-    zoomStateRef.current = DEFAULT_ZOOM_STATE;
-    setZoomState(DEFAULT_ZOOM_STATE);
-    setIsPanning(false);
-  }, []);
+  const {
+    zoomState,
+    isPanning,
+    suppressNextClickRef,
+    resetZoom,
+    handleZoomPointerDown
+  } = useViewportZoom({
+    mapRef,
+    zoomContainerRef,
+    levelId: level.id,
+    puzzle,
+    isLevelEditor,
+    isCutsceneActive
+  });
 
-  useEffect(() => {
-    resetZoom();
-  }, [level.id, puzzle, resetZoom]);
-
-  useEffect(() => {
-    if (isLevelEditor) return;
-    const el = mapRef.current;
-    if (!el) return;
-
-    const handleWheel = (e: WheelEvent) => {
-      const container = zoomContainerRef.current;
-      if (!container) return;
-      e.preventDefault();
-      const rect = container.getBoundingClientRect();
-      const next = computeZoomAtPoint({
-        zoom: zoomStateRef.current.zoom,
-        pan: zoomStateRef.current.pan,
-        deltaY: e.deltaY,
-        deltaMode: e.deltaMode,
-        cursorX: e.clientX - rect.left,
-        cursorY: e.clientY - rect.top,
-        width: rect.width,
-        height: rect.height,
-      });
-      zoomStateRef.current = next;
-      setZoomState(next);
-    };
-
-    el.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      el.removeEventListener('wheel', handleWheel);
-    };
-  }, [isLevelEditor, puzzle]);
-
-  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const pinchStateRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
-  const dragAnchorRef = useRef<{ x: number; y: number; pan: { x: number; y: number }; moved: boolean } | null>(null);
-  const hadGestureRef = useRef(false);
-  const pointerListenersCleanupRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      pointerListenersCleanupRef.current?.();
-      pointerListenersCleanupRef.current = null;
-    };
-  }, []);
-
-  const handleZoomPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (isLevelEditor || isCutsceneActive) return;
-    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
-    const container = zoomContainerRef.current;
-    if (!container) return;
-
-    const pointers = activePointersRef.current;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-    if (pointers.size === 1) {
-      hadGestureRef.current = false;
-      dragAnchorRef.current = {
-        x: e.clientX,
-        y: e.clientY,
-        pan: zoomStateRef.current.pan,
-        moved: false,
-      };
-    } else if (pointers.size === 2) {
-      const [p1, p2] = Array.from(pointers.values());
-      const rect = container.getBoundingClientRect();
-      pinchStateRef.current = {
-        dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
-        midX: (p1.x + p2.x) / 2 - rect.left,
-        midY: (p1.y + p2.y) / 2 - rect.top,
-      };
-      dragAnchorRef.current = null;
-      hadGestureRef.current = true;
-      setIsPanning(false);
-    }
-
-    if (pointerListenersCleanupRef.current) return;
-
-    const onPointerMove = (moveEvt: PointerEvent) => {
-      if (!pointers.has(moveEvt.pointerId)) return;
-      pointers.set(moveEvt.pointerId, { x: moveEvt.clientX, y: moveEvt.clientY });
-
-      if (pointers.size >= 2) {
-        const [p1, p2] = Array.from(pointers.values());
-        const rect = container.getBoundingClientRect();
-        const nextDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-        const nextMidX = (p1.x + p2.x) / 2 - rect.left;
-        const nextMidY = (p1.y + p2.y) / 2 - rect.top;
-
-        if (pinchStateRef.current) {
-          const next = computePinchZoom({
-            zoom: zoomStateRef.current.zoom,
-            pan: zoomStateRef.current.pan,
-            prevDist: pinchStateRef.current.dist,
-            nextDist,
-            prevMidX: pinchStateRef.current.midX,
-            prevMidY: pinchStateRef.current.midY,
-            nextMidX,
-            nextMidY,
-            width: rect.width,
-            height: rect.height,
-          });
-          zoomStateRef.current = next;
-          setZoomState(next);
-        }
-        pinchStateRef.current = { dist: nextDist, midX: nextMidX, midY: nextMidY };
-        hadGestureRef.current = true;
-        return;
-      }
-
-      if (pointers.size === 1 && dragAnchorRef.current && zoomStateRef.current.zoom > 1) {
-        const dx = moveEvt.clientX - dragAnchorRef.current.x;
-        const dy = moveEvt.clientY - dragAnchorRef.current.y;
-        if (!dragAnchorRef.current.moved && Math.hypot(dx, dy) > 8) {
-          dragAnchorRef.current.moved = true;
-          hadGestureRef.current = true;
-          setIsPanning(true);
-        }
-        if (!dragAnchorRef.current.moved) return;
-
-        const rect = container.getBoundingClientRect();
-        const nextPan = clampPan(
-          { x: dragAnchorRef.current.pan.x + dx, y: dragAnchorRef.current.pan.y + dy },
-          zoomStateRef.current.zoom,
-          rect.width,
-          rect.height
-        );
-        const nextState = { zoom: zoomStateRef.current.zoom, pan: nextPan };
-        zoomStateRef.current = nextState;
-        setZoomState(nextState);
-      }
-    };
-
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
-      pointerListenersCleanupRef.current = null;
-    };
-
-    const onPointerUp = (upEvt: PointerEvent) => {
-      pointers.delete(upEvt.pointerId);
-
-      if (pointers.size < 2) {
-        pinchStateRef.current = null;
-      }
-
-      if (pointers.size === 1) {
-        const [remaining] = Array.from(pointers.values());
-        dragAnchorRef.current = {
-          x: remaining.x,
-          y: remaining.y,
-          pan: zoomStateRef.current.pan,
-          moved: false,
-        };
-      } else if (pointers.size === 0) {
-        cleanup();
-        dragAnchorRef.current = null;
-        setIsPanning(false);
-        if (hadGestureRef.current) {
-          hadGestureRef.current = false;
-          suppressNextClickRef.current = true;
-          setTimeout(() => {
-            suppressNextClickRef.current = false;
-          }, 0);
-        }
-      }
-    };
-
-    pointerListenersCleanupRef.current = cleanup;
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
-  }, [isLevelEditor, isCutsceneActive]);
-
-  const triggerVictory = useCallback((outcome?: string) => {
-    const alreadyWon = isVicRef.current;
-    isVicRef.current = true;
-    setIsVictorious(true);
-    setShowTrophy(true);
-    setShowVictoryMsg(true);
-    if (!alreadyWon && onVictory) {
-      onVictory(outcome);
-    }
-  }, [onVictory]);
-
-  const handleWaterfallRapidsComplete = useCallback((result: RapidsResult) => {
-    setWaterfallRapidsActive(false);
-    if (result.caughtBonusItems.length > 0) {
-      // What does not fit washes up next to the camp (engine rule).
-      gameEngine.dispatch({ type: 'collectRapidsItems', items: [...result.caughtBonusItems] });
-    }
-  }, [gameEngine.dispatch]);
-
-  const triggerUnderwaterGoalVictory = useCallback(() => {
-    if (sea?.goalWitchCameo) {
-      const needsTransform = !isTransformedRef.current;
-      const witchPos = { x: 56, y: 88 };
-      const heroPosAtShip = { x: 54, y: 89 };
-      setWitchCameoPhase('descending');
-      setIsAnimatingLoot(true);
-      setCinematicZoom({
-        scale: 1.24,
-        worldX: 59,
-        worldY: 86,
-        durationMs: 1200
-      });
-
-      scheduleTimeout(() => {
-        setWitchCameoPhase('casting');
-        setIsMagicAnimating(true);
-        setCinematicZoom({
-          scale: 1.38,
-          worldX: 55,
-          worldY: 88,
-          durationMs: 750
-        });
-        setTransformCinematic({
-          stage: 'beam',
-          fromX: witchPos.x,
-          fromY: witchPos.y,
-          heroX: heroPosAtShip.x,
-          heroY: heroPosAtShip.y,
-          toMerman: true
-        });
-      }, 2650);
-
-      scheduleTimeout(() => {
-        setTransformCinematic({
-          stage: 'burst',
-          fromX: witchPos.x,
-          fromY: witchPos.y,
-          heroX: heroPosAtShip.x,
-          heroY: heroPosAtShip.y,
-          toMerman: true
-        });
-      }, 3400);
-
-      if (needsTransform) {
-        scheduleTimeout(() => {
-          isTransformedRef.current = true;
-          setIsTransformed(true);
-          hasUnlockedMermanRef.current = true;
-          setHasUnlockedMerman(true);
-        }, 3700);
-      }
-
-      scheduleTimeout(() => {
-        setTransformCinematic(null);
-        setIsMagicAnimating(false);
-        setWitchCameoPhase('entering');
-        setCinematicZoom({
-          scale: 1.65,
-          worldX: 72,
-          worldY: 89,
-          durationMs: 1850
-        });
-        setMoveDurationMs(1600);
-        setTempPlayerPos({ x: 74, y: 88, zone: 3 });
-      }, 4300);
-
-      scheduleTimeout(() => {
-        setHeroEnteredShip(true);
-      }, 5500);
-
-      scheduleTimeout(() => {
-        setWitchCameoPhase('idle');
-        setIsAnimatingLoot(false);
-        triggerVictory();
-      }, 6500);
-      return;
-    }
-    triggerVictory();
-  }, [sea, scheduleTimeout, triggerVictory]);
-
-  const triggerNinjaGardenPortalVictory = useCallback((portalPos: Point2D) => {
-    setIsAnimatingLoot(true);
-    setNinjaLightningActive(false);
-    setNinjaLightningIntensity(0);
-    setNinjaPortalCutsceneStage('awakening');
-    setMoveDurationMs(1000);
-    setTempPlayerPos({ x: portalPos.x, y: portalPos.y + 10.5, zone: 1 });
-    setCinematicZoom({
-      scale: 1.45,
-      worldX: portalPos.x,
-      worldY: portalPos.y + 4,
-      durationMs: 1600
-    });
-
-    scheduleTimeout(() => {
-      setNinjaPortalCutsceneStage('illuminating');
-      setLitBraziers(GARDEN_BRAZIERS.map(b => b.id));
-    }, 1050);
-
-    scheduleTimeout(() => {
-      setNinjaPortalCutsceneStage('sucking');
-      setMoveDurationMs(1750);
-      setTempPlayerPos({ x: portalPos.x, y: portalPos.y - 0.5, zone: 1 });
-      setCinematicZoom({
-        scale: 1.65,
-        worldX: portalPos.x,
-        worldY: portalPos.y + 1,
-        durationMs: 1650
-      });
-    }, 2900);
-
-    scheduleTimeout(() => {
-      setNinjaPortalCutsceneStage('flash');
-      setHeroEnteredShip(true);
-    }, 4700);
-
-    scheduleTimeout(() => {
-      setIsAnimatingLoot(false);
-      setNinjaPortalCutsceneStage('idle');
-      setCinematicZoom(null);
-      setTempPlayerPos(null);
-      triggerVictory();
-    }, 5600);
-  }, [scheduleTimeout, triggerVictory]);
-
-  const triggerRiverRaftVictory = useCallback(() => {
-    const hvLayout = puzzle?.geometry?.homeVillageLayout;
-    const dockX = hvLayout?.dockX ?? 80;
-    const dockY = hvLayout ? Number(((hvLayout.dockS / hvLayout.screens) * 100).toFixed(2)) : 25.5;
-    const riverY = hvLayout ? Number(((hvLayout.riverCenterS / hvLayout.screens) * 100).toFixed(2)) : 34;
-    const marketRiverY = hvLayout ? Number(((hvLayout.marketStartS / hvLayout.screens) * 100).toFixed(2)) : 64;
-    const estuaryMidY = Math.min(90, Math.round((marketRiverY + 95) * 0.5));
-
-    setIsAnimatingLoot(true);
-    setRiverRaftCutsceneStage('building');
-    setCinematicZoom({
-      scale: 1.38,
-      worldX: Math.min(92, dockX + 4),
-      worldY: dockY + 0.5,
-      durationMs: 1200
-    });
-
-    // Step 1: Hero boards the stationary built raft at the dock
-    scheduleTimeout(() => {
-      setRiverRaftCutsceneStage('boarding');
-      setMoveDurationMs(550);
-      setTempPlayerPos({ x: dockX + 1.5, y: dockY + 0.2, zone: 2 });
-      setCinematicZoom({
-        scale: 1.34,
-        worldX: 86,
-        worldY: riverY,
-        durationMs: 700
-      });
-    }, 1400);
-
-    // Step 2: Mount SailingRaftSVG directly under the Hero BEFORE moving so both launch together
-    scheduleTimeout(() => {
-      setRiverRaftCutsceneStage('sailing');
-    }, 2000);
-
-    // Step 3: Hero and raft glide downstream together along the river channel
-    scheduleTimeout(() => {
-      setMoveDurationMs(700);
-      setTempPlayerPos({ x: 89, y: riverY + 2, zone: 2 });
-      setCinematicZoom({
-        scale: 1.26,
-        worldX: 90,
-        worldY: Math.min(82, Math.round((riverY + marketRiverY) * 0.55)),
-        durationMs: 1400
-      });
-    }, 2060);
-
-    scheduleTimeout(() => {
-      setMoveDurationMs(800);
-      setTempPlayerPos({ x: 92, y: marketRiverY, zone: 2 });
-      setCinematicZoom({
-        scale: 1.2,
-        worldX: 92,
-        worldY: estuaryMidY,
-        durationMs: 1600
-      });
-    }, 2760);
-
-    scheduleTimeout(() => {
-      setMoveDurationMs(800);
-      setTempPlayerPos({ x: 93, y: 95, zone: 2 });
-    }, 3560);
-
-    scheduleTimeout(() => {
-      setCinematicZoom(null);
-      setIsAnimatingLoot(false);
-      triggerVictory();
-    }, 4450);
-  }, [puzzle?.geometry?.homeVillageLayout, scheduleTimeout, triggerVictory]);
-
-  const launchStrongroomChestFinale = useCallback((chestPos: Point2D, onComplete?: () => void) => {
-    const burstSpecs = [
-      { itemId: 'crown', emoji: '👑', dx: 0, dy: -16, delay: 0 },
-      { itemId: 'gem', emoji: '💎', dx: -14, dy: -12, delay: 110 },
-      { itemId: 'chalice', emoji: '🏆', dx: 14, dy: -11, delay: 190 },
-      { itemId: 'doubloon', emoji: '🪙', dx: -8, dy: -20, delay: 270 },
-      { itemId: 'pearl', emoji: '⚪', dx: 9, dy: -19, delay: 340 },
-      { itemId: 'compass', emoji: '🧭', dx: -17, dy: -4, delay: 420 },
-      { itemId: 'tide_orb', emoji: '🔮', dx: 16, dy: -5, delay: 490 }
-    ];
-    setMassFlyingTreasures(
-      burstSpecs.map((b) => ({
-        itemId: b.itemId,
-        emoji: b.emoji,
-        x: chestPos.x + b.dx,
-        y: chestPos.y + b.dy,
-        delay: b.delay
-      }))
-    );
-    setIsAnimatingLoot(true);
-    scheduleTimeout(() => {
-      setMassFlyingTreasures([]);
-      setIsAnimatingLoot(false);
-      if (onComplete) onComplete();
-      else triggerVictory();
-    }, ACTION_ANIM_MS + 520);
-  }, [scheduleTimeout, triggerVictory]);
-
-  const launchFlyingReward = useCallback((
-    input: {
-      itemId?: string;
-      spriteSrc?: string;
-      emoji: string;
-      x: number;
-      y: number;
-      count?: number;
-      zIndex?: number;
-    },
-    durationMs: number,
-    onArrive: () => void
-  ) => {
-    const burstId = ++massLootBurstIdRef.current;
-    const { items, maxDelayMs } = buildFlyingRewardBurst({ ...input, burstId });
-
-    if (items.length <= 1) {
-      setFlyingItem(items[0]);
-      scheduleTimeout(() => {
-        setFlyingItem(null);
-        onArrive();
-      }, durationMs);
-      return;
-    }
-
-    setMassFlyingTreasures(items);
-    scheduleTimeout(() => {
-      onArrive();
-    }, durationMs);
-    scheduleTimeout(() => {
-      if (massLootBurstIdRef.current === burstId) {
-        setMassFlyingTreasures([]);
-      }
-    }, durationMs + maxDelayMs + 40);
-  }, [scheduleTimeout]);
+  const {
+    massLootBurstIdRef,
+    triggerVictory,
+    handleWaterfallRapidsComplete,
+    triggerUnderwaterGoalVictory,
+    triggerNinjaGardenPortalVictory,
+    triggerRiverRaftVictory,
+    launchStrongroomChestFinale,
+    launchFlyingReward
+  } = useVictoryCinematics({
+    puzzle,
+    sea,
+    scheduleTimeout,
+    onVictory,
+    dispatch: gameEngine.dispatch,
+    isVicRef,
+    isTransformedRef,
+    hasUnlockedMermanRef,
+    setIsVictorious,
+    setShowTrophy,
+    setShowVictoryMsg,
+    setWaterfallRapidsActive,
+    setWitchCameoPhase,
+    setIsAnimatingLoot,
+    setCinematicZoom,
+    setIsMagicAnimating,
+    setTransformCinematic,
+    setIsTransformed,
+    setHasUnlockedMerman,
+    setMoveDurationMs,
+    setTempPlayerPos,
+    setHeroEnteredShip,
+    setNinjaLightningActive,
+    setNinjaLightningIntensity,
+    setNinjaPortalCutsceneStage,
+    setLitBraziers,
+    setRiverRaftCutsceneStage,
+    setFlyingItem,
+    setMassFlyingTreasures
+  });
 
   /** The walls the hero walks around, for the engine's reachability selectors (cave breaches). */
   const walkGeometry: WalkGeometry = useMemo(() => ({
@@ -2453,7 +1767,7 @@ export function GameInstance({
     setHeroEnteredShip(false);
     setRiverRaftCutsceneStage('idle');
     setWaterfallRaftSailing(false);
-    setWaterfallRapidsActive(level.id === 'waterfall_cove');
+    setWaterfallRapidsActive(Boolean(levelRules.hasIntroRapids));
     setWaterfallOutcome(null);
     setDrowningFloatPos(null);
     setFishingCatch(null);
@@ -2693,628 +2007,63 @@ export function GameInstance({
     setIsMenuOpen(false);
   };
 
-  const handleShowSolution = async () => {
-    if (!puzzle || !puzzle.solution || demoRef.current || isAnimatingLoot) return;
-    resetGameState();
-    setWaterfallRapidsActive(false);
-    setIsDemonstrating(true);
-    demoRef.current = true;
-    setIsMenuOpen(false);
-
-    let currentInv = [...(puzzle.startItems || [])];
-    let currentCampItems: CampItemState[] = [];
-    const currentDefeated: string[] = [];
-    const currentPath: PathHistoryPoint[] = [{ ...effectiveCampPos, zone: 1 }];
-    let currentZoneSim = 1;
-    const unlockedZonesSim = new Set<number>([1]);
-    let transformedSim = defaultTransformed;
-    let hasTreasureSim = false;
-    /**
-     * The demo is a scripted show of the certified solution: it shows its simulated backpack, chest, progress
-     * and zones as they change (Phase 6 replays the solution through the engine's `step` instead).
-     */
-    const showDemoFrame = () => {
-      const base = gameEngine.getShown();
-      if (!base) return;
-      gameEngine.replace({
-        ...base,
-        inventory: [...currentInv],
-        campItems: [...currentCampItems],
-        defeated: [...currentDefeated],
-        unlockedZones: Array.from(unlockedZonesSim)
-      });
-    };
-
-    const getSimSegs = () => (
-      useIsotropic && puzzle.geometry
-        ? (level.getObstacleSegments
-            ? level.getObstacleSegments(
-                puzzle.puzzleEntities,
-                Array.from(unlockedZonesSim),
-                currentDefeated,
-                screens,
-                puzzle.geometry,
-                transformedSim
-              )
-            : getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated))
-        : (level.mechanics.hasWalls && level.getObstacleSegments
-            ? level.getObstacleSegments(
-                puzzle.puzzleEntities,
-                Array.from(unlockedZonesSim),
-                currentDefeated,
-                screens,
-                puzzle.geometry,
-                transformedSim
-              )
-            : [])
-    );
-
-    const walkDemoTo = async (goalPt: Point2D, targetZone = 1) => {
-      const startPos = currentPath[currentPath.length - 1];
-      if (Math.hypot(goalPt.x - startPos.x, goalPt.y - startPos.y) <= 6) {
-        if (Math.hypot(goalPt.x - startPos.x, goalPt.y - startPos.y) > 0.5) {
-          currentPath.push({ x: goalPt.x, y: goalPt.y, depth: 3, zone: targetZone });
-          setPathHistory([...currentPath]);
-          await new Promise<void>(r => scheduleTimeout(r, 200));
-        }
-        return;
-      }
-      if (useIsotropic && puzzle.geometry) {
-        const demoSegs = getSimSegs();
-        const walkPath = findGlobalPath(
-          startPos,
-          goalPt,
-          demoSegs,
-          { width: worldWidth, height: worldHeight },
-          puzzle.geometry.obstaclePolygons || [],
-          2.5,
-          { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
-        );
-        if (walkPath && walkPath.length > 0) {
-          for (const wp of walkPath) {
-            if (!demoRef.current) break;
-            currentPath.push({ x: wp.x, y: wp.y, depth: 3, zone: targetZone });
-            setPathHistory([...currentPath]);
-            await new Promise<void>(r => scheduleTimeout(r, 240));
-          }
-          currentZoneSim = targetZone;
-          return;
-        }
-      }
-      currentPath.push({ x: goalPt.x, y: goalPt.y, depth: 3, zone: targetZone });
-      setPathHistory([...currentPath]);
-      currentZoneSim = targetZone;
-      await new Promise<void>(r => scheduleTimeout(r, 280));
-    };
-
-    const pickStashCandidate = (
-      inv: readonly string[],
-      neededSet: ReadonlySet<string>,
-      futureSteps: readonly SolutionStep[]
-    ): string | null => {
-      const uniqueTypes = Array.from(new Set(inv));
-      const nextUseIndex = (itemId: string): number => {
-        for (let f = 0; f < futureSteps.length; f++) {
-          const fs = futureSteps[f];
-          if (fs.reqType === 'AND' ? (fs.usedItems || []).includes(itemId) : fs.itemId === itemId) {
-            return f;
-          }
-        }
-        return Number.POSITIVE_INFINITY;
-      };
-      const nonLightCandidates = uniqueTypes.filter((id) => !neededSet.has(id) && id !== 'blowfish');
-      if (nonLightCandidates.length > 0) {
-        nonLightCandidates.sort((a, b) => nextUseIndex(b) - nextUseIndex(a));
-        return nonLightCandidates[0];
-      }
-      const fallback = uniqueTypes.find((id) => !neededSet.has(id));
-      return fallback || null;
-    };
-
-    if (seaView?.needsLanternfish && !currentInv.includes('blowfish')) {
-      const nowDemo = Date.now();
-      const demoFishPos = { x: 60, y: 332 };
-      const demoFish: SchoolFishState = {
-        id: `demo_lanternfish_${nowDemo}`,
-        type: 'blowfish',
-        y: demoFishPos.y,
-        depth: 3,
-        isRight: true,
-        speed: 1.4,
-        spawnTime: nowDemo,
-        startX: 28,
-        endX: demoFishPos.x,
-        startY: 310,
-        endY: demoFishPos.y,
-        isSpooked: false,
-        spookCount: 0
-      };
-      schoolsOfFishRef.current = [demoFish];
-      setSchoolsOfFish([demoFish]);
-
-      await walkDemoTo(demoFishPos, 1);
-
-      if (demoRef.current) {
-        const remainingDemo = schoolsOfFishRef.current.filter(f => f.id !== demoFish.id);
-        schoolsOfFishRef.current = remainingDemo;
-        setSchoolsOfFish(remainingDemo);
-
-        const blowfishDef = level.items.find(i => i.id === 'blowfish');
-        setFlyingItem({
-          itemId: blowfishDef?.spriteId || 'blowfish',
-          spriteSrc: blowfishDef?.spriteSrc,
-          emoji: blowfishDef?.emoji || '🐡',
-          x: demoFishPos.x,
-          y: demoFishPos.y,
-          zIndex: 90
-        });
-        await new Promise<void>(r => scheduleTimeout(r, Math.round(ACTION_ANIM_MS * 0.6)));
-        if (demoRef.current) {
-          setFlyingItem(null);
-          if (!canFitInInventory(currentInv, [], 'blowfish', MAX_UNIQUE_ITEMS, 1).fits && chestConfig.enabled) {
-            const stashId = pickStashCandidate(currentInv, new Set(['blowfish']), puzzle.solution);
-            if (stashId) {
-              await walkDemoTo(effectiveCampPos, 1);
-              if (demoRef.current) {
-                setIsCampChestOpen(true);
-                const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
-                currentInv = storeRes.nextInventory;
-                currentCampItems = storeRes.nextCampItems;
-                showDemoFrame();
-                await new Promise<void>(r => scheduleTimeout(r, 320));
-                setIsCampChestOpen(false);
-              }
-            }
-          }
-          currentInv.push('blowfish');
-          showDemoFrame();
-          await new Promise<void>(r => scheduleTimeout(r, 260));
-        }
-      }
-    }
-
-    for (let stepIdx = 0; stepIdx < puzzle.solution.length; stepIdx++) {
-      const step = puzzle.solution[stepIdx];
-      if (!demoRef.current) break;
-      if (step.isEnvironmentAction) {
-        if (step.isBoatTrade) {
-          currentPath.push({ x: 50, y: 18, depth: 3, zone: 1 });
-          setPathHistory([...currentPath]);
-          if (SURFACING_REVERTS_MERMAN && sea?.hasSurface && transformedSim) {
-            transformedSim = false;
-            setIsTransformed(false);
-          }
-          airRef.current = maxAir;
-          setAir(maxAir);
-          const stepDef = level.items.find(i => i.id === step.itemId);
-          setFlyingItem({ itemId: stepDef?.spriteId || step.itemId, spriteSrc: stepDef?.spriteSrc, emoji: stepDef?.emoji || '', x: 50, y: 16 });
-          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-          if (!demoRef.current) break;
-          setFlyingItem(null);
-          if (step.reqItem && currentInv.includes(step.reqItem)) {
-            currentInv.splice(currentInv.indexOf(step.reqItem), 1);
-          }
-        } else if (step.itemId && isFishItem(step.itemId)) {
-          setEnvItemState('caught');
-          setEnvItemCaughtPos({ x: 50, y: 53 });
-          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-          if (!demoRef.current) break;
-          setEnvItemState('hidden');
-        } else {
-          const stepDef = level.items.find(i => i.id === step.itemId);
-          setFlyingItem({ itemId: stepDef?.spriteId || step.itemId, spriteSrc: stepDef?.spriteSrc, emoji: stepDef?.emoji || '', x: 50, y: 19 });
-          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-          if (!demoRef.current) break;
-          setFlyingItem(null);
-        }
-        if (step.itemId) {
-          currentInv.push(step.itemId);
-        }
-        showDemoFrame();
-        await new Promise<void>(r => scheduleTimeout(r, 400));
-        continue;
-      }
-
-      const entity = puzzle.puzzleEntities.find(e => e.id === step.entityId);
-      if (!entity) continue;
-
-      if (chestConfig.enabled) {
-        const neededItems = step.reqType === 'AND'
-          ? [...(step.usedItems || [])]
-          : (step.itemId ? [step.itemId] : []);
-        const neededSet = new Set(neededItems);
-        const neededCounts: Record<string, number> = {};
-        neededItems.forEach((id) => { neededCounts[id] = (neededCounts[id] || 0) + 1; });
-
-        const missingFromChest = Object.entries(neededCounts).some(([id, reqCount]) => {
-          const haveCount = currentInv.filter((x) => x === id).length;
-          return haveCount < reqCount && currentCampItems.some((ci) => isCampChestItem(level.id, ci) && ci.id === id);
-        });
-
-        const preSeg = isSegmentedRock(entity);
-        const prePortal = isSectionedPortal(entity);
-        // What this solution step's hit records (the engine's rule); Moon Gate sockets stay here until Phase 5.
-        const preHit = planEntityHit(entity, currentDefeated, step.segmentIndex);
-        const preNextToken = prePortal && typeof step.segmentIndex === 'number'
-          ? `${entity.id}#sec${step.segmentIndex}`
-          : preHit.token;
-        const preFinal = prePortal
-          ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, preNextToken])
-          : preHit.isFinal;
-        const preReward = preSeg ? preHit.reward : (preFinal ? entity.reward : null);
-        const preRewardCount = preSeg ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
-
-        const futureSteps = puzzle.solution.slice(stepIdx + 1);
-        const keepSetSim = new Set(entity.keepRequires || []);
-        const consumedItemsSim = neededItems.filter(id => !keepSetSim.has(id));
-        const simulateNeedsChestVisit = (() => {
-          if (missingFromChest) return true;
-          return !canFitInInventory(currentInv, consumedItemsSim, preReward ?? null, MAX_UNIQUE_ITEMS, preRewardCount).fits;
-        })();
-
-        if (simulateNeedsChestVisit) {
-          await walkDemoTo(effectiveCampPos, 1);
-          if (!demoRef.current) break;
-          setIsCampChestOpen(true);
-
-          for (const [reqId, reqCount] of Object.entries(neededCounts)) {
-            while (
-              currentInv.filter((x) => x === reqId).length < reqCount &&
-              currentCampItems.some((ci) => isCampChestItem(level.id, ci) && ci.id === reqId)
-            ) {
-              if (!canFitInInventory(currentInv, [], reqId, MAX_UNIQUE_ITEMS, 1).fits) {
-                const stashId = pickStashCandidate(currentInv, neededSet, futureSteps);
-                if (!stashId) break;
-                const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
-                if (!storeRes.changed) break;
-                currentInv = storeRes.nextInventory;
-                currentCampItems = storeRes.nextCampItems;
-              }
-              const takeRes = takeItemFromCampChest(currentInv, currentCampItems, level.id, reqId, false);
-              if (!takeRes.ok) break;
-              currentInv = takeRes.nextInventory;
-              currentCampItems = takeRes.nextCampItems;
-            }
-          }
-
-          while (!canFitInInventory(currentInv, neededItems, preReward ?? null, MAX_UNIQUE_ITEMS, preRewardCount).fits) {
-            const stashId = pickStashCandidate(currentInv, neededSet, futureSteps);
-            if (!stashId) break;
-            const storeRes = storeItemInCampChest(currentInv, currentCampItems, stashId, effectiveCampPos, true);
-            if (!storeRes.changed) break;
-            currentInv = storeRes.nextInventory;
-            currentCampItems = storeRes.nextCampItems;
-          }
-
-          showDemoFrame();
-          await new Promise<void>(r => scheduleTimeout(r, 340));
-          setIsCampChestOpen(false);
-          if (!demoRef.current) break;
-        }
-      }
-
-      let waypoints: Waypoint[] = [];
-      let demoWalkPath: Point2D[] | null = null;
-      if (useIsotropic && puzzle.geometry) {
-        const simSegs = level.getObstacleSegments
-          ? level.getObstacleSegments(
-              puzzle.puzzleEntities,
-              Array.from(unlockedZonesSim),
-              currentDefeated,
-              screens,
-              puzzle.geometry,
-              transformedSim
-            )
-          : getProceduralObstacleSegments(puzzle.puzzleEntities, puzzle.geometry, currentDefeated);
-        const startPos = currentPath[currentPath.length - 1];
-        let goalX = entity.x;
-        let goalY = entity.y;
-        if (entity.collarBounds) {
-          const cb = entity.collarBounds;
-          if (cb.orientation === 'vertical') {
-            goalY = (cb.yTop + cb.yBottom) / 2;
-            goalX = startPos.x <= entity.x ? (cb.xLeft - 4.0) : (cb.xRight + 4.0);
-          } else {
-            goalX = (cb.xLeft + cb.xRight) / 2;
-            goalY = startPos.y <= entity.y ? (cb.yTop - 4.0) : (cb.yBottom + 4.0);
-          }
-        } else {
-          const dx = goalX - startPos.x;
-          const dy = goalY - startPos.y;
-          const d = Math.hypot(dx, dy);
-          if (d > DEEP_CAVE_HERO_RADIUS + 1.5) {
-            goalX -= (dx / d) * (DEEP_CAVE_HERO_RADIUS + 1.5);
-            goalY -= (dy / d) * (DEEP_CAVE_HERO_RADIUS + 1.5);
-          }
-        }
-        demoWalkPath = findGlobalPath(
-          startPos,
-          { x: goalX, y: goalY },
-          simSegs,
-          { width: worldWidth, height: worldHeight },
-          puzzle.geometry.obstaclePolygons || [],
-          2.5,
-          { radius: DEEP_CAVE_HERO_RADIUS, maxIters: 25000, cornerClearance: 1.5 }
-        );
-      } else if (level.mechanics.hasWalls && level.getObstacleSegments) {
-        const simSegs = level.getObstacleSegments(
-          puzzle.puzzleEntities,
-          Array.from(unlockedZonesSim),
-          currentDefeated,
-          screens,
-          puzzle.geometry,
-          transformedSim
-        );
-        const startPos = currentPath[currentPath.length - 1];
-        const dx = entity.x - startPos.x;
-        const dy = entity.y - startPos.y;
-        const d = Math.hypot(dx, dy);
-        let goalX = entity.x;
-        let goalY = entity.y;
-        if (d > 3.5) {
-          goalX -= (dx / d) * 3.5;
-          goalY -= (dy / d) * 3.5;
-        }
-        const isCompact2DWorld = !useIsotropic && worldHeight <= 120;
-        const rawDemoPath = findGlobalPath(
-          { x: startPos.x, y: startPos.y * yScale },
-          { x: goalX, y: goalY * yScale },
-          simSegs,
-          { width: 100, height: worldHeight },
-          obstaclePolygons,
-          isCompact2DWorld ? 1.5 : 3,
-          isCompact2DWorld ? { radius: 1.4, maxIters: 20000, cornerClearance: 0.9 } : {}
-        );
-        demoWalkPath = rawDemoPath.map(p => ({ x: p.x, y: p.y / yScale }));
-      } else {
-        waypoints = computeWaypoints(currentZoneSim, entity.zone);
-      }
-
-      for (const wp of waypoints) {
-        if (!demoRef.current) break;
-        currentPath.push(wp);
-        setPathHistory([...currentPath]);
-        currentZoneSim = wp.zone;
-        await new Promise<void>(r => scheduleTimeout(r, 400));
-      }
-
-      if (demoWalkPath && demoWalkPath.length > 0) {
-        for (const wp of demoWalkPath) {
-          if (!demoRef.current) break;
-          currentPath.push({ x: wp.x, y: wp.y, depth: entity.depth || 3, zone: entity.zone });
-          setPathHistory([...currentPath]);
-          await new Promise<void>(r => scheduleTimeout(r, 280));
-        }
-        currentZoneSim = entity.zone;
-      }
-
-      await new Promise<void>(r => scheduleTimeout(r, 600));
-      if (!demoRef.current) break;
-
-      if (step.reqType === 'AND') {
-        setSelectedItemTypes(Array.from(new Set(step.usedItems || [])));
-      } else if (step.itemId) {
-        setSelectedItemTypes([step.itemId]);
-      }
-
-      await new Promise<void>(r => scheduleTimeout(r, 600));
-      if (!demoRef.current) break;
-
-      if (garden) {
-        setNinjaFoundIds(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-        setNinjaAdaptationMoves(resolvedNinjaGardenSettings.adaptMoves);
-      }
-
-      if (!demoWalkPath) {
-        const lastSimPos = currentPath[currentPath.length - 1];
-        const prevPoint = waypoints.length > 0 ? waypoints[waypoints.length - 1] : lastSimPos;
-        const liveNinjaSpot = garden && entity.id.startsWith('ninja_')
-          ? HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[entity.id] || entity.hidingSpotId))
-          : null;
-        let targetX = liveNinjaSpot
-          ? liveNinjaSpot.x
-          : (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
-        let targetY = liveNinjaSpot ? liveNinjaSpot.y : entity.y;
-
-        if (!entity.roamClass) {
-          const dx = targetX - prevPoint.x;
-          const dy = targetY - prevPoint.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist > 0) {
-            targetX = targetX - (dx / dist) * 3.5;
-            targetY = targetY - (dy / dist) * 3.5;
-          }
-        }
-
-        currentPath.push({ x: targetX, y: targetY, depth: entity.depth || 3, zone: entity.zone });
-        setPathHistory([...currentPath]);
-        currentZoneSim = entity.zone;
-      }
-      await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-      if (!demoRef.current) break;
-
-      const demoKeepSet = new Set(entity.keepRequires || []);
-      if (step.reqType === 'AND') {
-        (step.usedItems || []).forEach(req => {
-          if (demoKeepSet.has(req)) return;
-          const idx = currentInv.indexOf(req);
-          if (idx > -1) currentInv.splice(idx, 1);
-        });
-      } else if (step.itemId && !demoKeepSet.has(step.itemId)) {
-        const idx = currentInv.indexOf(step.itemId);
-        if (idx > -1) currentInv.splice(idx, 1);
-      }
-
-      showDemoFrame();
-      setSelectedItemTypes([]);
-
-      const demoSegmentedRock = isSegmentedRock(entity);
-      const demoSectionedPortal = isSectionedPortal(entity);
-      const demoHit = planEntityHit(entity, currentDefeated, step.segmentIndex);
-      const demoSegIdx = demoHit.segmentIndex;
-      const demoPortalIdx = demoSectionedPortal && typeof step.segmentIndex === 'number'
-        ? step.segmentIndex
-        : -1;
-      const demoSegReward = demoSegmentedRock ? demoHit.reward : null;
-      const nextPhaseToken = demoSectionedPortal && demoPortalIdx >= 0
-        ? `${entity.id}#sec${demoPortalIdx}`
-        : demoHit.token;
-      const isFinalPhaseDefeat = demoSectionedPortal
-        ? !currentDefeated.includes(entity.id) && isSectionedPortalComplete(entity, [...currentDefeated, nextPhaseToken])
-        : demoHit.isFinal;
-
-      if (demoSectionedPortal && demoPortalIdx >= 0) {
-        const targetSec = entity.portalSections?.find(s => s.index === demoPortalIdx);
-        const placedItemId = step.usedItems?.[0] || targetSec?.requiredItem;
-        if (placedItemId) {
-          setNinjaPortalPlaced(prev => ({ ...prev, [demoPortalIdx]: placedItemId }));
-          setNinjaPortalOrientations(prev => ({
-            ...prev,
-            [demoPortalIdx]: {
-              rotation: targetSec?.targetRotation ?? 0,
-              flipped: false
-            }
-          }));
-        }
-      }
-
-      if (demoSegmentedRock && demoSegIdx >= 0) {
-        setBreakingRockSegment(prev => ({ ...prev, [entity.id]: demoSegIdx }));
-        scheduleTimeout(() => {
-          setBreakingRockSegment(prev => {
-            const copy = { ...prev };
-            delete copy[entity.id];
-            return copy;
-          });
-        }, 700);
-      }
-
-      const demoReward = demoSegmentedRock ? demoSegReward : (isFinalPhaseDefeat ? entity.reward : null);
-
-      if (isFinalPhaseDefeat) {
-        if (entity.id === 'sea_witch') {
-          transformedSim = sea ? sea.witchTurnsInto === 'merman' : true;
-          setIsTransformed(transformedSim);
-          if (sea?.witchTurnsInto === 'merman') {
-            hasUnlockedMermanRef.current = true;
-            setHasUnlockedMerman(true);
-          }
-        }
-        if (entity.isGoal && level.mechanics.hasTransformation) {
-          hasTreasureSim = true;
-          setHasDeepTreasure(true);
-        }
-      }
-
-      if (demoReward) {
-        const entityX = entity.roamClass ? 50 : entity.x;
-        const rewardDef = level.items.find(i => i.id === demoReward);
-        const rCount = demoSegmentedRock ? 1 : Math.max(1, Number(entity.rewardCount) || 1);
-        const burstId = ++massLootBurstIdRef.current;
-        const { items: demoBurst, maxDelayMs } = buildFlyingRewardBurst({
-          itemId: rewardDef?.spriteId || demoReward,
-          spriteSrc: rewardDef?.spriteSrc,
-          emoji: rewardDef?.emoji || '',
-          x: entityX,
-          y: entity.y,
-          count: rCount,
-          burstId
-        });
-        if (demoBurst.length <= 1) {
-          setFlyingItem(demoBurst[0]);
-          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-          if (!demoRef.current) break;
-          setFlyingItem(null);
-        } else {
-          setMassFlyingTreasures(demoBurst);
-          await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS + maxDelayMs));
-          if (!demoRef.current) break;
-          if (massLootBurstIdRef.current === burstId) {
-            setMassFlyingTreasures([]);
-          }
-        }
-        for (let rc = 0; rc < rCount; rc++) {
-          currentInv.push(demoReward);
-        }
-        showDemoFrame();
-      }
-
-      if (entity.id !== 'sea_witch') {
-        if (!currentDefeated.includes(nextPhaseToken)) {
-          currentDefeated.push(nextPhaseToken);
-        }
-        if ((demoSegmentedRock || demoSectionedPortal) && isFinalPhaseDefeat && !currentDefeated.includes(entity.id)) {
-          currentDefeated.push(entity.id);
-        }
-        showDemoFrame();
-      }
-      setSelectedEntityId(null);
-      setSelectedRockSegment(null);
-
-      if (isFinalPhaseDefeat && entity.isGatekeeper && entity.unlocksZones) {
-        entity.unlocksZones.forEach(z => unlockedZonesSim.add(z));
-        unlockedZonesSim.add(entity.zone);
-        showDemoFrame();
-      }
-
-      if (isFinalPhaseDefeat && entity.id === puzzle.goalEntityId && (sea?.goalWitchCameo || !level.mechanics.hasTransformation || level.mechanics.startsTransformed)) {
-        if (sea?.strongroom && entity.id === sea.strongroom.guardianId) {
-          const chestPos = strongroomChestPos({ puzzle });
-          await new Promise<void>(r => scheduleTimeout(r, 550));
-          if (!demoRef.current) break;
-          currentPath.push({ x: chestPos.x, y: chestPos.y, depth: 3, zone: 5 });
-          setPathHistory([...currentPath]);
-          for (let c = 1; c <= 3; c++) {
-            if (!demoRef.current) break;
-            setShipwreckChestClicks(c);
-            if (c < 3) {
-              setIsChestShaking(true);
-              await new Promise<void>(r => scheduleTimeout(r, 420));
-              setIsChestShaking(false);
-            }
-          }
-          if (demoRef.current) {
-            await new Promise<void>((resolve) => {
-              launchStrongroomChestFinale(chestPos, () => {
-                triggerVictory();
-                resolve();
-              });
-            });
-          }
-          continue;
-        }
-        if (level.mechanics.isCaveType) {
-          const exitEnt = puzzle.puzzleEntities.find(e => e.isExit);
-          if (exitEnt) {
-            currentPath.push({ x: exitEnt.x, y: exitEnt.y, depth: 3, zone: exitEnt.zone });
-            setPathHistory([...currentPath]);
-            currentDefeated.push(exitEnt.id);
-            showDemoFrame();
-            await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-          } else {
-            const allTreasures = puzzle.puzzleEntities.filter(t => t.isTreasure);
-            setMassFlyingTreasures(allTreasures.map((t, idx) => ({ itemId: t.reward || t.id, spriteSrc: t.spriteSrc, emoji: t.emoji || '💎', x: t.x, y: t.y, delay: idx * 150 })));
-            currentDefeated.push(...allTreasures.map(t => t.id));
-            showDemoFrame();
-            await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-            setMassFlyingTreasures([]);
-          }
-        }
-        if (level.id === 'home_village') {
-          triggerRiverRaftVictory();
-        } else {
-          triggerVictory();
-        }
-      } else if (level.mechanics.hasTransformation && !level.mechanics.startsTransformed && hasTreasureSim && !transformedSim && step.isReturnTrip) {
-        currentPath.push({ x: level.campPos.x, y: level.campPos.y, depth: 3, zone: 1 });
-        setPathHistory([...currentPath]);
-        await new Promise<void>(r => scheduleTimeout(r, ACTION_ANIM_MS));
-        triggerVictory();
-      }
-    }
-    setIsDemonstrating(false);
-    demoRef.current = false;
-  };
+  const { handleShowSolution } = useSolutionDemo({
+    level,
+    levelRules,
+    puzzle,
+    sea,
+    seaView,
+    garden,
+    chestConfig,
+    effectiveCampPos,
+    defaultTransformed,
+    maxAir,
+    useIsotropic,
+    screens,
+    worldWidth,
+    worldHeight,
+    yScale,
+    obstaclePolygons,
+    resolvedNinjaGardenSettings,
+    isAnimatingLoot,
+    resetGameState,
+    scheduleTimeout,
+    getShown: gameEngine.getShown,
+    replaceShown: gameEngine.replace,
+    launchStrongroomChestFinale,
+    triggerVictory,
+    triggerRiverRaftVictory,
+    schoolsOfFishRef,
+    airRef,
+    hasUnlockedMermanRef,
+    ninjaSlotsRef,
+    massLootBurstIdRef,
+    demoRef,
+    setWaterfallRapidsActive,
+    setIsDemonstrating,
+    setIsMenuOpen,
+    setPathHistory,
+    setSchoolsOfFish,
+    setFlyingItem,
+    setMassFlyingTreasures,
+    setIsCampChestOpen,
+    setIsTransformed,
+    setAir,
+    setEnvItemState,
+    setEnvItemCaughtPos,
+    setSelectedItemTypes,
+    setNinjaFoundIds,
+    setNinjaAdaptationMoves,
+    setNinjaPortalPlaced,
+    setNinjaPortalOrientations,
+    setBreakingRockSegment,
+    setHasUnlockedMerman,
+    setHasDeepTreasure,
+    setSelectedEntityId,
+    setSelectedRockSegment,
+    setShipwreckChestClicks,
+    setIsChestShaking
+  });
 
   const spookFishById = useCallback((fishId: string | number) => {
     const now = Date.now();
@@ -4661,12 +3410,13 @@ export function GameInstance({
           }
           return;
         }
-        if (level.id === 'home_village' && !unlockedZones.includes(2) && targetZone === 2) {
-          const trollEnt = puzzle?.puzzleEntities.find(e => e.id === 'troll');
-          if (trollEnt) {
-            setSelectedEntityId('troll');
-            setAlertEntityId('troll');
-            scheduleTimeout(() => clearAlertIfStill('troll'), ALERT_DURATION_MS);
+        const zone2GatekeeperId = levelRules.zone2GatekeeperId;
+        if (zone2GatekeeperId && !unlockedZones.includes(2) && targetZone === 2) {
+          const gateEnt = puzzle?.puzzleEntities.find(e => e.id === zone2GatekeeperId);
+          if (gateEnt) {
+            setSelectedEntityId(zone2GatekeeperId);
+            setAlertEntityId(zone2GatekeeperId);
+            scheduleTimeout(() => clearAlertIfStill(zone2GatekeeperId), ALERT_DURATION_MS);
           }
         }
         if (level.mechanics.hasWalls || level.mechanics.isCaveType) {
@@ -5558,7 +4308,7 @@ export function GameInstance({
         if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
           if (garden) {
             triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
-          } else if (level.id === 'home_village') {
+          } else if (levelRules.victoryCinematic === 'riverRaft') {
             triggerRiverRaftVictory();
           } else if (victory.outcome === 'sea') {
             setIsAnimatingLoot(true);
@@ -6529,7 +5279,7 @@ export function GameInstance({
             onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
           />
 
-          {level.id === 'waterfall_cove' && waterfallRapidsActive && !isLevelEditor && (
+          {Boolean(levelRules.hasIntroRapids) && waterfallRapidsActive && !isLevelEditor && (
             <WaterfallRapidsMiniGame
               dict={dict}
               isHardMode={activeGameSettings.steps >= 6}

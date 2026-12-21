@@ -360,6 +360,12 @@ export interface LevelRules {
   garden?: NinjaGardenConfig;
   /** Default lit lanterns/braziers on a fresh game or save without `litBraziers`. */
   defaultLitBraziers?: readonly string[];
+  /** Level opens with the Waterfall Rapids intro mini-game when not loading a save. */
+  hasIntroRapids?: boolean;
+  /** Named victory cutscene played on winning (e.g. `'riverRaft'`). */
+  victoryCinematic?: 'riverRaft';
+  /** Gatekeeper entity id highlighted when clicking locked Zone 2 on the map. */
+  zone2GatekeeperId?: string;
   /**
    * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
    * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.

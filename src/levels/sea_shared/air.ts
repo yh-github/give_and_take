@@ -7,6 +7,13 @@
  * ending an action in a refill zone (the surface, a Ship Wreck air pocket) or at an air vent refills to the max.
  * Reaching 0 leaves the hero drowning: everything is blocked until the player keeps one item
  * (`confirmOutOfAir`), unless the wreck's open water swallows the hero (lost at sea: the game restarts).
+ *
+ * Certification policy (Phase 4 Option 2): Under the Sea Expert is intentionally allowed to require one
+ * surfacing trip (verified across 100/100 seeds, min air 3 after refill), while Easy/Normal/Hard and both
+ * Ship Wrecks win literally in one breath. `certifyPuzzle` replays with `allowSurfacing: true` rather than
+ * raising max air (which would trivialize air on every sea level) or making the solver air-aware (larger BFS
+ * state space for no gameplay benefit). Trade-off: `puzzle.solution` represents quest order rather than a
+ * guaranteed single-breath run on Expert.
  */
 import type { HeroPos } from '../../engine/types.ts';
 import {

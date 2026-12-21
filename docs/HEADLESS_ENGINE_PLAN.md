@@ -6,10 +6,10 @@
 >
 > **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`), Phase 2
 > (camp chest, undo and save/load on `GameState`), Phase 3 (caves: `cave_shared` module, reachability and
-> visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine), Phase 5 (Ninja Garden
-> module + time-based `tick`, Sweet Alien Planet mini-game engines) and Phase 6 (engine-backed solver,
-> `legalActions`, `replaySolution` certification) done; Phase 7 next.
-> Open finding from Phase 4: Under the Sea **Expert**'s certified solution needs one trip up for air (§3 Phase 4).
+> visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine — Expert surfacing
+> decision Option 2 accepted), Phase 5 (Ninja Garden module + time-based `tick`, Sweet Alien Planet mini-game
+> engines) and Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification) done; Phase 7
+> in progress (7a: 0 `level.id` branches in `GameInstance.tsx`, first 4 hooks extracted).
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -452,13 +452,17 @@ Each phase ships independently, keeps the game playable, and ends with green `np
 - [x] `sea_shared` module: air (as rules + `tick`), transformation, dolphin shuttle, roaming boats,
       fishing, kelp, sand mounds, air pockets.
       → `src/levels/sea_shared/{rules,air,time,config}.ts`; see §2.1, §2.3, §2.4.
-- [~] Solver and engine share the air model: **verify every certified sea puzzle is winnable under air**.
+- [x] Solver and engine share the air model: **verify every certified sea puzzle is winnable under air**.
       → `tests/scenarios/airReplay.ts`, `tests/air_replay.test.js` (fast), `tests/air_replay.full.test.js` (sweep).
-      Every certified puzzle is **winnable** under air (100/100 seeds per preset, every sea level). But the solver
-      does not model air: replayed literally, **Under the Sea Expert's certified path drowns in 100/100 seeds** (it
-      needs exactly one trip up for air, min air 3 after it). All other presets win literally. Not changed (no
-      generator/air/balance change in this phase); needs a decision (§6.3 item 5).
-- Exit: no sea `level.id` branches; the sea solver replays to victory in the engine. **Met, with the Expert caveat**
+      Every certified puzzle is **winnable** under air (100/100 seeds per preset, every sea level). **Decision
+      (Option 2):** accept one surfacing trip as part of Under the Sea **Expert** (100/100 seeds win with 1 refill,
+      min air 3), certified via `replaySolution(level, puzzle, { allowSurfacing: true })` in `generateLevelPuzzle`.
+      Easy/Normal/Hard and both Ship Wrecks already win literally in one breath. **Why & trade-offs:** raising max
+      air would trivialize air management across all sea levels; making the BFS solver air-aware would expand the
+      search state space with no gameplay benefit for Expert. Trade-off: `puzzle.solution` on Expert encodes
+      quest order rather than an unbroken single-breath run, so live replay/certification inserts `swimToSurface`
+      refills when needed (documented in `src/logic/generator.ts`, `src/engine/replay.ts`, and `sea_shared/air.ts`).
+- Exit: no sea `level.id` branches; the sea solver replays to victory in the engine. **Met**
   (0 sea branches; `tests/level_id_ratchet.test.js` fails if `GameInstance.tsx` names a sea level; fixtures and
   generated solutions replay to victory under air, Underwater Expert after one surfacing).
 
@@ -625,7 +629,9 @@ Expert both get 3 clams** and Hard's "4 diggers" is not honoured.
 3. **Separate Normal from Hard** in Under the Sea by at least one measured axis (length or decision points),
    asserted by the Level Checker ladder test.
 4. **Structural variety**: 2–3 trade-graph variants per tier, chosen by seed, each generated constructively.
-5. **Air feasibility**: after Phase 4, every tier's certified solution must replay under the air model.
+5. **Air feasibility**: **decided (Option 2)** — enforced in `generateLevelPuzzle` via `replaySolution(level, puzzle,
+   { allowSurfacing: true })` (Under the Sea Expert intentionally allows 1 surfacing trip; Easy/Normal/Hard and
+   both Ship Wrecks win literally). See §3 Phase 4 for trade-offs.
 
 ---
 
@@ -930,3 +936,34 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
     (`tests/generator_fuzz.full.test.js:56`) passed solo (**3/3 in 14.24 s**, 15-seed invariant check **7.99 s**).
   - `npm run test:e2e`: **PASSED** (0 errors).
 - **Next:** Phase 7 (Thin View: split `GameInstance.tsx` under 1,500 lines and remove the remaining 7 `level.id` branches).
+
+### 2026-12-21: Phase 4 Option 2 documented + Phase 7a (Thin View slice 1: 0 `level.id` branches in `GameInstance.tsx`, 4 hooks extracted)
+- **Phase 4 decision documented (Option 2 + trade-offs):** Under the Sea **Expert** intentionally allows one
+  surfacing trip (100/100 seeds win with 1 refill, min air 3), certified via `replaySolution(level, puzzle,
+  { allowSurfacing: true })` in `generateLevelPuzzle`. Documented in §3 Phase 4, §6.3 item 5, and in code JSDoc
+  (`src/logic/generator.ts`, `src/engine/replay.ts`, `src/levels/sea_shared/air.ts`).
+- **Removed the remaining 7 `level.id ===` branches from `GameInstance.tsx` (7 → 0):** added declarative
+  `hasIntroRapids`, `victoryCinematic`, and `zone2GatekeeperId` fields to `LevelRules` (`src/engine/types.ts`),
+  populated in `waterfall_cove/rules.ts` and `home_village/rules.ts`. Removed `'components/GameInstance.tsx'` from
+  `tests/level_id_ratchet.test.js` `BASELINE`, set `GAME_INSTANCE_EQ_BASELINE = 0`, and added `'home_village'` and
+  `'waterfall_cove'` to `MIGRATED_LEVEL_IDS` (all 8 main levels now migrated in `GameInstance.tsx`).
+- **Extracted 4 cohesive View hooks into `src/components/game/`** (and removed 28 now-unused imports from
+  `GameInstance.tsx`):
+  - `useViewportZoom.ts` (225 lines): zoom/pan state, wheel, pinch, and drag handlers.
+  - `useLightingAndVisibility.ts` (428 lines): radial lighting polygons, obstacle segments, visibility sets, and
+    explored fog-of-war sampling/state.
+  - `useVictoryCinematics.ts` (406 lines): victory triggers, Sea Witch cameo, Ninja Garden portal, River Raft
+    sailing, Strongroom chest burst, and flying reward bursts.
+  - `useSolutionDemo.ts` (789 lines): animated `handleShowSolution` walkthrough.
+- **Measurements:**
+  - `src/components/GameInstance.tsx`: **6,739 → 5,489 lines** (−1,250 lines).
+  - Ratchet: `GameInstance.tsx` **7 → 0**; headline `level.id ===` **7 → 0**; total outside `src/levels/`:
+    **123 → 116**.
+  - `npm run typecheck`: clean (0 errors).
+  - `npm test`: **40/40 files, 434/434 passed** in **7.99 s** (back well under the 9 s budget!).
+  - `npm run test:full -- --maxWorkers=4`: **63/63 files, 593/593 passed** in **59.26 s**.
+  - `npm run test:e2e`: **PASSED** (0 errors).
+  - No logic/generator/solver code changed (JSDoc comment only in `generator.ts`), so `level-check` was not rerun.
+- **Next:** Phase 7b (extract `useSeaRuntime`, `useNinjaGardenRuntime`, `useWorldNavigation`, and
+  `useEntityInteraction` to bring `GameInstance.tsx` under 1,500 lines, and clear `level.id` branches from the
+  remaining components).

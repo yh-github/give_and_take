@@ -55,6 +55,7 @@ const collectRapidsItems: ActionHandler = (state, action, ctx) => {
 
 export const waterfallCoveRules: LevelRules = {
   id: 'waterfall_cove',
+  hasIntroRapids: true,
   actions: { catchFish: catchRiverFish, collectRapidsItems },
   legalActions: (state, level, options) => riverFishLegalActions(state, level, options),
 

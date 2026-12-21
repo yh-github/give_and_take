@@ -481,6 +481,20 @@ function applyDefaultFirstStep(
   }
 }
 
+/**
+ * Replays a generated puzzle's solution through the live engine (`replaySolution`) to guarantee it is
+ * genuinely winnable under real game rules, including air on sea levels.
+ *
+ * Phase 4/6 air-surfacing decision (Option 2): we pass `allowSurfacing: true` rather than requiring a
+ * single-breath win or making the BFS solver air-aware.
+ * - Why: Under the Sea Expert is play-tested and well-balanced, and Easy/Normal/Hard plus both Ship Wrecks
+ *   already win literally in one breath. Raising max air so Expert finishes without surfacing would trivialize
+ *   air management across all sea levels; making the solver air-aware would multiply the search state space
+ *   with no gameplay benefit for Expert.
+ * - Trade-off: `puzzle.solution` on Under the Sea Expert encodes the trade/zone quest order rather than an
+ *   unbroken single-breath path, so live replay/certification inserts `swimToSurface` refills when air would
+ *   hit 0 (verified as 1 refill, min air 3 across 100/100 seeds).
+ */
 function certifyPuzzle(level: LevelDefinition, puzzle: PuzzleData | null): PuzzleData | null {
   if (!puzzle || !puzzle.solution || puzzle.solution.length === 0 || !puzzle.puzzleEntities?.length) {
     return puzzle;

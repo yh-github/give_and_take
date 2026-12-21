@@ -41,6 +41,8 @@ export function riverFishLegalActions(state: GameState, level: { mechanics: { ha
 
 export const homeVillageRules: LevelRules = {
   id: 'home_village',
+  victoryCinematic: 'riverRaft',
+  zone2GatekeeperId: 'troll',
   actions: { catchFish: catchRiverFish },
   legalActions: (state, level, options) => riverFishLegalActions(state, level, options)
 };
