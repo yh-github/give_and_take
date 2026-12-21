@@ -1001,7 +1001,8 @@ export function fleeNinjasFromLight(
   currentSlotMap: Record<string, string>,
   brazierPolygons: readonly BrazierLightPolygon[],
   seedKey: string | number,
-  screens: number = GARDEN_SCREENS
+  screens: number = GARDEN_SCREENS,
+  nowMs: number = Date.now()
 ): { fledIds: string[]; nextSlotMap: Record<string, string>; vanishGhosts: NinjaVanishGhost[] } {
   const rng = createRNG(seedKey);
   const nextSlotMap: Record<string, string> = { ...currentSlotMap };
@@ -1030,7 +1031,7 @@ export function fleeNinjasFromLight(
     HIDING_SPOTS.filter(s => !isPointInBrazierLight(s, brazierPolygons, screens)),
     rng
   );
-  const now = Date.now();
+  const now = nowMs;
 
   for (const { ninjaId, oldSpot } of exposedNinjas) {
     const candidate =
@@ -1067,7 +1068,8 @@ export function scatterHiddenNinjas(
   brazierPolygons: readonly BrazierLightPolygon[],
   seedKey: string | number,
   excludeSpotIds: readonly string[] = [],
-  screens: number = GARDEN_SCREENS
+  screens: number = GARDEN_SCREENS,
+  nowMs: number = Date.now()
 ): { nextSlotMap: Record<string, string>; vanishGhosts: NinjaVanishGhost[] } {
   const rng = createRNG(seedKey);
   const excluded = new Set(excludeSpotIds);
@@ -1084,7 +1086,7 @@ export function scatterHiddenNinjas(
 
   const allPool = shuffle(validSpots.length >= unfoundNinjaIds.length ? validSpots : [...HIDING_SPOTS], rng);
   const taken = new Set<string>();
-  const now = Date.now();
+  const now = nowMs;
 
   for (const ninjaId of unfoundNinjaIds) {
     const oldSpotId = currentSlotMap[ninjaId];

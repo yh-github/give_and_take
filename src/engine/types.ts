@@ -148,6 +148,8 @@ export type RejectReason =
   | 'out_of_air_pending'
   | 'no_out_of_air'
   | 'hidden'
+  | 'on_cooldown'
+  | 'impassable'
   | 'game_over'
   | 'unknown_entity'
   | 'unsupported';
@@ -321,6 +323,10 @@ export interface LevelRules {
   tick?(state: GameState, dtMs: number, ctx: ActionContext): StepResult;
   /** Sea levels (§2.4 `sea_shared`): what the View and selectors ask about air, surface, hull and sea life. */
   sea?: SeaConfig;
+  /** Ninja Garden (§2.4): timing, dimensions and portal geometry owned by the level module. */
+  garden?: NinjaGardenConfig;
+  /** Default lit lanterns/braziers on a fresh game or save without `litBraziers`. */
+  defaultLitBraziers?: readonly string[];
   /**
    * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
    * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.
@@ -452,4 +458,22 @@ export interface CaveConfig {
    * debug lighting panel.
    */
   torchRadiusFromSettings?: boolean;
+}
+
+/** Ninja Garden config (§2.4 `ninja_garden`). Built by `src/levels/ninja_garden/config.ts`. */
+export interface NinjaGardenConfig {
+  screens: number;
+  playerZ: number;
+  sweepDurationMs: number;
+  sweepCooldownMs: number;
+  gongRippleMs: number;
+  gongCooldownMs: number;
+  passiveAdaptIntervalMs: number;
+  critterAutoHopIntervalMs: number;
+  lightFleeHideMs: number;
+  scatterHideMs: number;
+  adaptSpookHideMs: number;
+  peekGraceMs: number;
+  portalApproachDist: number;
+  portalApproachOffsetY: number;
 }

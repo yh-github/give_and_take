@@ -3,19 +3,22 @@ import { SweetAlienSprite } from './components.tsx';
 import { FLAVOR_META, ScoopSvg } from './iceCreamArt.tsx';
 import {
   BUCKET_PRESETS,
-  generateShuffleRound,
   getBucketPositions,
-  type BucketDifficulty,
-  type ShuffleRound
+  type BucketDifficulty
 } from './bucketShuffleLogic.ts';
+import {
+  createBucketShuffleState,
+  nextBucketShuffleDelayMs,
+  stepBucketShuffle,
+  tickBucketShuffle,
+  type BucketShuffleState
+} from './bucketShuffleEngine.ts';
 
 /**
  * Ice Cream Girl's Bucket Shuffle (cups & balls) mini-level.
- * Smooth CSS-animated swaps that work great on desktop and mobile/PWA.
+ * Thin View over `bucketShuffleEngine.ts`: smooth CSS-animated swaps driven by engine ticks.
  * Zero impact on any other level in the app.
  */
-
-type ShufflePhase = 'peek' | 'closing' | 'shuffling' | 'pick' | 'reveal' | 'victory';
 
 const DIFFICULTIES: readonly BucketDifficulty[] = ['easy', 'normal', 'hard', 'expert'];
 
@@ -33,25 +36,15 @@ export function BucketShuffleGame({
   initialSeed = 'buckets-1',
   swapDurationOverrideMs
 }: BucketShuffleGameProps) {
-  const [difficulty, setDifficulty] = useState<BucketDifficulty>(initialDifficulty);
-  const [seed, setSeed] = useState<string>(initialSeed);
-  const [seedCounter, setSeedCounter] = useState<number>(1);
-  const [roundIndex, setRoundIndex] = useState<number>(0);
-  const [score, setScore] = useState<number>(0);
-
-  const preset = BUCKET_PRESETS[difficulty];
-  const swapMs = swapDurationOverrideMs ?? preset.swapDurationMs;
-
-  const round: ShuffleRound = useMemo(
-    () => generateShuffleRound(difficulty, roundIndex, seed),
-    [difficulty, roundIndex, seed]
+  const [game, setGame] = useState<BucketShuffleState>(() =>
+    createBucketShuffleState({
+      difficulty: initialDifficulty,
+      seed: initialSeed,
+      swapDurationMs: swapDurationOverrideMs,
+      closeDelayMs: swapDurationOverrideMs
+    })
   );
-
-  const [slotOrder, setSlotOrder] = useState<string[]>(() => round.buckets.map((b) => b.id));
-  const [phase, setPhase] = useState<ShufflePhase>('peek');
-  const [pickedBucketId, setPickedBucketId] = useState<string | null>(null);
-  const [lastCorrect, setLastCorrect] = useState<boolean | null>(null);
-  const [swapProgress, setSwapProgress] = useState<number>(0);
+  const [seedCounter, setSeedCounter] = useState<number>(1);
   const timersRef = useRef<number[]>([]);
 
   const clearTimers = () => {
@@ -63,22 +56,28 @@ export function BucketShuffleGame({
     return () => clearTimers();
   }, []);
 
-  const resetRoundState = (nextRound: ShuffleRound) => {
-    clearTimers();
-    setSlotOrder(nextRound.buckets.map((b) => b.id));
-    setPhase('peek');
-    setPickedBucketId(null);
-    setLastCorrect(null);
-    setSwapProgress(0);
+  const scheduleNextTick = (current: BucketShuffleState) => {
+    const delay = nextBucketShuffleDelayMs(current);
+    if (delay === null) return;
+    const tid = window.setTimeout(() => {
+      const stepped = tickBucketShuffle(current, delay).state;
+      setGame(stepped);
+      scheduleNextTick(stepped);
+    }, delay);
+    timersRef.current.push(tid);
   };
 
   const handleChangeDifficulty = (nextDiff: BucketDifficulty) => {
     clearTimers();
-    setDifficulty(nextDiff);
-    setRoundIndex(0);
-    setScore(0);
-    const nextRound = generateShuffleRound(nextDiff, 0, seed);
-    resetRoundState(nextRound);
+    const res = stepBucketShuffle(game, {
+      type: 'reset',
+      difficulty: nextDiff,
+      seed: game.seed,
+      ...(swapDurationOverrideMs !== undefined
+        ? { swapDurationMs: swapDurationOverrideMs, closeDelayMs: swapDurationOverrideMs }
+        : {})
+    });
+    setGame(res.state);
   };
 
   const handleNewSeed = () => {
@@ -86,70 +85,47 @@ export function BucketShuffleGame({
     const nextNum = seedCounter + 1;
     const nextSeed = `buckets-${nextNum}`;
     setSeedCounter(nextNum);
-    setSeed(nextSeed);
-    setRoundIndex(0);
-    setScore(0);
-    const nextRound = generateShuffleRound(difficulty, 0, nextSeed);
-    resetRoundState(nextRound);
+    const res = stepBucketShuffle(game, {
+      type: 'reset',
+      difficulty: game.difficulty,
+      seed: nextSeed,
+      ...(swapDurationOverrideMs !== undefined
+        ? { swapDurationMs: swapDurationOverrideMs, closeDelayMs: swapDurationOverrideMs }
+        : {})
+    });
+    setGame(res.state);
   };
 
   const handleStartShuffle = () => {
-    if (phase !== 'peek') return;
+    const res = stepBucketShuffle(game, { type: 'startShuffle' });
+    if (res.rejected) return;
     clearTimers();
-    setPhase('closing');
-
-    const closeDelay = swapDurationOverrideMs !== undefined ? swapDurationOverrideMs : 360;
-    const t0 = window.setTimeout(() => {
-      setPhase('shuffling');
-      let currentSlots = round.buckets.map((b) => b.id);
-
-      round.swaps.forEach(([a, b], idx) => {
-        const tid = window.setTimeout(() => {
-          currentSlots = [...currentSlots];
-          const tmp = currentSlots[a];
-          currentSlots[a] = currentSlots[b];
-          currentSlots[b] = tmp;
-          setSlotOrder(currentSlots);
-          setSwapProgress(idx + 1);
-        }, idx * swapMs);
-        timersRef.current.push(tid);
-      });
-
-      const doneId = window.setTimeout(() => {
-        setPhase('pick');
-      }, round.swaps.length * swapMs + Math.round(swapMs * 0.25));
-      timersRef.current.push(doneId);
-    }, closeDelay);
-    timersRef.current.push(t0);
+    setGame(res.state);
+    scheduleNextTick(res.state);
   };
 
   const handlePickBucket = (bucketId: string) => {
-    if (phase !== 'pick') return;
-    const bucket = round.buckets.find((b) => b.id === bucketId);
-    if (!bucket) return;
-
-    const correct = bucket.flavor === round.targetFlavor;
-    setPickedBucketId(bucketId);
-    setLastCorrect(correct);
-    if (correct) setScore((s) => s + 1);
-    setPhase('reveal');
+    const res = stepBucketShuffle(game, { type: 'pickBucket', bucketId });
+    if (res.rejected) return;
+    setGame(res.state);
   };
 
   const handleNextRound = () => {
-    const nextIdx = roundIndex + 1;
-    if (nextIdx >= preset.roundCount) {
-      setPhase('victory');
-      return;
-    }
-    setRoundIndex(nextIdx);
-    const nextRound = generateShuffleRound(difficulty, nextIdx, seed);
-    resetRoundState(nextRound);
+    const res = stepBucketShuffle(game, { type: 'nextRound' });
+    if (res.rejected) return;
+    clearTimers();
+    setGame(res.state);
   };
 
   const handleRetryRound = () => {
-    resetRoundState(round);
+    const res = stepBucketShuffle(game, { type: 'retryRound' });
+    if (res.rejected) return;
+    clearTimers();
+    setGame(res.state);
   };
 
+  const { difficulty, roundIndex, roundCount, score, round, slotOrder, phase, pickedBucketId, lastCorrect, swapProgress, swapDurationMs } = game;
+  const preset = BUCKET_PRESETS[difficulty];
   const positions = useMemo(() => getBucketPositions(slotOrder), [slotOrder]);
   const bucketWidthPct = 100 / preset.bucketCount;
   const targetLabel = FLAVOR_META[round.targetFlavor].label;
@@ -204,7 +180,7 @@ export function BucketShuffleGame({
             data-testid="bucket-score"
             className="px-2.5 py-1 rounded-xl text-xs font-black bg-amber-100 border border-amber-400 text-amber-950"
           >
-            ★ {score}/{preset.roundCount}
+            ★ {score}/{roundCount}
           </span>
           <button
             type="button"
@@ -225,7 +201,7 @@ export function BucketShuffleGame({
 
         <div className="flex flex-col items-center gap-2 bg-white/90 border-2 border-purple-900 rounded-3xl px-6 py-4 shadow-xl">
           <div className="text-[11px] font-black uppercase tracking-wider text-purple-700">
-            Round {Math.min(roundIndex + 1, preset.roundCount)} of {preset.roundCount}
+            Round {Math.min(roundIndex + 1, roundCount)} of {roundCount}
           </div>
           <div className="flex items-center gap-3">
             <ScoopSvg flavor={round.targetFlavor} size={44} />
@@ -253,10 +229,10 @@ export function BucketShuffleGame({
           className="w-full max-w-2xl bg-emerald-500 text-white border-2 border-emerald-800 rounded-3xl p-6 text-center shadow-2xl flex flex-col items-center gap-3"
         >
           <div className="text-2xl font-black">
-            🎉 Score: {score} / {preset.roundCount}
+            🎉 Score: {score} / {roundCount}
           </div>
           <p className="text-sm font-bold opacity-95">
-            {score === preset.roundCount
+            {score === roundCount
               ? 'Eagle eyes! You tracked every single bucket!'
               : 'Good game! Try another seed or bump the difficulty.'}
           </p>
@@ -304,7 +280,7 @@ export function BucketShuffleGame({
                     width: `${bucketWidthPct}%`,
                     left: 0,
                     transform: `translateX(${slotIdx * 100}%)`,
-                    transition: `transform ${Math.max(80, swapMs - 40)}ms cubic-bezier(0.45, 0, 0.25, 1)`
+                    transition: `transform ${Math.max(80, swapDurationMs - 40)}ms cubic-bezier(0.45, 0, 0.25, 1)`
                   }}
                 >
                   {/* Scoop revealed beneath the lifted lid */}
@@ -384,7 +360,7 @@ export function BucketShuffleGame({
               onClick={handleNextRound}
               className="px-6 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm sm:text-base shadow-lg border-b-4 border-emerald-800 active:border-b-0 active:translate-y-0.5 transition cursor-pointer"
             >
-              {roundIndex + 1 >= preset.roundCount ? 'Finish!' : 'Next Round →'}
+              {roundIndex + 1 >= roundCount ? 'Finish!' : 'Next Round →'}
             </button>
           </>
         )}

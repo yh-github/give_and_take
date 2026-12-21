@@ -3,9 +3,7 @@ import { SweetAlienSprite } from './components.tsx';
 import { ScoopSvg, ToppingSvg } from './iceCreamArt.tsx';
 import { IceCreamCounter } from './IceCreamCounter.tsx';
 import {
-  generateIceCreamPuzzle,
   ICE_CREAM_PRESETS,
-  type GeneratedIceCreamPuzzle,
   type IceCreamDifficulty
 } from './iceCreamGenerator.ts';
 import {
@@ -13,28 +11,24 @@ import {
   IceCreamOrderCard
 } from './IceCreamOrderCard.tsx';
 import {
-  evaluateCone,
-  spendStock,
-  type ConeState,
   type FlavorId,
-  type SupplyStock,
   type ToppingId
 } from './iceCreamLogic.ts';
+import {
+  canServeSelectedCustomer,
+  createIceCreamGameState,
+  selectSelectedCustomer,
+  stepIceCreamGame,
+  type IceCreamGameState
+} from './iceCreamEngine.ts';
 
 /**
  * Self-contained interactive playtest & stress-test sandbox for Sweet Alien World.
- * Launch via `?preview=ice_cream` — zero impact on any other level in the app.
+ * Thin View over `iceCreamEngine.ts`. Launch via `?preview=ice_cream` — zero impact on any other level.
  * Every preset ends with the 5-Scoop Spirits Alien Tower as the finale.
  */
 
 const DIFFICULTIES: readonly IceCreamDifficulty[] = ['easy', 'normal', 'hard', 'expert'];
-
-function cloneStock(stock: SupplyStock): SupplyStock {
-  return {
-    flavors: { ...stock.flavors },
-    toppings: { ...(stock.toppings ?? {}) }
-  };
-}
 
 export interface IceCreamPlaytestSandboxProps {
   onBack?: () => void;
@@ -47,33 +41,20 @@ export function IceCreamPlaytestSandbox({
   initialDifficulty = 'normal',
   initialSeed = 'sweet-cones-1'
 }: IceCreamPlaytestSandboxProps) {
-  const [difficulty, setDifficulty] = useState<IceCreamDifficulty>(initialDifficulty);
+  const [game, setGame] = useState<IceCreamGameState>(() =>
+    createIceCreamGameState({ difficulty: initialDifficulty, seed: initialSeed })
+  );
   const [seedInput, setSeedInput] = useState<string>(initialSeed);
   const [seedCounter, setSeedCounter] = useState<number>(1);
-
-  const [puzzle, setPuzzle] = useState<GeneratedIceCreamPuzzle>(() =>
-    generateIceCreamPuzzle(initialDifficulty, initialSeed)
-  );
-  const [stock, setStock] = useState<SupplyStock>(() => cloneStock(puzzle.initialStock));
-  const [lockedFlavors, setLockedFlavors] = useState<FlavorId[]>(() => [
-    ...puzzle.initialLockedFlavors
-  ]);
-  const [servedIds, setServedIds] = useState<string[]>([]);
-  const [selectedId, setSelectedId] = useState<string>(() => puzzle.customers[0].id);
-  const [cone, setCone] = useState<ConeState>({ scoops: [], topping: null });
   const [toast, setToast] = useState<string | null>(null);
+
+  const { difficulty, puzzle, stock, lockedFlavors, servedIds, cone, status } = game;
 
   const loadPuzzle = (nextDifficulty: IceCreamDifficulty, nextSeed: string) => {
     const cleanSeed = nextSeed.trim() || 'sweet-cones-1';
-    const nextPuzzle = generateIceCreamPuzzle(nextDifficulty, cleanSeed);
-    setDifficulty(nextDifficulty);
+    const res = stepIceCreamGame(game, { type: 'reset', difficulty: nextDifficulty, seed: cleanSeed });
+    setGame(res.state);
     setSeedInput(cleanSeed);
-    setPuzzle(nextPuzzle);
-    setStock(cloneStock(nextPuzzle.initialStock));
-    setLockedFlavors([...nextPuzzle.initialLockedFlavors]);
-    setServedIds([]);
-    setSelectedId(nextPuzzle.customers[0].id);
-    setCone({ scoops: [], topping: null });
     setToast(null);
   };
 
@@ -83,83 +64,48 @@ export function IceCreamPlaytestSandbox({
     loadPuzzle(difficulty, `sweet-cones-${nextNum}`);
   };
 
-  const selectedCustomer = useMemo(
-    () => puzzle.customers.find((c) => c.id === selectedId) ?? puzzle.customers[0],
-    [puzzle.customers, selectedId]
-  );
-
+  const selectedCustomer = useMemo(() => selectSelectedCustomer(game), [game]);
   const isSelectedServed = servedIds.includes(selectedCustomer.id);
-  const selectedEval = useMemo(
-    () => evaluateCone(cone, selectedCustomer.constraints, selectedCustomer.targetSlots),
-    [cone, selectedCustomer.constraints, selectedCustomer.targetSlots]
-  );
-  const canServeSelected = !isSelectedServed && selectedEval.ok;
-  const isVictory = servedIds.length === puzzle.customers.length;
+  const canServeSelected = useMemo(() => canServeSelectedCustomer(game), [game]);
+  const isVictory = status === 'won';
 
   const handleSelectCustomer = (customerId: string) => {
-    const nextCustomer = puzzle.customers.find((c) => c.id === customerId);
-    if (!nextCustomer) return;
-    setSelectedId(customerId);
-    // Trim staged scoops if switching from a 5-scoop finale down to a 3-scoop cone
-    setCone((prev) => ({
-      ...prev,
-      scoops: prev.scoops.slice(0, nextCustomer.targetSlots)
-    }));
+    const res = stepIceCreamGame(game, { type: 'selectCustomer', customerId });
+    if (res.rejected) return;
+    setGame(res.state);
   };
 
   const handleAddScoop = (flavor: FlavorId) => {
-    if (cone.scoops.length >= selectedCustomer.targetSlots) return;
-    setCone((prev) => ({ ...prev, scoops: [...prev.scoops, flavor] }));
+    const res = stepIceCreamGame(game, { type: 'addScoop', flavor });
+    if (res.rejected) return;
+    setGame(res.state);
     setToast(null);
   };
 
   const handleToggleTopping = (topping: ToppingId) => {
-    setCone((prev) => ({ ...prev, topping: prev.topping === topping ? null : topping }));
+    const res = stepIceCreamGame(game, { type: 'toggleTopping', topping });
+    if (res.rejected) return;
+    setGame(res.state);
     setToast(null);
   };
 
   const handleUndo = () => {
-    setCone((prev) => {
-      if (prev.scoops.length > 0) {
-        return { ...prev, scoops: prev.scoops.slice(0, -1) };
-      }
-      return { ...prev, topping: null };
-    });
+    const res = stepIceCreamGame(game, { type: 'undoScoop' });
+    setGame(res.state);
   };
 
   const handleClear = () => {
-    setCone({ scoops: [], topping: null });
+    const res = stepIceCreamGame(game, { type: 'clearCone' });
+    setGame(res.state);
   };
 
   const handleServe = () => {
-    if (!canServeSelected) return;
-    const afterSpend = spendStock(stock, cone);
-    const nextFlavors = { ...afterSpend.flavors };
-    const nextToppings = { ...(afterSpend.toppings ?? {}) };
-
-    for (const [f, count] of Object.entries(selectedCustomer.grantFlavors)) {
-      const fid = f as FlavorId;
-      nextFlavors[fid] = (nextFlavors[fid] ?? 0) + (count ?? 0);
-    }
-    for (const [t, count] of Object.entries(selectedCustomer.grantToppings)) {
-      const tid = t as ToppingId;
-      nextToppings[tid] = (nextToppings[tid] ?? 0) + (count ?? 0);
-    }
-    if (selectedCustomer.unlockFlavors.length > 0) {
-      setLockedFlavors((prev) =>
-        prev.filter((f) => !selectedCustomer.unlockFlavors.includes(f))
-      );
-    }
-
-    const nextServed = [...servedIds, selectedCustomer.id];
-    setStock({ flavors: nextFlavors, toppings: nextToppings });
-    setServedIds(nextServed);
-    setCone({ scoops: [], topping: null });
-    setToast(`Served ${selectedCustomer.name}! Reward: ${selectedCustomer.rewardLabel}`);
-
-    const nextCustomer = puzzle.customers.find((c) => !nextServed.includes(c.id));
-    if (nextCustomer) {
-      setSelectedId(nextCustomer.id);
+    const res = stepIceCreamGame(game, { type: 'serve' });
+    if (res.rejected) return;
+    setGame(res.state);
+    const served = res.events.find(e => e.type === 'ConeServed');
+    if (served && served.type === 'ConeServed') {
+      setToast(`Served ${served.customerName}! Reward: ${served.rewardLabel}`);
     }
   };
 

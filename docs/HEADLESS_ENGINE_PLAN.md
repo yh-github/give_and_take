@@ -6,7 +6,8 @@
 >
 > **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`), Phase 2
 > (camp chest, undo and save/load on `GameState`), Phase 3 (caves: `cave_shared` module, reachability and
-> visibility selectors) and Phase 4 (sea levels: `sea_shared` module, air in the engine) done; Phase 5 next.
+> visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine) and Phase 5 (Ninja Garden
+> module + time-based `tick`, Sweet Alien Planet mini-game engines) done; Phase 6 next.
 > Open finding from Phase 4: Under the Sea **Expert**'s certified solution needs one trip up for air (§3 Phase 4).
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
@@ -228,6 +229,25 @@ legalActions(state): Action[];              // for solver, fuzzers, hint system,
 - Losing everything at sea (drowning outside a wreck's hull) answers `confirmOutOfAir` with `LevelEvent lostAtSea`
   and a fresh game state (not undoable; the View also clears its undo stack).
 
+**As built in Phase 5:**
+- Ninja Garden `levelState` holds `hidingSlots`, `litBraziers`, `adaptationMoves`, `hideUntil`, `critters`, `sweep`,
+  `gong`, `lightning`, `passiveAdaptNextMs`, `critterNextHopMs`, and `scatterNonce` (plus `ninjaFoundIds`,
+  `portalPlaced`, `portalOrientations` from Phase 2).
+- Ninja Garden actions: `attemptCatchNinja{entityId}` (full light/sweep/peek/adaptation/proximity check),
+  `moveTo{x, y}` (wall/pond rejection + dark-step clamping + critter hop every 3rd walk), `toggleBrazier{brazierId,
+  arrivalPos?}` (light-flee flush), `ringGong{arrivalPos?}` (scatter + kawarimi decoy logs), `triggerSweep`,
+  `clickCritter{critterId, arrivalPos?}`. Existing `catchNinja` and Moon Gate socket actions remain unchanged.
+- Refusals added: `on_cooldown`, `impassable`.
+- `LevelRules.garden: NinjaGardenConfig` and `LevelRules.defaultLitBraziers` replace `GameInstance`'s
+  `ninja_garden` branches (`resolveSettings`/`normalizeSettings` handle presets too).
+- Pure selector `selectNinjaGlints(state)` computes peek phase, specular reflection tint, eye glint strength and
+  catchability for every unfound ninja at `state.clockMs`.
+- Sweet Alien Planet mini-games have standalone pure, deterministic, serializable engines:
+  `src/levels/sweet_alien_planet/bucketShuffleEngine.ts` (`createBucketShuffleState`, `stepBucketShuffle`,
+  `tickBucketShuffle`, `nextBucketShuffleDelayMs`) and `src/levels/sweet_alien_planet/iceCreamEngine.ts`
+  (`createIceCreamGameState`, `stepIceCreamGame`, `selectSelectedCustomer`, `selectConeEvaluation`,
+  `canServeSelectedCustomer`). Both UI components are thin Views over them.
+
 ### 2.2 Events, not setters
 The engine returns facts; the View decides how they look:
 
@@ -247,6 +267,11 @@ Input is locked while events play, which replaces today's guards (`isAnimatingLo
 
 As built in Phase 4: `AirChanged{from, to, reason: 'cost' | 'refill'}`, and level events `outOfAir{lostAtSea}`,
 `lostAtSea`, `dolphinArrived`, `boatSpawned`.
+
+As built in Phase 5: Ninja Garden level events `ninjaSpooked{spotId, reason}`, `darkStepClamped`,
+`brazierToggled{lit}`, `ninjasFledLight{fledIds, vanishGhosts}`, `gongRung{vanishGhosts, decoyLogs}`, `gongReady`,
+`sweepStarted`, `sweepEnded`, `sweepReady`, `critterHopped{startled}`, `adaptationChanged{from, to}`,
+`lightningStarted{totalDurationMs}`, `lightningEnded`.
 
 As built in Phase 2: new events `ItemsReleased{item, count, items}` (backpack → chest/world), `ItemsCollected{item,
 count, uids}` (chest/world → backpack), `DefeatsRevoked{entityId, tokens}` (a Moon Gate stone taken out), and
@@ -281,6 +306,14 @@ or a vent; the hull's drowning target) is the one rule, used by the engine's `af
 functions: `dolphinEase`, `boatPlanOf`, `pickBoatOffer`) and keeps the air gauge as View state, synced into the
 engine before every step (`syncViewOwnedFields`), so the game's timing and `Math.random` boat ids are unchanged.
 Driving the View from `tick` is Phase 7 work (thin View).
+
+**As built in Phase 5:** Ninja Garden's simulated clock (`ninja_garden/time.ts` `ninjaTick`) advances sweep
+expiry/cooldown, gong ripple/cooldown, passive dark adaptation (6.5 s), autonomous critter hops (7.6 s),
+multi-stroke storm lightning (deterministic via `GameState.rng`, with photostress knocking dark adaptation down
+by 1), and `hideUntil` pruning. `fleeNinjasFromLight` and `scatterHiddenNinjas` accept an explicit `nowMs`
+so the engine never calls `Date.now()`. **Deviation:** as in Phase 4 for sea, `GameInstance` still runs its own
+wall-clock timers for Ninja Garden effects (while reusing shared pure `computeNextAdaptation` and
+`evaluateNinjaCatch`). Driving the View from `tick` is Phase 7 work (thin View).
 
 ### 2.4 Level rule modules (replace `level.id ===` branches)
 ```ts
@@ -401,8 +434,13 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   generated solutions replay to victory under air, Underwater Expert after one surfacing).
 
 ### Phase 5: Ninja Garden and other time-heavy levels
-- [ ] Ninja hiding/glints/adaptation, portal sections, critters, gong/brazier sweeps as module state + `tick`.
-- [ ] Sweet Alien Planet mini-games as their own small engines (they are already mostly separate logic).
+- [x] Ninja hiding/glints/adaptation, portal sections, critters, gong/brazier sweeps as module state + `tick`.
+      → `src/levels/ninja_garden/{config,time,rules}.ts`; `tests/engine_ninja.test.js`.
+- [x] Sweet Alien Planet mini-games as their own small engines (they are already mostly separate logic).
+      → `src/levels/sweet_alien_planet/{bucketShuffleEngine,iceCreamEngine}.ts`, thin Views in
+      `BucketShuffleGame.tsx` / `IceCreamPlaytestSandbox.tsx`; `tests/sweet_alien_engines.test.js`.
+- Exit: 0 `ninja_garden` `level.id` branches in `GameInstance.tsx`. **Met** (ratchet extended with
+  `'ninja_garden'`; `GameInstance.tsx` **60 → 7** occurrences, headline **40 → 7**).
 
 ### Phase 6: One rule implementation
 - [ ] Solver rebuilt on `legalActions`/`step` with the abstractions from §2.5; delete duplicated rule code.
@@ -781,3 +819,37 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   air-aware (certify only paths that win literally), accept "one surfacing is part of Expert", or rebalance. Nothing
   was changed.
 - **Next:** Phase 5 (Ninja Garden and other time-heavy levels).
+
+### 2026-12-21: Phase 5 (Ninja Garden and Sweet Alien mini-game engines) done
+- **Ninja Garden module** (`src/levels/ninja_garden/{config,time,rules}.ts`, §2.1–§2.4): hiding slots, lit lanterns,
+  dark adaptation, `hideUntil`, critters, quick light sweep, temple gong, dark-step movement, and deterministic
+  multi-stroke storm lightning (via `GameState.rng`) all live in `levelState`, actions (`attemptCatchNinja`, `moveTo`,
+  `toggleBrazier`, `ringGong`, `triggerSweep`, `clickCritter`), and `ninjaTick`. Shared pure helpers
+  `computeNextAdaptation` and `evaluateNinjaCatch` serve both engine and View; `selectNinjaGlints` computes live
+  glints and catchability at `state.clockMs`. `fleeNinjasFromLight` / `scatterHiddenNinjas` take an explicit `nowMs`
+  so the engine never calls `Date.now()`. `afterAction` updates dark adaptation on `interact`/`goToCamp` moves.
+  `resolveSettings`/`normalizeSettings`, `garden: NinjaGardenConfig` and `defaultLitBraziers` added to `LevelRules`;
+  `on_cooldown` and `impassable` added to `RejectReason`.
+- **Sweet Alien Planet mini-game engines** (`src/levels/sweet_alien_planet/`): standalone pure, deterministic,
+  serializable engines `bucketShuffleEngine.ts` (with `tickBucketShuffle` + `nextBucketShuffleDelayMs`) and
+  `iceCreamEngine.ts`. `BucketShuffleGame.tsx` and `IceCreamPlaytestSandbox.tsx` are now thin Views over them.
+- **View:** all 53 `ninja_garden` `level.id` branches removed from `GameInstance.tsx` (replaced by `garden`,
+  `defaultLitBraziers`, `resolvedLevelSettings` and shared helpers). `resolvedNinjaInputSettings` removed.
+  `syncViewOwnedFields` also syncs `adaptationMoves`, `hidingSlots`, and `critters` on Ninja Garden. Only 7
+  `level.id ===` branches remain in `GameInstance.tsx` (`waterfall_cove` 4, `home_village` 3).
+- **Measurements:**
+  - Exit criterion: **0** `ninja_garden` `level.id` branches or `'ninja_garden'` literals in `GameInstance.tsx`
+    (ratchet assertion extended).
+  - Ratchet: `GameInstance.tsx` **60 → 7** occurrences; headline `level.id ===` **40 → 7**; **177 → 124**
+    outside `src/levels/`. `GameInstance.tsx` 6,794 → 6,739 lines.
+  - New tests: `tests/engine_ninja.test.js` (11 tests, 50 ms) and `tests/sweet_alien_engines.test.js` (8 tests,
+    116 ms) — purity, determinism, non-mutation, JSON serializability, every action and `tick` transition, settings
+    parity, save/restore round-trip, and full mini-game play-throughs across all 4 Ice Cream presets.
+  - `npm run typecheck` clean. `npm test`: **40 files, 447 passed** (14.68 s under elevated machine load avg 8.94;
+    the two new logic test files themselves take 166 ms combined). Full suite: all 61 files / 588 tests pass
+    (initial parallel run hit timeouts under load avg 19.06; all 11 affected files re-ran green in 23.45 s + 8.24 s).
+    No generator, solver or `src/logic` change, so `level-check` was not rerun.
+- **Stays in the View for later phases:** Ninja Garden wall-clock timers/animations (sweeps, gong ripple, passive
+  adapt, critter auto-hop, storm lightning) are synced/mirrored as in Phase 4; driving the View directly from
+  `tick` is Phase 7. Other components (`WorldViewport`, `GameEntity`) still check `ninja_garden` for rendering.
+- **Next:** Phase 6 (One rule implementation: solver rebuilt on `legalActions`/`step`).

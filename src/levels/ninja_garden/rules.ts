@@ -3,15 +3,68 @@
  * caught ninja may hand over a gift, and the Moon Gate is completed socket by socket (place, swap, remove and
  * rotate stones; `#sec` defeat tokens record matching sockets).
  *
- * Phase 2 moved the item and progress effects of catching ninjas and of the Moon Gate sockets here. Light,
- * peeking, critters, the gong and the catch timing itself stay in the View until Phase 5; the View mirrors
- * `ninjaFoundIds`, `portalPlaced` and `portalOrientations` (module state) in its own state until then.
+ * Phase 5 moved hiding/glints/adaptation, critters, lantern toggling, the temple gong, the quick light sweep,
+ * dark-step movement, and storm lightning into module state + actions + `tick` (`time.ts`, `config.ts`).
  */
 import { copyState, declareVictory, rejectWith } from '../../engine/results.ts';
-import type { ActionHandler, EngineEvent, GameState, InteractContext, LevelRules, StepResult } from '../../engine/types.ts';
+import type {
+  Action,
+  ActionHandler,
+  EngineEvent,
+  GameState,
+  HeroPos,
+  InteractContext,
+  LevelRules,
+  StepResult
+} from '../../engine/types.ts';
 import { canFitInInventory, isSectionedPortal } from '../../logic/rules.ts';
 import type { PortalStoneOrientation, PuzzleEntity } from '../../types/index.ts';
-import { DEFAULT_PORTAL_ORIENTATION, isPortalSectionMatched, rotatePortalOrientation } from './logic.ts';
+import { NINJA_GARDEN_CONFIG } from './config.ts';
+import {
+  CRITTER_PERCHES,
+  DEFAULT_LIT_BRAZIERS,
+  GARDEN_BRAZIERS,
+  GARDEN_SCREENS,
+  HIDING_SPOTS,
+  TEMPLE_GONG_POS,
+  isPointInGardenWallOrPond
+} from './data.ts';
+import {
+  DEFAULT_PORTAL_ORIENTATION,
+  clampGardenDarkStep,
+  computeBrazierLightPolygons,
+  computeSweepLightPolygon,
+  fleeNinjasFromLight,
+  hopCritters,
+  isPortalSectionMatched,
+  rotatePortalOrientation,
+  scatterHiddenNinjas
+} from './logic.ts';
+import {
+  normalizeNinjaGardenSettings,
+  resolveNinjaGardenSettings,
+  type NinjaGardenSettings
+} from './presets.ts';
+import {
+  adaptationMovesOf,
+  computeNextAdaptation,
+  crittersOf,
+  evaluateNinjaCatch,
+  getGardenObstacleSegments,
+  getGardenSettings,
+  gongOf,
+  hideUntilOf,
+  hidingSlotsOf,
+  initialNinjaTimeState,
+  isGongCoolingDownAt,
+  isSweepActiveAt,
+  isSweepCoolingDownAt,
+  lightningOf,
+  litBraziersOf,
+  ninjaTick,
+  scatterNonceOf,
+  sweepOf
+} from './time.ts';
 
 export type PortalPlacement = Record<number, string>;
 export type PortalOrientations = Record<number, PortalStoneOrientation>;
@@ -26,11 +79,30 @@ export const portalOrientationsOf = (state: GameState): PortalOrientations =>
   asRecord<PortalStoneOrientation>(state.levelState.portalOrientations);
 
 /** Where the hero stands to work on the Moon Gate's sockets. */
-const portalApproach = (entity: PuzzleEntity) => ({ x: entity.x, y: entity.y + 4.8, zone: 1 });
+const portalApproach = (entity: PuzzleEntity) => ({
+  x: entity.x,
+  y: entity.y + NINJA_GARDEN_CONFIG.portalApproachOffsetY,
+  zone: 1
+});
+
+function readArrivalPos(action: Record<string, unknown>, fallback: HeroPos): HeroPos {
+  const pos = action.arrivalPos as Partial<HeroPos> | undefined;
+  if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+    return { x: pos.x, y: pos.y, zone: typeof pos.zone === 'number' ? pos.zone : fallback.zone };
+  }
+  return fallback;
+}
+
+function unfoundNinjaIds(state: GameState): string[] {
+  const found = foundIds(state.levelState);
+  return state.puzzle.puzzleEntities
+    .filter(e => e.id.startsWith('ninja_') && !found.includes(e.id) && !state.defeated.includes(e.id))
+    .map(e => e.id);
+}
 
 /**
- * `{ type: 'catchNinja', entityId }`: the ninja is found (and can be traded with); a ninja who wants nothing
- * hands over its gift at once. Spotting it in time is still the View's (Phase 5).
+ * `{ type: 'catchNinja', entityId }`: marks the ninja found (a ninja who wants nothing hands over its gift at
+ * once). Kept direct and non-moving for scenario/replay/differential parity.
  */
 const catchNinja: ActionHandler = (state, action) => {
   const ninja = state.puzzle.puzzleEntities.find(e => e.id === action.entityId);
@@ -48,6 +120,332 @@ const catchNinja: ActionHandler = (state, action) => {
     events.push({ type: 'EntityDefeated', entityId: ninja.id, token: ninja.id, final: true });
     events.push({ type: 'ItemsGranted', entityId: ninja.id, item: gift, count: 1 });
   }
+  return { state: s, events, undoable: true };
+};
+
+/**
+ * `{ type: 'attemptCatchNinja', entityId }`: full rule check (light, sweep, peek phase, eye adaptation,
+ * proximity) at `state.clockMs`. Walks the hero to the hiding spot's approach point either way.
+ */
+const attemptCatchNinja: ActionHandler = (state, action) => {
+  const ninja = state.puzzle.puzzleEntities.find(e => e.id === action.entityId);
+  if (!ninja) return rejectWith(state, 'unknown_entity');
+  if (foundIds(state.levelState).includes(ninja.id) || state.defeated.includes(ninja.id)) {
+    return rejectWith(state, 'already_done', ninja.id);
+  }
+  const slots = hidingSlotsOf(state);
+  const spotId = slots[ninja.id] || (typeof ninja.hidingSpotId === 'string' ? ninja.hidingSpotId : '');
+  const spot = HIDING_SPOTS.find(sp => sp.id === spotId);
+  if (!spot) return rejectWith(state, 'unknown_entity', ninja.id);
+
+  const settings = getGardenSettings(state);
+  const segments = getGardenObstacleSegments();
+  const brazierPolys = computeBrazierLightPolygons(litBraziersOf(state), segments, GARDEN_SCREENS);
+  const sweepActive = isSweepActiveAt(sweepOf(state), state.clockMs);
+  const evalResult = evaluateNinjaCatch({
+    ninjaId: ninja.id,
+    spot,
+    heroPos: state.hero,
+    brazierPolys,
+    sweepActive,
+    obstacleSegments: segments,
+    nowMs: state.clockMs,
+    hideUntilMs: hideUntilOf(state)[ninja.id] || 0,
+    adaptationMoves: adaptationMovesOf(state),
+    settings
+  });
+
+  const s = copyState(state);
+  const events: EngineEvent[] = [];
+  s.hero = { ...s.hero, ...evalResult.approachPos };
+  events.push({ type: 'HeroMoved', to: evalResult.approachPos, entityId: ninja.id });
+  s.levelState.adaptationMoves = evalResult.nextAdapt;
+  s.levelState.passiveAdaptNextMs = null;
+
+  if (!evalResult.catchable) {
+    if (evalResult.adaptHideDeltaMs > 0) {
+      s.levelState.hideUntil = {
+        ...hideUntilOf(state),
+        [ninja.id]: state.clockMs + evalResult.adaptHideDeltaMs
+      };
+    }
+    events.push({
+      type: 'LevelEvent',
+      name: 'ninjaSpooked',
+      entityId: ninja.id,
+      data: { spotId: spot.id, reason: evalResult.spookReason }
+    });
+    return { state: s, events, rejected: { reason: 'hidden', entityId: ninja.id }, undoable: true };
+  }
+
+  s.levelState.ninjaFoundIds = [...foundIds(state.levelState), ninja.id];
+  events.push({ type: 'LevelEvent', name: 'ninjaCaught', entityId: ninja.id, data: { spotId: spot.id } });
+  if (!ninja.requires || ninja.requires.length === 0) {
+    const gift = ninja.reward || 'banded_basalt';
+    s.defeated.push(ninja.id);
+    s.inventory.push(gift);
+    events.push({ type: 'EntityDefeated', entityId: ninja.id, token: ninja.id, final: true });
+    events.push({ type: 'ItemsGranted', entityId: ninja.id, item: gift, count: 1 });
+  }
+  return { state: s, events, undoable: true };
+};
+
+/** `{ type: 'moveTo', x, y }`: walk across the terraced garden with wall/pond checks and dark-step clamping. */
+const moveTo: ActionHandler = (state, action) => {
+  const x = Number(action.x);
+  const y = Number(action.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return rejectWith(state, 'impassable');
+  if (y < 4.5 || x < 6.5 || x > 93.5 || isPointInGardenWallOrPond({ x, y })) {
+    return rejectWith(state, 'impassable');
+  }
+
+  const settings = getGardenSettings(state);
+  const segments = getGardenObstacleSegments();
+  const litBraziers = litBraziersOf(state);
+  const brazierPolys = computeBrazierLightPolygons(litBraziers, segments, GARDEN_SCREENS);
+  const sweepActive = isSweepActiveAt(sweepOf(state), state.clockMs);
+  const sweepPoly = sweepActive ? computeSweepLightPolygon(state.hero, segments, GARDEN_SCREENS) : null;
+  const lightning = lightningOf(state);
+  const lightningActive = lightning.activeUntilMs !== null && state.clockMs < lightning.activeUntilMs;
+  const darkStep = clampGardenDarkStep(
+    { x, y },
+    state.hero,
+    brazierPolys,
+    sweepPoly,
+    adaptationMovesOf(state),
+    settings.adaptMoves,
+    lightningActive,
+    GARDEN_SCREENS
+  );
+
+  const s = copyState(state);
+  const events: EngineEvent[] = [];
+  const to: HeroPos = { x: darkStep.point.x, y: darkStep.point.y, zone: state.hero.zone };
+  s.hero = { ...s.hero, ...to };
+  events.push({ type: 'HeroMoved', to });
+  if (darkStep.clamped) {
+    events.push({ type: 'LevelEvent', name: 'darkStepClamped', data: { x: to.x, y: to.y } });
+  }
+  s.levelState.adaptationMoves = computeNextAdaptation(
+    to,
+    litBraziers,
+    adaptationMovesOf(state),
+    settings.adaptMoves,
+    state.hero,
+    litBraziers,
+    segments
+  );
+  s.levelState.passiveAdaptNextMs = null;
+
+  const nonce = scatterNonceOf(state) + 1;
+  s.levelState.scatterNonce = nonce;
+  const critters = crittersOf(state);
+  if (nonce % 3 === 0 && critters.length > 0) {
+    const picked = critters[nonce % critters.length];
+    s.levelState.critters = hopCritters(critters, `critter_walk_${nonce}`, picked.id, {
+      startled: false,
+      nowMs: state.clockMs
+    });
+    events.push({ type: 'LevelEvent', name: 'critterHopped', entityId: picked.id, data: { startled: false } });
+  }
+  return { state: s, events, undoable: true };
+};
+
+/** `{ type: 'toggleBrazier', brazierId, arrivalPos? }`: toggle a Tōrō stone lantern; lighting flushes exposed ninjas. */
+const toggleBrazier: ActionHandler = (state, action) => {
+  const brazierId = String(action.brazierId ?? '');
+  const brazier = GARDEN_BRAZIERS.find(b => b.id === brazierId);
+  if (!brazier) return rejectWith(state, 'unknown_entity', brazierId);
+
+  const to = readArrivalPos(action, { x: brazier.x, y: brazier.y, zone: brazier.zone });
+  const prevBraziers = litBraziersOf(state);
+  const alreadyLit = prevBraziers.includes(brazier.id);
+  const nextBraziers = alreadyLit
+    ? prevBraziers.filter(id => id !== brazier.id)
+    : [...prevBraziers, brazier.id];
+
+  const settings = getGardenSettings(state);
+  const segments = getGardenObstacleSegments();
+  const s = copyState(state);
+  const events: EngineEvent[] = [];
+  s.hero = { ...s.hero, ...to };
+  events.push({ type: 'HeroMoved', to, entityId: brazier.id });
+
+  s.levelState.litBraziers = nextBraziers;
+  s.levelState.adaptationMoves = computeNextAdaptation(
+    to,
+    nextBraziers,
+    adaptationMovesOf(state),
+    settings.adaptMoves,
+    to,
+    prevBraziers,
+    segments
+  );
+  s.levelState.passiveAdaptNextMs = null;
+  events.push({
+    type: 'LevelEvent',
+    name: 'brazierToggled',
+    entityId: brazier.id,
+    data: { lit: !alreadyLit }
+  });
+
+  if (!alreadyLit) {
+    const unfound = unfoundNinjaIds(s);
+    if (unfound.length > 0) {
+      const nonce = scatterNonceOf(state) + 1;
+      s.levelState.scatterNonce = nonce;
+      const nextPolys = computeBrazierLightPolygons(nextBraziers, segments, GARDEN_SCREENS);
+      const { fledIds, nextSlotMap, vanishGhosts } = fleeNinjasFromLight(
+        unfound,
+        hidingSlotsOf(state),
+        nextPolys,
+        `${state.seed || 'ng'}_flee_${nonce}`,
+        GARDEN_SCREENS,
+        state.clockMs
+      );
+      if (fledIds.length > 0) {
+        s.levelState.hidingSlots = nextSlotMap;
+        const hideMap = { ...hideUntilOf(state) };
+        const until = state.clockMs + NINJA_GARDEN_CONFIG.lightFleeHideMs;
+        for (const id of fledIds) hideMap[id] = until;
+        s.levelState.hideUntil = hideMap;
+        events.push({
+          type: 'LevelEvent',
+          name: 'ninjasFledLight',
+          data: { fledIds, vanishGhosts }
+        });
+      }
+    }
+  }
+  return { state: s, events, undoable: true };
+};
+
+/** `{ type: 'ringGong', arrivalPos? }`: ring the temple gong to scatter all unfound ninjas into dark spots. */
+const ringGong: ActionHandler = (state, action) => {
+  const gong = gongOf(state);
+  if (isGongCoolingDownAt(gong, state.clockMs)) {
+    return rejectWith(state, 'on_cooldown');
+  }
+  const defaultApproach: HeroPos = {
+    x: TEMPLE_GONG_POS.x + (state.hero.x < TEMPLE_GONG_POS.x ? -5 : 5),
+    y: TEMPLE_GONG_POS.y + 3,
+    zone: 1
+  };
+  const to = readArrivalPos(action, defaultApproach);
+  const settings = getGardenSettings(state);
+  const segments = getGardenObstacleSegments();
+  const litBraziers = litBraziersOf(state);
+
+  const s = copyState(state);
+  const events: EngineEvent[] = [];
+  s.hero = { ...s.hero, ...to };
+  events.push({ type: 'HeroMoved', to });
+  s.levelState.adaptationMoves = computeNextAdaptation(
+    to,
+    litBraziers,
+    adaptationMovesOf(state),
+    settings.adaptMoves,
+    state.hero,
+    litBraziers,
+    segments
+  );
+  s.levelState.passiveAdaptNextMs = null;
+  s.levelState.gong = {
+    rippleUntilMs: state.clockMs + NINJA_GARDEN_CONFIG.gongRippleMs,
+    cooldownUntilMs: state.clockMs + NINJA_GARDEN_CONFIG.gongCooldownMs
+  };
+
+  let vanishGhosts: unknown[] = [];
+  let decoyLogs: Array<{ id: string; x: number; y: number }> = [];
+  const unfound = unfoundNinjaIds(s);
+  if (unfound.length > 0) {
+    const nonce = scatterNonceOf(state) + 1;
+    s.levelState.scatterNonce = nonce;
+    const activePolys = computeBrazierLightPolygons(litBraziers, segments, GARDEN_SCREENS);
+    const scattered = scatterHiddenNinjas(
+      unfound,
+      hidingSlotsOf(state),
+      activePolys,
+      `${state.seed || 'ng'}_scatter_${nonce}`,
+      [],
+      GARDEN_SCREENS,
+      state.clockMs
+    );
+    s.levelState.hidingSlots = scattered.nextSlotMap;
+    vanishGhosts = scattered.vanishGhosts;
+    const hideMap = { ...hideUntilOf(state) };
+    const until = state.clockMs + NINJA_GARDEN_CONFIG.scatterHideMs;
+    for (const id of unfound) hideMap[id] = until;
+    s.levelState.hideUntil = hideMap;
+    if (settings.hasKawarimiDecoy) {
+      decoyLogs = scattered.vanishGhosts.slice(0, 2).map((g, idx) => ({
+        id: `log_${nonce}_${idx}`,
+        x: g.x,
+        y: g.y
+      }));
+    }
+  }
+  events.push({
+    type: 'LevelEvent',
+    name: 'gongRung',
+    data: { vanishGhosts, decoyLogs }
+  });
+  return { state: s, events, undoable: true };
+};
+
+/** `{ type: 'triggerSweep' }`: hero's quick light sweep around their current position (not an undo step). */
+const triggerSweep: ActionHandler = (state) => {
+  const sweep = sweepOf(state);
+  if (isSweepActiveAt(sweep, state.clockMs) || isSweepCoolingDownAt(sweep, state.clockMs)) {
+    return rejectWith(state, 'on_cooldown');
+  }
+  const s = copyState(state);
+  s.levelState.sweep = {
+    activeUntilMs: state.clockMs + NINJA_GARDEN_CONFIG.sweepDurationMs,
+    cooldownUntilMs: state.clockMs + NINJA_GARDEN_CONFIG.sweepDurationMs + NINJA_GARDEN_CONFIG.sweepCooldownMs
+  };
+  return {
+    state: s,
+    events: [{ type: 'LevelEvent', name: 'sweepStarted' }],
+    undoable: false
+  };
+};
+
+/** `{ type: 'clickCritter', critterId, arrivalPos? }`: walk toward a nocturnal critter and startle it. */
+const clickCritter: ActionHandler = (state, action) => {
+  const critterId = String(action.critterId ?? '');
+  const critters = crittersOf(state);
+  const critter = critters.find(c => c.id === critterId);
+  if (!critter) return rejectWith(state, 'unknown_entity', critterId);
+
+  const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId);
+  const defaultApproach: HeroPos = perch
+    ? { x: perch.x + (perch.x > 50 ? -6.5 : 6.5), y: perch.y, zone: 1 }
+    : { x: state.hero.x, y: state.hero.y, zone: state.hero.zone };
+  const to = readArrivalPos(action, defaultApproach);
+  const settings = getGardenSettings(state);
+  const litBraziers = litBraziersOf(state);
+  const nonce = scatterNonceOf(state) + 1;
+
+  const s = copyState(state);
+  const events: EngineEvent[] = [];
+  s.hero = { ...s.hero, ...to };
+  events.push({ type: 'HeroMoved', to });
+  s.levelState.adaptationMoves = computeNextAdaptation(
+    to,
+    litBraziers,
+    adaptationMovesOf(state),
+    settings.adaptMoves,
+    state.hero,
+    litBraziers
+  );
+  s.levelState.passiveAdaptNextMs = null;
+  s.levelState.scatterNonce = nonce;
+  s.levelState.critters = hopCritters(critters, `critter_hop_${nonce}`, critterId, {
+    startled: true,
+    nowMs: state.clockMs
+  });
+  events.push({ type: 'LevelEvent', name: 'critterHopped', entityId: critterId, data: { startled: true } });
   return { state: s, events, undoable: true };
 };
 
@@ -160,12 +558,35 @@ const rotatePortalStone: ActionHandler = (state, action) => {
 export const ninjaGardenRules: LevelRules = {
   id: 'ninja_garden',
   ignoresZones: true,
-  actions: { catchNinja, placePortalStone, removePortalStone, rotatePortalStone },
+  garden: NINJA_GARDEN_CONFIG,
+  defaultLitBraziers: DEFAULT_LIT_BRAZIERS,
+  actions: {
+    catchNinja,
+    attemptCatchNinja,
+    moveTo,
+    toggleBrazier,
+    ringGong,
+    triggerSweep,
+    clickCritter,
+    placePortalStone,
+    removePortalStone,
+    rotatePortalStone
+  },
 
-  initLevelState: (_puzzle, _level, init) => ({
+  resolveSettings: ({ saved, explicit, targetSteps }) =>
+    resolveNinjaGardenSettings(
+      targetSteps,
+      (saved || explicit || null) as Record<string, unknown> | null
+    ) as unknown as Record<string, unknown>,
+
+  normalizeSettings: settings =>
+    normalizeNinjaGardenSettings(settings as Partial<NinjaGardenSettings>) as unknown as Record<string, unknown>,
+
+  initLevelState: (puzzle, _level, init) => ({
     ninjaFoundIds: [...foundIds(init)],
     portalPlaced: { ...asRecord<string>(init.portalPlaced) },
-    portalOrientations: { ...asRecord<PortalStoneOrientation>(init.portalOrientations) }
+    portalOrientations: { ...asRecord<PortalStoneOrientation>(init.portalOrientations) },
+    ...initialNinjaTimeState(puzzle, init)
   }),
 
   canInteract(state, entity) {
@@ -186,5 +607,33 @@ export const ninjaGardenRules: LevelRules = {
       events: [{ type: 'LevelEvent', name: 'portalInspected', entityId: entity.id }],
       undoable: false
     };
-  }
+  },
+
+  afterAction(before: GameState, action: Action, result: StepResult): StepResult {
+    if (action.type !== 'interact' && action.type !== 'goToCamp') return result;
+    const moved = result.events.some(e => e.type === 'HeroMoved');
+    if (!moved) return result;
+    if (result.state.hero.x === before.hero.x && result.state.hero.y === before.hero.y) return result;
+    const settings = getGardenSettings(result.state);
+    const litBraziers = litBraziersOf(result.state);
+    const nextAdapt = computeNextAdaptation(
+      result.state.hero,
+      litBraziers,
+      adaptationMovesOf(result.state),
+      settings.adaptMoves,
+      before.hero,
+      litBraziers
+    );
+    const nextState: GameState = {
+      ...result.state,
+      levelState: {
+        ...result.state.levelState,
+        adaptationMoves: nextAdapt,
+        passiveAdaptNextMs: null
+      }
+    };
+    return { ...result, state: nextState };
+  },
+
+  tick: ninjaTick
 };
