@@ -198,6 +198,62 @@ function getPickupCompatibilityKey(ent: PuzzleEntity): string {
   return `${ent.zone}|${shinyFlag}|${container}|${presetClass}`;
 }
 
+const TRADE_ROLE_KEYS = ['requires', 'reqType', 'reward', 'rewardCount'] as const;
+
+function swapTradeRoles(a: PuzzleEntity, b: PuzzleEntity): void {
+  for (const key of TRADE_ROLE_KEYS) {
+    const tmp = a[key];
+    // Index access over a fixed key list keeps the two entities' role fields in lockstep.
+    (a as Record<string, unknown>)[key] = b[key];
+    (b as Record<string, unknown>)[key] = tmp;
+  }
+}
+
+/**
+ * Constructive fix for levels whose free items sit on fixed map nodes (so pickups cannot be
+ * moved): swaps trade roles (`requires`, `reqType`, `reward`, `rewardCount`) between traders
+ * so no trader asks for a free item lying next to it. Positions stay put; only who-wants-what
+ * moves. Deterministic (no RNG). Only entities accepted by `canSwap` take part.
+ * Prefers a partner in the consumer's own zone; `compatible` can restrict partners further
+ * (e.g. clam roles only move between clams). Returns the number of silly pairs left.
+ */
+export function assignTradeRolesAwayFromFreeItems(
+  entities: PuzzleEntity[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  canSwap: (ent: PuzzleEntity) => boolean,
+  options?: { minDistance?: number; compatible?: (a: PuzzleEntity, b: PuzzleEntity) => boolean }
+): number {
+  let pairs = findSillyFreeItemPairs(entities, level, options);
+  const swappable = entities.filter(canSwap);
+  const compatible = options?.compatible ?? (() => true);
+
+  while (pairs.length > 0) {
+    let improved = false;
+    for (const pair of pairs) {
+      const consumer = entities.find(e => e.id === pair.consumerId);
+      if (!consumer || !canSwap(consumer)) continue;
+      const candidates = swappable.filter(e => e !== consumer && compatible(consumer, e));
+      const partners = [
+        ...candidates.filter(e => e.zone === consumer.zone),
+        ...candidates.filter(e => e.zone !== consumer.zone)
+      ];
+      for (const partner of partners) {
+        swapTradeRoles(consumer, partner);
+        const next = findSillyFreeItemPairs(entities, level, options);
+        if (next.length < pairs.length) {
+          pairs = next;
+          improved = true;
+          break;
+        }
+        swapTradeRoles(consumer, partner);
+      }
+      if (improved) break;
+    }
+    if (!improved) break;
+  }
+  return pairs.length;
+}
+
 /**
  * Attempts safe coordinate swaps between compatible free-collectible entities
  * (same zone, `isShiny`, `containerType`, and `isPreset` class) to eliminate silly proximity pairs

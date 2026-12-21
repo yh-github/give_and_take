@@ -2,6 +2,7 @@ import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { assignTradeRolesAwayFromFreeItems, shouldEnforceAntiSilliness } from '../../logic/antiSilliness.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import type {
   EntityTemplate,
@@ -79,6 +80,7 @@ export function generateShipwreckPuzzle(
   const difficultySteps = Math.max(3, Number(targetSteps) || 5);
   const misdirectionLevel = Math.max(0, Math.min(3, Number.isFinite(Number(numDiggers)) ? Number(numDiggers) : 1));
   const useTwoLockChest = difficultySteps >= 7;
+  const enforceFreeItemSeparation = shouldEnforceAntiSilliness(level, targetSteps);
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -369,6 +371,15 @@ export function generateShipwreckPuzzle(
     };
 
     puzzleEntities.push(seaWitch, ...activeTraders, captainsChest);
+
+    // Salvage presets sit on fixed map nodes, and some trader nodes are within the free-item
+    // separation of them (e.g. the doubloon at (47,73) vs the deck creatures at (46,56)/(37,69)).
+    // Swap trade roles between traders so nobody asks for salvage lying next to it, instead of
+    // relying on whole-puzzle regeneration (which could not always resolve it).
+    if (enforceFreeItemSeparation) {
+      const traderIds = new Set(activeTraders.map((t) => t.id));
+      assignTradeRolesAwayFromFreeItems(puzzleEntities, level, (e) => traderIds.has(e.id));
+    }
 
     const sanitizedEntities = sanitizePuzzleEntities(puzzleEntities, level.items);
     const solved = solvePuzzle(startItems, sanitizedEntities, 'captains_chest', level);

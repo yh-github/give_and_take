@@ -2,6 +2,14 @@ import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import {
+  assignTradeRolesAwayFromFreeItems,
+  computeScaledEntityDistance,
+  entityConsumesItem,
+  findSillyFreeItemPairs,
+  getMinFreeItemSeparation,
+  shouldEnforceAntiSilliness
+} from '../../logic/antiSilliness.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import { HUMAN_TRINKET_BOAT_TIERS, HUMAN_TRINKET_IDS } from '../../logic/underwater.ts';
 import type {
@@ -56,6 +64,90 @@ export function findOpenSeabedSpot(
     }
   }
   return best;
+}
+
+/**
+ * Moves any buried sand mound that lies too close to an entity wanting its item (the Giant Octopus or a
+ * doubloon trader) to the seabed spot farthest from those consumers, keeping the usual trader/mound
+ * clearance. When the only good spots are blocked by the other mound, that mound is moved to one of its
+ * own good spots as well. Mounds are placed before trade roles exist, so this runs once roles are known.
+ * Deterministic (no RNG): puzzles whose mounds were already fine are left byte-identical.
+ */
+export function relocateMoundsAwayFromConsumers(
+  entities: PuzzleEntity[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  traderSlots: ReadonlyArray<{ x: number; y: number }>
+): void {
+  type Spot = { x: number; y: number; separation: number };
+  const minSeparation = getMinFreeItemSeparation(level);
+  const mounds = entities.filter((e) => e.isPreset === 'sand_mound');
+  const apart = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    Math.hypot(a.x - b.x, a.y - b.y) >= MOUND_MOUND_CLEARANCE;
+
+  const separationFor = (mound: PuzzleEntity, pt: { x: number; y: number }): number => {
+    const consumers = entities.filter((e) => e !== mound && mound.reward && entityConsumesItem(e, mound.reward));
+    return consumers.length === 0
+      ? Infinity
+      : Math.min(...consumers.map((c) => computeScaledEntityDistance(pt, c, level)));
+  };
+
+  // Every spot in the mound band (x 14-50, y 90-97, as the jitter and findOpenSeabedSpot use) that clears
+  // the traders, best separation first; `onlyGood` keeps those far enough from the mound's consumers.
+  // Spots depend only on traders and consumers (never on mound positions), so cache them per mound.
+  const spotCache = new Map<string, Spot[]>();
+  const spotsFor = (mound: PuzzleEntity, onlyGood: boolean): Spot[] => {
+    const key = `${mound.id}|${onlyGood}`;
+    const cached = spotCache.get(key);
+    if (cached) return cached;
+    const spots: Spot[] = [];
+    for (let y = 90; y <= 97; y++) {
+      for (let x = 14; x <= 50; x++) {
+        if (!traderSlots.every((t) => Math.hypot(t.x - x, t.y - y) >= MOUND_TRADER_CLEARANCE)) continue;
+        const separation = separationFor(mound, { x, y });
+        if (!onlyGood || separation >= minSeparation) spots.push({ x, y, separation });
+      }
+    }
+    spots.sort((a, b) => b.separation - a.separation);
+    spotCache.set(key, spots);
+    return spots;
+  };
+
+  for (const mound of mounds) {
+    const sillyIds = new Set(findSillyFreeItemPairs(entities, level).map((p) => p.pickupId));
+    if (!sillyIds.has(mound.id) || !mound.reward) continue;
+    const others = mounds.filter((m) => m !== mound);
+
+    let placed = false;
+    for (const spot of spotsFor(mound, true)) {
+      const blockers = others.filter((o) => !apart(o, spot));
+      const moves = new Map<PuzzleEntity, Spot>();
+      for (const blocker of blockers) {
+        const settled = others.filter((o) => o !== blocker && !blockers.includes(o));
+        const target = spotsFor(blocker, true).find(
+          (b) => apart(b, spot) && settled.every((o) => apart(o, b)) && [...moves.values()].every((m) => apart(m, b))
+        );
+        if (!target) break;
+        moves.set(blocker, target);
+      }
+      if (moves.size !== blockers.length) continue;
+      mound.x = spot.x;
+      mound.y = spot.y;
+      moves.forEach((target, blocker) => {
+        blocker.x = target.x;
+        blocker.y = target.y;
+      });
+      placed = true;
+      break;
+    }
+    if (placed) continue;
+
+    // No fully clear arrangement: at least take the clearest spot that keeps the mounds apart.
+    const fallback = spotsFor(mound, false).find((s) => others.every((o) => apart(o, s)));
+    if (fallback && fallback.separation > separationFor(mound, mound)) {
+      mound.x = fallback.x;
+      mound.y = fallback.y;
+    }
+  }
 }
 
 function jitterZone3Point(
@@ -129,6 +221,8 @@ export function generateUnderwaterPuzzle(
   const tier3Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'blowfish');
 
   const seabedRelicPool = ['pearl', 'anchor_key', 'shell', 'trident', 'gem', 'abyssal_pearl', 'starfish', 'sea_kelp'];
+
+  const enforceFreeItemSeparation = shouldEnforceAntiSilliness(level, targetSteps);
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -541,6 +635,21 @@ export function generateUnderwaterPuzzle(
     };
 
     puzzleEntities.push(...deepTraders, giantOctopus);
+    if (enforceFreeItemSeparation) {
+      // 1) Move doubloon-buying roles away from the buried mounds. Real trades are dealt to a shuffled
+      //    mix of clams and crabs, so they may move between kinds; trap roles must stay on the same
+      //    kind they were dealt to (closed-clam lures), and the visible Act-1 crab is never touched.
+      //    A role's `requires` array travels with it in a swap, so it identifies trap roles.
+      // 2) If a mound is still too close, slide it (and the other mound if needed) to clear seabed.
+      const swappableIds = new Set(deepTraders.filter((t) => t !== visibleAct1Crab).map((t) => t.id));
+      const trapRoles = new Set(trapPool.map((t) => t.requires));
+      const kindOf = (e: PuzzleEntity) => (e.id.startsWith('clam_') ? 'clam' : 'crab');
+      assignTradeRolesAwayFromFreeItems(puzzleEntities, level, (e) => swappableIds.has(e.id), {
+        compatible: (a, b) =>
+          kindOf(a) === kindOf(b) || (!trapRoles.has(a.requires) && !trapRoles.has(b.requires))
+      });
+      relocateMoundsAwayFromConsumers(puzzleEntities, level, placedSlots);
+    }
 
     const sanitizedEntities: PuzzleEntityArray = sanitizePuzzleEntities(puzzleEntities, level.items);
     sanitizedEntities.boatOfferedItem = boatOfferedItems[0];

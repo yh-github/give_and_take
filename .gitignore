@@ -1,4 +1,5 @@
 node_modules/
+level-check-report.md
 .env
 .agents/skills/modern-web-guidance
 .agents/skills/chrome-devtools

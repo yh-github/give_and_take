@@ -11,6 +11,7 @@
     "test:full": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "node scripts/smoke_test.cjs",
+    "level-check": "LEVEL_CHECK=1 vitest run tests/level_check.full.test.js",
     "update-fixtures": "node scripts/update_test_fixtures.mjs"
   },
   "repository": {
