@@ -4,7 +4,7 @@
 > (Model) that the UI (View) only renders and animates. One rule implementation then serves the game,
 > the solver, the generators, the Level Checker and the tests.
 >
-> **Status**: Proposal. Phase 0 groundwork exists (pure `src/logic/`, `logicRegistry.ts`, frozen fixtures).
+> **Status**: Phase 0 (safety net: scenarios, fixture replays, `level.id` ratchet) done; Phase 1 next.
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -220,11 +220,17 @@ migration progress metric.
 Each phase ships independently, keeps the game playable, and ends with green `npm test` and `npm run test:full`.
 
 ### Phase 0: Safety net
-- [ ] **Characterization scenarios**: a data format `{ fixture, settings, actions[], expect }` and a runner.
+- [x] **Characterization scenarios**: a data format `{ fixture, settings, actions[], expect }` and a runner.
       Port the rule assertions of the current UI tests (camp chest, trades, zones, air, undo) into scenarios
       written against today's pure helpers, so they can later run against the engine unchanged.
-- [ ] **Solution replay harness**: replay each frozen fixture's `solution` through the scenario runner.
-- [ ] Freeze the current `level.id` branch count as a ratchet in a test (it can only go down).
+      → `tests/scenarios/` (`types.ts` format + `ScenarioDriver` interface, `runner.ts`, `legacyDriver.ts`,
+      `catalog/*.ts`), run by `tests/scenarios.test.js`. Actions use the §2.1 names (`interact`, `goToCamp`,
+      `chestStore`, `chestTake`, `dropItem`, `undo`, plus level actions). **Phase 1:** add an engine driver
+      (`init` → `GameState`, `step` → `step()`, `observe` → selectors) to `DRIVERS` in `tests/scenarios.test.js`.
+- [x] **Solution replay harness**: replay each frozen fixture's `solution` through the scenario runner.
+      → `tests/scenarios/solutionReplay.ts` + `tests/solution_replay.test.js` (win + full undo round-trip).
+- [x] Freeze the current `level.id` branch count as a ratchet in a test (it can only go down).
+      → `tests/level_id_ratchet.test.js` (per-file counts outside `src/levels/`; lower them as branches move).
 
 ### Phase 1: Engine core and generic trades
 - [ ] `src/engine/` with `GameState`, `Action`, `step`, `EngineEvent`, core rules built on `rules.ts`
@@ -416,3 +422,34 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - Baseline measurements for the ratchet: `level.id ===` = **120** in `GameInstance.tsx`, **203** in `src/`
   outside `src/levels/`.
 - **Next:** Phase 0.
+
+### 2026-12-21: Phase 0 (Safety net) done
+- **Scenario format and runner** in `tests/scenarios/`: a scenario is `{ name, fixture: { level, puzzle: 'frozen' |
+  PuzzleData, start? }, settings?, actions: (Action & { then? })[], expect }`. The runner is pure (returns
+  failure strings) and talks to a `ScenarioDriver { init, step, observe }`; by default every step must be
+  accepted unless its `then.rejected` names the expected `RejectReason`. Test `.ts` files under
+  `tests/scenarios/` and `tests/fixtures/` are now included in `npm run typecheck`.
+- **Legacy driver** (`legacyDriver.ts`) reproduces `handleInteract`, `goToCamp`, chest store/take, water drop,
+  out-of-air, `handleUndo`, river/school fish, boats, ninja catching and Moon Gate sockets from the pure
+  helpers only. Abstracted (left for the engine): movement is instant and always reachable, time-based
+  mechanics (fish schools, boats, ninja peeking/light, dolphin ride, river-fish respawn) always succeed.
+- **Measurements:** **50 scenarios** (camp chest 10, trades 13, gatekeepers/zones 7, air 11, undo 7, ninja 2),
+  **6/6 frozen fixtures replay to victory** (home_village, underground, underwater, deep_cave, shipwreck,
+  ninja_garden; 92 actions) and undo back to the start state. `npm test` 7.7 s on an idle machine.
+- **Ratchet** (`tests/level_id_ratchet.test.js`): counts *occurrences* of `level.id ===`/`!==` (and `level?.id`)
+  per file outside `src/levels/`: **288** total, **171** in `GameInstance.tsx`; plus the headline metric,
+  `level.id ===` occurrences in `GameInstance.tsx`: **133**. (The 120/203 above were matching *lines*.)
+- **Quirks found and kept** (characterized in scenarios; decide in Phase 1–2 whether any are bugs):
+  - A refused trade (`requirements_unmet`) still walks the hero there and charges air, but adds no undo step;
+    an `inventory_full` refusal walks the hero but charges no air.
+  - School-fish catches charge air for the *post-catch* load; entity trades charge the *pre-move* load.
+  - The Sea Witch charges air *before* the cutscene turns the hero into a merman.
+  - Reopening an already-searched crate/mound is an undo step although nothing changes.
+  - Moon Gate rotations are not undo steps (an undo reverts to the last placement).
+  - `handleUndo` sets `hasUnlockedMerman = prev.hasUnlockedMerman || prev.isTransformed`, so on Ship Wreck
+    (starts transformed) undoing to the start reports `true` where a fresh game has `false` (harmless: the
+    flag only matters on Under the Sea).
+  - `storeItemInCampChest` mints uids with `Date.now() + Math.random()`; the engine must take uids from state.
+- **Not covered yet:** waterfall_cove, shipwreck_v2 and sweet_alien_planet have no frozen fixture; the legacy
+  driver is checked against the ported UI-test assertions, not by driving `GameInstance` directly.
+- **Next:** Phase 1.
