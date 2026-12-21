@@ -58,6 +58,10 @@ export type ScenarioAction =
   | { type: 'catchFish'; fishType: string; y?: number }
   /** Under the Sea surface boat: give `reqItem`, get `itemId`. */
   | { type: 'boatTrade'; itemId: string; reqItem: string }
+  /** Sea levels: the air button (swim up to the surface / the wreck's air pocket and refill). */
+  | { type: 'swimToSurface' }
+  /** Ship Wreck v2: click the strongroom chest (the third click opens it). */
+  | { type: 'openStrongroom' }
   /** Ninja Garden: catch a hidden ninja (catchability by light/time is abstracted away until Phase 5). */
   | { type: 'catchNinja'; entityId: string }
   | { type: 'placePortalStone'; entityId: string; section: number; itemId: string }

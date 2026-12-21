@@ -1,7 +1,7 @@
 // Differential fuzz (docs/HEADLESS_ENGINE_PLAN.md Phases 1–2): random clicks, camp/chest actions, drops and
 // ninja catches on every frozen fixture must give the same outcome on the engine as on the legacy driver
 // (today's GameInstance rules from the pure helpers), and every step's events must replay to its result.
-// Air is not modelled by the engine until Phase 4, so a run stops where the legacy driver runs out of air.
+// Since Phase 4 air is compared too: runs go on through drowning (the modal is resolved by keeping a random item).
 import { describe, it, expect } from 'vitest';
 import { legacyDriver } from './scenarios/legacyDriver.ts';
 import { engineDriver } from './scenarios/engineDriver.ts';
@@ -35,6 +35,16 @@ function randomItemAction(rng, levelId, puzzle, observed) {
 }
 
 function randomAction(rng, levelId, puzzle, observed) {
+  if (observed.outOfAir) {
+    const held = [...new Set(observed.inventory)];
+    return { type: 'confirmOutOfAir', keep: held.length > 0 && rng() < 0.8 ? pick(rng, held) : null };
+  }
+  if (levelId === 'underwater' && rng() < 0.08) {
+    const fishType = pick(rng, ['fish', 'gold_fish', 'blowfish']);
+    if (rng() < 0.5) return { type: 'catchFish', fishType, y: 20 + Math.floor(rng() * 70) };
+    const held = [...new Set(observed.inventory)];
+    if (held.length > 0) return { type: 'boatTrade', itemId: pick(rng, ['comb', 'boot', 'mirror']), reqItem: pick(rng, held) };
+  }
   if (observed.historyDepth > 0 && rng() < 0.08) return { type: 'undo' };
   const itemAction = randomItemAction(rng, levelId, puzzle, observed);
   if (itemAction) return itemAction;
@@ -66,31 +76,41 @@ const comparable = o => ({
   isTransformed: o.isTransformed,
   status: o.status,
   hero: o.hero,
-  historyDepth: o.historyDepth
+  historyDepth: o.historyDepth,
+  air: o.air,
+  outOfAir: o.outOfAir
 });
 
 describe('engine vs legacy driver on random clicks', () => {
   for (const levelId of LEVELS) {
     it(`${levelId}: ${RUNS} runs × ${STEPS} random clicks agree step by step`, () => {
       const puzzle = loadFrozenPuzzle(levelId);
-      const fixture = { level: levelId, puzzle: 'frozen' };
+      const baseFixture = { level: levelId, puzzle: 'frozen' };
       let compared = 0;
       let progressed = 0;
       let replayedEvents = 0;
+      let restarts = 0;
       const reasons = new Set();
       const actionTypes = new Set();
       for (let run = 0; run < RUNS; run++) {
         const rng = createRNG(`${levelId}-${run}`);
+        // Ship Wreck starts as a merman (no air); every other run starts as a short-breathed human instead.
+        const fixture = levelId === 'shipwreck' && run % 2 === 1
+          ? { ...baseFixture, start: { isTransformed: false, air: 4 } }
+          : baseFixture;
         let legacy = legacyDriver.init(fixture, {});
         let engine = engineDriver.init(fixture, {});
         for (let i = 0; i < STEPS; i++) {
           const before = legacyDriver.observe(legacy);
           const action = randomAction(rng, levelId, puzzle, before);
+          let restarted = false;
           if (action.type !== 'undo') {
             // The View plays a step piece by piece by replaying its events over the state before it.
             const raw = engineStep(engine.game, action, engine.level);
             const folded = raw.events.reduce(applyEngineEvent, engine.game);
-            expect(owned(folded), `events of ${JSON.stringify(action)}`).toEqual(owned(raw.state));
+            // Lost at sea restarts the level: a new game, not something events describe.
+            restarted = raw.events.some(ev => ev.type === 'LevelEvent' && ev.name === 'lostAtSea');
+            if (!restarted) expect(owned(folded), `events of ${JSON.stringify(action)}`).toEqual(owned(raw.state));
             replayedEvents += raw.events.filter(changesItemsOrProgress).length;
             actionTypes.add(action.type);
           }
@@ -99,15 +119,24 @@ describe('engine vs legacy driver on random clicks', () => {
           legacy = l.state;
           engine = e.state;
           const lo = legacyDriver.observe(legacy);
-          if (lo.outOfAir || l.rejected === 'not_enough_air') break;
           const where = `${levelId} run ${run} step ${i} ${JSON.stringify(action)}`;
           expect(e.rejected ?? null, where).toBe(l.rejected ?? null);
+          if (restarted) {
+            // Lost at sea: the app starts a new game (the legacy driver restarts from the scenario's start).
+            restarts++;
+            break;
+          }
           expect(comparable(engineDriver.observe(engine)), where).toEqual(comparable(lo));
           compared++;
           if (lo.defeated.length > before.defeated.length) progressed++;
           reasons.add(l.rejected ?? 'accepted');
           if (lo.status === 'won') break;
         }
+      }
+      if (levelId === 'underwater' || levelId === 'shipwreck') {
+        // Air is exercised: drowning happens and is resolved on both drivers.
+        expect([...actionTypes]).toEqual(expect.arrayContaining(['confirmOutOfAir']));
+        if (levelId === 'shipwreck') expect(restarts).toBeGreaterThan(0);
       }
       // The fuzz is not vacuous: many steps compared, trades happen, and refusals of several kinds occur.
       expect(compared).toBeGreaterThan(RUNS * 5);

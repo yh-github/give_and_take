@@ -6,9 +6,12 @@
  * - Ninja Garden: catch a hidden ninja before trading with it; portal sockets are filled with
  *   `placePortalStone` and rotated until they match.
  * - Caves: the solver stops at the goal rock; the player still walks into the exit/treasure to win.
+ * - Ship Wreck v2: the solver stops at the strongroom's guardian; the player still bursts the chest open.
  */
 import { isPortalSectionMatched, rotatePortalOrientation, DEFAULT_PORTAL_ORIENTATION } from '../../src/levels/ninja_garden/logic.ts';
 import { isSectionedPortal } from '../../src/logic/rules.ts';
+import { getLevelRules } from '../../src/levels/rulesRegistry.ts';
+import { STRONGROOM_CHEST_CLICKS } from '../../src/levels/sea_shared/rules.ts';
 import type { PortalStoneOrientation, PuzzleData, SolutionStep } from '../../src/types/index.ts';
 import type { ScenarioAction, ScenarioStep } from './types.ts';
 
@@ -62,6 +65,9 @@ export function solutionToSteps(levelId: string, puzzle: PuzzleData): ScenarioSt
   const solvedIds = new Set(puzzle.solution.map(s => s.entityId));
   if (finishers.length > 0 && !finishers.some(f => solvedIds.has(f.id))) {
     steps.push({ type: 'interact', entityId: finishers[0].id, offer: [] });
+  }
+  if (getLevelRules(levelId).sea?.strongroom) {
+    for (let i = 0; i < STRONGROOM_CHEST_CLICKS; i++) steps.push({ type: 'openStrongroom' });
   }
   return steps;
 }

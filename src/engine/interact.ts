@@ -3,7 +3,7 @@
  * free pickups, crates, multi-phase and segmented rocks, inspection). Built on `src/logic/rules.ts`.
  *
  * Level-specific behaviour comes from the level's `LevelRules` hooks; this file has no level ids.
- * Not modelled yet (later phases): air (Phase 4), time-based catchability (Phases 4–5). Reachability and light
+ * Air is the sea module's `afterAction` (`sea_shared/rules.ts`); time-based catchability is Phase 5. Reachability and light
  * are selectors (`selectors.ts`) the View asks before it dispatches. Movement is instant: the hero is placed at
  * the approach point (or the View's `arrivalPos`) and `HeroMoved` tells the View where to walk.
  */

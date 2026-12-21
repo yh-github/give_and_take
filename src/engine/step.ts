@@ -16,6 +16,7 @@ import type {
   GoToCampAction,
   InteractAction,
   LevelAction,
+  LevelRules,
   PickUpItemAction,
   StepResult
 } from './types.ts';
@@ -27,6 +28,14 @@ import type {
 export function step(state: GameState, action: Action, level: LevelDefinition = getLevelDefinition(state.levelId)): StepResult {
   if (state.status !== 'playing') return rejectWith(state, 'game_over');
   const rules = getLevelRules(level.id);
+  const ctx = { level, rules };
+  const refusal = rules.beforeAction?.(state, action, ctx);
+  if (refusal) return rejectWith(state, refusal.reason, refusal.entityId);
+  const result = applyAction(state, action, level, rules);
+  return rules.afterAction ? rules.afterAction(state, action, result, ctx) : result;
+}
+
+function applyAction(state: GameState, action: Action, level: LevelDefinition, rules: LevelRules): StepResult {
   switch (action.type) {
     case 'interact':
       return interact(state, action as InteractAction, level, rules);

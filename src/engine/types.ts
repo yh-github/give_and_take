@@ -74,8 +74,8 @@ export interface InteractAction {
    */
   inspectInPlace?: boolean;
   /**
-   * Where a moving entity is right now, when that differs from its puzzle position (Phase 1 bridge for the
-   * Under the Sea dolphin, whose depth is still animated by the View; Phase 4 moves it into `levelState`).
+   * Where a moving entity is right now, when that differs from its puzzle position (the Under the Sea dolphin,
+   * whose depth the View animates; the engine's own copy is `levelState.dolphin`, advanced by `tick`).
    */
   entityPos?: { x: number; y: number };
   /**
@@ -197,6 +197,8 @@ export type EngineEvent =
   | { type: 'ZoneUnlocked'; zone: number; entityId: string }
   /** The hero changes form (Sea Witch). The View plays the cutscene and flips the form at its climax. */
   | { type: 'HeroTransformed'; form: HeroForm; entityId: string }
+  /** Air changed (sea): an action's cost, or a refill at the surface / an air pocket / a vent. */
+  | { type: 'AirChanged'; from: number; to: number; reason: 'cost' | 'refill' }
   | { type: 'Victory'; entityId?: string; outcome?: string }
   | { type: 'Defeat'; reason: string }
   /** Level-specific facts (`name` is owned by the level module, e.g. `'dolphinRide'`, `'portalInspected'`). */
@@ -305,8 +307,20 @@ export interface LevelRules {
   victoryOutcome?(state: GameState, entity: PuzzleEntity): string | undefined;
   /** Runs after a completed trade's reward (or after the trade if there is none). */
   afterTrade?(ctx: InteractContext): void;
-  /** Time-based mechanics (Phases 4–5). */
+  /**
+   * A level-wide refusal before any action is applied (sea: everything waits while the hero is drowning).
+   * `null` lets the action through.
+   */
+  beforeAction?(state: GameState, action: Action, ctx: ActionContext): Rejection | null;
+  /**
+   * Runs after every action (core or level), accepted or refused, with the state before it: costs the action
+   * implies (sea: air per swim, refills, drowning, the air-gated win). Returns the final result.
+   */
+  afterAction?(before: GameState, action: Action, result: StepResult, ctx: ActionContext): StepResult;
+  /** Time-based mechanics (Phases 4–5). `state.clockMs` is already advanced by `dtMs`. */
   tick?(state: GameState, dtMs: number, ctx: ActionContext): StepResult;
+  /** Sea levels (§2.4 `sea_shared`): what the View and selectors ask about air, surface, hull and sea life. */
+  sea?: SeaConfig;
   /**
    * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
    * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.
@@ -342,6 +356,87 @@ export interface NextLevelStart {
   steps: number;
   diggers: number;
   settings: Record<string, unknown> | null;
+}
+
+/**
+ * Sea levels (§2.4 `sea_shared`). Built by `src/levels/sea_shared/rules.ts`; the View reads it instead of asking
+ * which sea level it is on. Feature flags name the mechanic, not the level.
+ */
+export interface SeaConfig {
+  /** Open water under a surface (Under the Sea): surfacing refills air, boats pass, the dolphin shuttles. */
+  hasSurface: boolean;
+  /** A wreck's hull with an air pocket (Ship Wreck family): a merman cannot enter it, drowning floats there. */
+  hull: SeaHullConfig | null;
+  /** Roaming surface boats trade fish for trinkets. */
+  hasBoats: boolean;
+  /** The dolphin shuttles between the surface and the deep. */
+  hasDolphin: boolean;
+  /** Backpack items can be let go of in the water (dragged onto the sea). */
+  canDropItems: boolean;
+  /** The Sea Witch turns a human into a merman (`'merman'`) or gives the merman legs back (`'human'`). */
+  witchTurnsInto: HeroForm;
+  /** How fish schools appear: `'reef'` (mixed tiers in open water), `'trench'` (one lanternfish at a time). */
+  fishSchools: 'reef' | 'trench' | null;
+  /** The puzzle's goal is fed as a human and plays the witch's cameo (the Giant Octopus). */
+  goalWitchCameo: boolean;
+  /** The goal sits in a locked strongroom: satisfying `guardianId` opens it and the chest click wins. */
+  strongroom: { guardianId: string } | null;
+  /** How the View presents this sea (light, fog, pacing, cutscene staging). Rules never read it. */
+  view: SeaViewConfig;
+}
+
+/** A wreck's hull and air pocket (all positions in world coordinates). */
+export interface SeaHullConfig {
+  /** Inside the air pocket (refills air, human only). */
+  isInAirPocket(x: number, y: number): boolean;
+  /** Where the hero surfaces in the air pocket (swim to air, after drowning). */
+  airPocketReturnPos: HeroPos;
+  /** Where a merman bounces off the pocket's surface, and the surface's height. */
+  airPocketBounce: HeroPos;
+  airPocketY: number;
+  /** A refused merman first swims up to the bounce point from `pos`. */
+  approachesBounceFrom(pos: { x: number; y: number }): boolean;
+  /** The x range where a splash on the pocket's surface can show. */
+  airPocketSplashX: readonly [number, number];
+}
+
+/** A light in the dark (sunlight through a breach, a glowing creature). */
+export interface SeaLight {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  ambientColor?: string;
+}
+
+/** Presentation knobs of a sea level (`SeaConfig.view`). */
+export interface SeaViewConfig {
+  /** The hero's light in a dark hull (the debug lighting panel overrides it). */
+  torchRadius?(heroPos: { x: number; y: number } | null, inventory: readonly string[]): number;
+  /** Fog of war: explored places stay dimly visible (`'fog'` darkness) and explored creatures stay shown. */
+  fogOfWar?: { exploreSampleDist: number; unlitDetectRadius: number };
+  /** Fixed lights in the dark (sunlight through breaches, the strongroom guardian's glow until it is satisfied). */
+  extraLightSources?(puzzle: PuzzleData, guardianSatisfied: boolean): SeaLight[];
+  /** Lanternfish light up the water around them (drawn lights, not only murky-water reveals). */
+  wildLights?: {
+    syncMs: number;
+    moveThreshold: number;
+    /** Lights further left than this are off screen. */
+    minX: number;
+    bounds: { minX: number; maxX: number; minY: number; maxY: number };
+  };
+  /** The hero walks the path waypoint by waypoint at this pace (ms per unit of distance, clamped). */
+  stepWalk?: { stepRate: number; minStepMs: number; maxStepMs: number; fishSwimRate: number };
+  /** Map clicks on the hull's shell are invalid; inside the hull they need light, fog memory or nearness. */
+  hullClicks?: { isInsideShell(x: number, y: number): boolean; isInsideHull(x: number, y: number): boolean };
+  /** Where the hero and the witch stand while she gives the merman legs back. */
+  legsCutsceneStage?(witch: { x: number; y: number }): { hero: HeroPos; witch: { x: number; y: number } };
+  /** A crown bursts from the goal when it is opened. */
+  goalCrownBurst?: boolean;
+  /** The "merman cannot enter the air pocket" banner also says it in words. */
+  airPocketBannerText?: boolean;
+  /** The hero sees only by lanternfish light: the solution demo catches one first. */
+  needsLanternfish?: boolean;
 }
 
 /** Cave geometry and light (§2.4 `cave_shared`). */

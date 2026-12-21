@@ -5,8 +5,9 @@
 > the solver, the generators, the Level Checker and the tests.
 >
 > **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`), Phase 2
-> (camp chest, undo and save/load on `GameState`) and Phase 3 (caves: `cave_shared` module, reachability and
-> visibility selectors) done; Phase 4 next.
+> (camp chest, undo and save/load on `GameState`), Phase 3 (caves: `cave_shared` module, reachability and
+> visibility selectors) and Phase 4 (sea levels: `sea_shared` module, air in the engine) done; Phase 5 next.
+> Open finding from Phase 4: Under the Sea **Expert**'s certified solution needs one trip up for air (§3 Phase 4).
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -215,6 +216,18 @@ legalActions(state): Action[];              // for solver, fuzzers, hint system,
 - `LevelDefinition.generatePuzzleAsync` (attached by `deep_cave/index.ts`: the Web Worker) replaces the View's
   `deep_cave` generation branch; `mechanics.bottomOverscrollPct` (Underground: 18) is View layout data.
 
+**As built in Phase 4:**
+- `levelState` on the sea levels holds `air`, `outOfAir` (the pending drowning modal: `{items, dropPos, lostAtSea}`),
+  `strongroomClicks`, `dolphin` and `boats` (§2.3). `createGameState(..., { levelState: { air } })` and saves carry air.
+- Sea actions: `moveTo{x, y}` (a swim on the map; a merman cannot enter an air pocket), `swimToSurface` (the air
+  button: to the camp, or a wreck's air pocket for a human), `catchFish{fishType, x?, y?}`, `boatTrade{boatId?}`
+  (with an id it is checked against the boats on the clock), `confirmOutOfAir{keep}` / `outOfAirDrop`,
+  `openStrongroom` (Ship Wreck v2's chest: walk to the guardian while it is unsatisfied, else three clicks win).
+- Refusals: `out_of_air_pending` (anything but the modal, undo included), `not_enough_air` (a human reaching the Giant
+  Octopus on the last breath; the swim is still paid), `no_out_of_air`, `requires_human`.
+- Losing everything at sea (drowning outside a wreck's hull) answers `confirmOutOfAir` with `LevelEvent lostAtSea`
+  and a fresh game state (not undoable; the View also clears its undo stack).
+
 ### 2.2 Events, not setters
 The engine returns facts; the View decides how they look:
 
@@ -231,6 +244,9 @@ module-specific facts (`dolphinRide`, `deepTreasureFound`, `portalInspected`). R
 An `EventPlayer` in the View maps events to existing animations (`flyingItem`, `breakingRockIds`, cinematics…).
 Input is locked while events play, which replaces today's guards (`isAnimatingLoot`, `isDemonstrating`,
 `isCutsceneActive`… in the first line of `handleInteract`).
+
+As built in Phase 4: `AirChanged{from, to, reason: 'cost' | 'refill'}`, and level events `outOfAir{lostAtSea}`,
+`lostAtSea`, `dolphinArrived`, `boatSpawned`.
 
 As built in Phase 2: new events `ItemsReleased{item, count, items}` (backpack → chest/world), `ItemsCollected{item,
 count, uids}` (chest/world → backpack), `DefeatsRevoked{entityId, tokens}` (a Moon Gate stone taken out), and
@@ -254,6 +270,17 @@ a state; `changesItemsOrProgress(event)` says which events it covers. `useGameEn
 - **Time** (air depletion, circling mermaids, roaming boats, ninja glints, dolphin) moves to `tick()`
   with simulated time. The View calls `tick` from `requestAnimationFrame`; tests and the solver call it
   directly. Rules that depend on "where is the boat now" become deterministic functions of `clockMs`.
+
+**As built in Phase 4:** air is charged per action, not per millisecond (the game never drained air over time):
+`sea_shared/air.ts` `chargeAir` (cost `1 + max(0, items - 3)`, free for a merman, refilled at the surface/air pocket
+or a vent; the hull's drowning target) is the one rule, used by the engine's `afterAction` and by the View's
+`handlePostActionAir`. Time lives in `sea_shared/time.ts`: the dolphin (`levelState.dolphin`, a dive/rise on
+`clockMs` with `dolphinEase`/`dolphinDepthAt`; arrival moves the rider, surfacing refills) and the roaming boats
+(`levelState.boats`: schedule, offers from `pickBoatOffer` with the state RNG, `boatXAt(boat, ageMs)`), advanced by
+`tick`. **Deviation:** the View still runs its own timers for the dolphin and boats (using the same pure
+functions: `dolphinEase`, `boatPlanOf`, `pickBoatOffer`) and keeps the air gauge as View state, synced into the
+engine before every step (`syncViewOwnedFields`), so the game's timing and `Math.random` boat ids are unchanged.
+Driving the View from `tick` is Phase 7 work (thin View).
 
 ### 2.4 Level rule modules (replace `level.id ===` branches)
 ```ts
@@ -285,6 +312,15 @@ hero walks to the rock segment being hit), `cave: CaveConfig` (`walls`, `campFir
 `torchRadiusFromSettings`), and settings/persistence hooks `resolveSettings`, `normalizeSettings`,
 `regeneratesFromSeed` (compact autosaves), `nextLevelStart`. The core no longer checks `mechanics.hasPickaxe` /
 `isCaveType` for rocks, hoards or goal wins. Crates (searchable containers) stay core rules, shared with sea mounds.
+
+**As built in Phase 4:** `src/levels/sea_shared/rules.ts` `createSeaRules(id)` serves `underwater`, `shipwreck` and
+`shipwreck_v2`. New generic hooks in `step()`: `beforeAction(state, action)` (a refusal before any action: the
+drowning modal blocks everything) and `afterAction(before, action, result)` (post-processing any action's result:
+air). `LevelRules.sea: SeaConfig` (`sea_shared/config.ts`) names the features the View asks about instead of level
+ids: `hasSurface`, `hull` (air pocket test, return/bounce positions, splash range), `hasBoats`, `hasDolphin`,
+`canDropItems`, `witchTurnsInto`, `fishSchools: 'reef' | 'trench'`, `goalWitchCameo`, `strongroom{guardianId}`, and
+`view: SeaViewConfig` (torch radius, fog of war, fixed and wild lights, step-walk pace, hull click limits, the legs
+cutscene stage, crown burst, air-pocket banner text, lanternfish needed).
 
 Shared mechanics are modules too, composed per level (`sea_shared` → air + transformation + boats;
 `cave_shared` → rocks, segments, pickaxes, braziers). Each `level.id` branch in `GameInstance` is moved
@@ -351,10 +387,18 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   `GameInstance.tsx` names `'underground'` or `'deep_cave'` at all).
 
 ### Phase 4: Sea levels (underwater, shipwreck, shipwreck_v2)
-- [ ] `sea_shared` module: air (as rules + `tick`), transformation, dolphin shuttle, roaming boats,
+- [x] `sea_shared` module: air (as rules + `tick`), transformation, dolphin shuttle, roaming boats,
       fishing, kelp, sand mounds, air pockets.
-- [ ] Solver and engine share the air model: **verify every certified sea puzzle is winnable under air**.
-- Exit: no sea `level.id` branches; the sea solver replays to victory in the engine.
+      → `src/levels/sea_shared/{rules,air,time,config}.ts`; see §2.1, §2.3, §2.4.
+- [~] Solver and engine share the air model: **verify every certified sea puzzle is winnable under air**.
+      → `tests/scenarios/airReplay.ts`, `tests/air_replay.test.js` (fast), `tests/air_replay.full.test.js` (sweep).
+      Every certified puzzle is **winnable** under air (100/100 seeds per preset, every sea level). But the solver
+      does not model air: replayed literally, **Under the Sea Expert's certified path drowns in 100/100 seeds** (it
+      needs exactly one trip up for air, min air 3 after it). All other presets win literally. Not changed (no
+      generator/air/balance change in this phase); needs a decision (§6.3 item 5).
+- Exit: no sea `level.id` branches; the sea solver replays to victory in the engine. **Met, with the Expert caveat**
+  (0 sea branches; `tests/level_id_ratchet.test.js` fails if `GameInstance.tsx` names a sea level; fixtures and
+  generated solutions replay to victory under air, Underwater Expert after one surfacing).
 
 ### Phase 5: Ninja Garden and other time-heavy levels
 - [ ] Ninja hiding/glints/adaptation, portal sections, critters, gong/brazier sweeps as module state + `tick`.
@@ -689,3 +733,51 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   the `CAVE_WALL_VERTICES` default for navigation and the fallback obstacle segments, and `litBraziers` as View state
   synced into `levelState` (shared with the Ninja Garden until Phase 5).
 - **Next:** Phase 4 (sea levels).
+
+### 2026-12-21: Phase 4 (Sea levels: underwater, shipwreck, shipwreck_v2) done (one open finding)
+- **Rules module:** `src/levels/sea_shared/rules.ts` (`createSeaRules`) for all three sea levels, with `air.ts` (the
+  one air rule, shared with the View), `time.ts` (dolphin and boats on `clockMs`, `tick`) and `config.ts`
+  (`SeaConfig`/`SeaViewConfig`, §2.4). `step()` gained `beforeAction`/`afterAction`. New actions `moveTo`,
+  `swimToSurface`, `confirmOutOfAir`, `openStrongroom`; `boatTrade` takes a boat id. Event `AirChanged` (§2.2).
+- **View:** every sea `level.id` branch in `GameInstance` is gone (torch radius, fog of war, wreck lights, wild
+  lanternfish lights, step-walk pace, hull click limits, air pocket bounce, drowning float, dolphin, fish schools,
+  boats, solution demo, cutscene stage, crown, strongroom, swim-to-surface, drag-to-drop, menus, vignette, banner).
+  `handlePostActionAir` calls `chargeAir`; the octopus "last breath" refusal is the engine's `not_enough_air`; boat
+  offers come from `pickBoatOffer` (same shuffle-bag draws, same `Math.random` ids); the dolphin uses `dolphinEase`.
+  Air stays View state, synced into the engine (§2.3 deviation).
+- **Quirks kept:** a refused trade walks the hero and costs air but adds no undo step; school-fish catches charge the
+  load after the catch; the Sea Witch charges air before the transform; a merman pays no air; no win at air ≤ 0.
+- **Air verification** (engine, `replayUnderAir`; "literal" = the certified actions as they are, "diver" = the same
+  with a `swimToSurface` inserted when the next action would drown):
+
+  | Level | Easy | Normal | Hard | Expert |
+  |---|---|---|---|---|
+  | Under the Sea, literal wins (min air) | 100/100 (12) | 100/100 (8) | 100/100 (15) | **0/100** |
+  | Under the Sea, diver wins | 100/100 | 100/100 | 100/100 | 100/100 (1 trip, min air 3) |
+  | Ship Wreck, literal wins (min air) | 100/100 (17–19) | 100/100 | 100/100 | 100/100 |
+  | Ship Wreck v2, literal wins (min air) | 100/100 (19–20) | 100/100 | 100/100 | 100/100 |
+
+  Frozen fixtures: Under the Sea wins literally (16 actions, min air 12), Ship Wreck too (min air 19). Expert drowns
+  around step 16, on an Act-2 seabed trade after a long run without surfacing. The fast tier checks the fixtures, one
+  generated Ship Wreck v2 puzzle per preset and a non-vacuity case (max air 4: literal drowns, diver wins); the full
+  tier sweeps 12 seeds × 4 presets × 3 levels (`AIR_REPLAY_SEEDS` to change; ~3.4 s).
+- **Measurements:**
+  - Exit criterion: **0** sea `level.id` branches in `GameInstance.tsx`, and no `'underwater'`/`'shipwreck'`/
+    `'shipwreck_v2'` literal at all (ratchet assertion extended).
+  - Ratchet: `GameInstance.tsx` **134 → 60** occurrences; headline `level.id ===` **103 → 40**; **251 → 177**
+    outside `src/levels/`. `GameInstance.tsx` 6,895 → 6,794 lines.
+  - Scenarios: **50/50 on the engine** (was 38); `ENGINE_LEGACY_ONLY_MAX` 12 → **0**. The differential fuzz now
+    compares air and the drowning modal, resolves drownings, and covers lost-at-sea restarts on Ship Wreck.
+  - New tests: `tests/engine_sea.test.js` (12: air events, drowning, lost at sea, air button, `chargeAir`, save,
+    dolphin and boats on `tick`, boat offers, strongroom, config), `tests/air_replay.test.js` (fast),
+    `tests/air_replay.full.test.js` (sweep).
+  - `npm test` 7.8 s (vitest; 38 files, 428 passed). `npm run test:full` 45 s (58 files, 557 passed; includes the
+    sea UI suites). `npm run test:e2e` passes (incl. switching to Under the Sea). `npm run typecheck` clean. No
+    generator, solver or `src/logic` change, so `level-check` was not rerun.
+- **Stays in the View for later phases:** the air gauge (synced), dolphin/boat/fish timers and animations, fish
+  schools as moving sprites (catchability is the View's), fog-of-war bookkeeping, the path finder. Other components
+  (`GameEntity`, `WorldViewport`, `InventoryBar`, `OutOfAirModal`, `AirIndicator`, `Hero`) still name sea levels.
+- **Needs a decision:** Under the Sea Expert's certified path needs one trip up for air. Options: make the solver
+  air-aware (certify only paths that win literally), accept "one surfacing is part of Expert", or rebalance. Nothing
+  was changed.
+- **Next:** Phase 5 (Ninja Garden and other time-heavy levels).

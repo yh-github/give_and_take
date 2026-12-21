@@ -13,7 +13,7 @@ const DRIVERS = [legacyDriver, engineDriver];
 /**
  * Scenarios the engine cannot run yet (26 after Phase 1; 12 after Phase 2: only air). Lower it as phases land.
  */
-const ENGINE_LEGACY_ONLY_MAX = 12;
+const ENGINE_LEGACY_ONLY_MAX = 0;
 
 for (const driver of DRIVERS) {
   describe(`Scenarios on ${driver.name}`, () => {

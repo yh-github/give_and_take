@@ -64,7 +64,7 @@ describe('Frozen fixture solutions replay to victory (legacy driver)', () => {
 /**
  * Fixtures whose solutions use only engine actions. Phase 1: interact + river fish; Phase 2 added the sea
  * fish catch and boats (Under the Sea) and ninja catching and the Moon Gate sockets (Ninja Garden).
- * The sea levels replay without air (the engine does not charge air until Phase 4).
+ * Since Phase 4 the sea levels replay under air (the engine charges it as the game does).
  */
 const ENGINE_REPLAYED_FIXTURES = ['home_village', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'ninja_garden'];
 
@@ -84,7 +84,7 @@ describe('Frozen fixture solutions replay to victory (engine driver)', () => {
       const undoable = steps.length - steps.filter(s => s.type === 'rotatePortalStone').length;
       const fixture = { level: levelId, puzzle: 'frozen' };
       const won = runScenario(
-        { name: `engine replay ${levelId}`, fixture, actions: steps, expect: { status: 'won', historyDepth: undoable } },
+        { name: `engine replay ${levelId}`, fixture, actions: steps, expect: { status: 'won', historyDepth: undoable, outOfAir: false } },
         engineDriver
       );
       expect(won.failures).toEqual([]);
@@ -118,7 +118,9 @@ describe('Frozen fixture solutions replay to victory (engine driver)', () => {
         worldItems: o.worldItems,
         isTransformed: o.isTransformed,
         status: o.status,
-        historyDepth: o.historyDepth
+        historyDepth: o.historyDepth,
+        air: o.air,
+        outOfAir: o.outOfAir
       });
       expect(engine.map(t => [t.rejected, pick(t.observed)])).toEqual(legacy.map(t => [t.rejected, pick(t.observed)]));
     });

@@ -1,7 +1,7 @@
 /**
  * Core camp and item actions (docs/HEADLESS_ENGINE_PLAN.md Phase 2): walking back to camp (optionally stashing
  * the selected item), the camp chest, picking up items lying in the world, and letting go of an item.
- * Built on `src/logic/campChest.ts`. Air at camp (refill, surfacing) is still played by the View until Phase 4.
+ * Built on `src/logic/campChest.ts`. Air at camp (refill, surfacing) is the sea module's `afterAction`.
  */
 import {
   getCampChestConfig,
