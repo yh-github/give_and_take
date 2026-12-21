@@ -3,7 +3,7 @@ import type { Scenario } from '../types.ts';
 /**
  * Air rules of the diving levels (handlePostActionAir, getDivingAirCost, shouldRefillAirOnTrade,
  * resolveOutOfAirDrop). Cost per action = 1 + max(0, items - 3), MAX_AIR = 20.
- * Ported from tests/underwater_mechanics.test.jsx ("charges 1 air for 0-3 items ...", OutOfAirModal).
+ * Ported from tests/underwater_mechanics.full.test.jsx ("charges 1 air for 0-3 items ...", OutOfAirModal).
  */
 export const AIR_SCENARIOS: Scenario[] = [
   {

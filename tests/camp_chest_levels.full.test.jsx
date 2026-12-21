@@ -9,7 +9,7 @@ import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 
 // Extended-tier cross-level sweep: mounts the full GameInstance for every level (~1s, ~550ms of it
 // the underground rock-facet SVG). Per-level chest config, camp proximity and floor-drop filtering
-// are unit-tested in the fast suite (tests/camp_chest.test.jsx).
+// are unit-tested in the fast suite (tests/camp_chest.test.js).
 
 afterEach(() => {
   cleanup();

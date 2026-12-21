@@ -8,8 +8,10 @@
 > (camp chest, undo and save/load on `GameState`), Phase 3 (caves: `cave_shared` module, reachability and
 > visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine — Expert surfacing
 > decision Option 2 accepted), Phase 5 (Ninja Garden module + time-based `tick`, Sweet Alien Planet mini-game
-> engines), Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification) and Phase 7 (Thin View:
-> `GameInstance.tsx` 7,236 → **933 lines**, **0** `level.id` branches outside `src/levels/`) done; **Phase 8 next**.
+> engines), Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification), Phase 7 (Thin View:
+> `GameInstance.tsx` 7,236 → **933 lines**, **0** `level.id` branches outside `src/levels/`) and Phase 8 (test
+> tiering: `npm test` is Node-only) done. **The migration is complete**; next are Level Checker v1 (§5.5) and the sea
+> difficulty ladder (§6.3, needs a decision from the user).
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -493,9 +495,9 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   `tests/level_id_ratchet.test.js` with `BASELINE = {}` and all 9 levels in `MIGRATED_LEVEL_IDS`).
 
 ### Phase 8: Test tiering on the new seams
-- [ ] `npm test` = engine, logic, scenario and replay tests only (node environment, no happy-dom).
-- [ ] Everything that mounts React moves to `*.full.test.jsx` or the E2E smoke suite.
-- Exit: `npm test` well under the 9 s budget with no GUI.
+- [x] `npm test` = engine, logic, scenario and replay tests only (node environment, no happy-dom).
+- [x] Everything that mounts React moves to `*.full.test.jsx` or the E2E smoke suite.
+- Exit: `npm test` well under the 9 s budget with no GUI. **Met** (3.95 s, 35 files, 400 tests, Node only).
 
 ---
 
@@ -1075,3 +1077,19 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   Level Checker files separately from the rest). `typecheck` and `test:e2e` clean. `level-check`: every count
   identical to the previous report.
 - **Next:** Phase 8.
+
+### 2026-12-21: Phase 8 (Test tiering on the new seams) done
+- **`npm test` is now `vitest run --project logic --exclude '**/*.full.test.*'`**: the Node project only, so a `.jsx`
+  test cannot end up in it. The list of 12 excluded files is gone; the file name alone decides the tier.
+- **Every `.test.jsx` is now `*.full.test.jsx`.** The two slow Node files that were excluded by name became
+  `deep_cave_generator.full.test.js` and `underground_upgrade.full.test.js`.
+- **Logic tests that lived in `.jsx` files stay in the fast tier.** Seven files were split: `camp_chest`, `zoom`,
+  `sweet_alien_planet`, `deep_cave_geometry`, `isotropic_engine`, `shipwreck_perf` and `shipwreck_v2`. The three zoom
+  tests are new to the fast tier.
+- **Left in the full tier:** the logic tests inside `save_and_autosave`, `shipwreck`, `underground_movement`,
+  `underwater_mechanics` and `deep_cave_ui`. They were not in `npm test` before either.
+- **Consequence:** `npm test` no longer renders anything, so View changes also need `npx vitest run --project ui`.
+  `AGENTS.md` says so.
+- **Measurements:** `npm test` 8.34 s → **3.95 s** (4.5 s wall; 434 → 400 tests). `test:full` still has 604 tests, all
+  passing (run in two parts, as above). `typecheck` clean. No code under `src/` changed.
+- **Next:** Level Checker v1 (§5.5). The sea difficulty ladder (§6.3) waits for a decision.

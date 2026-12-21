@@ -1,10 +1,10 @@
 import type { Scenario } from '../types.ts';
 
-/** Ported from tests/camp_chest.test.jsx and tests/gameplay_regression.test.jsx (UI flows) as rules. */
+/** Ported from tests/camp_chest.full.test.jsx and tests/gameplay_regression.full.test.jsx (UI flows) as rules. */
 export const CAMP_CHEST_SCENARIOS: Scenario[] = [
   {
     name: 'tent chest: store all apples, store bread, take one apple back',
-    covers: 'camp_chest.test.jsx "tent chest store, take, bag-full check" / storeItemInCampChest / takeItemFromCampChest',
+    covers: 'camp_chest.full.test.jsx "tent chest store, take, bag-full check" / storeItemInCampChest / takeItemFromCampChest',
     fixture: {
       level: 'home_village',
       puzzle: 'frozen',
@@ -19,7 +19,7 @@ export const CAMP_CHEST_SCENARIOS: Scenario[] = [
   },
   {
     name: 'chest take is refused when the backpack already holds 4 distinct items',
-    covers: 'camp_chest.test.jsx "enforces 4-unique-slot capacity"',
+    covers: 'camp_chest.test.js "enforces 4-unique-slot capacity"',
     fixture: {
       level: 'home_village',
       puzzle: 'frozen',
@@ -58,7 +58,7 @@ export const CAMP_CHEST_SCENARIOS: Scenario[] = [
   },
   {
     name: 'walking back to camp to open the chest is one undo step back to the field',
-    covers: 'camp_chest.test.jsx "walks hero back to camp before opening chest ... closes modal on Undo"',
+    covers: 'camp_chest.full.test.jsx "walks hero back to camp before opening chest ... closes modal on Undo"',
     fixture: {
       level: 'home_village',
       puzzle: 'frozen',
@@ -75,7 +75,7 @@ export const CAMP_CHEST_SCENARIOS: Scenario[] = [
   },
   {
     name: 'clicking camp with a selected item stashes it in the chest; undo takes it back',
-    covers: 'gameplay_regression.test.jsx "storing a selected item in the camp chest" + "restores previous game state when clicking Undo"',
+    covers: 'gameplay_regression.full.test.jsx "storing a selected item in the camp chest" + "restores previous game state when clicking Undo"',
     fixture: { level: 'underground', puzzle: 'frozen' },
     actions: [
       { type: 'goToCamp', offer: ['apple'], then: { chest: ['apple'], inventory: ['flower', 'bread'], worldItems: [], historyDepth: 1 } },
