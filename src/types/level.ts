@@ -67,6 +67,8 @@ export interface LevelMechanics {
   screens?: number;
   screensX?: number;
   yScaleOverride?: number;
+  /** How far the view may scroll past the bottom of a vertical map (percent of the map height). */
+  bottomOverscrollPct?: number;
   [key: string]: unknown;
 }
 
@@ -194,6 +196,14 @@ export interface LevelDefinition {
     seed?: any,
     explicitSettings?: any
   ) => PuzzleData | null;
+  /**
+   * Generates the puzzle off the main thread (a Web Worker) instead of `generatePuzzle`; `seed` rebuilds a saved
+   * game's puzzle. Attached by the level's `index.ts` (View side), never by `definition.ts`.
+   */
+  generatePuzzleAsync?: (
+    settings: Record<string, unknown>,
+    options: { seed?: string | number | null; signal?: AbortSignal }
+  ) => Promise<{ puzzle: PuzzleData | null } | null>;
   getObstacleSegments?: (...args: any[]) => ObstacleSegment[];
   getObstaclePolygons?: (screens?: number, geometry?: ProceduralGeometry | null) => Point2D[][];
   BackgroundComponent?: any;

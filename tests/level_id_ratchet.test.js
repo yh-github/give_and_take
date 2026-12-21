@@ -10,11 +10,11 @@ const LEVELS_DIR = path.join(SRC, 'levels');
 /** Every `level.id ===`, `level.id !==`, `level?.id ===`, `level?.id !==`. */
 const BRANCH_RE = /\blevel\??\.id\s*[!=]==/g;
 
-/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150). */
+/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150; Phase 3: 134). */
 const BASELINE = {
   'components/AirIndicator.tsx': 2,
   'components/GameEntity.tsx': 46,
-  'components/GameInstance.tsx': 150,
+  'components/GameInstance.tsx': 134,
   'components/Hero.tsx': 4,
   'components/InventoryBar.tsx': 9,
   'components/OutOfAirModal.tsx': 3,
@@ -27,7 +27,10 @@ const BASELINE = {
 };
 
 /** The plan's headline metric: `level.id ===` occurrences in GameInstance.tsx. */
-const GAME_INSTANCE_EQ_BASELINE = 117;
+const GAME_INSTANCE_EQ_BASELINE = 103;
+
+/** Levels whose rules live entirely in their modules (no id checks in GameInstance), per finished phase. */
+const MIGRATED_LEVEL_IDS = ['underground', 'deep_cave'];
 
 function listSourceFiles(dir) {
   const out = [];
@@ -72,5 +75,11 @@ describe('level.id branch ratchet', () => {
     if (n < GAME_INSTANCE_EQ_BASELINE) {
       expect.fail(`GameInstance.tsx level.id === went ${GAME_INSTANCE_EQ_BASELINE} → ${n}: lower GAME_INSTANCE_EQ_BASELINE`);
     }
+  });
+
+  it('GameInstance.tsx names no migrated level (Phase 3: the caves)', () => {
+    const text = fs.readFileSync(path.join(SRC, 'components', 'GameInstance.tsx'), 'utf8');
+    const found = MIGRATED_LEVEL_IDS.filter(id => text.includes(`'${id}'`));
+    expect(found, 'move the branch into the level rules module (src/levels/<id>/rules.ts)').toEqual([]);
   });
 });

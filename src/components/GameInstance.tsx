@@ -26,37 +26,22 @@ import LEVEL_REGISTRY from '../levels/index.ts';
 import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
 import WaterfallRapidsMiniGame, { type RapidsResult } from '../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
 import { generateLevelPuzzle } from '../logic/generator.ts';
-import { generateDeepCaveAsync } from '../levels/deep_cave/workerClient.ts';
 import {
-  DEEP_CAVE_PRESETS,
-  DEFAULT_DEEP_CAVE_SETTINGS,
-  normalizeDeepCaveSettings
-} from '../levels/deep_cave/presets.ts';
-import {
-  DEFAULT_UNDERGROUND_SETTINGS,
-  deriveUndergroundSettingsFromSteps,
-  detectUndergroundPresetId,
   isFogPersistentCaveStructure,
-  normalizeUndergroundSettings,
   resolveCaveDarknessMode,
-  type CaveDarknessMode,
-  type UndergroundSettings
+  type CaveDarknessMode
 } from '../levels/cave_shared/presets.ts';
 import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
 import {
   clampCaveWaypointsToLightRadius,
   computeNavigationPath,
   computeWaypoints,
-  findSegmentedRockBreachTarget,
   inferTargetZone
 } from '../logic/navigation.ts';
 import {
   checkCollision,
-  computeVisibleEntitiesSet,
-  getVisibilityPolygon,
   getObstacleSegments,
   getProceduralObstacleSegments,
-  getSegmentedRockSegmentCenter,
   isPointInVisibilityPolygon
 } from '../logic/visibility.ts';
 import { findGlobalPath } from '../logic/pathfinding.ts';
@@ -70,17 +55,29 @@ import {
 } from '../logic/rules.ts';
 import {
   createGameState,
+  findCaveBreach,
   findEngineEvent,
   getLevelRules,
   hasEngineEvent,
+  isPointRevealed,
+  navigationWorldHeight,
   planEntityHit,
   resolveRockSegment,
   restoreGameState,
+  selectCaveLightSources,
+  selectLightPolygon,
+  selectOccluderType,
+  selectVisibleBrazierIds,
+  selectVisibleEntityIds,
+  selectVisibleWorldItemIds,
   serializeGameState,
+  settingsTorchRadius,
   type Action,
   type GameState,
   type InteractAction,
-  type UndoEntry
+  type LightSource,
+  type UndoEntry,
+  type WalkGeometry
 } from '../engine/index.ts';
 import { useGameEngine, type EventPlayer } from './useGameEngine.ts';
 import {
@@ -226,7 +223,6 @@ import type {
   ClickIndicatorState,
   CollarBounds,
   CustomEntityMovement,
-  DeepCaveSettings,
   ExtraLightPolygon,
   FishReachCueState,
   FlyingItemState,
@@ -428,19 +424,19 @@ export function GameInstance({
   const [isMultiWaypointWalk, setIsMultiWaypointWalk] = useState(false);
   const [isNinjaHeroWalking, setIsNinjaHeroWalking] = useState(false);
 
-  const resolvedDeepCaveSettings: DeepCaveSettings = useMemo(() => {
-    if (level.id !== 'deep_cave') return DEFAULT_DEEP_CAVE_SETTINGS;
-    if (savedState?.settings) return normalizeDeepCaveSettings(savedState.settings);
-    if (deepCaveSettings) return normalizeDeepCaveSettings(deepCaveSettings);
-    return normalizeDeepCaveSettings(DEFAULT_DEEP_CAVE_SETTINGS, { targetSteps, numDiggers });
-  }, [level.id, savedState?.settings, deepCaveSettings, targetSteps, numDiggers]);
+  const levelRules = getLevelRules(level.id);
 
-  const resolvedUndergroundSettings: UndergroundSettings = useMemo(() => {
-    if (level.id !== 'underground') return DEFAULT_UNDERGROUND_SETTINGS;
-    if (savedState?.settings) return normalizeUndergroundSettings(savedState.settings);
-    if (deepCaveSettings) return normalizeUndergroundSettings(deepCaveSettings);
-    return deriveUndergroundSettingsFromSteps(targetSteps, numDiggers);
-  }, [level.id, savedState?.settings, deepCaveSettings, targetSteps, numDiggers]);
+  /** The generator settings of levels with their own settings shape (the caves' presets); `null` elsewhere. */
+  const resolvedLevelSettings = useMemo(
+    () =>
+      levelRules.resolveSettings?.({
+        saved: (savedState?.settings as Record<string, unknown> | null | undefined) ?? null,
+        explicit: (deepCaveSettings as Record<string, unknown> | null) ?? null,
+        targetSteps,
+        numDiggers
+      }) ?? null,
+    [levelRules, savedState?.settings, deepCaveSettings, targetSteps, numDiggers]
+  );
 
   const resolvedNinjaInputSettings = useMemo(() => {
     if (level.id !== 'ninja_garden') return null;
@@ -455,18 +451,14 @@ export function GameInstance({
     steps: Number((puzzle?.settings as Record<string, any> | undefined)?.targetSteps ?? targetSteps),
     diggers: Number((puzzle?.settings as Record<string, any> | undefined)?.numDiggers ?? numDiggers),
     deepCaveSettings:
-      level.id === 'underground'
-        ? normalizeUndergroundSettings(
-            (puzzle?.settings as Record<string, any> | undefined) || resolvedUndergroundSettings
+      levelRules.normalizeSettings && resolvedLevelSettings
+        ? levelRules.normalizeSettings(
+            (puzzle?.settings as Record<string, unknown> | undefined) || resolvedLevelSettings
           )
-        : level.id === 'deep_cave'
-          ? normalizeDeepCaveSettings(
-              (puzzle?.settings as Record<string, any> | undefined) || resolvedDeepCaveSettings
-            )
-          : level.id === 'ninja_garden'
-            ? (((puzzle?.settings as Record<string, unknown> | undefined) || resolvedNinjaInputSettings) as unknown as Record<string, unknown>)
-            : null
-  }), [level.id, puzzle?.settings, targetSteps, numDiggers, resolvedUndergroundSettings, resolvedDeepCaveSettings, resolvedNinjaInputSettings]);
+        : level.id === 'ninja_garden'
+          ? (((puzzle?.settings as Record<string, unknown> | undefined) || resolvedNinjaInputSettings) as unknown as Record<string, unknown>)
+          : null
+  }), [level.id, levelRules, puzzle?.settings, targetSteps, numDiggers, resolvedLevelSettings, resolvedNinjaInputSettings]);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>('main');
@@ -633,6 +625,7 @@ export function GameInstance({
     const viewModuleValues = {
       hasUnlockedMerman: hasUnlockedMermanRef.current,
       hasDeepTreasure,
+      litBraziers,
       ninjaFoundIds: ninjaFoundRef.current,
       portalPlaced: ninjaPortalPlacedRef.current,
       portalOrientations: ninjaPortalOrientationsRef.current
@@ -785,8 +778,11 @@ export function GameInstance({
     if (useIsotropic && !debugMode && customTorchRadius) {
       return customTorchRadius;
     }
-    if (level.id === 'underground' && !debugMode && customTorchRadius && lightingSettings.radius === DEFAULT_LIGHTING.radius) {
-      return customTorchRadius;
+    const caveTorchRadius = puzzle && !debugMode
+      ? settingsTorchRadius({ levelId: level.id, puzzle }, lightingSettings.radius !== DEFAULT_LIGHTING.radius)
+      : null;
+    if (caveTorchRadius) {
+      return caveTorchRadius;
     }
     if (level.id === 'shipwreck' && !debugMode) {
       return 44;
@@ -835,35 +831,18 @@ export function GameInstance({
     if (activeTorchRadius <= 0) return null;
     const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
     if (!pPos) return null;
-    return getVisibilityPolygon(pPos, obstacleSegments, activeTorchRadius, yScale);
+    return selectLightPolygon({ from: pPos, segments: obstacleSegments, radius: activeTorchRadius, yScale });
   }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, activeTorchRadius, yScale]);
 
   const isSpiritDefeated = defeated.includes('marooned_spirit');
 
   const staticExtraLightSources = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return [];
-    const sources: Array<{ id: string; x: number; y: number; radius: number; ambientColor?: string }> = [];
-    if (level.mechanics.isCaveType) {
-      sources.push({
-        id: 'camp_fire',
-        x: effectiveCampPos.x,
-        y: effectiveCampPos.y,
-        radius: level.id === 'deep_cave' ? 28 : 22,
-        ambientColor: '#fde68a'
-      });
-    }
-    const braziers = puzzle.geometry?.braziers || [];
-    for (const b of braziers) {
-      if (litBraziers.includes(b.id)) {
-        sources.push({
-          id: b.id,
-          x: b.x,
-          y: b.y,
-          radius: b.radius || 46,
-          ambientColor: '#fbbf24'
-        });
-      }
-    }
+    // The camp fire and lit braziers (engine selector); the sea lights below stay here until Phase 4.
+    const sources: LightSource[] = selectCaveLightSources(
+      { levelId: level.id, puzzle, levelState: { litBraziers } },
+      effectiveCampPos
+    );
     if (level.id === 'shipwreck_v2') {
       sources.push(
         {
@@ -900,7 +879,7 @@ export function GameInstance({
       }
     }
     return sources;
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.mechanics.isCaveType, level.id, effectiveCampPos, litBraziers, isSpiritDefeated]);
+  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, level.id, effectiveCampPos, litBraziers, isSpiritDefeated]);
 
   const wildExtraLightSources = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || level.id !== 'shipwreck_v2') {
@@ -933,7 +912,7 @@ export function GameInstance({
       y: src.y,
       radius: src.radius,
       ambientColor: src.ambientColor,
-      polygon: getVisibilityPolygon({ x: src.x, y: src.y }, obstacleSegments, src.radius, yScale)
+      polygon: selectLightPolygon({ from: src, segments: obstacleSegments, radius: src.radius, yScale })
     }));
   }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, staticExtraLightSources, obstacleSegments, yScale]);
 
@@ -945,7 +924,7 @@ export function GameInstance({
       y: src.y,
       radius: src.radius,
       ambientColor: src.ambientColor,
-      polygon: getVisibilityPolygon({ x: src.x, y: src.y }, obstacleSegments, src.radius, yScale)
+      polygon: selectLightPolygon({ from: src, segments: obstacleSegments, radius: src.radius, yScale })
     }));
   }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, wildExtraLightSources, obstacleSegments, yScale]);
 
@@ -956,79 +935,32 @@ export function GameInstance({
 
   const entityDetectRadius = (level.id === 'shipwreck_v2' && activeTorchRadius <= 0) ? 15 : activeTorchRadius;
 
-  const visibleEntitiesSet = useMemo(() => {
+  // What the torch and the other lights reach (engine selectors); `null` = no radial darkness on this level.
+  const lightQuery = useMemo(() => {
     if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') return null;
     const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
     if (!pPos) return null;
-    return computeVisibleEntitiesSet({
-      puzzleEntities: puzzle.puzzleEntities,
-      playerPos: pPos,
-      obstacleSegments,
-      torchRadius: entityDetectRadius,
-      yScale,
-      levelId: level.id,
-      hasPickaxe: Boolean(level.mechanics.hasPickaxe),
-      caveWallVertices: CAVE_WALL_VERTICES,
-      extraLightSources
-    });
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, level.mechanics.hasPickaxe, level.id, extraLightSources]);
+    return {
+      scene: { levelId: level.id, puzzle },
+      query: { from: pPos, segments: obstacleSegments, radius: entityDetectRadius, yScale, extraLightSources }
+    };
+  }, [puzzle, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, extraLightSources]);
 
-  const visibleBraziersSet = useMemo(() => {
-    const braziers = puzzle?.geometry?.braziers;
-    if (!puzzle || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial' || !braziers || braziers.length === 0) return null;
-    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-    if (!pPos) return null;
-    const asEntities = braziers.map(b => ({
-      id: b.id,
-      x: b.x,
-      y: b.y,
-      zone: b.zone,
-      requires: [] as string[],
-      reqType: 'AND' as const,
-      reward: null
-    }));
-    return computeVisibleEntitiesSet({
-      puzzleEntities: asEntities,
-      playerPos: pPos,
-      obstacleSegments,
-      torchRadius: entityDetectRadius,
-      yScale,
-      levelId: level.id,
-      hasPickaxe: false,
-      caveWallVertices: CAVE_WALL_VERTICES,
-      extraLightSources
-    });
-  }, [puzzle, level.mechanics.hasDarkness, level.mechanics.darknessType, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, level.id, extraLightSources]);
+  const visibleEntitiesSet = useMemo(
+    () => (lightQuery ? selectVisibleEntityIds(lightQuery.scene, level, lightQuery.query) : null),
+    [lightQuery, level]
+  );
+
+  const visibleBraziersSet = useMemo(
+    () => (lightQuery ? selectVisibleBrazierIds(lightQuery.scene, level, lightQuery.query) : null),
+    [lightQuery, level]
+  );
 
   const visibleCampItemsSet = useMemo(() => {
-    if (!puzzle || campItems.length === 0 || !level.mechanics.hasDarkness || level.mechanics.darknessType !== 'radial') {
-      return null;
-    }
+    if (!lightQuery || campItems.length === 0) return null;
     const worldCampItems = campItems.filter(ci => !isCampChestItem(level.id, ci));
-    if (worldCampItems.length === 0) return null;
-    const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
-    if (!pPos) return null;
-    const asEntities = worldCampItems.map(ci => ({
-      id: String(ci.uid),
-      x: ci.x,
-      y: ci.y,
-      zone: ci.zone ?? 1,
-      requires: [] as string[],
-      reqType: 'AND' as const,
-      reward: null
-    }));
-    return computeVisibleEntitiesSet({
-      puzzleEntities: asEntities,
-      playerPos: pPos,
-      obstacleSegments,
-      torchRadius: entityDetectRadius,
-      yScale,
-      levelId: level.id,
-      hasPickaxe: false,
-      caveWallVertices: CAVE_WALL_VERTICES,
-      extraLightSources
-    });
-  }, [puzzle, campItems, tempPlayerPos, pathHistory, obstacleSegments, yScale, entityDetectRadius, level.id, level.mechanics.hasDarkness, level.mechanics.darknessType, extraLightSources]);
+    return selectVisibleWorldItemIds(lightQuery.scene, level, worldCampItems, lightQuery.query);
+  }, [lightQuery, campItems, level]);
 
   useEffect(() => {
     if (!puzzle || caveDarknessMode === 'darkness' || !polyPoints || polyPoints.length < 3) return;
@@ -1049,23 +981,13 @@ export function GameInstance({
       for (const wp of pathHistory) {
         if (prevPt && Math.hypot(wp.x - prevPt.x, (wp.y - prevPt.y) * yScale) < 6) continue;
         prevPt = wp;
-        const wpPoly = getVisibilityPolygon(wp, obstacleSegments, activeTorchRadius, yScale);
+        const wpQuery = { from: wp, segments: obstacleSegments, radius: activeTorchRadius, yScale, extraLightSources };
+        const wpPoly = selectLightPolygon(wpQuery);
         if (wpPoly && wpPoly.length >= 3) {
           seededPolys.push(toPointsStr(wpPoly));
           seededAnchors.push({ x: wp.x, y: wp.y, radius: activeTorchRadius, defLen: defeated.length });
         }
-        const wpVis = computeVisibleEntitiesSet({
-          puzzleEntities: puzzle.puzzleEntities,
-          playerPos: wp,
-          obstacleSegments,
-          torchRadius: activeTorchRadius,
-          yScale,
-          levelId: level.id,
-          hasPickaxe: Boolean(level.mechanics.hasPickaxe),
-          caveWallVertices: CAVE_WALL_VERTICES,
-          extraLightSources
-        });
-        wpVis.forEach(id => seededEntities.add(id));
+        selectVisibleEntityIds({ levelId: level.id, puzzle }, level, wpQuery).forEach(id => seededEntities.add(id));
       }
       const curStr = toPointsStr(polyPoints);
       if (seededPolys[seededPolys.length - 1] !== curStr) {
@@ -1343,18 +1265,22 @@ export function GameInstance({
       return;
     }
 
-    if (level.id === 'deep_cave') {
+    const generatorSettings: Record<string, unknown> | null =
+      resolvedLevelSettings ??
+      (level.id === 'ninja_garden' ? (resolvedNinjaInputSettings as unknown as Record<string, unknown> | null) : null);
+
+    if (level.generatePuzzleAsync) {
+      const generateAsync = level.generatePuzzleAsync;
       let cancelled = false;
       const controller = new AbortController();
       const compactSavedState = (savedState && !savedState.puzzle && savedState.seed != null)
         ? savedState
         : null;
-      const hydrateSettings = normalizeDeepCaveSettings(
-        compactSavedState ? (compactSavedState.settings || resolvedDeepCaveSettings) : resolvedDeepCaveSettings
-      );
+      const requested = (compactSavedState?.settings as Record<string, unknown> | null | undefined) || generatorSettings || {};
+      const hydrateSettings = levelRules.normalizeSettings ? levelRules.normalizeSettings(requested) : requested;
 
       setPuzzle(null);
-      generateDeepCaveAsync(hydrateSettings, {
+      generateAsync(hydrateSettings, {
         seed: compactSavedState ? compactSavedState.seed : null,
         signal: controller.signal
       })
@@ -1381,17 +1307,15 @@ export function GameInstance({
       };
     }
 
-    const p = level.id === 'underground'
-      ? generateLevelPuzzle(level, targetSteps, numDiggers, null, resolvedUndergroundSettings)
-      : level.id === 'ninja_garden'
-        ? generateLevelPuzzle(level, targetSteps, numDiggers, null, resolvedNinjaInputSettings)
-        : generateLevelPuzzle(level, targetSteps, numDiggers);
+    const p = generatorSettings
+      ? generateLevelPuzzle(level, targetSteps, numDiggers, null, generatorSettings)
+      : generateLevelPuzzle(level, targetSteps, numDiggers);
     if (!p) {
       setGenerationFailed(true);
       return;
     }
     applyFreshPuzzle(p);
-  }, [level, targetSteps, numDiggers, savedState, resolvedDeepCaveSettings, resolvedUndergroundSettings, resolvedNinjaInputSettings, dict.deepCaveTimeoutHint]);
+  }, [level, levelRules, targetSteps, numDiggers, savedState, resolvedLevelSettings, resolvedNinjaInputSettings, dict.deepCaveTimeoutHint]);
 
   const mapRef = useRef<HTMLDivElement | null>(null);
   const innerMapRef = useRef<HTMLDivElement | null>(null);
@@ -1863,6 +1787,16 @@ export function GameInstance({
     }, durationMs + maxDelayMs + 40);
   }, [scheduleTimeout]);
 
+  /** The walls the hero walks around, for the engine's reachability selectors (cave breaches). */
+  const walkGeometry: WalkGeometry = useMemo(() => ({
+    segments: obstacleSegments,
+    polygons: obstaclePolygons,
+    worldWidth,
+    worldHeight,
+    yScale,
+    isotropic: useIsotropic
+  }), [obstacleSegments, obstaclePolygons, worldWidth, worldHeight, yScale, useIsotropic]);
+
   const navigateTo = useCallback((
     targetX: number,
     targetY: number,
@@ -1886,7 +1820,7 @@ export function GameInstance({
       isCaveType: Boolean(level.mechanics.isCaveType || level.mechanics.hasWalls),
       useIsotropic,
       worldWidth,
-      worldHeight: level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight,
+      worldHeight: navigationWorldHeight(level.id, worldHeight),
       yScale,
       obstacleSegments,
       obstaclePolygons,
@@ -2721,11 +2655,7 @@ export function GameInstance({
       numDiggers,
       puzzle,
       seed: puzzle?.seed ?? savedState?.seed ?? null,
-      settings: level.id === 'deep_cave'
-        ? (puzzle?.settings || resolvedDeepCaveSettings)
-        : level.id === 'underground'
-          ? (puzzle?.settings || resolvedUndergroundSettings)
-          : (puzzle?.settings || null),
+      settings: puzzle?.settings || resolvedLevelSettings || null,
       generatorVersion: puzzle?.generatorVersion ?? savedState?.generatorVersion ?? null,
       compact,
       ...(() => {
@@ -2764,7 +2694,7 @@ export function GameInstance({
       campaignDifficulty
     });
   }, [
-    level.id, targetSteps, numDiggers, puzzle, inventory, unlockedZones, defeated,
+    level.id, targetSteps, numDiggers, puzzle, resolvedLevelSettings, inventory, unlockedZones, defeated,
     pathHistory, historyStack, campItems, buriedEntities, litBraziers, gameEngine.getState,
     exploredPolygons, exploredEntityIds, exploredBrazierIds, air, isTransformed,
     hasUnlockedMerman, hasDeepTreasure, envItemState, envItemCaughtPos, dolphinState, dolphinYPos,
@@ -2797,7 +2727,7 @@ export function GameInstance({
     );
     if (!hasProgress) return;
 
-    const payload = getGameStatePayload(level.id === 'deep_cave');
+    const payload = getGameStatePayload(Boolean(levelRules.regeneratesFromSeed));
     if (payload) {
       saveToAutoSave(payload);
     }
@@ -4700,7 +4630,6 @@ export function GameInstance({
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
 
     if (screens > 1 || screensX > 1 || useIsotropic || level.id === 'ninja_garden' || level.mechanics.allowFreeMovement) {
-      const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
       let isValidClick = true;
       let effectiveTargetX = targetX;
       let effectiveTargetY = targetY;
@@ -4739,16 +4668,12 @@ export function GameInstance({
 
       let hasCaveReveal = true;
       if (level.mechanics.isCaveType && polyPoints) {
-        const testPt = { x: targetX, y: targetY * yScale };
-        const inCurrentLight =
-          isPointInVisibilityPolygon(testPt, polyPoints) ||
-          extraLightPolygons.some(lp => isPointInVisibilityPolygon(testPt, lp.polygon));
-        const inExploredFog =
-          caveDarknessMode === 'fog' &&
-          exploredPolygonPointsList.some((pts) => (
-            pts.length >= 3 && isPointInVisibilityPolygon(testPt, pts)
-          ));
-        hasCaveReveal = caveDarknessMode === 'revealed' || inCurrentLight || inExploredFog;
+        hasCaveReveal = isPointRevealed({ x: targetX, y: targetY * yScale }, {
+          polygon: polyPoints,
+          extraPolygons: extraLightPolygons.map(lp => lp.polygon),
+          explored: exploredPolygonPointsList,
+          mode: caveDarknessMode
+        });
       }
 
       if (level.id === 'shipwreck_v2') {
@@ -4776,21 +4701,7 @@ export function GameInstance({
 
       const resolveBreachClick = () =>
         level.mechanics.isCaveType && puzzle
-          ? findSegmentedRockBreachTarget({
-              lastPos: pathHistory[pathHistory.length - 1],
-              targetX,
-              targetY,
-              puzzleEntities: puzzle.puzzleEntities,
-              defeated,
-              caveWallVertices: useIsotropic ? null : CAVE_WALL_VERTICES,
-              obstacleSegments,
-              obstaclePolygons,
-              worldWidth,
-              worldHeight: effectiveWorldH,
-              yScale,
-              useIsotropic,
-              levelId: level.id
-            })
+          ? findCaveBreach({ levelId: level.id, puzzle, defeated }, pathHistory[pathHistory.length - 1], { x: targetX, y: targetY }, walkGeometry)
           : null;
 
       let directPeekBreach = null;
@@ -5030,11 +4941,12 @@ export function GameInstance({
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     if (!puzzle) return;
 
-    if (!unlockedZones.includes(brazier.zone)) {
-      const blockingGate = puzzle.puzzleEntities.find(
-        ent => ent.isGatekeeper && !defeated.includes(ent.id) && ent.unlocksZones?.includes(brazier.zone)
-      );
-      const blockingGateId = blockingGate?.id ?? null;
+    // The engine decides (`cave_shared` `lightBrazier`): a locked zone names the gate that opens it.
+    const lightAction = { type: 'lightBrazier', brazierId: brazier.id };
+    const decision = gameEngine.prepare(lightAction);
+    if (!decision) return;
+    if (decision.rejected) {
+      const blockingGateId = decision.rejected.entityId ?? null;
       setAlertEntityId(blockingGateId);
       scheduleTimeout(() => clearAlertIfStill(blockingGateId), ALERT_DURATION_MS);
       return;
@@ -5046,11 +4958,23 @@ export function GameInstance({
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1];
     const finalPos = newPath[newPath.length - 1];
+    // On arrival: the step is committed (the undo entry was taken above) and the View shows the flame.
+    const lightOnArrival = () => {
+      const lit = gameEngine.dispatch(
+        { ...lightAction, arrivalPos: { x: finalPos.x, y: finalPos.y, zone: finalPos.zone ?? brazier.zone } },
+        undefined,
+        { undo: false }
+      );
+      const litEvent = lit && findEngineEvent(lit, 'LevelEvent');
+      if (litEvent?.name === 'brazierLit') {
+        setLitBraziers(prev => (prev.includes(brazier.id) ? prev : [...prev, brazier.id]));
+      }
+    };
     if (level.mechanics.isCaveType && newPath.length > 1) {
       const completed = await walkWaypointsStepByStep(newPath, lastPos, false);
       if (!completed) return;
       setIsAnimatingLoot(false);
-      setLitBraziers(prev => (prev.includes(brazier.id) ? prev : [...prev, brazier.id]));
+      lightOnArrival();
       return;
     }
 
@@ -5060,7 +4984,7 @@ export function GameInstance({
       if (lastPos && finalPos && lastPos.x === finalPos.x && lastPos.y === finalPos.y) return prev;
       return [...prev, ...newPath];
     });
-    setLitBraziers(prev => (prev.includes(brazier.id) ? prev : [...prev, brazier.id]));
+    lightOnArrival();
   };
 
   const handleInteract = async (entity: PuzzleEntity, e: MouseEvent, segmentIndex?: number) => {
@@ -5114,16 +5038,8 @@ export function GameInstance({
     }
 
     if (rejectedReason === 'zone_locked' || isBlockedByTransformation) {
-      // In cave levels, clicking a visible creature across a barrier with empty hands shows what it wants without moving or blocking
-      if (
-        level.mechanics.isCaveType &&
-        !isBlockedByTransformation &&
-        !entity.isPreset &&
-        selectedItemTypes.length === 0 &&
-        !defeated.includes(entity.id) &&
-        entity.requires &&
-        entity.requires.length > 0
-      ) {
+      // Peeking (caves): a creature across a barrier, clicked with empty hands, shows what it wants without moving.
+      if (!isBlockedByTransformation && hasEngineEvent(result, 'EntityInspected')) {
         setSelectedRockSegment(null);
         setSelectedEntityId(prev => prev === entity.id ? null : entity.id);
         return;
@@ -5136,23 +5052,8 @@ export function GameInstance({
       const targetAlert = puzzle.puzzleEntities.find(ent => ent.id === result.rejected?.entityId) || entity;
 
       if (level.mechanics.isCaveType && !isBlockedByTransformation) {
-        const effectiveWorldH = level.id === 'underground' ? Math.max(worldHeight, 295) : worldHeight;
         const startPos = pathHistory[pathHistory.length - 1];
-        const breach = findSegmentedRockBreachTarget({
-          lastPos: startPos,
-          targetX: entity.x,
-          targetY,
-          puzzleEntities: puzzle.puzzleEntities,
-          defeated,
-          caveWallVertices: useIsotropic ? null : CAVE_WALL_VERTICES,
-          obstacleSegments,
-          obstaclePolygons,
-          worldWidth,
-          worldHeight: effectiveWorldH,
-          yScale,
-          useIsotropic,
-          levelId: level.id
-        });
+        const breach = findCaveBreach({ levelId: level.id, puzzle, defeated }, startPos, { x: entity.x, y: targetY }, walkGeometry);
         if (breach) {
           if (breach.path.length > 0) {
             saveHistory();
@@ -5209,10 +5110,6 @@ export function GameInstance({
 
     const segmentedRock = isSegmentedRock(entity);
     const targetSegIndex = segmentedRock ? resolveRockSegment(entity, defeated, segmentIndex) : -1;
-
-    const segCenter = (segmentedRock && targetSegIndex >= 0)
-      ? getSegmentedRockSegmentCenter(entity, targetSegIndex, useIsotropic ? null : CAVE_WALL_VERTICES)
-      : null;
     const lastPos = pathHistory[pathHistory.length - 1];
     if (
       level.id === 'ninja_garden' &&
@@ -5292,14 +5189,12 @@ export function GameInstance({
 
     const walkTo = findEngineEvent(result, 'HeroMoved');
     if (!walkTo) return;
-    // Segmented rocks: walk to the clicked segment (cave geometry stays in the View until Phase 3).
-    const targetX = segCenter ? segCenter.x : walkTo.to.x;
-    const approachY = segCenter ? segCenter.y : walkTo.to.y;
-
-    const isChasm = Boolean(entity.isGatekeeper && entity.gateType === 'chasm');
-    const isGuardian = Boolean(entity.isGatekeeper && entity.gateType === 'guardian');
-    const isRock = (entity.isGatekeeper && level.mechanics.hasPickaxe && entity.id !== 'final_gate' && !isChasm && !isGuardian) || entity.isExtraRock;
-    const occluderType = isRock ? 'rock' : isChasm ? 'chasm' : isGuardian ? 'guardian' : null;
+    // Where the engine sends the hero (a segmented rock: the clicked segment) and what the walk goes around.
+    const targetX = walkTo.to.x;
+    const approachY = walkTo.to.y;
+    const occluderType = selectOccluderType(level.id, entity);
+    const isRock = occluderType === 'rock';
+    const isChasm = occluderType === 'chasm';
     const newPath = navigateTo(targetX, approachY, entity.zone, 3, true, occluderType, entity.collarBounds || null);
     if (!newPath || newPath.length === 0) return;
     const finalPos = newPath[newPath.length - 1];
@@ -6318,7 +6213,7 @@ export function GameInstance({
   }
 
   if (!puzzle) {
-    return <GeneratingScreen dict={dict} isDeepCave={level.id === 'deep_cave'} />;
+    return <GeneratingScreen dict={dict} isDeepCave={Boolean(level.generatePuzzleAsync)} />;
   }
 
   const playerPos = pathHistory[pathHistory.length - 1];
@@ -6353,7 +6248,7 @@ export function GameInstance({
     mapTranslateY = `-${editorScrollY}%`;
   } else if (level.mechanics.isVertical || useIsotropic) {
     const screenPct = 100 / screens;
-    const bottomOverscrollPct = level.id === 'underground' ? 18 : 0;
+    const bottomOverscrollPct = level.mechanics.bottomOverscrollPct ?? 0;
     const maxScrollPct = Math.max(0, 100 - screenPct + bottomOverscrollPct);
     const _attachedEnt = puzzle ? puzzle.puzzleEntities.find(e => e.id === attachedEntityId) : null;
     let _scrollY = drowningFloatPos ? drowningFloatPos.y : displayPlayerPos.y;
@@ -6814,17 +6709,16 @@ export function GameInstance({
               !victoryActions && level.mechanics.nextLevelId && onGenerateNew
                 ? () => {
                     const nextId = level.mechanics.nextLevelId!;
-                    if (nextId === 'deep_cave') {
-                      const rawPreset = detectUndergroundPresetId(
-                        (puzzle?.settings as Record<string, any>) || resolvedUndergroundSettings
-                      );
-                      const mappedPreset = rawPreset === 'custom' ? 'normal' : rawPreset;
-                      const nextDeep = DEEP_CAVE_PRESETS[mappedPreset] || DEFAULT_DEEP_CAVE_SETTINGS;
+                    // The level's rules may say how the next level starts (Underground → Abyssal Descent preset).
+                    const start = levelRules.nextLevelStart?.(
+                      (puzzle?.settings as Record<string, unknown> | null | undefined) || resolvedLevelSettings || {}
+                    );
+                    if (start && start.levelId === nextId) {
                       onGenerateNew({
-                        levelId: 'deep_cave',
-                        steps: nextDeep.targetSteps,
-                        diggers: nextDeep.numDiggers,
-                        deepCaveSettings: nextDeep
+                        levelId: start.levelId,
+                        steps: start.steps,
+                        diggers: start.diggers,
+                        deepCaveSettings: start.settings
                       });
                     } else {
                       onGenerateNew({

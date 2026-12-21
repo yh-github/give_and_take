@@ -18,3 +18,4 @@ export { popUndo, pushUndo, type UndoEntry, type UndoStack } from './undo.ts';
 export { restoreGameState, serializeGameState } from './save.ts';
 export { createRngState, nextRandom } from './rng.ts';
 export { getLevelRules } from '../levels/rulesRegistry.ts';
+export * from './selectors.ts';

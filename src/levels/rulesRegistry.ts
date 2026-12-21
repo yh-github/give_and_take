@@ -4,6 +4,7 @@
  * as `sea_shared/rules.ts`), never as `level.id` branches in the engine or the View.
  */
 import type { LevelRules } from '../engine/types.ts';
+import { deepCaveRules } from './deep_cave/rules.ts';
 import { homeVillageRules } from './home_village/rules.ts';
 import { ninjaGardenRules } from './ninja_garden/rules.ts';
 import { shipwreckRules, shipwreckV2Rules, underwaterRules } from './sea_shared/rules.ts';
@@ -13,6 +14,7 @@ import { waterfallCoveRules } from './waterfall_cove/rules.ts';
 export const LEVEL_RULES: Record<string, LevelRules> = {
   [homeVillageRules.id]: homeVillageRules,
   [undergroundRules.id]: undergroundRules,
+  [deepCaveRules.id]: deepCaveRules,
   [waterfallCoveRules.id]: waterfallCoveRules,
   [underwaterRules.id]: underwaterRules,
   [shipwreckRules.id]: shipwreckRules,

@@ -268,8 +268,22 @@ export interface LevelRules {
   ignoresZones?: boolean;
   /** A level-specific refusal before the zone check (air pocket, hidden ninja, transformation gate). */
   canInteract?(state: GameState, entity: PuzzleEntity, level: LevelDefinition): Rejection | null;
-  /** Where the hero stands to interact (default: the entity's position). */
-  approachPoint?(state: GameState, entity: PuzzleEntity): { x: number; y: number } | null;
+  /**
+   * Where the hero stands to interact (default: the entity's position). `segment` is the rock segment being hit
+   * (cave rocks: the hero walks to that segment).
+   */
+  approachPoint?(state: GameState, entity: PuzzleEntity, segment?: number): { x: number; y: number } | null;
+  /**
+   * Peeking across a barrier: a locked entity's requirement bubble can be read from the other side. The step is
+   * still refused as `zone_locked`, with an `EntityInspected{walked: false}` event (caves).
+   */
+  inspectsAcrossBarrier?(state: GameState, entity: PuzzleEntity, selection: readonly string[]): boolean;
+  /** A rock the pickaxe breaks: loot that does not fit drops on the floor (caves). */
+  isBreakableRock?(entity: PuzzleEntity): boolean;
+  /** What the hero walks around to reach `entity` (`'rock'`, `'chasm'`, `'guardian'`), for the walk. */
+  occluderType?(entity: PuzzleEntity): string | null;
+  /** Clicking a treasure collects the whole hoard and wins (caves). */
+  collectsTreasureHoard?: boolean;
   /** The entity's requirement bubble can always be read without walking there. */
   allowsFreeInspect?(state: GameState, entity: PuzzleEntity): boolean;
   /** Extra inputs for `evaluateEntityTrade` (sea witch: transformed / merman unlocked / deep treasure). */
@@ -300,4 +314,47 @@ export interface LevelRules {
   dropItemAt?(state: GameState, itemId: string, level: LevelDefinition): Omit<CampItemState, 'uid'> | null;
   /** Cave corridor walls that floor drops are kept inside (Underground). */
   floorDropCorridor?: CaveWallVertices;
+  /** Cave geometry and light (`cave_shared`); read by the selectors in `selectors.ts`. */
+  cave?: CaveConfig;
+  /**
+   * The generator settings for a new game: from a save, the menu's explicit settings, or the step/digger knobs
+   * (levels with their own settings shape, e.g. the caves' presets).
+   */
+  resolveSettings?(input: SettingsInput): Record<string, unknown>;
+  /** A complete, normalized copy of `settings` (shown in the menu, saved with the game). */
+  normalizeSettings?(settings: Record<string, unknown>): Record<string, unknown>;
+  /** The puzzle is rebuilt from `seed + settings` on load, so autosaves leave it out (compact saves). */
+  regeneratesFromSeed?: boolean;
+  /** How the next level (`mechanics.nextLevelId`) starts after a win, from this game's settings. */
+  nextLevelStart?(settings: Record<string, unknown>): NextLevelStart;
+}
+
+/** Inputs for `LevelRules.resolveSettings`. */
+export interface SettingsInput {
+  saved?: Record<string, unknown> | null;
+  explicit?: Record<string, unknown> | null;
+  targetSteps: number;
+  numDiggers: number;
+}
+
+export interface NextLevelStart {
+  levelId: string;
+  steps: number;
+  diggers: number;
+  settings: Record<string, unknown> | null;
+}
+
+/** Cave geometry and light (§2.4 `cave_shared`). */
+export interface CaveConfig {
+  /** Fixed corridor walls (rock collars and segment centres are fitted to them); `null` = procedural geometry. */
+  walls: CaveWallVertices | null;
+  /** Light radius of the camp fire. */
+  campFireRadius: number;
+  /** The walkable world is at least this tall (the corridor reaches below the last screen). */
+  minWorldHeight?: number;
+  /**
+   * The puzzle's `settings.torchRadius` is the hero's light unless the player changed the light radius in the
+   * debug lighting panel.
+   */
+  torchRadiusFromSettings?: boolean;
 }

@@ -22,7 +22,8 @@ const undergroundDefinition: LevelDefinition = {
     darknessType: 'radial',
     hasFog: false,
     isVertical: true,
-    screens: 2.5
+    screens: 2.5,
+    bottomOverscrollPct: 18
   },
   specialEntityTemplate: 'mole',
   generatePuzzle: generateUndergroundPuzzle,

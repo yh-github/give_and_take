@@ -4,8 +4,9 @@
 > (Model) that the UI (View) only renders and animates. One rule implementation then serves the game,
 > the solver, the generators, the Level Checker and the tests.
 >
-> **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`) and Phase 2
-> (camp chest, undo and save/load on `GameState`) done; Phase 3 next.
+> **Status**: Phase 0 (safety net), Phase 1 (engine core, generic trades routed through `step`), Phase 2
+> (camp chest, undo and save/load on `GameState`) and Phase 3 (caves: `cave_shared` module, reachability and
+> visibility selectors) done; Phase 4 next.
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -200,6 +201,20 @@ legalActions(state): Action[];              // for solver, fuzzers, hint system,
 - **View bridge** (`useGameEngine`, §2.2): the engine state is the source of truth for the backpack, camp chest
   and world items, defeated set, zones and the undo stack. `GameInstance` has no setters for them.
 
+**As built in Phase 3:**
+- `src/engine/selectors.ts`: pure reachability and visibility queries the View asks instead of computing them:
+  `selectLightPolygon`, `selectVisibleEntityIds` / `selectVisibleBrazierIds` / `selectVisibleWorldItemIds`,
+  `selectCaveLightSources` (camp fire + lit braziers), `selectLitBraziers`, `isPointRevealed` (lit / explored under
+  the darkness mode), `findCaveBreach` (peek into / squeeze past a partly broken rock), `selectOccluderType`,
+  `navigationWorldHeight`, `settingsTorchRadius`, `caveConfigOf`. They take a `SceneState`
+  (`Pick<GameState, 'levelId' | 'puzzle'>`) plus what the View still animates (`from` = the hero's on-screen position
+  mid-walk, the frame's obstacle segments, `yScale`). The View still renders light and shadow and keeps its explored
+  polygons (fog of war) and the path finder (`navigateTo`) until movement moves in.
+- Level action `lightBrazier{brazierId, arrivalPos?}` (caves); `levelState.litBraziers` is synced from the View
+  (the same `litBraziers` state also holds the Ninja Garden's braziers until Phase 5).
+- `LevelDefinition.generatePuzzleAsync` (attached by `deep_cave/index.ts`: the Web Worker) replaces the View's
+  `deep_cave` generation branch; `mechanics.bottomOverscrollPct` (Underground: 18) is View layout data.
+
 ### 2.2 Events, not setters
 The engine returns facts; the View decides how they look:
 
@@ -260,7 +275,16 @@ finer-grained than the sketch above, matching the core trade's stages: `initLeve
 `evaluateEntityTrade`), `onInteract` (full override), `beforeTrade`, `onTradeAccepted`, `keepsEntityAfterTrade`,
 `isVictory(state, entity, defaultWin)`, `victoryOutcome`, `afterTrade`, `tick`. Modules import only
 `src/engine/results.ts` (helpers: `copyState`, `rejectWith`, `declareVictory`, …), `types.ts` and `src/logic`,
-never `state.ts`/`step.ts`, so there is no import cycle. `onMove` and `solverAbstraction` come with Phases 3–6.
+never `state.ts`/`step.ts`, so there is no import cycle. `onMove` and `solverAbstraction` come with Phases 4–6.
+
+**As built in Phase 3:** `src/levels/cave_shared/rules.ts` `createCaveRules({ id, cave, ...hooks })`, composed by
+`underground/rules.ts` and `deep_cave/rules.ts`. New hooks (all cave-only today): `isBreakableRock` (loot that does
+not fit drops on the floor), `occluderType`, `collectsTreasureHoard`, `inspectsAcrossBarrier` (peeking: a
+`zone_locked` refusal that carries `EntityInspected{walked: false}`), `approachPoint(state, entity, segment)` (the
+hero walks to the rock segment being hit), `cave: CaveConfig` (`walls`, `campFireRadius`, `minWorldHeight`,
+`torchRadiusFromSettings`), and settings/persistence hooks `resolveSettings`, `normalizeSettings`,
+`regeneratesFromSeed` (compact autosaves), `nextLevelStart`. The core no longer checks `mechanics.hasPickaxe` /
+`isCaveType` for rocks, hoards or goal wins. Crates (searchable containers) stay core rules, shared with sea mounds.
 
 Shared mechanics are modules too, composed per level (`sea_shared` → air + transformation + boats;
 `cave_shared` → rocks, segments, pickaxes, braziers). Each `level.id` branch in `GameInstance` is moved
@@ -319,9 +343,12 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   **Met** (0 occurrences of the five setters in `src/`).
 
 ### Phase 3: Caves (underground, deep_cave)
-- [ ] `cave_shared` rules module: rocks, rock segments, pickaxes, crates, braziers, chasms, peeking.
-- [ ] Reachability and visibility queries as pure engine selectors (View still renders the light/shadow).
-- Exit: no cave `level.id` branches in `GameInstance`.
+- [x] `cave_shared` rules module: rocks, rock segments, pickaxes, crates, braziers, chasms, peeking.
+      → `src/levels/cave_shared/rules.ts` + `underground/rules.ts`, `deep_cave/rules.ts`; see §2.4.
+- [x] Reachability and visibility queries as pure engine selectors (View still renders the light/shadow).
+      → `src/engine/selectors.ts`; see §2.1.
+- Exit: no cave `level.id` branches in `GameInstance`. **Met** (0; `tests/level_id_ratchet.test.js` now also fails if
+  `GameInstance.tsx` names `'underground'` or `'deep_cave'` at all).
 
 ### Phase 4: Sea levels (underwater, shipwreck, shipwreck_v2)
 - [ ] `sea_shared` module: air (as rules + `tick`), transformation, dolphin shuttle, roaming boats,
@@ -621,3 +648,44 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   and drowning (Phase 4), cave exploration/segment centres/breach (Phase 3), ninja hiding spots, adaptation and
   catching timing (Phase 5), the demo's scripted frames (Phase 6).
 - **Next:** Phase 3 (caves).
+
+### 2026-12-21: Phase 3 (Caves: underground, deep_cave) done
+- **Rules module:** `src/levels/cave_shared/rules.ts` (`createCaveRules`), composed by `underground/rules.ts` (fixed
+  corridor walls, camp fire 22, world height ≥ 295, torch radius from settings, Underground presets, the way on to
+  The Abyssal Descent) and the new `deep_cave/rules.ts` (procedural geometry, camp fire 28, Deep Cave presets, compact
+  saves). It owns rock classification and floor drops, segment approach points, chasm/guardian occluders, the
+  treasure hoard, "trading with the goal does not win", peeking across a barrier and the `lightBrazier` action.
+  `interact.ts` lost its `hasPickaxe`/`isCaveType` checks (§2.4).
+- **Selectors:** `src/engine/selectors.ts` (§2.1). `GameInstance` asks them for the light polygon, visible
+  entities/braziers/world items (also when seeding fog of war from a compact save), fixed light sources, whether a
+  clicked point is revealed, breaches (map clicks and locked-entity clicks), the walk's occluder type, the navigation
+  world height and the settings torch radius. Segment centres now come from the engine's `HeroMoved.to`.
+- **View:** every cave `level.id` branch is gone: settings resolution (`resolveSettings`/`normalizeSettings`, one
+  `resolvedLevelSettings` instead of two cave memos), Web Worker generation (`level.generatePuzzleAsync`), compact
+  autosave (`regeneratesFromSeed`), saved settings, the generating screen, bottom overscroll
+  (`mechanics.bottomOverscrollPct`), the next-level start (`nextLevelStart`; no level sets `nextLevelId` today, so
+  that path is dormant). Brazier clicks dispatch `lightBrazier` (zone refusal names the gate; the step is committed on
+  arrival after the click-time checkpoint, as before).
+- **Measurements:**
+  - Exit criterion: **0** cave `level.id` branches in `GameInstance.tsx`, and no `'underground'`/`'deep_cave'` literal
+    at all (new ratchet assertion).
+  - Ratchet: `GameInstance.tsx` **150 → 134** occurrences; headline `level.id ===` **117 → 103**; **267 → 251**
+    outside `src/levels/`. `GameInstance.tsx` 7,001 → 6,895 lines.
+  - New `tests/engine_caves.test.js` (9 tests: segment approach, peeking, hoard, occluders, braziers, settings
+    parity with the old View code, selectors). Scenarios 38/50 on the engine (unchanged; the rest are air, Phase 4);
+    6/6 fixture replays; differential fuzz agrees on all 6 levels.
+  - `npm test` 7.8 s (vitest) / 8.4 s wall (36 files, 397 passed, 12 skipped; the same suite measured 10.2 s on a
+    warm machine just before the change). `npm run test:full` 49 s (56 files, 525 passed, 12 skipped; includes
+    `deep_cave_ui`, `underground_ui`, `underground_movement`, `isotropic_engine`). `npm run test:e2e` passes (19.7 s,
+    incl. Deep Cave worker generation, compact autosave and seed hydration). `npm run typecheck` clean. No generator,
+    solver or `src/logic` change, so `level-check` was not rerun (the only definition change is the View-only
+    `bottomOverscrollPct` field).
+- **Behaviour notes (kept identical):** the legacy scenario driver now puts the hero at the hit segment's centre
+  (what the View always did; the differential test compares hero positions). Light/visibility selectors pass the
+  corridor walls only for Underground, where `computeVisibleEntitiesSet` reads them (it ignored them elsewhere).
+  `getGameStatePayload` now lists the resolved settings in its dependencies (it used them without).
+- **Stays in the View for later phases:** the path finder (`navigateTo`, waypoint clamping to the torch), fog-of-war
+  bookkeeping (explored polygons/ids), the darkness mode (`resolveCaveDarknessMode`), the squeeze/peek animations,
+  the `CAVE_WALL_VERTICES` default for navigation and the fallback obstacle segments, and `litBraziers` as View state
+  synced into `levelState` (shared with the Ninja Garden until Phase 5).
+- **Next:** Phase 4 (sea levels).

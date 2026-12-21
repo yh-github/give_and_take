@@ -55,6 +55,8 @@ import {
   shouldRefillAirOnTrade
 } from '../../src/logic/underwater.ts';
 import { SURFACING_REVERTS_MERMAN, UNDERWATER_INSPECT_MOVES_HERO } from '../../src/constants.ts';
+import { getSegmentedRockSegmentCenter } from '../../src/logic/visibility.ts';
+import { CAVE_WALL_VERTICES } from '../../src/levels/underground/geometry.ts';
 import type {
   CampItemState,
   LevelDefinition,
@@ -315,7 +317,11 @@ function interact(
   // ── The hero walks to the entity (always reachable in this driver). ──
   const before = state;
   const s = copyState(state);
-  s.hero = { x: targetX, y: approachY, zone: entity.zone };
+  // A segmented rock: the hero walks to the clicked segment (`getSegmentedRockSegmentCenter`, as the View did).
+  const segCenter = segmentedRock && targetSegIndex >= 0
+    ? getSegmentedRockSegmentCenter(entity, targetSegIndex, level.mechanics.useIsotropicCoords ? null : CAVE_WALL_VERTICES)
+    : null;
+  s.hero = segCenter ? { x: segCenter.x, y: segCenter.y, zone: entity.zone } : { x: targetX, y: approachY, zone: entity.zone };
   const isChasm = Boolean(entity.isGatekeeper && entity.gateType === 'chasm');
   const isGuardian = Boolean(entity.isGatekeeper && entity.gateType === 'guardian');
   const isRock = Boolean(

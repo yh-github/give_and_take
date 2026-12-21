@@ -3,9 +3,9 @@
  * free pickups, crates, multi-phase and segmented rocks, inspection). Built on `src/logic/rules.ts`.
  *
  * Level-specific behaviour comes from the level's `LevelRules` hooks; this file has no level ids.
- * Not modelled yet (later phases): air (Phase 4), geometric reachability and light (Phase 3), time-based
- * catchability (Phases 4–5). Movement is instant: the hero is placed at the approach point (or the View's
- * `arrivalPos`) and `HeroMoved` tells the View where to walk.
+ * Not modelled yet (later phases): air (Phase 4), time-based catchability (Phases 4–5). Reachability and light
+ * are selectors (`selectors.ts`) the View asks before it dispatches. Movement is instant: the hero is placed at
+ * the approach point (or the View's `arrivalPos`) and `HeroMoved` tells the View where to walk.
  */
 import { UNDERWATER_INSPECT_MOVES_HERO } from '../constants.ts';
 import {
@@ -31,9 +31,6 @@ import type {
   LevelRules,
   StepResult
 } from './types.ts';
-
-const isVerticalPickaxeLevel = (level: LevelDefinition) =>
-  Boolean(level.mechanics.isVertical && level.mechanics.hasPickaxe);
 
 /** A gatekeeper used from the side it already opens. */
 export function isReverseAccess(state: GameState, entity: PuzzleEntity): boolean {
@@ -159,7 +156,11 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
   if (levelRejection) return rejectWith(state, levelRejection.reason, levelRejection.entityId);
 
   if (!rules.ignoresZones && !state.unlockedZones.includes(entity.zone) && !isReverseAccess(state, entity)) {
-    return rejectWith(state, 'zone_locked', findBlockingGatekeeper(state, entity).id);
+    const locked = rejectWith(state, 'zone_locked', findBlockingGatekeeper(state, entity).id);
+    if (rules.inspectsAcrossBarrier?.(state, entity, selection)) {
+      locked.events = [{ type: 'EntityInspected', entityId: entity.id, walked: false }];
+    }
+    return locked;
   }
 
   const segmentedRock = isSegmentedRock(entity);
@@ -208,7 +209,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
 
   // ── The hero walks to the entity. ──
   // `to` is where the hero heads; `arrivalPos` (when the View has computed the walk) is where it stops.
-  const approach = rules.approachPoint?.(state, entity) ?? { x: entityX, y: entityY };
+  const approach = rules.approachPoint?.(state, entity, segment) ?? { x: entityX, y: entityY };
   const arrival = action.arrivalPos ?? { x: approach.x, y: approach.y, zone: entity.zone };
   s.hero = { ...s.hero, x: arrival.x, y: arrival.y, zone: arrival.zone };
   events.push({ type: 'HeroMoved', to: { x: approach.x, y: approach.y, zone: entity.zone }, entityId: entity.id });
@@ -218,12 +219,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
     y: entityY
   };
 
-  const isChasm = Boolean(entity.isGatekeeper && entity.gateType === 'chasm');
-  const isGuardian = Boolean(entity.isGatekeeper && entity.gateType === 'guardian');
-  const isRock = Boolean(
-    (entity.isGatekeeper && level.mechanics.hasPickaxe && entity.id !== 'final_gate' && !isChasm && !isGuardian) ||
-      entity.isExtraRock
-  );
+  const isRock = Boolean(rules.isBreakableRock?.(entity));
   const isSearchableContainer = entity.containerType === 'crate' || entity.containerType === 'mound';
   const accepted = (): StepResult => ({ state: s, events, undoable: true });
 
@@ -251,7 +247,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
       win(ctx);
       return accepted();
     }
-    if (level.mechanics.isCaveType && entity.isTreasure) {
+    if (rules.collectsTreasureHoard && entity.isTreasure) {
       const hoard = puzzle.puzzleEntities.filter(t => t.isTreasure).map(t => t.id);
       s.defeated.push(...hoard);
       events.push({ type: 'TreasureHoardCollected', entityIds: hoard });
@@ -329,7 +325,7 @@ export function interact(state: GameState, action: InteractAction, level: LevelD
     grantOrDrop(ctx, entity.reward, Math.max(1, Number(entity.rewardCount) || 1), isRock, lootSource);
   }
   rules.afterTrade?.(ctx);
-  const defaultWin = !isVerticalPickaxeLevel(level) && entity.id === puzzle.goalEntityId;
+  const defaultWin = entity.id === puzzle.goalEntityId;
   if (rules.isVictory ? rules.isVictory(s, entity, defaultWin) : defaultWin) {
     win(ctx, rules.victoryOutcome?.(s, entity));
   }
