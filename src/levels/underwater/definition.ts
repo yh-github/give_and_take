@@ -15,6 +15,7 @@ const underwaterDefinition: LevelDefinition = {
     hasSchoolsOfFish: true,
     hasAir: true,
     maxAir: MAX_AIR,
+    campArrivalMaxY: 20,
     hasTransformation: true,
     hasMurkyWater: true,
     heroBobs: true,
@@ -22,6 +23,7 @@ const underwaterDefinition: LevelDefinition = {
     screens: 4.2
   },
   specialEntityTemplate: 'clam',
+  inferZone: (_x, y) => (y < 37 ? 1 : y < 61 ? 2 : 3),
   generatePuzzle: generateUnderwaterPuzzle
 };
 

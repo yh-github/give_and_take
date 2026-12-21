@@ -1,39 +1,12 @@
 import React, { Fragment, memo, type CSSProperties, type MouseEvent } from 'react';
+import { getLevelRules } from '../engine/index.ts';
 import { isEntityMurkyFar } from '../logic/underwater.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
-import {
-  GiantClamSVG,
-  GiantOctopusBreachSVG,
-  SeabedSandMoundSVG,
-  SeaWitchGrottoSVG,
-  SunkenVaultSVG,
-  InteractiveKelpSVG,
-  InkCloudSVG
-} from '../levels/underwater/components.tsx';
-import {
-  FloorPickupSVG,
-  GardenSanctuarySVG,
-  MeditatingNinjaSVG,
-  ZenCairnSVG
-} from '../levels/ninja_garden/components.tsx';
+import { InkCloudSVG } from '../levels/underwater/components.tsx';
+import { DEFEATED_FADE, type EntitySpriteRenderContext } from '../levels/sea_shared/renderEntityShared.tsx';
 import type { PointReflectionState } from '../levels/ninja_garden/logic.ts';
 import type { PortalStoneOrientation } from '../types/index.ts';
-import {
-  ShipwreckWitchSVG,
-  CaptainsTreasureSVG
-} from '../levels/shipwreck/components.tsx';
-import {
-  OrchardTreeSVG,
-  RaftDockSVG,
-  TimberTreeSVG,
-  type RiverRaftBuildStage
-} from '../levels/home_village/components.tsx';
-import {
-  DamagedRaftOutletSVG,
-  HiddenCavernSVG,
-  WaterfallLedgeSVG
-} from '../levels/waterfall_cove/components.tsx';
-import { SweetAlienSprite } from '../levels/sweet_alien_planet/components.tsx';
+import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
 import { getCorridorBounds } from '../logic/geometry.ts';
 import {
   getEntityMaxPhases,
@@ -45,11 +18,9 @@ import {
 } from '../logic/rules.ts';
 import {
   AbyssalExitSVG,
-  CAVE_WALL_VERTICES,
   DirtMoundSVG,
   MineCrateSVG,
-  OreVeinSVG,
-  SpiderWebAccentSVG
+  OreVeinSVG
 } from '../levels/underground/components.tsx';
 import type {
   AlertReason,
@@ -119,9 +90,6 @@ export interface GameEntityProps {
   onPortalCloseInspect?: () => void;
 }
 
-/** Look of a creature whose trade is done (mermaids wear it inside their swim, see `bodyCarriesShadow`). */
-const DEFEATED_FADE = 'opacity-50 grayscale';
-
 export const GameEntity = memo(function GameEntity({
   ent,
   puzzle,
@@ -175,15 +143,21 @@ export const GameEntity = memo(function GameEntity({
   onPortalSectionRemove,
   onPortalCloseInspect
 }: GameEntityProps) {
+  const levelRules = getLevelRules(level.id);
+  const sea = levelRules.sea ?? null;
+  const garden = levelRules.garden ?? null;
+  const entityView = levelRules.entityView ?? null;
+  const fixedCaveWalls = levelRules.cave?.walls ?? null;
+  const witchTransformsToMerman = sea?.witchTurnsInto === 'merman';
   const isDefeated = defeated.includes(ent.id);
   const isSearchableContainer = ent.containerType === 'crate' || ent.containerType === 'mound';
   const isContainerOpened = Boolean(openingCrateIds[ent.id]);
-  if (level.id === 'ninja_garden' && ent.id.startsWith('ninja_') && !ninjaFoundIds.includes(ent.id) && !isDefeated) {
+  if (garden && ent.id.startsWith('ninja_') && !ninjaFoundIds.includes(ent.id) && !isDefeated) {
     return null;
   }
-  if (level.id === 'waterfall_cove' && ent.zone === 2 && !unlockedZones.includes(2)) return null;
-  if (level.id === 'waterfall_cove' && ent.id === 'waterfall_ledge' && isDefeated) return null;
-  const isOrchardAppleTree = level.id === 'home_village' && ent.id === 'forage_apple';
+  if (entityView?.hideLockedZone2 && ent.zone === 2 && !unlockedZones.includes(2)) return null;
+  if (entityView?.hideDefeatedEntityIds?.includes(ent.id) && isDefeated) return null;
+  const isOrchardAppleTree = Boolean(entityView?.persistentPresetIds?.includes(ent.id));
   if (ent.isPreset && !ent.isVent && !ent.isExit && !isSearchableContainer && !isOrchardAppleTree && isDefeated) return null;
 
   const isGoal = ent.id === puzzle.goalEntityId;
@@ -196,7 +170,7 @@ export const GameEntity = memo(function GameEntity({
   const isClam = Boolean(ent.id?.startsWith('clam') || ent.id?.startsWith('giant_clam'));
   const isCrab = Boolean(ent.id?.startsWith('crab'));
   const isGiantOctopus = ent.id === 'giant_octopus';
-  const isAquaticLevel = level.id === 'underwater' || level.id === 'shipwreck' || level.id === 'shipwreck_v2';
+  const isAquaticLevel = Boolean(sea);
   const isChasm = Boolean(ent.isGatekeeper && ent.gateType === 'chasm');
   const isGuardian = Boolean(ent.isGatekeeper && ent.gateType === 'guardian');
   const isRock = (ent.isGatekeeper && level.mechanics.hasPickaxe && ent.id !== 'final_gate' && !isChasm && !isGuardian) || ent.isExtraRock;
@@ -213,7 +187,7 @@ export const GameEntity = memo(function GameEntity({
   const isCurrent = ent.id === 'current' || (ent.isGatekeeper && ent.id?.startsWith('current_'));
   const effectiveYScale = yScale ?? (level.mechanics.useIsotropicCoords ? 1 : (level.mechanics.screens || 2.5));
 
-  const inZoneFog = level.mechanics.hasFog && level.id !== 'deep_cave' && !unlockedZones.includes(ent.zone) && !(ent.isGatekeeper && ent.unlocksZones && ent.unlocksZones.some(z => unlockedZones.includes(z)));
+  const inZoneFog = level.mechanics.hasFog && !levelRules.cave?.skipZoneFog && !unlockedZones.includes(ent.zone) && !(ent.isGatekeeper && ent.unlocksZones && ent.unlocksZones.some(z => unlockedZones.includes(z)));
   const inInkFog = inkFogEntities.has(ent.id);
 
   const isVisible = level.mechanics.darknessType !== 'radial' || (visibleEntitiesSet && visibleEntitiesSet.has(ent.id));
@@ -221,7 +195,7 @@ export const GameEntity = memo(function GameEntity({
 
   const isClearedFloorObstacle = (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated);
   const isGardenHighlight =
-    level.id === 'ninja_garden' &&
+    Boolean(garden) &&
     ent.id.startsWith('pickup_') &&
     Boolean(ent.isShiny && (ninjaIlluminatedIds?.has(ent.id) || ninjaDirectLit));
   const entZ = isClearedFloorObstacle
@@ -230,7 +204,7 @@ export const GameEntity = memo(function GameEntity({
       ? (isRock ? 155 : (isGiantOctopus ? 105 : 230))
       : isGardenHighlight
         ? 192
-        : level.id === 'ninja_garden'
+        : garden
           ? 20 + Math.round(ent.y * 1.4)
           : ((isRock || isChasm || ent.isGatekeeper || ent.id === 'sea_witch') ? 110 : ((isVisible && !inZoneFog) ? 105 : 35));
   const isInteractable = !inZoneFog && !inDarkness && !inInkFog;
@@ -256,24 +230,24 @@ export const GameEntity = memo(function GameEntity({
   const hasCustomCollar = Boolean((isRock || isChasm || ent.isExtraRock) && ent.collarBounds);
   const isGatekeeperRock =
     (hasCustomCollar && !isGuardian) ||
-    ((isRock || ent.isExtraRock) && !isGuardian && level.id === 'underground' && CAVE_WALL_VERTICES);
+    Boolean((isRock || ent.isExtraRock) && !isGuardian && fixedCaveWalls);
   let rockBounds: (CorridorBounds & Partial<CollarBounds>) | null | undefined = null;
   if (hasCustomCollar) {
     rockBounds = ent.collarBounds;
-  } else if (isGatekeeperRock) {
-    rockBounds = getCorridorBounds(ent.y, CAVE_WALL_VERTICES, ent.x >= 50);
+  } else if (isGatekeeperRock && fixedCaveWalls) {
+    rockBounds = getCorridorBounds(ent.y, fixedCaveWalls, ent.x >= 50);
   }
 
   const isBuried = (isDigger || isClam) && buriedEntities.includes(ent.id);
   const hasReturnReqs = Boolean(Array.isArray(ent.returnRequires) && ent.returnRequires.length > 0);
   const effectiveTooltipReqs =
-    level.id === 'underwater' && ent.id === 'sea_witch' && isTransformed && hasReturnReqs
+    witchTransformsToMerman && ent.id === 'sea_witch' && isTransformed && hasReturnReqs
       ? (ent.returnRequires || [])
-      : level.id === 'underwater' && ent.id === 'sea_witch' && (isTransformed || hasUnlockedMerman)
+      : witchTransformsToMerman && ent.id === 'sea_witch' && (isTransformed || hasUnlockedMerman)
         ? []
         : (ent.requires || []);
   const effectiveTooltipReqType =
-    level.id === 'underwater' && ent.id === 'sea_witch' && isTransformed && hasReturnReqs
+    witchTransformsToMerman && ent.id === 'sea_witch' && isTransformed && hasReturnReqs
       ? 'AND'
       : ent.reqType;
   const groupedReqs = effectiveTooltipReqs.reduce<Record<string, number>>((acc, reqId) => {
@@ -316,8 +290,8 @@ export const GameEntity = memo(function GameEntity({
   const arrowAlign = isNearLeft ? "left-4" : isNearRight ? "right-4" : "left-1/2 -translate-x-1/2";
   const arrowY = isNearTop ? "-top-[7px] border-t-2 border-l-2" : "-bottom-[7px] border-b-2 border-r-2";
 
-  const isElevator = ent.roamClass?.includes('elevator');
-  const isMermaid = Boolean(level.id === 'underwater' && ent.id.startsWith('mermaid'));
+  const isElevator = Boolean(ent.roamClass?.includes('elevator'));
+  const isMermaid = Boolean(sea?.hasSurface && ent.id.startsWith('mermaid'));
   const isWitch = ent.id === 'sea_witch';
   // A CSS `filter` on an ancestor forces descendant transform animations onto the main thread on every
   // frame. These idle-animated bodies therefore draw the standard entity shadow inside the moving
@@ -328,7 +302,7 @@ export const GameEntity = memo(function GameEntity({
     ((isWitch && !isMagicAnimating) ||
       isMermaid ||
       (isGiantOctopus && !isDefeated) ||
-      (level.id === 'underwater' && Boolean(isElevator)) ||
+      Boolean(sea?.hasDolphin && isElevator) ||
       (ent.id === 'marooned_spirit' && !isDefeated) ||
       Boolean(ent.isPreset && ent.isPreset !== 'sand_mound'));
   const returnRelicId = ent.returnRequires?.[0] || null;
@@ -416,19 +390,19 @@ export const GameEntity = memo(function GameEntity({
       : null;
   const effectiveRockRewardItem = segmentedRock ? activeSegRewardItem : rewardItem;
 
-  const aquaticPresetBadge = isAquaticLevel && ent.isPreset ? (
-    <div className="animate-bob">
-      <div className={bodyCarriesShadow ? 'drop-shadow-xl' : ''}>
-        <div className="w-11 h-11 rounded-full bg-amber-950/75 border-2 border-amber-300/70 flex items-center justify-center text-2xl shadow-[0_0_12px_rgba(251,191,36,0.5)]">
-          <SpriteIcon
-            id={entitySpriteId}
-            spriteSrc={entitySpriteSrc}
-            emoji={ent.emoji || rewardItem?.emoji}
-          />
-        </div>
-      </div>
-    </div>
-  ) : null;
+  const spriteCtx: EntitySpriteRenderContext = {
+    ent, level, dict, defeated, unlockedZones, inventory,
+    isDefeated, isSelected, isAnimating, isAlerting, isGoal, isBuried, isDigger, isClam, isCrab,
+    isElevator, isMermaid, isMurkyFar, isTransformed, hasDeepTreasure, isMagicAnimating,
+    isCustomEntity, bodyCarriesShadow, visualY, rewardItem, rewardCount, entitySpriteId,
+    entitySpriteSrc, returnRelicId, returnRelicItem, returnRelicEmoji, vaultReqEmojis,
+    maxPhases, phaseProgress, riverRaftBuildStage,
+    ninjaIlluminatedIds, ninjaDirectLit, ninjaNearHero, ninjaReflectionState, ninjaAdaptRatio,
+    ninjaPortalPlaced, ninjaPortalOrientations, ninjaLitBraziers, ninjaHidePortalMatch,
+    inspectedPortalSection, portalSputterIndices, hasSelectedItem, ninjaMysticalAwakening,
+    onPortalSectionClick, onPortalSectionRotate, onPortalSectionRemove, onPortalCloseInspect
+  };
+  const customEntitySprite = level.renderEntitySprite?.(spriteCtx);
 
   return (
     <div data-testid={`entity-${ent.id}`} onClick={(e) => handleInteract(ent, e)} className={wrapperClasses} style={entityStyle}>
@@ -479,7 +453,7 @@ export const GameEntity = memo(function GameEntity({
                 </span>
               ) : (
                 <>
-                  {level.id === 'underwater' && isWitch && isTransformed && hasReturnReqs && !hasDeepTreasure && (
+                  {witchTransformsToMerman && isWitch && isTransformed && hasReturnReqs && !hasDeepTreasure && (
                     <span className="emoji-shadow mr-1 inline-flex items-center gap-1" title={dict.items?.crown || 'Sunken Crown'}>
                       <SpriteIcon id="crown" emoji="👑" />
                       <span>+</span>
@@ -512,18 +486,18 @@ export const GameEntity = memo(function GameEntity({
                       </Fragment>
                     );
                   })}
-                  {isWitch && !isTransformed && level.id === 'underwater' && (
+                  {isWitch && !isTransformed && witchTransformsToMerman && (
                     <span className="text-sm font-black text-purple-700 ml-1" style={{ textShadow: 'none' }}>
                       {hasUnlockedMerman ? '✨ ➔ 🧜‍♂️' : '➔ 🧜‍♂️'}
                     </span>
                   )}
-                  {isWitch && isTransformed && level.id === 'underwater' && !hasReturnReqs && (
+                  {isWitch && isTransformed && witchTransformsToMerman && !hasReturnReqs && (
                     <span className="text-sm font-black text-cyan-700 ml-1" style={{ textShadow: 'none' }}>🧜‍♂️ ✓</span>
                   )}
-                  {isWitch && isTransformed && (level.id !== 'underwater' || hasReturnReqs) && (
+                  {isWitch && isTransformed && (!witchTransformsToMerman || hasReturnReqs) && (
                     <span className="text-sm font-black text-emerald-700 ml-1" style={{ textShadow: 'none' }}>➔ 🤠</span>
                   )}
-                  {level.id === 'underwater' && !isGoal && !isWitch && ent.id === 'dolphin_1' && (
+                  {Boolean(sea?.hasDolphin) && !isGoal && !isWitch && ent.id === 'dolphin_1' && (
                     <span className="flex items-center gap-1 ml-1 text-sm font-black text-sky-900" style={{ textShadow: 'none' }}>
                       <span>➔</span>
                       <span className="text-base">{visualY > 40 ? '⬆️' : '⬇️'}</span>
@@ -575,7 +549,7 @@ export const GameEntity = memo(function GameEntity({
                 : ''
           }`}>
 
-            {(!isAquaticLevel || isCrab || (level.id === 'shipwreck_v2' && ent.id.startsWith('octopus'))) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && !ent.id.startsWith('timber_tree') && (
+            {(!isAquaticLevel || isCrab || (Boolean(sea?.view?.octopusShowsGuardedReward) && ent.id.startsWith('octopus'))) && !isGoal && !ent.isRepeatable && !ent.isPreset && !isRock && ent.containerType !== 'ore_vein' && !ent.id.startsWith('timber_tree') && (
               isClam ? (
                 (!isDefeated && rewardItem && isBuried && isSelected) ? (
                   <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-[7cqw] drop-shadow-md pointer-events-none z-20 animate-bounce">❓</div>
@@ -594,7 +568,7 @@ export const GameEntity = memo(function GameEntity({
                     data-testid="guarded-reward-offset"
                     className={`transition-all duration-500 ease-out ${rewardOffsetClass} ${isSelected ? '-translate-y-[2.2cqw] rotate-12 scale-110' : 'translate-y-[0.5cqw] rotate-0 scale-90 opacity-95'}`}
                   >
-                    <div className={`${(isSelected || isCrab) ? '' : 'animate-bob'} ${level.id === 'sweet_alien_planet' && ent.id === 'water_alien' ? 'translate-y-[26px]' : ''}`}>
+                    <div className={`${(isSelected || isCrab) ? '' : 'animate-bob'} ${entityView?.guardedRewardOffsetIds?.[ent.id] ?? ''}`}>
                       <div className="drop-shadow-md">
                         {isMurkyFar ? (
                           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-sky-950/80 border border-cyan-400/50 flex items-center justify-center text-sm sm:text-base text-cyan-200 shadow-md">
@@ -671,7 +645,7 @@ export const GameEntity = memo(function GameEntity({
                       maxPhases={maxPhases}
                       phaseProgress={phaseProgress}
                       peekable={Boolean(ent.peekable)}
-                      isVaultBoulder={ent.id === 'vault_rock' && level.id !== 'underground'}
+                      isVaultBoulder={ent.id === 'vault_rock' && !fixedCaveWalls}
                       embeddedRewardEmoji={isRock && !segmentedRock && rewardItem ? rewardItem.emoji : null}
                       embeddedRewardId={isRock && !segmentedRock && rewardItem ? (rewardItem.spriteId || rewardItem.id) : null}
                       embeddedRewardSpriteSrc={isRock && !segmentedRock && rewardItem ? rewardItem.spriteSrc : null}
@@ -705,215 +679,8 @@ export const GameEntity = memo(function GameEntity({
                     (ent.id.startsWith('mermaid') ? '🥺' : '😡')
                   ) : isAlerting && !isSearchableContainer ? (
                     alertReason === 'inventory_full' ? '🎒' : '🚫'
-                  ) : level.id === 'underwater' ? (
-                    ent.id === 'sea_witch' ? (
-                      <SeaWitchGrottoSVG
-                        isTransformed={isTransformed}
-                        hasDeepTreasure={hasDeepTreasure}
-                        returnRelicId={returnRelicItem?.spriteId || returnRelicId}
-                        returnRelicEmoji={returnRelicEmoji}
-                        emoji={ent.emoji}
-                        spriteSrc={ent.spriteSrc}
-                        isCastingMagic={isMagicAnimating}
-                        carriesEntityShadow={bodyCarriesShadow}
-                      />
-                    ) : ent.id === 'giant_octopus' ? (
-                      <GiantOctopusBreachSVG
-                        isDefeated={isDefeated}
-                        isAlerting={isAlerting}
-                        isMurkyFar={isMurkyFar}
-                        carriesEntityShadow={bodyCarriesShadow}
-                      />
-                    ) : ent.id === 'sunken_vault' ? (
-                      <SunkenVaultSVG
-                        reqEmojis={vaultReqEmojis}
-                        isDefeated={isDefeated}
-                        isAlerting={isAlerting}
-                        isMurkyFar={isMurkyFar}
-                      />
-                    ) : ent.isPreset === 'sand_mound' ? (
-                      <SeabedSandMoundSVG
-                        rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id) : null}
-                        rewardSpriteSrc={!isDefeated ? rewardItem?.spriteSrc : null}
-                        rewardEmoji={!isDefeated ? (rewardItem?.emoji || ent.emoji) : null}
-                        isDefeated={isDefeated}
-                        isMurkyFar={isMurkyFar}
-                      />
-                    ) : ent.isPreset === 'kelp' ? (
-                      <InteractiveKelpSVG variant="harvest" carriesEntityShadow={bodyCarriesShadow} />
-                    ) : ent.isPreset ? (
-                      aquaticPresetBadge
-                    ) : isElevator ? (
-                      <div className="relative flex flex-col items-center">
-                        <div
-                          data-testid="dolphin-sprite"
-                          style={!isCustomEntity && !isAnimating ? { animationPlayState: isSelected ? 'paused' : 'running' } : undefined}
-                          className={`relative w-[18cqw] h-[18cqw] flex items-center justify-center text-[12cqw] font-sans ${
-                            !isCustomEntity && !isAnimating
-                              ? (visualY > 40 ? 'animate-dolphin-idle' : 'animate-dolphin-playful')
-                              : ''
-                          } ${isAlerting ? 'animate-troll-mad' : ''}`}
-                        >
-                          <span className={`inline-block ${bodyCarriesShadow ? 'drop-shadow-xl' : ''}`}>
-                            <span className="inline-block drop-shadow-2xl">
-                              <span className={!isCustomEntity ? 'inline-block scale-x-[-1]' : 'inline-block'}>
-                                <SpriteIcon id="dolphin" spriteSrc={ent.spriteSrc} emoji={ent.emoji} />
-                              </span>
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-                    ) : isMermaid ? (
-                      <div
-                        data-testid={`mermaid-orbit-${ent.id}`}
-                        className={ent.orbit ? 'animate-mermaid-orbit-x' : ''}
-                        style={{
-                          '--orbit-rx': `${(ent.orbit?.rx ?? 18) * 0.72}cqw`,
-                          '--orbit-dur': `${ent.orbit?.duration ?? 8}s`,
-                          '--orbit-delay': `${ent.orbit?.delay ?? 0}s`,
-                          animationPlayState: (isSelected || isDefeated) ? 'paused' : 'running'
-                        } as CSSCustomProperties}
-                      >
-                        <div
-                          className={ent.orbit ? 'animate-mermaid-orbit-y' : ''}
-                          style={{
-                            '--orbit-ry': `${(ent.orbit?.ry ?? 8) * 0.65}cqw`,
-                            '--orbit-dur': `${ent.orbit?.duration ?? 8}s`,
-                            '--orbit-delay': `${ent.orbit?.delay ?? 0}s`,
-                            animationPlayState: (isSelected || isDefeated) ? 'paused' : 'running'
-                          } as CSSCustomProperties}
-                        >
-                          <div className={`flex items-center justify-center text-[11cqw] ${!isAnimating ? 'animate-mermaid-swim' : ''}`}>
-                            <div className={bodyCarriesShadow ? 'drop-shadow-xl' : ''}>
-                              <div className={`drop-shadow-xl transition-all duration-700 ease-in-out ${isDefeated ? DEFEATED_FADE : ''}`}>
-                                <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ) : isClam ? (
-                      <GiantClamSVG
-                        isDefeated={isDefeated}
-                        isBuried={isBuried}
-                        isDigger={isDigger}
-                        isGoal={isGoal}
-                        isAlerting={isAlerting}
-                        rewardId={!isDefeated && !isBuried ? (rewardItem?.spriteId || rewardItem?.id) : null}
-                        rewardSpriteSrc={!isDefeated && !isBuried ? rewardItem?.spriteSrc : null}
-                        rewardEmoji={!isDefeated && !isBuried ? rewardItem?.emoji : null}
-                        rewardCount={rewardCount}
-                        isMurkyFar={isMurkyFar}
-                      />
-                    ) : isCrab ? (
-                      <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                    ) : (
-                      <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                    )
-                  ) : (level.id === 'shipwreck' || level.id === 'shipwreck_v2') ? (
-                    ent.id === 'sea_witch' ? (
-                      <ShipwreckWitchSVG
-                        isTransformed={isTransformed}
-                        reqEmojis={vaultReqEmojis}
-                        emoji={ent.emoji}
-                        spriteSrc={ent.spriteSrc}
-                        isCastingMagic={isMagicAnimating}
-                      />
-                    ) : ent.id === 'captains_chest' ? (
-                      <CaptainsTreasureSVG
-                        isDefeated={isDefeated}
-                        isTransformed={isTransformed}
-                        isAlerting={isAlerting}
-                        reqEmojis={vaultReqEmojis}
-                        tiltDeg={level.id === 'shipwreck_v2' ? 22 : 0}
-                      />
-                    ) : ent.id === 'marooned_spirit' ? (
-                      <div
-                        data-testid="marooned-spirit"
-                        className={`relative flex items-center justify-center ${
-                          isDefeated
-                            ? 'pointer-events-none animate-ghost-ascend'
-                            : isAlerting
-                              ? 'animate-troll-mad'
-                              : ''
-                        }`}
-                      >
-                        {!isDefeated && (
-                          <div
-                            data-testid="marooned-spirit-glow"
-                            aria-hidden="true"
-                            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[18cqw] h-[18cqw] rounded-full pointer-events-none -z-10 animate-pulse drop-shadow-xl"
-                            style={{
-                              background:
-                                'radial-gradient(circle, rgba(186,230,253,0.72) 0%, rgba(103,232,249,0.34) 48%, rgba(34,211,238,0) 76%)'
-                            }}
-                          />
-                        )}
-                        <span
-                          className={`inline-block ${isDefeated ? '' : 'animate-bob'}`}
-                        >
-                          <span className={`inline-block ${bodyCarriesShadow ? 'drop-shadow-xl' : ''}`}>
-                            <span className="inline-block drop-shadow-[0_0_14px_rgba(125,211,252,0.85)]">
-                              {ent.emoji || '👻'}
-                            </span>
-                          </span>
-                        </span>
-                        {isDefeated && (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              className="absolute -bottom-1 left-0 text-[3.5cqw] pointer-events-none animate-ghost-wisp"
-                              style={{ '--wisp-dx': '-3cqw', animationDelay: '0ms' } as CSSCustomProperties}
-                            >
-                              ✨
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              className="absolute -bottom-2 left-1/2 -translate-x-1/2 text-[3cqw] pointer-events-none animate-ghost-wisp"
-                              style={{ '--wisp-dx': '2cqw', animationDelay: '180ms' } as CSSCustomProperties}
-                            >
-                              ✨
-                            </span>
-                            <span
-                              aria-hidden="true"
-                              className="absolute -bottom-1 right-0 text-[3.5cqw] pointer-events-none animate-ghost-wisp"
-                              style={{ '--wisp-dx': '4cqw', animationDelay: '320ms' } as CSSCustomProperties}
-                            >
-                              ✨
-                            </span>
-                          </>
-                        )}
-                      </div>
-                    ) : ent.isPreset === 'sand_mound' ? (
-                      <SeabedSandMoundSVG
-                        rewardId={!isDefeated ? (rewardItem?.spriteId || rewardItem?.id) : null}
-                        rewardSpriteSrc={!isDefeated ? rewardItem?.spriteSrc : null}
-                        rewardEmoji={!isDefeated ? (rewardItem?.emoji || ent.emoji) : null}
-                        isDefeated={isDefeated}
-                        isMurkyFar={isMurkyFar}
-                      />
-                    ) : ent.isPreset === 'kelp' ? (
-                      <InteractiveKelpSVG variant="harvest" carriesEntityShadow={bodyCarriesShadow} />
-                    ) : ent.isPreset ? (
-                      aquaticPresetBadge
-                    ) : isClam ? (
-                      <GiantClamSVG
-                        isDefeated={isDefeated}
-                        isBuried={isBuried}
-                        isDigger={isDigger}
-                        isGoal={isGoal}
-                        isAlerting={isAlerting}
-                        rewardId={!isDefeated && !isBuried ? (rewardItem?.spriteId || rewardItem?.id) : null}
-                        rewardSpriteSrc={!isDefeated && !isBuried ? rewardItem?.spriteSrc : null}
-                        rewardEmoji={!isDefeated && !isBuried ? rewardItem?.emoji : null}
-                        rewardCount={rewardCount}
-                        isMurkyFar={isMurkyFar}
-                      />
-                    ) : isCrab ? (
-                      <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                    ) : (
-                      <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} />
-                    )
+                  ) : customEntitySprite !== undefined ? (
+                    customEntitySprite
                   ) : ent.isExit ? (
                     <AbyssalExitSVG
                       label={dict.deeperCaveExit || dict.exit}
@@ -952,134 +719,19 @@ export const GameEntity = memo(function GameEntity({
                       isSelected={isSelected}
                       isAnimating={isAnimating}
                     />
-                  ) : level.id === 'ninja_garden' && ent.id === 'zen_cairn' ? (
-                    <ZenCairnSVG
-                      maxPhases={maxPhases}
-                      phaseProgress={phaseProgress}
-                      isDefeated={isDefeated}
-                      portalSections={ent.portalSections || []}
-                      placedItems={ninjaPortalPlaced}
-                      placedOrientations={ninjaPortalOrientations}
-                      litBraziers={ninjaLitBraziers}
-                      hideIndividualMatch={ninjaHidePortalMatch}
-                      inspectedSectionIndex={inspectedPortalSection}
-                      sputteringIndices={portalSputterIndices}
-                      hasSelectedItem={hasSelectedItem}
-                      mysticalAwakening={ninjaMysticalAwakening}
-                      renderInspectExternally
-                      onClickSection={(sectionIdx, e) => onPortalSectionClick?.(ent, sectionIdx, e)}
-                      onRotateSection={(sectionIdx, e) => onPortalSectionRotate?.(ent, sectionIdx, e)}
-                      onRemoveSection={(sectionIdx, e) => onPortalSectionRemove?.(ent, sectionIdx, e)}
-                      onCloseInspect={onPortalCloseInspect}
-                    />
-                  ) : level.id === 'ninja_garden' && ent.id.startsWith('shrine_') ? (
-                    <GardenSanctuarySVG
-                      shrineId={ent.id}
-                      isDefeated={isDefeated}
-                      isAlerting={isAlerting}
-                      mysticalAwakening={ninjaMysticalAwakening}
-                    />
-                  ) : level.id === 'ninja_garden' && ent.id.startsWith('ninja_') ? (
-                    <MeditatingNinjaSVG
-                      isDefeated={isDefeated}
-                      hasPendingTrade={Boolean(ent.requires && ent.requires.length > 0 && !isDefeated)}
-                      ninjaIndex={Math.max(0, (Number.parseInt(ent.id.replace('ninja_', ''), 10) || 1) - 1)}
-                    />
-                  ) : level.id === 'ninja_garden' && ent.id.startsWith('pickup_') ? (
-                    <FloorPickupSVG
-                      itemId={ent.reward || ''}
-                      emoji={rewardItem?.emoji || ent.emoji || '✨'}
-                      isShiny={Boolean(ent.isShiny)}
-                      isDirectLit={ninjaDirectLit}
-                      isIlluminated={Boolean(ninjaDirectLit || (ent.isShiny && (ninjaReflectionState?.lit ?? ninjaIlluminatedIds?.has(ent.id))))}
-                      isNearHero={ninjaNearHero}
-                      reflectionTint={ninjaReflectionState?.tint ?? null}
-                      reflectionIntensity={ninjaReflectionState?.intensity ?? 0}
-                      adaptRatio={ninjaAdaptRatio}
-                    />
-                  ) : level.id === 'home_village' && ent.id === 'forage_apple' ? (
-                    <OrchardTreeSVG
-                      isPicked={isDefeated}
-                      isSelected={isSelected}
-                      isAnimating={isAnimating}
-                    />
-                  ) : level.id === 'home_village' && ent.id.startsWith('timber_tree') ? (
-                    <TimberTreeSVG
-                      isDefeated={isDefeated}
-                      isSelected={isSelected}
-                      isAnimating={isAnimating}
-                    />
-                  ) : level.id === 'home_village' && ent.id === 'raft_dock' ? (
-                    <RaftDockSVG
-                      buildStage={riverRaftBuildStage}
-                      isDefeated={isDefeated}
-                      isSelected={isSelected}
-                    />
-                  ) : level.id === 'waterfall_cove' && ent.id === 'waterfall_ledge' ? (
-                    <WaterfallLedgeSVG
-                      isDefeated={isDefeated}
-                      isSelected={isSelected}
-                      isAnimating={isAnimating}
-                    />
-                  ) : level.id === 'waterfall_cove' && ent.id === 'hidden_cavern' ? (
-                    <HiddenCavernSVG
-                      isRevealed={unlockedZones.includes(2) && (inventory.includes('lantern') || defeated.includes('cave_dwarf') || isDefeated)}
-                      isSelected={isSelected}
-                      exitLabel={dict.exit || 'EXIT'}
-                    />
-                  ) : level.id === 'waterfall_cove' && ent.id === 'raft_outlet' ? (
-                    <DamagedRaftOutletSVG
-                      isRepaired={isDefeated}
-                      isSelected={isSelected}
-                    />
-                  ) : level.id === 'sweet_alien_planet' ? (
-                    <SweetAlienSprite
-                      entityId={ent.id}
-                      emoji={ent.emoji || rewardItem?.emoji}
-                      isGoal={isGoal}
-                      isDefeated={isDefeated}
-                    />
                   ) : (
                     <div className={`relative inline-flex items-center justify-center ${ent.isPreset ? 'animate-bob' : ''}`}>
-                      {level.id === 'underground' && ent.id?.startsWith('spider') && <SpiderWebAccentSVG />}
                       <SpriteIcon
                         id={entitySpriteId}
                         spriteSrc={entitySpriteSrc}
                         emoji={ent.emoji || rewardItem?.emoji}
-                        sizeClassName={level.id === 'home_village' && !ent.isPreset ? 'w-[1.45em] h-[1.45em]' : undefined}
                       />
                     </div>
                   )}
                 </div>
               )}
             </div>
-            {level.id === 'sweet_alien_planet' && ent.id === 'water_alien' && (
-              <div
-                data-testid="water-alien-submersion-overlay"
-                aria-hidden="true"
-                className="absolute left-[-46px] right-[-46px] top-[52%] bottom-[-12px] pointer-events-none z-20 rounded-b-full overflow-hidden"
-                style={{
-                  background:
-                    'linear-gradient(180deg, rgba(165, 243, 252, 0.42) 0%, rgba(56, 189, 248, 0.56) 35%, rgba(2, 132, 199, 0.62) 100%)',
-                  borderTop: '2.5px solid rgba(255, 255, 255, 0.72)',
-                  backdropFilter: 'blur(0.6px)',
-                  boxShadow: 'inset 0 2px 6px rgba(255, 255, 255, 0.35)'
-                }}
-              >
-                <div
-                  className="absolute top-[18%] left-1/2 -translate-x-1/2 w-[78%] h-[10px] rounded-full"
-                  style={{
-                    borderTop: '1.5px solid rgba(255, 255, 255, 0.55)'
-                  }}
-                />
-                <div
-                  className="absolute top-[50%] left-1/2 -translate-x-1/2 w-[54%] h-[8px] rounded-full"
-                  style={{
-                    borderTop: '1.5px solid rgba(255, 255, 255, 0.38)'
-                  }}
-                />
-              </div>
-            )}
+            {level.renderEntityOverlay?.(spriteCtx)}
           </div>
         </div>
         {ent.isGatekeeper && isAlerting && alertReason !== 'squeeze' && (
@@ -1090,12 +742,12 @@ export const GameEntity = memo(function GameEntity({
             🚫
           </div>
         )}
-        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && level.id !== 'home_village' && level.id !== 'waterfall_cove' && !isAquaticLevel && level.id !== 'ninja_garden' && (
+        {isGoal && !ent.isExit && !isRock && !isDefeated && !isAlerting && !isAquaticLevel && !entityView?.hideGenericExitBadge && (
           <div className="absolute -bottom-6 left-1/2 transform -translate-x-1/2 text-purple-950 font-black tracking-widest text-lg drop-shadow-md z-30 bg-amber-100/80 px-2 rounded">
             {dict.exit}
           </div>
         )}
-        {level.id === 'ninja_garden' && ent.id === 'zen_cairn' && (() => {
+        {Boolean(garden) && ent.id === 'zen_cairn' && (() => {
           const displayedPortalProgress =
             isDefeated
               ? maxPhases

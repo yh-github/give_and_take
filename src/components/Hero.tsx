@@ -1,4 +1,5 @@
 import React, { memo } from 'react';
+import { getLevelRules } from '../engine/index.ts';
 import { getLanternfishGlowOpacity } from '../logic/underwater.ts';
 import type { CSSCustomProperties, FishReachCueState, LevelDefinition } from '../types/index.ts';
 
@@ -49,8 +50,9 @@ export const Hero = memo(function Hero({
   fishReachCue = null,
   isPortalSucking = false
 }: HeroProps) {
-  const isShipwreck = level.id === 'shipwreck' || level.id === 'shipwreck_v2';
-  const isShipwreckV2 = level.id === 'shipwreck_v2';
+  const sea = getLevelRules(level.id).sea ?? null;
+  const isShipwreck = Boolean(sea?.hull);
+  const isShipwreckV2 = Boolean(sea?.view?.needsLanternfish);
   const heroGlowOpacity = getLanternfishGlowOpacity(level, { x: playerVisualX, y: playerVisualY });
   const shouldBob = Boolean(level.mechanics.heroBobs && !isDrowning && (!isShipwreck || isSubmerged));
 
@@ -179,7 +181,7 @@ export const Hero = memo(function Hero({
               🎒
             </span>
           )}
-          {(level.id === 'underwater' || (isShipwreck && isSubmerged)) && !isTransformed && isAnimatingLoot && (
+          {(Boolean(sea?.hasSurface) || (isShipwreck && isSubmerged)) && !isTransformed && isAnimatingLoot && (
             <div className="absolute inset-0 pointer-events-none z-50">
               {[0, 1, 2].map(i => (
                 <div

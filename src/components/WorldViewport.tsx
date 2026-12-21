@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
 import { DROWNING_RETURN_DELAY_MS, LANTERNFISH_WILD_LIGHT_RADIUS } from '../constants.ts';
+import { getLevelRules } from '../engine/index.ts';
 import {
   canDirectGrabFish,
   getLanternfishGlowOpacity,
@@ -15,18 +16,11 @@ import {
   isCampChestItem,
   resolveCampChestTitle
 } from '../logic/campChest.ts';
-import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG, UnderwaterWaterOverlay } from '../levels/underwater/components.tsx';
+import { BoatSVG, BoatWakeEffect, InteractiveKelpSVG } from '../levels/underwater/components.tsx';
 import { SeaWitchSVG } from '../levels/sea_shared/components.tsx';
 import { SailingRaftSVG, SignpostSVG, type RiverRaftBuildStage } from '../levels/home_village/components.tsx';
-import { WaterfallCurtainOverlay } from '../levels/waterfall_cove/components.tsx';
-import { CaptainsTreasureSVG, ShipwreckWaterOverlay } from '../levels/shipwreck/components.tsx';
-import { ShipwreckV2WaterOverlay } from '../levels/shipwreck_v2/components.tsx';
-import {
-  SHIPWRECK_V2_CHEST_POS,
-  SHIPWRECK_V2_INTERIOR_CLIP_POLYGON,
-  SHIPWRECK_V2_STERN_LIGHT_POLYGON,
-  canLightReachShipwreckV2Hull
-} from '../levels/shipwreck_v2/geometry.ts';
+import { CaptainsTreasureSVG } from '../levels/shipwreck/components.tsx';
+import { SHIPWRECK_V2_CHEST_POS } from '../levels/shipwreck_v2/geometry.ts';
 import {
   NinjaGardenOverlay,
   ZenCairnInspectPopover,
@@ -645,6 +639,10 @@ export function WorldViewport({
   onCellClick,
 }: WorldViewportProps) {
   const Background = level.BackgroundComponent || (() => <div className="absolute inset-0 bg-[#dcb27b]" />);
+  const levelRules = getLevelRules(level.id);
+  const sea = levelRules.sea ?? null;
+  const seaView = sea?.view ?? null;
+  const garden = levelRules.garden ?? null;
   const isCameraLocked = Boolean(attachedEntityId || isDrowningAscending);
   const viewportTransitionClass = isCameraLocked
     ? 'transition-none'
@@ -654,7 +652,7 @@ export function WorldViewport({
         ? 'transition-transform ease-in-out'
         : isMidMultiWaypoint
           ? 'transition-transform ease-linear'
-          : level.id === 'ninja_garden'
+          : garden
             ? `transition-transform ${playerTransition}`
             : 'transition-transform ease-out';
 
@@ -673,67 +671,36 @@ export function WorldViewport({
   const toCssY = useCallback((y: number): number => (useIsotropic ? (y / worldHeight) * 100 : y), [useIsotropic, worldHeight]);
   const effectiveCampPos = puzzle?.geometry?.campPos || level.campPos;
   // Under the Sea's raft bobs all the time, so it draws the halo itself (see `RaftCampSVG`).
-  const campDrawsOwnHalo = level.id === 'underwater';
+  const campDrawsOwnHalo = Boolean(sea?.hasSurface);
   const chestConfig = getCampChestConfig(level);
   const chestTheme = CHEST_THEME_STYLES[chestConfig.theme];
   const chestTitle = resolveCampChestTitle(chestConfig, dict);
-  const effectiveCaveLighting = useMemo(() => (!debugMode && level.id === 'shipwreck')
-    ? {
-        ...lightingSettings,
-        radius: 44,
-        blur: 1.8,
-        darknessColor: '#020b1a',
-        darknessOpacity: 0.54,
-        ambientColor: '#22d3ee',
-        ambientOpacity: 0.07,
-        flickerIntensity: 0.15
-      }
-    : (!debugMode && level.id === 'shipwreck_v2')
-      ? {
-          ...lightingSettings,
-          radius: typeof lightingSettings.radius === 'number'
-            ? lightingSettings.radius
-            : (lanternfishLightCount > 0 ? 42 + lanternfishLightCount * 14 : 0),
-          blur: 2.5,
-          darknessColor: '#020817',
-          darknessOpacity: 0.86,
-          ambientColor: '#22d3ee',
-          ambientOpacity: lanternfishLightCount > 0 ? 0.14 : 0,
-          flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
-        }
-      : lightingSettings, [debugMode, level.id, lightingSettings, lanternfishLightCount]);
+  const effectiveCaveLighting = useMemo(() => (
+    !debugMode && seaView?.hullLighting
+      ? seaView.hullLighting(lightingSettings, lanternfishLightCount)
+      : lightingSettings
+  ), [debugMode, seaView, lightingSettings, lanternfishLightCount]);
 
   // A lanternfish roaming outside the hull moves its light several times a second, but that light is
   // only drawn inside the hull. Dropping lights that cannot reach it (and keeping the array identity
   // when nothing visible changed) avoids re-rasterizing the map-sized darkness mask for no effect.
   const shownExtraLightsRef = useRef<readonly ExtraLightPolygon[]>([]);
   const shownExtraLightPolygons = useMemo(() => {
-    if (level.id !== 'shipwreck_v2' || debugMode) return extraLightPolygons;
-    const next = extraLightPolygons.filter((light) =>
-      canLightReachShipwreckV2Hull(light, (effectiveCaveLighting.blur ?? 0) * 3)
-    );
+    if (debugMode || !seaView?.filterExtraLights) return extraLightPolygons;
+    const next = seaView.filterExtraLights(extraLightPolygons, effectiveCaveLighting.blur ?? 0);
     const prev = shownExtraLightsRef.current;
     if (prev.length === next.length && prev.every((light, i) => light === next[i])) return prev;
     shownExtraLightsRef.current = next;
     return next;
-  }, [level.id, debugMode, extraLightPolygons, effectiveCaveLighting.blur]);
+  }, [debugMode, seaView, extraLightPolygons, effectiveCaveLighting.blur]);
 
   const hullDarknessPolygon = useMemo(() => (
-    level.id === 'shipwreck_v2' && !debugMode
-      ? SHIPWRECK_V2_INTERIOR_CLIP_POLYGON.map((p) => `${p.x},${p.y}`).join(' ')
-      : null
-  ), [level.id, debugMode]);
+    !debugMode && seaView?.hullDarknessPolygon ? seaView.hullDarknessPolygon : null
+  ), [debugMode, seaView]);
 
   const shipwreckV2AlwaysLitPolygons = useMemo(() => (
-    level.id === 'shipwreck_v2' && !debugMode
-      ? [
-          {
-            points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
-            fill: '#4a4a4a'
-          }
-        ]
-      : []
-  ), [level.id, debugMode]);
+    !debugMode && seaView?.alwaysLitPolygons ? seaView.alwaysLitPolygons : []
+  ), [debugMode, seaView]);
 
   const caveVisibilityWorldWidth = useIsotropic ? worldWidth : null;
   const caveVisibilityWorldHeight = useIsotropic
@@ -741,7 +708,7 @@ export function WorldViewport({
     : (level.mechanics.yScaleOverride != null ? 100 * level.mechanics.yScaleOverride : null);
 
   const ninjaGardenLightState = useMemo(() => {
-    if (level.id !== 'ninja_garden' || !ninjaGardenProps || !puzzle) {
+    if (!garden || !ninjaGardenProps || !puzzle) {
       return {
         illuminatedIds: null as Set<string> | null,
         directLitIds: null as Set<string> | null,
@@ -801,7 +768,7 @@ export function WorldViewport({
     }
     return { illuminatedIds, directLitIds, nearHeroIds, reflections, adaptRatio, foundIds: visibleFoundIds };
   }, [
-    level.id,
+    garden,
     puzzle,
     ninjaGardenProps?.obstacleSegments,
     ninjaGardenProps?.brazierPolygons,
@@ -835,8 +802,8 @@ export function WorldViewport({
                 : isSwimmingToSurface
                   ? (playerTransitionDuration || '1600ms')
                   : (
-                      (level.id === 'ninja_garden' && playerTransitionDuration) ||
-                      (isAnimatingLoot && playerTransitionDuration && (useIsotropic || level.id === 'shipwreck'))
+                      (Boolean(garden) && playerTransitionDuration) ||
+                      (isAnimatingLoot && playerTransitionDuration && (useIsotropic || Boolean(seaView?.syncViewportDurationToHero)))
                     )
                     ? playerTransitionDuration
                     : isHeavyUnderwater
@@ -848,10 +815,8 @@ export function WorldViewport({
     >
       <Background geometry={puzzle?.geometry} isTransformed={isTransformed} />
 
-      {level.id === 'underwater' && <UnderwaterWaterOverlay />}
-      {level.id === 'shipwreck' && <ShipwreckWaterOverlay isTransformed={isTransformed} />}
-      {level.id === 'shipwreck_v2' && <ShipwreckV2WaterOverlay isTransformed={isTransformed} />}
-      {level.id === 'ninja_garden' && !isLevelEditor && ninjaGardenProps && (
+      {level.WaterOverlayComponent && <level.WaterOverlayComponent isTransformed={isTransformed} />}
+      {Boolean(garden) && !isLevelEditor && ninjaGardenProps && (
         <NinjaGardenOverlay {...ninjaGardenProps} />
       )}
 
@@ -884,7 +849,7 @@ export function WorldViewport({
           worldWidth={caveVisibilityWorldWidth}
           worldHeight={caveVisibilityWorldHeight}
           yScale={yScale}
-          bottomExtensionUnits={level.id === 'underground' ? 45 : 0}
+          bottomExtensionUnits={levelRules.cave?.visibilityBottomExtension ?? 0}
           lighting={effectiveCaveLighting}
           hullDarknessPolygon={hullDarknessPolygon}
           alwaysLitPolygons={shipwreckV2AlwaysLitPolygons}
@@ -931,7 +896,7 @@ export function WorldViewport({
         );
       })}
 
-      {level.id === 'underwater' && !isLevelEditor && reefKelpHabitats.map((habitat) => {
+      {sea?.fishSchools === 'reef' && !isLevelEditor && reefKelpHabitats.map((habitat) => {
         const fishItem = level.items.find(i => i.id === habitat.fishType);
         const fishEmoji = fishItem?.emoji || '🐟';
         return (
@@ -961,7 +926,7 @@ export function WorldViewport({
             zIndex: 25,
             '--fish-y': puzzle?.geometry?.homeVillageLayout
               ? `${Number(((puzzle.geometry.homeVillageLayout.riverCenterS / puzzle.geometry.homeVillageLayout.screens) * 100).toFixed(2))}%`
-              : (level.id === 'home_village' ? '29%' : '50%')
+              : (levelRules.defaultRiverFishY ?? '50%')
           } as React.CSSProperties}
           onClick={handleCatchRiverFish}
         >
@@ -1048,7 +1013,7 @@ export function WorldViewport({
         if (!itemData) return null;
         const isAlerting = alertEntityId === item.uid;
         const isUnderwaterFloating = isCampItemFloating(level, item, effectiveCampPos);
-        const isUnderwaterSunken = level.id === 'underwater' && Boolean(item.isSunken);
+        const isUnderwaterSunken = Boolean(sea?.canDropItems && item.isSunken);
         const isHiddenInDark = Boolean(visibleCampItemsSet && !visibleCampItemsSet.has(String(item.uid)));
         return (
           <div key={item.uid} onClick={(e) => handleCampItemClick(e, item)} className={`absolute transform -translate-x-1/2 -translate-y-1/2 z-[120] transition-transform ${isHiddenInDark ? 'opacity-0 pointer-events-none' : 'cursor-pointer hover:scale-125'} ${isAlerting ? 'animate-troll-mad' : ''}`} style={{ left: `${toCssX(item.x)}%`, top: `${toCssY(item.y)}%` }}>
@@ -1096,9 +1061,9 @@ export function WorldViewport({
           style={{
             left: `${toCssX(effectiveCampPos.x)}%`,
             top: `${toCssY(effectiveCampPos.y)}%`,
-            zIndex: level.id === 'underwater'
+            zIndex: sea?.hasSurface
               ? 115
-              : (level.id === 'shipwreck' || level.id === 'shipwreck_v2')
+              : sea?.hull
                 ? 112
                 : (Math.hypot(effectiveCampPos.x - displayPlayerPos.x, effectiveCampPos.y - displayPlayerPos.y) < 28)
                   ? 110
@@ -1157,7 +1122,7 @@ export function WorldViewport({
         </div>
       ))}
 
-      {level.id === 'shipwreck_v2' && !isLevelEditor && puzzle && (() => {
+      {Boolean(sea?.strongroom) && !isLevelEditor && puzzle && (() => {
         const chestPos = puzzle.geometry?.chestPos || SHIPWRECK_V2_CHEST_POS;
         const spiritDefeated = defeated.includes('marooned_spirit');
         const chestOpen = shipwreckChestClicks >= 3;
@@ -1202,7 +1167,7 @@ export function WorldViewport({
       })()}
 
       {!isLevelEditor && puzzle?.puzzleEntities.map(ent => (
-        (level.id === 'underwater' && witchCameoActive && ent.id === 'sea_witch') ? null : (
+        (Boolean(sea?.goalWitchCameo) && witchCameoActive && ent.id === 'sea_witch') ? null : (
         <GameEntity 
           key={ent.id}
           ent={ent}
@@ -1264,7 +1229,7 @@ export function WorldViewport({
         )
       ))}
 
-      {((level.id === 'home_village' && riverRaftCutsceneStage === 'sailing') || (level.id === 'waterfall_cove' && waterfallRaftSailing)) && (
+      {(riverRaftCutsceneStage === 'sailing' || waterfallRaftSailing) && (
         <div
           data-testid="sailing-raft-wrapper"
           className={`absolute pointer-events-none transition-[left,top,transform,opacity] ${playerTransition}`}
@@ -1304,7 +1269,7 @@ export function WorldViewport({
         isPortalSucking={isPortalSucking}
       />
 
-      {level.id === 'ninja_garden' && !isLevelEditor && inspectedPortalSection !== null && (() => {
+      {Boolean(garden) && !isLevelEditor && inspectedPortalSection !== null && (() => {
         const zenCairnEnt = puzzle?.puzzleEntities.find(e => e.id === 'zen_cairn' || isSectionedPortal(e));
         if (!zenCairnEnt) return null;
         const sections = zenCairnEnt.portalSections || [];
@@ -1424,7 +1389,7 @@ export function WorldViewport({
         </div>
       )}
 
-      {!isLevelEditor && level.id === 'underwater' && (() => {
+      {!isLevelEditor && Boolean(sea?.hasSurface) && (() => {
         const murkRx = lanternfishLightCount <= 0 ? 28 : lanternfishLightCount === 1 ? 50 : lanternfishLightCount === 2 ? 70 : 90;
         const murkRy = Math.round(murkRx * 0.28);
         const relY = ((displayPlayerPos.y - 48) / 52) * 100;
@@ -1444,7 +1409,7 @@ export function WorldViewport({
         );
       })()}
 
-      {!isLevelEditor && level.id === 'underwater' && witchCameoActive && (
+      {!isLevelEditor && Boolean(sea?.goalWitchCameo) && witchCameoActive && (
         <div
           data-testid="witch-cameo-ending"
           data-cameo-phase={witchCameoPhase}
@@ -1461,13 +1426,11 @@ export function WorldViewport({
         </div>
       )}
 
-      {level.id === 'waterfall_cove' && !isLevelEditor && (
-        <WaterfallCurtainOverlay
-          zone2Unlocked={unlockedZones.includes(2)}
-          onCurtainClick={(e) => {
-            const ledgeEnt = puzzle?.puzzleEntities.find((ent) => ent.id === 'waterfall_ledge');
-            if (ledgeEnt) handleInteract(ledgeEnt, e);
-          }}
+      {level.ForegroundOverlayComponent && !isLevelEditor && (
+        <level.ForegroundOverlayComponent
+          unlockedZones={unlockedZones}
+          puzzle={puzzle}
+          handleInteract={handleInteract}
         />
       )}
 

@@ -10,7 +10,8 @@ export const deepCaveRules: LevelRules = createCaveRules({
   id: 'deep_cave',
   cave: {
     walls: null,
-    campFireRadius: 28
+    campFireRadius: 28,
+    skipZoneFog: true
   },
   resolveSettings: ({ saved, explicit, targetSteps, numDiggers }) => {
     if (saved) return normalizeDeepCaveSettings(saved);

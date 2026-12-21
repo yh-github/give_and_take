@@ -18,7 +18,8 @@ export const undergroundRules: LevelRules = createCaveRules({
     walls: CAVE_WALL_VERTICES,
     campFireRadius: 22,
     minWorldHeight: 295,
-    torchRadiusFromSettings: true
+    torchRadiusFromSettings: true,
+    visibilityBottomExtension: 45
   },
   floorDropCorridor: CAVE_WALL_VERTICES,
   resolveSettings: ({ saved, explicit, targetSteps, numDiggers }) => {

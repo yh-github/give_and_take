@@ -127,14 +127,14 @@ export function getCampChestItems(
  * Determines whether the hero is already standing at/next to the camp anchor.
  */
 export function isHeroAtCamp(
-  level: Pick<LevelDefinition, 'id'> | null | undefined,
+  level: { id?: string; mechanics?: { campArrivalMaxY?: number } } | null | undefined,
   pos: Point2D | null | undefined,
   campPos: Point2D | null | undefined,
   yScale = 1
 ): boolean {
   if (!pos || !campPos) return false;
-  if (level?.id === 'underwater') {
-    return pos.y <= 20;
+  if (level?.mechanics?.campArrivalMaxY != null) {
+    return pos.y <= level.mechanics.campArrivalMaxY;
   }
   const dx = pos.x - campPos.x;
   const dy = (pos.y - campPos.y) * yScale;

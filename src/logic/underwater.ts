@@ -22,23 +22,9 @@ import {
   UNDERWATER_FULL_BAG_SPEED_MULTIPLIER,
   UNDERWATER_HEAVY_ITEM_THRESHOLD,
   UNDERWATER_INSPECT_RADIUS,
-  UNDERWATER_LIGHT_Y_ASPECT,
-  UNDERWATER_SURFACE_Y
+  UNDERWATER_LIGHT_Y_ASPECT
 } from '../constants.ts';
-import {
-  AIR_POCKET_Y,
-  SHIPWRECK_AIR_POCKET_RETURN_POS,
-  isInShipwreckAirPocket,
-  isInsideShipwreckHull
-} from '../levels/shipwreck/geometry.ts';
-import {
-  AIR_POCKET_LEFT_WORLD,
-  AIR_POCKET_RIGHT_WORLD,
-  AIR_POCKET_Y_V2,
-  SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
-  isInShipwreckV2AirPocket,
-  isInsideShipwreckV2Hull
-} from '../levels/shipwreck_v2/geometry.ts';
+import { getSeaProfile } from '../levels/sea_shared/profiles.ts';
 import type {
   CampItemState,
   LevelDefinition,
@@ -131,9 +117,7 @@ export function getMaxAir(level: Pick<LevelDefinition, 'mechanics'> | null | und
 }
 
 export function isShipwreckAirPocketPos(levelId: string | undefined, x: number, y: number): boolean {
-  if (levelId === 'shipwreck_v2') return isInShipwreckV2AirPocket(x, y);
-  if (levelId === 'shipwreck') return isInShipwreckAirPocket(x, y);
-  return false;
+  return Boolean(getSeaProfile(levelId)?.isInAirPocket?.(x, y));
 }
 
 export function isHeroSubmerged(
@@ -141,11 +125,9 @@ export function isHeroSubmerged(
   pos: Point2D
 ): boolean {
   if (!level?.mechanics?.hasAir) return false;
-  if (level.id === 'shipwreck') {
-    return !isInShipwreckAirPocket(pos.x, pos.y);
-  }
-  if (level.id === 'shipwreck_v2') {
-    return !isInShipwreckV2AirPocket(pos.x, pos.y);
+  const profile = getSeaProfile(level.id);
+  if (profile?.isInAirPocket) {
+    return !profile.isInAirPocket(pos.x, pos.y);
   }
   return pos.y > ((level.campPos?.y ?? 14) + 2);
 }
@@ -153,14 +135,12 @@ export function isHeroSubmerged(
 export function isAtAirRefillZone(
   level: Pick<LevelDefinition, 'id' | 'campPos' | 'mechanics'> | null | undefined,
   pos: Point2D,
-  campPos?: Point2D | null
+  _campPos?: Point2D | null
 ): boolean {
   if (!level?.mechanics?.hasAir) return false;
-  if (level.id === 'shipwreck') {
-    return isInShipwreckAirPocket(pos.x, pos.y);
-  }
-  if (level.id === 'shipwreck_v2') {
-    return isInShipwreckV2AirPocket(pos.x, pos.y);
+  const profile = getSeaProfile(level.id);
+  if (profile?.isInAirPocket) {
+    return profile.isInAirPocket(pos.x, pos.y);
   }
   return pos.y <= 20;
 }
@@ -228,8 +208,7 @@ export function getSurfaceSwimDurationMs(
 export function getOutOfAirDropBounds(
   level: Pick<LevelDefinition, 'id'> | null | undefined
 ): { min: number; max: number } {
-  if (level?.id === 'shipwreck_v2') return { min: 210, max: 350 };
-  return level?.id === 'shipwreck' ? { min: 36, max: 92 } : { min: 24, max: 88 };
+  return getSeaProfile(level?.id)?.outOfAirDropBounds ?? { min: 24, max: 88 };
 }
 
 export interface ShipwreckDrowningResolution {
@@ -241,25 +220,8 @@ export function resolveShipwreckDrowningTarget(
   dropPos: Point2D,
   levelId = 'shipwreck'
 ): ShipwreckDrowningResolution {
-  if (levelId === 'shipwreck_v2') {
-    if (isInsideShipwreckV2Hull(dropPos.x, dropPos.y)) {
-      return {
-        mode: 'air_pocket',
-        targetPos: { ...SHIPWRECK_V2_AIR_POCKET_RETURN_POS }
-      };
-    }
-    return {
-      mode: 'air_pocket',
-      targetPos: { ...SHIPWRECK_V2_AIR_POCKET_RETURN_POS }
-    };
-  }
-  if (isInsideShipwreckHull(dropPos.x, dropPos.y)) {
-    return {
-      mode: 'air_pocket',
-      targetPos: { ...SHIPWRECK_AIR_POCKET_RETURN_POS }
-    };
-  }
-  return { mode: 'lost_at_sea' };
+  const resolver = getSeaProfile(levelId)?.resolveDrowningTarget;
+  return resolver ? resolver(dropPos) : { mode: 'lost_at_sea' };
 }
 
 export function getWaterlineSplashPoint(
@@ -268,36 +230,7 @@ export function getWaterlineSplashPoint(
   toPos: Point2D | null | undefined
 ): Point2D | null {
   if (!level?.mechanics?.hasAir || !fromPos || !toPos) return null;
-  if (level.id === 'shipwreck') {
-    if (isInShipwreckAirPocket(fromPos.x, fromPos.y) !== isInShipwreckAirPocket(toPos.x, toPos.y)) {
-      return {
-        x: Math.max(68, Math.min(91, (fromPos.x + toPos.x) / 2)),
-        y: AIR_POCKET_Y
-      };
-    }
-    return null;
-  }
-  if (level.id === 'shipwreck_v2') {
-    if (isInShipwreckV2AirPocket(fromPos.x, fromPos.y) !== isInShipwreckV2AirPocket(toPos.x, toPos.y)) {
-      return {
-        x: Math.max(
-          AIR_POCKET_LEFT_WORLD.x + 6,
-          Math.min(AIR_POCKET_RIGHT_WORLD.x - 6, (fromPos.x + toPos.x) / 2)
-        ),
-        y: AIR_POCKET_Y_V2
-      };
-    }
-    return null;
-  }
-  if (level.id === 'underwater') {
-    if (isHeroSubmerged(level, fromPos) !== isHeroSubmerged(level, toPos)) {
-      return {
-        x: Math.max(12, Math.min(88, (fromPos.x + toPos.x) / 2)),
-        y: UNDERWATER_SURFACE_Y
-      };
-    }
-  }
-  return null;
+  return getSeaProfile(level.id)?.getWaterlineSplashPoint(fromPos, toPos, level.campPos) ?? null;
 }
 
 export function isFloatingUnderwaterItem(itemId: string): boolean {
@@ -321,16 +254,7 @@ export function isCampItemFloating(
 ): boolean {
   if (item.isSunken) return false;
   if (item.isFloating) return true;
-  if (level?.id === 'underwater') {
-    return item.y > campPos.y + 4;
-  }
-  if (level?.id === 'shipwreck') {
-    return !isInShipwreckAirPocket(item.x, item.y);
-  }
-  if (level?.id === 'shipwreck_v2') {
-    return !isInShipwreckV2AirPocket(item.x, item.y);
-  }
-  return false;
+  return getSeaProfile(level?.id)?.isCampItemFloating(item, campPos) ?? false;
 }
 
 export interface MurkyVisibilityOptions {
@@ -363,20 +287,7 @@ export function getLanternfishGlowOpacity(
   pos: Point2D | null | undefined
 ): number {
   if (!level?.mechanics?.hasMurkyWater || !pos) return 0;
-  if (level.id === 'shipwreck') {
-    return isInShipwreckAirPocket(pos.x, pos.y) ? 0 : 1;
-  }
-  if (level.id === 'shipwreck_v2') {
-    return isInShipwreckV2AirPocket(pos.x, pos.y) ? 0 : 1;
-  }
-  if (pos.y <= 16) return 0;
-  if (pos.y <= 38) {
-    return Number((((pos.y - 16) / 22) * 0.15).toFixed(3));
-  }
-  if (pos.y < 64) {
-    return Number((0.15 + ((pos.y - 38) / 26) * 0.85).toFixed(3));
-  }
-  return 1;
+  return getSeaProfile(level.id)?.getLanternfishGlowOpacity(pos) ?? 1;
 }
 
 function getLightYScale(
@@ -439,8 +350,9 @@ export function isEntityMurkyFar(
   ) {
     return false;
   }
+  const abyssDepthY = getSeaProfile(level.id)?.abyssInspectDepthY;
   const baseRadius =
-    level.id === 'underwater' && visualPos.y > 61
+    abyssDepthY != null && visualPos.y > abyssDepthY
       ? UNDERWATER_ABYSS_INSPECT_RADIUS
       : UNDERWATER_INSPECT_RADIUS;
   const inspectRadius = getUnderwaterInspectRadius(options?.inventory, baseRadius);

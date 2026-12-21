@@ -570,6 +570,9 @@ export const ninjaGardenRules: LevelRules = {
   ignoresZones: true,
   garden: NINJA_GARDEN_CONFIG,
   defaultLitBraziers: DEFAULT_LIT_BRAZIERS,
+  entityView: {
+    hideGenericExitBadge: true
+  },
   actions: {
     catchNinja,
     attemptCatchNinja,

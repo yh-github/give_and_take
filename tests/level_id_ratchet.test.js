@@ -10,19 +10,8 @@ const LEVELS_DIR = path.join(SRC, 'levels');
 /** Every `level.id ===`, `level.id !==`, `level?.id ===`, `level?.id !==`. */
 const BRANCH_RE = /\blevel\??\.id\s*[!=]==/g;
 
-/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150; Phase 3: 134; Phase 4: 60; Phase 5: 7; Phase 6: solver 0; Phase 7a: GameInstance 0). */
-const BASELINE = {
-  'components/AirIndicator.tsx': 2,
-  'components/GameEntity.tsx': 46,
-  'components/Hero.tsx': 4,
-  'components/InventoryBar.tsx': 9,
-  'components/OutOfAirModal.tsx': 3,
-  'components/WorldViewport.tsx': 29,
-  'logic/campChest.ts': 1,
-  'logic/generator.ts': 3,
-  'logic/navigation.ts': 4,
-  'logic/underwater.ts': 15
-};
+/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150; Phase 3: 134; Phase 4: 60; Phase 5: 7; Phase 6: solver 0; Phase 7a: GameInstance 0; Phase 7d: 0 outside src/levels/). */
+const BASELINE = {};
 
 /** The plan's headline metric: `level.id ===` occurrences in GameInstance.tsx. */
 const GAME_INSTANCE_EQ_BASELINE = 0;
@@ -40,7 +29,9 @@ const MIGRATED_LEVEL_IDS = [
   'ninja_garden',
   // Phase 7a: river & rapids
   'home_village',
-  'waterfall_cove'
+  'waterfall_cove',
+  // Phase 7d: all remaining levels
+  'sweet_alien_planet'
 ];
 
 function listSourceFiles(dir) {

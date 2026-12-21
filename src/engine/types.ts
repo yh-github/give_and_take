@@ -7,7 +7,9 @@
 import type {
   CampItemState,
   CaveWallVertices,
+  ExtraLightPolygon,
   LevelDefinition,
+  LightingSettings,
   PuzzleData,
   PuzzleEntity,
   TradeEvaluationState
@@ -366,6 +368,10 @@ export interface LevelRules {
   victoryCinematic?: 'riverRaft';
   /** Gatekeeper entity id highlighted when clicking locked Zone 2 on the map. */
   zone2GatekeeperId?: string;
+  /** Default CSS Y coordinate for the roaming river fish when no procedural layout is present. */
+  defaultRiverFishY?: string;
+  /** Declarative entity presentation hints read by `GameEntity.tsx`. */
+  entityView?: EntityViewConfig;
   /**
    * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
    * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.
@@ -484,6 +490,32 @@ export interface SeaViewConfig {
   airPocketBannerText?: boolean;
   /** The hero sees only by lanternfish light: the solution demo catches one first. */
   needsLanternfish?: boolean;
+  /** Overrides radial cave lighting when debug mode is off. */
+  hullLighting?(lighting: LightingSettings, lanternfishLightCount: number): LightingSettings;
+  /** Filters extra light polygons to only those visible inside the wreck hull. */
+  filterExtraLights?(lights: readonly ExtraLightPolygon[], blur: number): ExtraLightPolygon[];
+  /** SVG clip polygon string restricting the darkness overlay to the wreck interior. */
+  hullDarknessPolygon?: string;
+  /** Always-lit polygon cutouts in the wreck's darkness mask. */
+  alwaysLitPolygons?: ReadonlyArray<{ points: string; fill: string }>;
+  /** Matches the viewport transition duration to the hero's swim duration during loot animations. */
+  syncViewportDurationToHero?: boolean;
+  /** Shows the guarded reward icon above octopus entities (Ship Wreck v2). */
+  octopusShowsGuardedReward?: boolean;
+}
+
+/** Declarative per-level presentation tweaks read by `GameEntity.tsx`. */
+export interface EntityViewConfig {
+  /** Hide Zone 2 entities until Zone 2 is unlocked. */
+  hideLockedZone2?: boolean;
+  /** Entity IDs that disappear after defeat even if they are presets or special props. */
+  hideDefeatedEntityIds?: readonly string[];
+  /** Preset entity IDs that remain visible after defeat (e.g. an orchard apple tree). */
+  persistentPresetIds?: readonly string[];
+  /** Hide the generic EXIT label under the goal entity. */
+  hideGenericExitBadge?: boolean;
+  /** Per-entity Tailwind vertical offset applied to the guarded reward sprite. */
+  guardedRewardOffsetIds?: Readonly<Record<string, string>>;
 }
 
 /** Cave geometry and light (§2.4 `cave_shared`). */
@@ -499,6 +531,10 @@ export interface CaveConfig {
    * debug lighting panel.
    */
   torchRadiusFromSettings?: boolean;
+  /** Extra darkness mask units extending below the bottom of the corridor. */
+  visibilityBottomExtension?: number;
+  /** Skip per-zone fog hiding (entities are hidden purely by radial darkness). */
+  skipZoneFog?: boolean;
 }
 
 /** Ninja Garden config (§2.4 `ninja_garden`). Built by `src/levels/ninja_garden/config.ts`. */

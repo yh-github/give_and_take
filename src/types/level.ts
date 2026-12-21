@@ -69,6 +69,10 @@ export interface LevelMechanics {
   yScaleOverride?: number;
   /** How far the view may scroll past the bottom of a vertical map (percent of the map height). */
   bottomOverscrollPct?: number;
+  /** Surface Y threshold below which the hero counts as already at camp (open-water levels). */
+  campArrivalMaxY?: number;
+  /** Uses the two-stage river crossing puzzle chain in the generic generator. */
+  useRiverCrossingChain?: boolean;
   [key: string]: unknown;
 }
 
@@ -206,11 +210,17 @@ export interface LevelDefinition {
   ) => Promise<{ puzzle: PuzzleData | null } | null>;
   getObstacleSegments?: (...args: any[]) => ObstacleSegment[];
   getObstaclePolygons?: (screens?: number, geometry?: ProceduralGeometry | null) => Point2D[][];
+  /** Infers which zone a clicked (x, y) coordinate belongs to (non-cave, non-isotropic levels). */
+  inferZone?: (x: number, y: number, currentZone: number, geometry?: ProceduralGeometry | null) => number;
   BackgroundComponent?: any;
+  WaterOverlayComponent?: any;
+  ForegroundOverlayComponent?: any;
   RockComponent?: any;
   ChasmComponent?: any;
   GatekeeperPropComponent?: any;
   CampIcon?: any;
+  renderEntitySprite?: (ctx: any) => any;
+  renderEntityOverlay?: (ctx: any) => any;
   [key: string]: unknown;
 }
 

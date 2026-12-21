@@ -1,4 +1,5 @@
 import React from 'react';
+import { getLevelRules } from '../engine/index.ts';
 import { isFishItem } from '../logic/underwater.ts';
 import { SpriteIcon } from './sprites/SpriteIcon.tsx';
 import type { ItemDefinition, LevelDefinition, TranslationDictionary } from '../types/index.ts';
@@ -43,6 +44,7 @@ export function InventoryBar({
   onStoreAllToChest,
   isGreyscale = false
 }: InventoryBarProps) {
+  const sea = getLevelRules(level.id).sea ?? null;
   const uniqueInventoryItems = Array.from(new Set(inventory));
   const uniqueCount = uniqueInventoryItems.length;
   const isFull = uniqueCount >= 4;
@@ -125,11 +127,11 @@ export function InventoryBar({
               <span className="text-base sm:text-lg">🎒</span>
               <span className="text-red-700 text-base sm:text-lg font-black leading-none">✕</span>
               <span className="font-extrabold text-sm mx-0.5">➔</span>
-              <span className="text-base sm:text-lg">{level?.id === 'underwater' ? '⛵' : (level?.id === 'shipwreck' || level?.id === 'shipwreck_v2') ? '⚓' : '⛺'}</span>
+              <span className="text-base sm:text-lg">{sea?.hasSurface ? '⛵' : sea?.hull ? '⚓' : '⛺'}</span>
               <span className="font-black text-[11px] sm:text-xs ml-1 bg-amber-600/30 px-2 py-0.5 rounded text-stone-950">
-                {level?.id === 'underwater'
+                {sea?.hasSurface
                   ? (dict.inventoryFullTipBoat || 'Bag Full! Drop at ⛵')
-                  : (level?.id === 'shipwreck' || level?.id === 'shipwreck_v2')
+                  : sea?.hull
                     ? (dict.inventoryFullTipAnchor || 'Bag Full! Drop at ⚓')
                     : (dict.inventoryFullTip || 'Bag Full! Drop at ⛺')}
               </span>
@@ -138,7 +140,7 @@ export function InventoryBar({
           </div>
         )}
 
-        {level.id === 'underwater' &&
+        {Boolean(sea?.canDropItems) &&
           isSubmerged &&
           !isCampChestOpen &&
           selectedItemTypes.length === 1 &&
@@ -169,9 +171,9 @@ export function InventoryBar({
           return (
             <button 
               key={`slot-${slotIdx}`} 
-              draggable={Boolean(item && (isCampChestOpen || level.id === 'underwater') && !isDemonstrating && !isAnimatingLoot)}
+              draggable={Boolean(item && (isCampChestOpen || sea?.canDropItems) && !isDemonstrating && !isAnimatingLoot)}
               onDragStart={(e) => {
-                if (!item || (!isCampChestOpen && level.id !== 'underwater') || !e.dataTransfer) return;
+                if (!item || (!isCampChestOpen && !sea?.canDropItems) || !e.dataTransfer) return;
                 e.dataTransfer.setData('application/x-gt-backpack-item', itemId);
                 e.dataTransfer.setData('application/x-gt-water-drop', itemId);
                 e.dataTransfer.effectAllowed = 'move';

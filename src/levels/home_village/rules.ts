@@ -43,6 +43,11 @@ export const homeVillageRules: LevelRules = {
   id: 'home_village',
   victoryCinematic: 'riverRaft',
   zone2GatekeeperId: 'troll',
+  defaultRiverFishY: '29%',
+  entityView: {
+    persistentPresetIds: ['forage_apple'],
+    hideGenericExitBadge: true
+  },
   actions: { catchFish: catchRiverFish },
   legalActions: (state, level, options) => riverFishLegalActions(state, level, options)
 };

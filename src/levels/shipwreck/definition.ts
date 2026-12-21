@@ -2,6 +2,7 @@ import { MAX_AIR } from '../../constants.ts';
 import { items, entities, mapNodes, sceneryNodes } from './data.ts';
 import {
   getShipwreckObstacleSegments,
+  isInShipwreckAirPocket,
   SHIPWRECK_SCREENS_X,
   SHIPWRECK_SCREENS_Y
 } from './geometry.ts';
@@ -33,6 +34,13 @@ const shipwreckDefinition: LevelDefinition = {
   },
   specialEntityTemplate: 'clam',
   getObstacleSegments: getShipwreckObstacleSegments,
+  inferZone: (x, y) => {
+    if (isInShipwreckAirPocket(x, y)) return 5;
+    if (x >= 66 && y > 33 && y <= 64) return 4;
+    if (x >= 52 && x < 66 && y <= 74) return 3;
+    if (x >= 28 && x < 54 && y <= 80) return 2;
+    return 1;
+  },
   generatePuzzle: generateShipwreckPuzzle
 };
 

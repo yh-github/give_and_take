@@ -15,7 +15,6 @@ import { getCorridorBounds } from './geometry.ts';
 import { checkPolygonCollision, findGlobalPath, isPointInPolygon } from './pathfinding.ts';
 import { getBrokenRockSegmentIndices, isSegmentedRock, isSegmentedRockPassable } from './rules.ts';
 import { checkCollision, getRockCollarExtent, getSegmentedRockSegmentCenter } from './visibility.ts';
-import { isInShipwreckAirPocket } from '../levels/shipwreck/geometry.ts';
 
 /**
  * Count unique values in an array.
@@ -115,7 +114,7 @@ export const computeWaypoints = (
  * Infers which zone a clicked (x, y) coordinate belongs to for vertical/cave levels.
  */
 export const inferTargetZone = (
-  level: Pick<LevelDefinition, 'id' | 'mechanics'> | null | undefined,
+  level: Pick<LevelDefinition, 'id' | 'mechanics' | 'inferZone'> | null | undefined,
   targetX: number,
   targetY: number,
   currentZone = 1,
@@ -133,24 +132,8 @@ export const inferTargetZone = (
     if (targetY < 95) return 8;
     return 9;
   }
-  if (level?.id === 'underwater') {
-    if (targetY < 37) return 1;
-    if (targetY < 61) return 2;
-    return 3;
-  }
-  if (level?.id === 'shipwreck') {
-    if (isInShipwreckAirPocket(targetX, targetY)) return 5;
-    if (targetX >= 66 && targetY > 33 && targetY <= 64) return 4;
-    if (targetX >= 52 && targetX < 66 && targetY <= 74) return 3;
-    if (targetX >= 28 && targetX < 54 && targetY <= 80) return 2;
-    return 1;
-  }
-  if (level?.id === 'home_village') {
-    const splitY = typeof geometry?.zoneSplitY === 'number' ? geometry.zoneSplitY : 30;
-    return targetY < splitY ? 2 : 1;
-  }
-  if (level?.id === 'shipwreck_v2') {
-    return currentZone;
+  if (level?.inferZone) {
+    return level.inferZone(targetX, targetY, currentZone, geometry);
   }
   return currentZone;
 };

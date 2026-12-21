@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { getLevelRules } from '../engine/index.ts';
 import { getMaxAir } from '../logic/underwater.ts';
 import type { LevelDefinition } from '../types/index.ts';
 
@@ -73,12 +74,13 @@ export function AirIndicator({
       ? 'animate-air-bar-appear'
       : '';
 
+  const hasHull = Boolean(getLevelRules(level.id).sea?.hull);
   return (
     <button
       type="button"
       data-testid="air-indicator"
       data-air-transition={transitionState}
-      title={(level.id === 'shipwreck' || level.id === 'shipwreck_v2') ? 'Swim to Air Pocket' : 'Swim back to boat'}
+      title={hasHull ? 'Swim to Air Pocket' : 'Swim back to boat'}
       onClick={onSwimToSurface}
       className={`absolute top-3 left-[54%] transform -translate-x-1/2 flex items-center gap-1.5 z-[150] bg-sky-950/90 p-1 rounded-full border-2 backdrop-blur-md cursor-pointer hover:bg-sky-900/95 transition-colors select-none ${transitionClass} ${
         isCriticalAir

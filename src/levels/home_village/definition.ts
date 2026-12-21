@@ -27,6 +27,7 @@ const homeVillageDefinition: LevelDefinition = {
     hasCampChest: true,
     hasWalls: true,
     isVertical: true,
+    useRiverCrossingChain: true,
     screens: RIVER_SCREENS,
     gatekeeperId: 'troll'
   },
@@ -35,6 +36,10 @@ const homeVillageDefinition: LevelDefinition = {
     getRiverObstaclePolygons(screens, geometry),
   getObstacleSegments: (puzzleEntities, unlockedZones, defeated, screens = RIVER_SCREENS, geometry = null) =>
     getRiverObstacleSegments(puzzleEntities, unlockedZones, defeated, screens, geometry),
+  inferZone: (_x, y, _cur, geometry) => {
+    const splitY = typeof geometry?.zoneSplitY === 'number' ? geometry.zoneSplitY : 30;
+    return y < splitY ? 2 : 1;
+  },
   generatePuzzle: generateRiverCrossingPuzzle
 };
 

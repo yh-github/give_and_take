@@ -56,6 +56,11 @@ const collectRapidsItems: ActionHandler = (state, action, ctx) => {
 export const waterfallCoveRules: LevelRules = {
   id: 'waterfall_cove',
   hasIntroRapids: true,
+  entityView: {
+    hideLockedZone2: true,
+    hideDefeatedEntityIds: ['waterfall_ledge'],
+    hideGenericExitBadge: true
+  },
   actions: { catchFish: catchRiverFish, collectRapidsItems },
   legalActions: (state, level, options) => riverFishLegalActions(state, level, options),
 

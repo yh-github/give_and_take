@@ -15,7 +15,10 @@ import {
   SHIPWRECK_V2_AIR_BOUNCE_POS,
   SHIPWRECK_V2_AIR_POCKET_RETURN_POS,
   SHIPWRECK_V2_CAMP_POS,
+  SHIPWRECK_V2_INTERIOR_CLIP_POLYGON,
+  SHIPWRECK_V2_STERN_LIGHT_POLYGON,
   UPPER_BREACH_WORLD,
+  canLightReachShipwreckV2Hull,
   isInShipwreckV2AirPocket,
   isInsideShipwreckV2Hull,
   isInsideShipwreckV2HullShell
@@ -75,7 +78,18 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
       torchRadius: () => 44,
       legsCutsceneStage: () => ({ hero: { x: 26, y: 74, zone: 1 }, witch: { x: 10, y: 69 } }),
       goalCrownBurst: true,
-      airPocketBannerText: true
+      airPocketBannerText: true,
+      syncViewportDurationToHero: true,
+      hullLighting: (lightingSettings) => ({
+        ...lightingSettings,
+        radius: 44,
+        blur: 1.8,
+        darknessColor: '#020b1a',
+        darknessOpacity: 0.54,
+        ambientColor: '#22d3ee',
+        ambientOpacity: 0.07,
+        flickerIntensity: 0.15
+      })
     }
   },
   shipwreck_v2: {
@@ -112,7 +126,29 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
         hero: { x: Math.max(12, witch.x - 14), y: witch.y + 4, zone: 1 },
         witch: { x: witch.x, y: witch.y }
       }),
-      needsLanternfish: true
+      needsLanternfish: true,
+      octopusShowsGuardedReward: true,
+      hullLighting: (lightingSettings, lanternfishLightCount) => ({
+        ...lightingSettings,
+        radius: typeof lightingSettings.radius === 'number'
+          ? lightingSettings.radius
+          : (lanternfishLightCount > 0 ? 42 + lanternfishLightCount * 14 : 0),
+        blur: 2.5,
+        darknessColor: '#020817',
+        darknessOpacity: 0.86,
+        ambientColor: '#22d3ee',
+        ambientOpacity: lanternfishLightCount > 0 ? 0.14 : 0,
+        flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
+      }),
+      filterExtraLights: (lights, blur) =>
+        lights.filter((light) => canLightReachShipwreckV2Hull(light, blur * 3)),
+      hullDarknessPolygon: SHIPWRECK_V2_INTERIOR_CLIP_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
+      alwaysLitPolygons: [
+        {
+          points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
+          fill: '#4a4a4a'
+        }
+      ]
     }
   }
 };

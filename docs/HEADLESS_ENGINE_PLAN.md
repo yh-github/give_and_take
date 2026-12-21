@@ -8,8 +8,8 @@
 > (camp chest, undo and save/load on `GameState`), Phase 3 (caves: `cave_shared` module, reachability and
 > visibility selectors), Phase 4 (sea levels: `sea_shared` module, air in the engine — Expert surfacing
 > decision Option 2 accepted), Phase 5 (Ninja Garden module + time-based `tick`, Sweet Alien Planet mini-game
-> engines) and Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification) done; Phase 7
-> in progress (7a–7b done: 0 `level.id` branches in `GameInstance.tsx`, 6,739 → 3,834 lines, 7 hooks extracted).
+> engines), Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification) and Phase 7 (Thin View:
+> `GameInstance.tsx` 7,236 → **933 lines**, **0** `level.id` branches outside `src/levels/`) done; **Phase 8 next**.
 > Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -487,8 +487,10 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   all `level-check` seeds certify cleanly via `replaySolution`).
 
 ### Phase 7: Thin View
-- [ ] Split `GameInstance` into `useGameEngine`, `EventPlayer`, input mapping, and per-level view components.
-- Exit: `GameInstance.tsx` < 1,500 lines; zero `level.id ===` outside level folders.
+- [x] Split `GameInstance` into `useGameEngine`, `EventPlayer`, input mapping, and per-level view components.
+- Exit: `GameInstance.tsx` < 1,500 lines; zero `level.id ===` outside level folders. **Met** (`GameInstance.tsx` is
+  **933 lines**, down from 7,236; **0** `level.id ===`/`!==` branches outside `src/levels/`, locked by
+  `tests/level_id_ratchet.test.js` with `BASELINE = {}` and all 9 levels in `MIGRATED_LEVEL_IDS`).
 
 ### Phase 8: Test tiering on the new seams
 - [ ] `npm test` = engine, logic, scenario and replay tests only (node environment, no happy-dom).
@@ -1011,3 +1013,37 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   - `npm run test:full -- --maxWorkers=4`: **63/63 files, 593/593 passed** in **58.96 s**.
   - `npm run test:e2e`: **PASSED** (0 errors).
 - **Next:** Phase 7d (eliminate all 116 remaining `level.id` branches outside `src/levels/`).
+
+### 2026-12-21: Phase 7d (Thin View slice 4: 0 `level.id` branches outside `src/levels/` — Phase 7 complete)
+- **Eliminated all 116 remaining `level.id ===`/`!==` branches outside `src/levels/` (116 → 0):**
+  - `src/logic/` (23 → 0, cycle-free): added `campArrivalMaxY` (`underwater/definition.ts`) for `campChest.ts`,
+    `useRiverCrossingChain` (`home_village/definition.ts`) for `generator.ts`, `inferZone` (`underwater`,
+    `shipwreck`, `home_village` `definition.ts`) for `navigation.ts`, and pure cycle-free
+    `src/levels/sea_shared/profiles.ts` (`getSeaProfile`) for `underwater.ts`.
+  - Small UI components (18 → 0): `AirIndicator.tsx`, `OutOfAirModal.tsx`, `Hero.tsx`, and `InventoryBar.tsx` now
+    read `getLevelRules(level.id).sea`.
+  - `WorldViewport.tsx` (29 → 0): extended `SeaViewConfig` (`hullLighting`, `filterExtraLights`,
+    `hullDarknessPolygon`, `alwaysLitPolygons`, `syncViewportDurationToHero`, `octopusShowsGuardedReward`),
+    `CaveConfig` (`visibilityBottomExtension`, `skipZoneFog`), and `LevelRules` (`defaultRiverFishY`,
+    `entityView`); attached `WaterOverlayComponent` (`underwater`, `shipwreck`, `shipwreck_v2`) and
+    `ForegroundOverlayComponent` (`waterfall_cove`) in each level's `index.ts`.
+  - `GameEntity.tsx` (46 → 0): added `src/levels/sea_shared/renderEntityShared.tsx`,
+    `src/levels/sea_shared/renderShipwreckEntity.tsx`, and per-level `renderEntity.tsx` modules for `underwater`,
+    `ninja_garden`, `home_village`, `waterfall_cove`, `sweet_alien_planet`, and `underground` (attached in
+    `index.ts` only, keeping `definition.ts` React-free); added `src/levels/sweet_alien_planet/rules.ts`
+    (registered in `rulesRegistry.ts`).
+- **Ratchet tightened:** `tests/level_id_ratchet.test.js` now enforces `BASELINE = {}` and lists all 9 levels in
+  `MIGRATED_LEVEL_IDS`.
+- **Measurements:**
+  - `src/components/GameInstance.tsx`: **933 lines** (down from 7,236; **< 1,500 target met**).
+  - `grep -rnE '\blevel\??\.id\s*[!=]==' src/ --exclude-dir=levels`: **0 matches**.
+  - `npm run typecheck`: clean (0 errors).
+  - `npm test`: **40/40 files, 434/434 passed** in **8.39 s** (under the 9 s budget).
+  - `npm run level-check`: zero regressions across all 32 rows (matches Phase 6 counts identically;
+    `underground / expert` rejected remains `0`, down from `1` in the original baseline; `waterfall_cove` step count
+    `2/2/2`).
+  - `npm run test:full -- --maxWorkers=4`: **62/63 files, 592/593 passed** (59.62 s); the sole parallel-load
+    timeout (`tests/generator_fuzz.full.test.js:56`, 15 s cap under 4 workers) passed solo (**3/3 in 13.64 s**,
+    15-seed invariant check **7.38 s**).
+  - `npm run test:e2e`: **PASSED** (0 errors).
+- **Next:** Phase 8 (Test tiering on the new seams: node-only fast `npm test` with no happy-dom).

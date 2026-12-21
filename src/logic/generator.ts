@@ -143,7 +143,7 @@ function buildGoalEntity(
   let goalEntity: PuzzleEntity | null = null;
 
   if (!level.mechanics.isVertical || !level.mechanics.hasPickaxe) {
-    if (level.id === 'home_village') {
+    if (level.mechanics.useRiverCrossingChain) {
       const baseTroll = level.entities.find(e => e.id === 'troll');
       goalTemplate = { ...baseTroll, id: 'cave_troll_exit', name: 'Cave Boss' };
     } else {
@@ -156,7 +156,7 @@ function buildGoalEntity(
     const goalNode = level.mapNodes.find(n => n.isGoal);
     if (goalNode) {
       const availableReqs = (goalTemplate.allowedReqs || []).filter(req => req !== 'pickaxe');
-      const numReqs = level.id === 'home_village' ? 2 : 1;
+      const numReqs = level.mechanics.useRiverCrossingChain ? 2 : 1;
       const reqs = shuffle(availableReqs, rng).slice(0, numReqs);
       goalEntity = {
         ...goalTemplate,
@@ -589,7 +589,7 @@ export function generateLevelPuzzle(
       rng
     );
 
-    if (level.id === 'home_village' && traderEntities.length >= 6 && goalEntity && activeGatekeepers[0]) {
+    if (level.mechanics.useRiverCrossingChain && traderEntities.length >= 6 && goalEntity && activeGatekeepers[0]) {
       applyRiverCrossingChain(
         level,
         traderEntities,
