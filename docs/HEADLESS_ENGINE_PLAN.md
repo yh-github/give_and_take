@@ -1047,3 +1047,31 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
     15-seed invariant check **7.38 s**).
   - `npm run test:e2e`: **PASSED** (0 errors).
 - **Next:** Phase 8 (Test tiering on the new seams: node-only fast `npm test` with no happy-dom).
+
+### 2026-12-21: Review of Phases 5–7 (4 bugs fixed)
+- **How:** read the diffs, and compared the code before and after each phase. Puzzles: every level × preset, several
+  seeds, before Phase 6 against now. Rendered HTML of `GameInstance`: 8 levels × 4 states at 0/1/12/30 s with a fake
+  clock and seeded randomness, before Phase 5, before Phase 6 and now.
+- **Fixed, each with a test unless noted:**
+  - Under the Sea boats spawned non-stop (36 in 20 s instead of 4), from Phase 7b. `inventoryRef` and `liveDefeated`
+    were new on every render but listed as effect dependencies, so each render restarted the boat spawner. They are
+    now stable (`tests/roaming_boats.full.test.jsx`).
+  - The solver's difficulty metrics drifted in Phase 6: the greedy simulation kept hitting opened rocks, and rocks
+    whose default gem does not fit the bag no longer counted as a choice. Deep Cave Easy reported 2 greedy traps
+    instead of 0. Checked with the puzzle comparison; there is no dedicated test.
+  - A puzzle that failed `certifyPuzzle` crashed the game. It now shows the generation-failed screen
+    (`tests/generation_failed.full.test.jsx`).
+  - `legalActions` left out crates and mounds while the bag is full, although `step` opens them and drops the loot on
+    the floor (`tests/engine_legal_actions.full.test.js`, the random-legal-action property test from §4).
+- **After the fixes:** rendered HTML is identical in 225 of 225 records across all three versions (Sweet Alien Planet
+  is not covered; its two engines were reviewed by reading). Puzzles are identical except:
+  - `waterfall_cove` counts one step fewer (known since Phase 6).
+  - `ninja_garden / hard`: 1 of 40 seeds lists the same solution steps in another order.
+  - `underground / expert`: 3 of 16 seeds give a different puzzle. The old solver ran out of its 25,000-state budget
+    on a candidate that the new one solves. Kept: only `deep_cave` saves regenerate from the seed, and those match.
+- **Not a bug, but worth knowing:** the ratchet test only sees `level.id ===`. Comparisons on a plain `levelId` remain
+  outside `src/levels/`, in `GameMenu.tsx`, `DifficultyControls.tsx`, `levelSettings.ts` and `engine/replay.ts`.
+- **Measurements:** `npm test` 434 passed, 8.3 s. `test:full` 604 passed, run in two parts (the generator fuzz and
+  Level Checker files separately from the rest). `typecheck` and `test:e2e` clean. `level-check`: every count
+  identical to the previous report.
+- **Next:** Phase 8.

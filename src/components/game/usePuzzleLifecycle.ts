@@ -317,9 +317,15 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       };
     }
 
-    const p = generatorSettings
-      ? generateLevelPuzzle(level, targetSteps, numDiggers, null, generatorSettings)
-      : generateLevelPuzzle(level, targetSteps, numDiggers);
+    let p: PuzzleData | null = null;
+    try {
+      p = generatorSettings
+        ? generateLevelPuzzle(level, targetSteps, numDiggers, null, generatorSettings)
+        : generateLevelPuzzle(level, targetSteps, numDiggers);
+    } catch (err) {
+      // A puzzle that fails its engine replay (`certifyPuzzle`) must offer a retry, not take the game down.
+      console.error(err);
+    }
     if (!p) {
       setGenerationFailed(true);
       return;

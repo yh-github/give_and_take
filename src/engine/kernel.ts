@@ -213,7 +213,9 @@ export function legalActionsWithLevel(
       if (isDefeated && !entity.isRepeatable) continue;
       if (isAbstract && entity.isVent && !entity.reward && !entity.isGoal) continue;
       if (isAbstract && !entity.reward && !entity.isGoal && !entity.isExit && !entity.isTreasure) continue;
-      if (entity.reward && !invSet.has(entity.reward) && !hasRoom) continue;
+      // Live, a crate or mound opens with a full bag too: its loot lands on the floor.
+      const dropsLoot = !isAbstract && (entity.containerType === 'crate' || entity.containerType === 'mound');
+      if (entity.reward && !invSet.has(entity.reward) && !hasRoom && !dropsLoot) continue;
       if (!isAbstract && entity.isVent) continue;
       actions.push({ type: 'interact', entityId: entity.id, offer: [] });
       continue;

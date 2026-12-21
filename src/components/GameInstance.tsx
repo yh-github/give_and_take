@@ -155,8 +155,11 @@ export function GameInstance({
   const campItems = gameEngine.state?.campItems ?? NO_CAMP_ITEMS;
   const historyStack = gameEngine.history;
   /** The shown backpack / defeated set right now (for handlers that run between renders). */
-  const inventoryRef = { get current(): string[] { return gameEngine.getShown()?.inventory ?? NO_ITEMS; } };
-  const liveDefeated = (): string[] => gameEngine.getShown()?.defeated ?? NO_ITEMS;
+  // Both must keep their identity between renders: the view hooks list them as effect dependencies, so a new object
+  // per render would restart those effects (boat spawner, dolphin) every time.
+  const { getShown } = gameEngine;
+  const inventoryRef = useMemo(() => ({ get current(): string[] { return getShown()?.inventory ?? NO_ITEMS; } }), [getShown]);
+  const liveDefeated = useCallback((): string[] => getShown()?.defeated ?? NO_ITEMS, [getShown]);
   const [litBraziers, setLitBraziers] = useState<string[]>(() =>
     savedState?.litBraziers ?? [...defaultLitBraziers]
   );

@@ -1073,22 +1073,25 @@ function simulateGreedyPlay(
       if (act.type !== 'interact' && act.type !== 'placePortalStone') continue;
       const ent = entityById.get(String(act.entityId));
       if (!ent) continue;
+      // A rock that already opened a gap is behind the greedy player, who aims at the default segment otherwise.
+      if (isSegmentedRock(ent) && act.type === 'interact') {
+        if (state.defeated.includes(ent.id)) continue;
+        if (act.segment !== pickDefaultRockSegmentIndex(ent, state.defeated)) continue;
+      }
 
       // Test for immediate win on goal or Sea Witch return
       const res = step(state, act, normLevel, stepOpts);
       if (res.rejected) continue;
       if (isGoalReached(res.state)) return true;
 
-      if (act.type === 'interact' && !ent.isPreset && !ent.reward && !ent.isGatekeeper && !ent.isGoal && ent.id !== 'sea_witch') {
+      if (
+        act.type === 'interact' && !isSegmentedRock(ent) &&
+        !ent.reward && !ent.isGatekeeper && !ent.isGoal && ent.id !== 'sea_witch'
+      ) {
         continue;
       }
       if (ent.id === goalEntityId && !hasTransformation && res.state.defeated.includes(goalEntityId)) {
         return true;
-      }
-      // For segmented rocks, prefer default segment only (avoid branching)
-      if (isSegmentedRock(ent) && act.type === 'interact') {
-        const defSeg = pickDefaultRockSegmentIndex(ent, state.defeated);
-        if (defSeg !== null && act.segment !== defSeg) continue;
       }
       const ex = typeof ent.x === 'number' ? ent.x : curX;
       const ey = typeof ent.y === 'number' ? ent.y : ent.zone * 50;
@@ -1238,7 +1241,9 @@ export function assessPuzzleDifficulty(
     if (isNonPresetStep && ent.id !== goalEntityId) {
       const actions = legalActions(state, normLevel, legalOpts);
       const seenAltIds = new Set<string>();
-      const affordableAlts: Array<{ entity: PuzzleEntity; action: Action }> = [];
+      // `action` is null for a rock that can be hit, but not on its default segment (its gem does not fit the bag):
+      // still a choice, but not one the trap probes follow.
+      const affordableAlts: Array<{ entity: PuzzleEntity; action: Action | null }> = [];
       for (const act of actions) {
         if (act.type !== 'interact') continue;
         const cand = entityById.get(String(act.entityId));
@@ -1253,11 +1258,15 @@ export function assessPuzzleDifficulty(
           state.hero.form === 'merman' &&
           Boolean(state.levelState.hasDeepTreasure);
         if (state.defeated.includes(cand.id) && !isCandWitchReturn) continue;
+        seenAltIds.add(cand.id);
         if (isSegmentedRock(cand)) {
           const defSegIdx = pickDefaultRockSegmentIndex(cand, state.defeated);
-          if (defSegIdx === null || act.segment !== defSegIdx) continue;
+          const defAct = actions.find(
+            a => a.type === 'interact' && a.entityId === cand.id && (a as { segment?: number }).segment === defSegIdx
+          );
+          affordableAlts.push({ entity: cand, action: defAct ?? null });
+          continue;
         }
-        seenAltIds.add(cand.id);
         affordableAlts.push({ entity: cand, action: act });
       }
 
@@ -1266,6 +1275,7 @@ export function assessPuzzleDifficulty(
       if (!options.skipTrapProbes) {
         const altCandidates = affordableAlts.filter(c => c.entity.id !== ent.id).slice(0, 4);
         for (const { entity: alt, action: altAct } of altCandidates) {
+          if (!altAct) continue;
           const prevDef = state.defeated;
           const altRes = step(state, altAct, normLevel, stepOpts);
           if (altRes.rejected) continue;
@@ -1304,8 +1314,6 @@ export function assessPuzzleDifficulty(
 
     // Apply the actual solution step via engine
     const act = solutionStepToAction(solStep, ent);
-    const prevInv = state.inventory;
-    const prevDef = state.defeated;
     const res = act ? step(state, act, normLevel, stepOpts) : null;
     if (res && !res.rejected) state = res.state;
 
@@ -1327,8 +1335,6 @@ export function assessPuzzleDifficulty(
       for (let rc = 0; rc < grantedEv.count; rc++) arr.push({ zone: ent.zone, y: entY });
       itemSources.set(grantedEv.item, arr);
     }
-    void prevInv;
-    void prevDef;
     peakInventory = Math.max(peakInventory, uniqueCount(state.inventory));
 
     if (ent.id !== goalEntityId) {
