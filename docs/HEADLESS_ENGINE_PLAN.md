@@ -613,7 +613,7 @@ relocation (`relocateMoundsAwayFromConsumers`).
       and returns one. So no single wrong trade can lose the game, while Normal and Hard each have one real trap. Expert
       stays as it is, so the ladder (§6.3) must not require dead ends or traps to rise.
 - **Under the Sea Normal and Hard measure almost the same**: equal steps, decision points, dead ends and traps. Only the
-      items in flight differ clearly (1 against 2). §6.3 point 3 proposes a fix.
+      items in flight differ clearly (1 against 2). The fix (§6.3 point 3) is deferred too.
 - **Home Village: traps are a matter of luck**, and Expert has fewer than Hard (1.3 against 3.3 on average; 0–4
       and 0–7 depending on the seed).
 
@@ -677,7 +677,8 @@ Expert both get 3 clams** and Hard's "4 diggers" is not honoured.
    Ship Wreck maps `diggers` 0–6 onto its scale explicitly (e.g. `ceil(d/2)` → 0/1/2/3, keeping Expert at 3),
    or raises the cap to its 6 clam nodes.
 3. **Separate Normal from Hard** in Under the Sea by at least one measured axis (length or decision points),
-   asserted by the Level Checker ladder test.
+   asserted by the Level Checker ladder test. **Deferred** (2026-12-22); it blocks nothing. Until then the ladder test
+   must accept equal steps and decision points for this pair (items in flight already rise, 1 → 2).
 4. **Structural variety**: 2–3 trade-graph variants per tier, chosen by seed, each generated constructively.
 5. **Air feasibility**: **decided (Option 2)** — enforced in `generateLevelPuzzle` via `replaySolution(level, puzzle,
    { allowSurfacing: true })` (Under the Sea Expert intentionally allows 1 surfacing trip; Easy/Normal/Hard and
@@ -695,7 +696,7 @@ The ratchet came first so that every later generator change is measured against 
        which the ladder is anchored on.
 4. [x] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
 5. [x] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
-6. [ ] Sea difficulty ladder and its assertions (§6.3).
+6. [ ] Sea difficulty ladder and its assertions (§6.3), without point 3 (deferred). Items 7 and 8 do not depend on it.
 7. [ ] One clock: drive the View from the engine's `tick`. Boats, the dolphin and the Ninja Garden effects still run on
        the View's own timers, and air is View state synced into the engine (the deviations noted in §2.3).
 8. [ ] Move the remaining `levelId === '…'` checks outside `src/levels/` into the level modules (settings, menus,
