@@ -1031,6 +1031,21 @@ function solvePuzzleWithMeta(
 
 type GreedyPolicy = 'nearest' | 'shallow' | 'traders_first';
 
+const GREEDY_POLICIES: readonly GreedyPolicy[] = ['nearest', 'shallow', 'traders_first'];
+
+/** How many of the greedy ways to play (always take the next trade at hand) end up stuck: 0 means no real trap. */
+export function countGreedyFailures(
+  startItems: readonly string[],
+  puzzleEntities: ReadonlyArray<AbstractPuzzleEntity>,
+  goalEntityId: string,
+  level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
+  startPos: { x: number; y: number }
+): number {
+  return GREEDY_POLICIES.filter(
+    policy => !simulateGreedyPlay(startItems, puzzleEntities, goalEntityId, level, policy, startPos)
+  ).length;
+}
+
 function simulateGreedyPlay(
   startItems: readonly string[],
   puzzleEntities: ReadonlyArray<AbstractPuzzleEntity>,
@@ -1361,13 +1376,7 @@ export function assessPuzzleDifficulty(
     e => e.isGatekeeper && ((e.requires?.length || 0) >= 2 || (e.maxPhases || 1) >= 2 || (e.requiredAdjacent || 1) >= 2)
   ).length;
 
-  const policies: GreedyPolicy[] = ['nearest', 'shallow', 'traders_first'];
-  let greedyTrapCount = 0;
-  for (const policy of policies) {
-    if (!simulateGreedyPlay(startItems, puzzleEntities, goalEntityId, level, policy, startPos)) {
-      greedyTrapCount++;
-    }
-  }
+  const greedyTrapCount = countGreedyFailures(startItems, puzzleEntities, goalEntityId, level, startPos);
   const greedySolvable = greedyTrapCount === 0;
 
   const score = Math.round(

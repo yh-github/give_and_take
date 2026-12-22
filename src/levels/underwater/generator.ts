@@ -41,6 +41,8 @@ const SAND_MOUND_CANDIDATE_SPOTS: ReadonlyArray<{ x: number; y: number }> = [
 /** Clearance a sand mound keeps from deep traders and from the other mound when the seabed allows it. */
 const MOUND_TRADER_CLEARANCE = 8.5;
 const MOUND_MOUND_CLEARANCE = 12;
+/** Closer than this (in world units) two entities overlap: the Level Checker's `entity_spacing`. */
+const MIN_WORLD_SPACING = 8;
 
 /**
  * The open seabed spot (within the sand mounds' own bounds) farthest from every placed trader and mound,
@@ -150,6 +152,86 @@ export function relocateMoundsAwayFromConsumers(
       mound.x = fallback.x;
       mound.y = fallback.y;
     }
+  }
+}
+
+/**
+ * Finds the roomiest pair of seabed spots that clears every trader and lies far enough from everyone who wants a
+ * doubloon, and moves both buried mounds there. Distances are in world units (the map is over four screens tall), so
+ * spots right above or below a trader count as clear, unlike in the map-percent checks. Returns
+ * false, moving nothing, when the seabed has no such pair.
+ */
+function placeMoundPair(entities: PuzzleEntity[], level: Pick<LevelDefinition, 'mechanics'>): boolean {
+  const mounds = entities.filter((e) => e.isPreset === 'sand_mound');
+  if (mounds.length !== 2) return false;
+  const others = entities.filter((e) => !mounds.includes(e));
+  const buyers = others.filter((e) => entityConsumesItem(e, 'doubloon'));
+  const minSeparation = getMinFreeItemSeparation(level);
+
+  const spots: Array<{ x: number; y: number; room: number }> = [];
+  for (let y = 90; y <= 97; y++) {
+    for (let x = 14; x <= 50; x++) {
+      const spot = { x, y };
+      if (buyers.some((b) => computeScaledEntityDistance(spot, b, level) < minSeparation)) continue;
+      const room = Math.min(...others.map((o) => computeScaledEntityDistance(spot, o, level)));
+      if (room >= MOUND_TRADER_CLEARANCE) spots.push({ x, y, room });
+    }
+  }
+
+  let best: { a: (typeof spots)[number]; b: (typeof spots)[number]; room: number } | null = null;
+  spots.forEach((a, i) => {
+    for (const b of spots.slice(i + 1)) {
+      const apart = computeScaledEntityDistance(a, b, level);
+      const room = Math.min(a.room, b.room, apart);
+      if (apart >= MOUND_MOUND_CLEARANCE && (!best || room > best.room)) best = { a, b, room };
+    }
+  });
+  const chosen = best as { a: { x: number; y: number }; b: { x: number; y: number } } | null;
+  if (!chosen) return false;
+  recordRepair('mound_relocation');
+  Object.assign(mounds[0], { x: chosen.a.x, y: chosen.a.y });
+  Object.assign(mounds[1], { x: chosen.b.x, y: chosen.b.y });
+  return true;
+}
+
+/**
+ * Last step for crowded seabeds, where moving roles and mounds one at a time is not enough: places both mounds
+ * together, letting as few doubloon buyers as possible trade places with other traders to make room for them.
+ * Creatures keep their roles, so clam lures stay on clams. Deterministic (no RNG); fine puzzles are left alone.
+ */
+export function settleMoundsAndBuyers(
+  entities: PuzzleEntity[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  traders: readonly PuzzleEntity[]
+): void {
+  const mounds = entities.filter((e) => e.isPreset === 'sand_mound');
+  const touchesMound = entities.some((e) =>
+    mounds.some((m) => m !== e && computeScaledEntityDistance(m, e, level) < MIN_WORLD_SPACING)
+  );
+  if (!touchesMound && findSillyFreeItemPairs(entities, level).length === 0) return;
+  const wantsCoin = (e: PuzzleEntity) => entityConsumesItem(e, 'doubloon');
+  const buyers = traders.filter(wantsCoin);
+  const others = traders.filter((t) => !wantsCoin(t));
+  const tradePlaces = (a: PuzzleEntity, b: PuzzleEntity) => {
+    [a.x, a.y, b.x, b.y] = [b.x, b.y, a.x, a.y];
+  };
+  // Tries every way for exactly `swaps` of the buyers from index `from` on to trade places.
+  const settle = (swaps: number, from: number): boolean => {
+    if (swaps === 0) return placeMoundPair(entities, level);
+    for (let i = from; i < buyers.length; i++) {
+      for (const other of others) {
+        tradePlaces(buyers[i], other);
+        if (settle(swaps - 1, i + 1)) {
+          recordRepair('trader_place_swap');
+          return true;
+        }
+        tradePlaces(buyers[i], other);
+      }
+    }
+    return false;
+  };
+  for (let swaps = 0; swaps <= buyers.length; swaps++) {
+    if (settle(swaps, 0)) return;
   }
 }
 
@@ -525,6 +607,7 @@ export function generateUnderwaterPuzzle(
         trapPool[1].reqType = 'AND';
         trapPool[1].reward = 'doubloon';
         trapPool[1].rewardCount = 1;
+        trapPool[1].isFalseProfit = true;
       }
     } else if (isExpert) {
       // Expert (9 Act-2 traders across cliff walls & seafloor):
@@ -578,6 +661,7 @@ export function generateUnderwaterPuzzle(
         trapPool[1].reqType = 'AND';
         trapPool[1].reward = 'doubloon';
         trapPool[1].rewardCount = 1;
+        trapPool[1].isFalseProfit = true;
       }
       for (let i = 7; i < realPool.length; i++) {
         realPool[i].requires = [extraDecoyReq];
@@ -645,6 +729,7 @@ export function generateUnderwaterPuzzle(
       //    kind they were dealt to (closed-clam lures), and the visible Act-1 crab is never touched.
       //    A role's `requires` array travels with it in a swap, so it identifies trap roles.
       // 2) If a mound is still too close, slide it (and the other mound if needed) to clear seabed.
+      // 3) On a crowded seabed, place both mounds and the buyers together.
       const swappableIds = new Set(deepTraders.filter((t) => t !== visibleAct1Crab).map((t) => t.id));
       const trapRoles = new Set(trapPool.map((t) => t.requires));
       const kindOf = (e: PuzzleEntity) => (e.id.startsWith('clam_') ? 'clam' : 'crab');
@@ -653,6 +738,7 @@ export function generateUnderwaterPuzzle(
           kindOf(a) === kindOf(b) || (!trapRoles.has(a.requires) && !trapRoles.has(b.requires))
       });
       relocateMoundsAwayFromConsumers(puzzleEntities, level, placedSlots);
+      settleMoundsAndBuyers(puzzleEntities, level, deepTraders);
     }
 
     const sanitizedEntities: PuzzleEntityArray = sanitizePuzzleEntities(puzzleEntities, level.items);

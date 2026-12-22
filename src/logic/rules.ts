@@ -481,15 +481,23 @@ export function evaluateEntityTrade(
 
 /**
  * Checks whether an entity adheres to universal domain trading rules:
- * An entity must NEVER ask for the item it is guarding / offering as a reward.
+ * An entity must NEVER ask for the item it is guarding / offering as a reward, unless it is a declared
+ * false-profit trap (`isFalseProfit`) that also costs something else and pays back no more than it charged.
  */
 export function isValidEntityTrade(
-  entity: Pick<PuzzleEntity, 'reward' | 'requires'> | null | undefined
+  entity: Pick<PuzzleEntity, 'reward' | 'requires' | 'reqType' | 'rewardCount' | 'isFalseProfit'> | null | undefined
 ): boolean {
   if (!entity) return true;
   if (!entity.reward) return true;
   if (!Array.isArray(entity.requires) || entity.requires.length === 0) return true;
-  return !entity.requires.includes(entity.reward);
+  const charged = entity.requires.filter(req => req === entity.reward).length;
+  if (charged === 0) return true;
+  return (
+    Boolean(entity.isFalseProfit) &&
+    entity.reqType === 'AND' &&
+    entity.requires.length > charged &&
+    (entity.rewardCount ?? 1) <= charged
+  );
 }
 
 /**
@@ -528,7 +536,7 @@ export function sanitizePuzzleEntities<T extends AbstractPuzzleEntity>(
       return patchedEntity;
     }
 
-    if (!patchedEntity.requires.includes(patchedEntity.reward)) {
+    if (isValidEntityTrade(patchedEntity)) {
       return patchedEntity;
     }
 

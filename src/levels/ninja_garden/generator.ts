@@ -2,13 +2,14 @@ import {
   findSillyFreeItemPairs,
   pickNonSillySpot,
   repairSillyFreeItemPlacements,
-  shouldEnforceAntiSilliness
+  shouldEnforceAntiSilliness,
+  swapTradeRoles
 } from '../../logic/antiSilliness.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
-import { recordAttempt } from '../../logic/generationDiagnostics.ts';
-import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
+import { recordAttempt, recordRepair } from '../../logic/generationDiagnostics.ts';
+import { countGreedyFailures, solvePuzzle } from '../../logic/solver.ts';
 import type {
   LevelDefinition,
   Point2D,
@@ -74,6 +75,9 @@ interface RoleBlueprint {
   preferShrine?: boolean;
   isTrap?: boolean;
 }
+
+/** How far (in map percent) a ninja's meditation mat may lie from their hiding spot. */
+const MAX_MAT_DISTANCE = 10.5;
 
 type TrapArchetype = 'reinvest_split' | 'dual_trap_bottleneck' | 'portal_transmute';
 
@@ -326,11 +330,14 @@ function buildProceduralRecipe(
   let remPortalsCount = remPortalStones.length;
 
   for (let s = 0; s < coreSlotsLeft; s++) {
+    // Hops multiply tokens, so one must come before a portal trade spends the last: nothing on the floor could pay for
+    // it afterwards.
+    const mustHopNow = tokenPool.length <= 1;
     const mustBePortalNow = hopsRemaining <= 0 && remPortalsCount > 0;
     const shouldHop =
       !mustBePortalNow &&
       hopsRemaining > 0 &&
-      (remPortalsCount === 0 || rng() < 0.65 || s === 0);
+      (remPortalsCount === 0 || rng() < 0.65 || s === 0 || mustHopNow);
 
     if (shouldHop) {
       hopsRemaining--;
@@ -345,7 +352,11 @@ function buildProceduralRecipe(
       } else {
         req1 = fExtra;
       }
-      const rewardStone = intermediateCandidates[s % intermediateCandidates.length] || hopStone;
+      let rewardStone = intermediateCandidates[s % intermediateCandidates.length] || hopStone;
+      if (req1 === rewardStone) {
+        // Turning a stone into itself is no trade: make it another stone, so the chain still pays for every hop.
+        rewardStone = intermediateCandidates.find(id => id !== req1) ?? rewardStone;
+      }
       const filteredReq = req1 === rewardStone ? fExtra : req1;
       const shouldDoubleForSlack = tokenPool.length + 1 < remPortalsCount + hopsRemaining;
       const rCount = shouldDoubleForSlack ? 2 : 1;
@@ -525,6 +536,29 @@ function buildProceduralRecipe(
 }
 
 /**
+ * Makes sure greedy play gets stuck: when no greedy route runs into a trap, two traders exchange their trades until one
+ * does. Deterministic (no RNG); puzzles whose traps already work are left alone. `isFine` vetoes an exchange.
+ * Returns whether some greedy route gets stuck.
+ */
+function putTrapInGreedyPath(entities: PuzzleEntityArray, level: LevelDefinition, isFine: () => boolean): boolean {
+  const greedyGetsStuck = () => countGreedyFailures([], entities, 'zen_cairn', level, TEA_PAVILION_CAMP) > 0;
+  if (greedyGetsStuck()) return true;
+  // Ninjas come first, so the pairs that involve a shrine are only tried when no pair of ninjas helps.
+  const traders = entities.filter(e => e.reward && e.requires?.length);
+  const pairs = traders.flatMap((a, i) => traders.slice(i + 1).map(b => [a, b] as const));
+  const isNinjaPair = ([a, b]: (typeof pairs)[number]) => Boolean(a.hidingSpotId && b.hidingSpotId);
+  for (const [a, b] of [...pairs.filter(isNinjaPair), ...pairs.filter(p => !isNinjaPair(p))]) {
+    swapTradeRoles(a, b);
+    if (isFine() && greedyGetsStuck()) {
+      recordRepair('trade_role_swap');
+      return true;
+    }
+    swapTradeRoles(a, b);
+  }
+  return false;
+}
+
+/**
  * Procedural generator for Ninja Stone Garden (`ninja_garden`):
  * - Spawns `3` (Easy), `5` (Normal), `6` (Hard), or `7` (Expert) hidden ninjas across terraces & hiding methods.
  * - Uses pure-geology chiral stones (`pyrite_cluster`, `quartz_cluster`, `geode_half`, `banded_basalt`,
@@ -568,11 +602,19 @@ export function generateNinjaGardenPuzzle(
       ...FLOOR_PICKUP_SPOTS.map(p => ({ x: p.x, y: p.y }))
     ];
 
+    const hasMatNearby = (spot: HidingSpotSpec): boolean => {
+      const mat = pickNearbyMeditationPos(spot, occupiedMeditatePositions);
+      return Math.hypot(mat.x - spot.x, mat.y - spot.y) <= MAX_MAT_DISTANCE;
+    };
+
     const selectSpotForTerrace = (terrace: NinjaTerraceId, preferShadow: boolean): HidingSpotSpec | null => {
-      const candidatesInTerrace = shuffle(
+      const freeSpots = shuffle(
         HIDING_SPOTS.filter(s => s.terrace === terrace && !chosenSpotIds.has(s.id)),
         rng
       );
+      // A mat far from its hiding spot reads as arbitrary, so only spots with room for one close by qualify.
+      const spotsWithMat = freeSpots.filter(hasMatNearby);
+      const candidatesInTerrace = spotsWithMat.length > 0 ? spotsWithMat : freeSpots;
       if (candidatesInTerrace.length === 0) return null;
 
       if (preferShadow) {
@@ -614,7 +656,7 @@ export function generateNinjaGardenPuzzle(
         chosenSpotIds.add(spot.id);
         const cushion = pickNearbyMeditationPos(spot, occupiedMeditatePositions);
         occupiedMeditatePositions.push(cushion);
-        if (Math.hypot(cushion.x - spot.x, cushion.y - spot.y) > 10.5) cushionTooFar = true;
+        if (Math.hypot(cushion.x - spot.x, cushion.y - spot.y) > MAX_MAT_DISTANCE) cushionTooFar = true;
 
         puzzleEntities.push({
           id: `ninja_${ninjaIdx + 1}`,
@@ -656,7 +698,7 @@ export function generateNinjaGardenPuzzle(
       }
     }
 
-    // A mat that ended up far from its hiding spot reads as arbitrary: reroll the layout.
+    // Only when a terrace had no hiding spot with room for a mat: reroll the layout.
     if (cushionTooFar && attempt < 9) continue;
 
     // 2. Place Shiny & Matte Floor Collectibles cleanly on each terrace (never next to whoever needs them)
@@ -790,17 +832,14 @@ export function generateNinjaGardenPuzzle(
       }
     }
 
+    if (settings.presetId !== 'easy' && attempt < 8) {
+      const isFine = () =>
+        !enforceNonSilliness || findSillyFreeItemPairs(sanitized, level, { extraPositionsByEntityId }).length === 0;
+      if (!putTrapInGreedyPath(sanitized, level, isFine)) continue;
+    }
+
     const solution = solvePuzzle([], sanitized, 'zen_cairn', level);
     if (!solution) continue;
-
-    if (settings.presetId !== 'easy' && attempt < 8) {
-      const diff = assessPuzzleDifficulty([], sanitized, 'zen_cairn', level, {
-        campPos: TEA_PAVILION_CAMP
-      });
-      if (diff.greedyTrapCount < 1) {
-        continue;
-      }
-    }
 
     return {
       startItems: [],

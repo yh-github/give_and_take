@@ -2,6 +2,7 @@ import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { shouldEnforceAntiSilliness, tradePlacesAwayFromFreeItems } from '../../logic/antiSilliness.ts';
 import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import type {
@@ -367,12 +368,21 @@ export function generateShipwreckV2Puzzle(
     };
 
     puzzleEntities.push(seaWitch, ...activeTraders, maroonedSpirit);
+    if (shouldEnforceAntiSilliness(level, targetSteps)) {
+      tradePlacesAwayFromFreeItems(puzzleEntities, level, activeTraders);
+    }
 
     const sanitizedEntities = sanitizePuzzleEntities(puzzleEntities, level.items);
-    // Prefer reserving 1 slot for a carried lanternfish (`maxUnique: 3`); allow 4 on complex chains where Anchor Chest handles swaps.
-    const solved =
-      solvePuzzle(startItems, sanitizedEntities, 'marooned_spirit', level, { maxUnique: 3 }) ||
-      solvePuzzle(startItems, sanitizedEntities, 'marooned_spirit', level);
+    // Short chains fit in 3 slots, which leaves 1 for a carried lanternfish. The bundle chains of 6+ steps need all 4
+    // (the Anchor Chest handles swaps), unless Expert's decoy preset happens to be a spare kelp.
+    const leavesLanternSlot = difficultySteps <= 5 || (isExpert && decoyPresetItem === 'sea_kelp');
+    const solved = solvePuzzle(
+      startItems,
+      sanitizedEntities,
+      'marooned_spirit',
+      level,
+      leavesLanternSlot ? { maxUnique: 3 } : {}
+    );
     if (!solved) continue;
 
     // On Hard & Expert, ensure real trade traps exist (greedy play fails!)

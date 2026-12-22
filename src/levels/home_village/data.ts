@@ -240,6 +240,11 @@ export function buildHomeVillageNodes(layout: HomeVillageLayout = DEFAULT_HOME_V
     { x: 77, r: 0.62 },
     { x: 21, r: 0.70 }
   ];
+  // Easy's forest is less than half as tall, which squeezes two of the trees against their neighbors: move them sideways.
+  if (layout.northScreens <= 1) {
+    treeAnchorRatios[1].x = 17;
+    treeAnchorRatios[4].x = 65.5;
+  }
   const northTreeNodes: MapNode[] = treeAnchorRatios
     .slice(0, layout.treeCount)
     .map((p, idx) => ({

@@ -2,16 +2,8 @@
   "seeds": 12,
   "presets": {
     "easy": {},
-    "normal": {
-      "regenerations": 6,
-      "rejectedSolves": 18
-    },
-    "hard": {
-      "regenerations": 2,
-      "rejectedSolves": 14
-    },
-    "expert": {
-      "rejectedSolves": 7
-    }
+    "normal": {},
+    "hard": {},
+    "expert": {}
   }
 }

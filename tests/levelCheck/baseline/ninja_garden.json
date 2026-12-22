@@ -4,8 +4,6 @@
     "easy": {},
     "normal": {},
     "hard": {},
-    "expert": {
-      "rejectedSolves": 6
-    }
+    "expert": {}
   }
 }

@@ -239,10 +239,12 @@ function getPickupCompatibilityKey(ent: PuzzleEntity): string {
   return `${ent.zone}|${shinyFlag}|${container}|${presetClass}`;
 }
 
-const TRADE_ROLE_KEYS = ['requires', 'reqType', 'reward', 'rewardCount'] as const;
+const TRADE_ROLE_KEYS = ['requires', 'reqType', 'reward', 'rewardCount', 'isFalseProfit'] as const;
 
-function swapTradeRoles(a: PuzzleEntity, b: PuzzleEntity): void {
+/** Exchanges who-wants-what between two traders; they stay where they are. */
+export function swapTradeRoles(a: PuzzleEntity, b: PuzzleEntity): void {
   for (const key of TRADE_ROLE_KEYS) {
+    if (!(key in a) && !(key in b)) continue;
     const tmp = a[key];
     // Index access over a fixed key list keeps the two entities' role fields in lockstep.
     (a as Record<string, unknown>)[key] = b[key];
@@ -293,6 +295,42 @@ export function assignTradeRolesAwayFromFreeItems(
     }
     if (!improved) break;
   }
+  return pairs.length;
+}
+
+/**
+ * Constructive fix for levels where any trader may stand on any trader slot: a trader standing next to a free item
+ * it wants trades places (position and zone) with another trader, until none does. Creatures keep their roles.
+ * Deterministic (no RNG). Returns the number of silly pairs left.
+ */
+export function tradePlacesAwayFromFreeItems(
+  entities: PuzzleEntity[],
+  level: Pick<LevelDefinition, 'mechanics'>,
+  traders: readonly PuzzleEntity[]
+): number {
+  const tradePlaces = (a: PuzzleEntity, b: PuzzleEntity) => {
+    [a.x, a.y, a.zone, b.x, b.y, b.zone] = [b.x, b.y, b.zone, a.x, a.y, a.zone];
+  };
+  let pairs = findSillyFreeItemPairs(entities, level);
+  const improve = (): boolean => {
+    for (const { consumerId } of pairs) {
+      const consumer = traders.find(t => t.id === consumerId);
+      if (!consumer) continue;
+      for (const other of traders) {
+        if (other === consumer) continue;
+        tradePlaces(consumer, other);
+        const next = findSillyFreeItemPairs(entities, level);
+        if (next.length < pairs.length) {
+          recordRepair('trader_place_swap');
+          pairs = next;
+          return true;
+        }
+        tradePlaces(consumer, other);
+      }
+    }
+    return false;
+  };
+  while (pairs.length > 0 && improve());
   return pairs.length;
 }
 

@@ -146,6 +146,11 @@ export interface AbstractPuzzleEntity {
   collarBounds?: CollarBounds;
   orbit?: OrbitConfig;
   returnRequires?: string[];
+  /**
+   * A deliberate bad deal: it charges some of the very item it pays out, and never pays more than it charged
+   * (Under the Sea's relic + doubloon → 1 doubloon). Only such a trade may ask for the item it gives.
+   */
+  isFalseProfit?: boolean;
   [key: string]: unknown;
 }
 

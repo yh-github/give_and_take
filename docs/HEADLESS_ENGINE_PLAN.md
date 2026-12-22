@@ -567,19 +567,17 @@ relocation (`relocateMoundsAwayFromConsumers`).
 | underwater expert | 12/24 (max 7), avg 283 ms, max 893 ms | 0 | 2/250 need 1 retry, 0 silly, avg 112 ms, max 222 ms |
 
 ### 5.4 Open findings (from the full report, 24 seeds per preset / 6 for caves)
-- [ ] **Under the Sea residual (4/1000 Hard+Expert puzzles, 1 retry each)**: a doubloon-buying crab on the
-      mound band that role swaps can't relieve (most likely a crab holding a *trap* role, which may only move
-      to another crab). Fix by keeping doubloon-buying slots off the mound band at slot-selection time.
-- [ ] **shipwreck_v2**: no silly puzzles left, but the generator's solver **rejects** 42 (normal), 27 (hard),
-      11 (expert) candidates per 24 puzzles, and the wrapper still regenerates (9/24 normal). Its constraint
-      should be built in, not searched for.
-- [ ] **Under the Sea Hard and Expert: the coin trap is defused** (found by v1, every seed). The trap is meant to be
-      "relic + doubloon → 1 doubloon" (net zero), but `sanitizePuzzleEntities` forbids asking for the item you give
-      and strips the doubloon, so players get "relic → 1 doubloon". **Decided 2026-12-22: fix the trap.**
+- [x] **Under the Sea residual regenerations**: fixed 2026-12-22. `settleMoundsAndBuyers` places both mounds together,
+      and lets a doubloon buyer trade places with another trader when the seabed has no room otherwise.
+- [x] **shipwreck_v2**: fixed 2026-12-22. The "rejections" were a first solve with 3 backpack slots, which the recipes
+      of 6+ steps can never pass; the generator now asks for the number of slots its recipe needs. Traders standing next
+      to a free item they want trade places with another trader (`tradePlacesAwayFromFreeItems`).
+- [x] **Under the Sea Hard and Expert: the coin trap was defused**: fixed 2026-12-22. `sanitizePuzzleEntities` stripped
+      the doubloon from "relic + doubloon → 1 doubloon". The trade is now declared with `isFalseProfit`, the only case in
+      which an entity may ask for the item it gives (it must cost something else too, and never pay a profit).
 - [x] **Underground: overlapping items**: fixed 2026-12-22. Crates and mushrooms are placed by `placeCaveItem`, which
       searches the whole zone instead of falling back to an occupied map node.
-- [ ] **Home Village Easy: two fixed spots are tight** (found by v1, every seed): 6.6 units between the mushroom and a
-      tree at (24,17)/(22,15), and between a trader and a tree at (60,20)/(62,18). Minor and visual only.
+- [x] **Home Village Easy: two fixed spots were tight**: fixed 2026-12-22. Two trees stand further to the side on Easy.
 - **waterfall_cove: documented only, do not fix.** The level will be rewritten (decided 2026-12-22). The rewrite should
       avoid these problems: every preset yields **2 steps** (knob 4–9), because the dwarf's lantern walks the hero
       straight into the cavern, so the knob has no effect and `step_band` fails on every seed; 48–96 solver calls per
@@ -592,7 +590,10 @@ relocation (`relocateMoundsAwayFromConsumers`).
 - [x] **Exemption inconsistency**: fixed 2026-12-22. The Easy exemption also reads the caves' `preset` / `id`.
 - [x] **Underground returned `null`** for Custom settings of 4 steps, and of 3 or 5 steps with a pickaxe surplus below 2:
       fixed 2026-12-22 (see the Progress log).
-- [ ] **ninja_garden expert**: 6 solver rejections per 24 puzzles.
+- [x] **ninja_garden expert**: fixed 2026-12-22, along with the rerolls of the other presets (see the Progress log).
+- [ ] **Ship Wreck v2 Expert: the decoy can be a second kelp** (about half the seeds). The level starts with a kelp, and
+      one trap punishes spending it on the wrong trader, so a spare kelp takes the sting out of that trap. Settle it with
+      the difficulty ladder (§6.3).
 
 ### 5.5 Roadmap
 - **v1: constraint registry and built-in diagnostics** (done, see §5.2)
@@ -667,9 +668,9 @@ The ratchet came first so that every later generator change is measured against 
 
 1. [x] Level Checker ratchet (§5.5 v3).
 2. [x] Underground: free items, overlaps, missing puzzles, Easy exemption (§5.4).
-3. [ ] Under the Sea: working coin trap, and the residual retries (§5.4). Before the ladder, because it changes Expert,
+3. [x] Under the Sea: working coin trap, and the residual retries (§5.4). Before the ladder, because it changes Expert,
        which the ladder is anchored on.
-4. [ ] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
+4. [x] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
 5. [ ] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
 6. [ ] Sea difficulty ladder and its assertions (§6.3).
 7. [ ] One clock: drive the View from the engine's `tick`. Boats, the dolphin and the Ninja Garden effects still run on
@@ -1173,3 +1174,25 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   projects running side by side (7 workers on 8 cores); the other two (`generator_fuzz`, `ninja_garden_ui`) timed out under
   that load and pass on their own in 5.3 s and 1.9 s.
 - **Next:** work queue 3 (Under the Sea coin trap).
+
+### 2026-12-22: Under the Sea trap, and four levels built without retries (work queue 3–4)
+- **Coin trap** (Under the Sea Hard and Expert): works as designed again. Until now its trader gave a free doubloon, which
+  on Expert also made up for the coin that the greedy-bundle trap costs. Saved games keep the trades they were saved with.
+- **Buried mounds:** the trap trader now wants doubloons too, so the mounds must keep away from it as well. See §5.4.
+- **Ninja Garden**, three causes of thrown-away candidates:
+  - Some Expert recipes charged for a floor item that did not exist, because the last token was spent before a trade that
+    multiplies tokens, or because a stone was to be traded for itself. These were the solver rejections.
+  - A hiding spot could have no room for a meditation mat close by. Such spots are no longer picked.
+  - Greedy play could win, so there was no trap. Two traders now exchange their trades until greedy play gets stuck
+    (`putTrapInGreedyPath`).
+- **Measurements** (1000 seeds per preset for the two sea levels, 500 for Ninja Garden): one attempt and one solve per puzzle,
+  0 regenerations, 0 rejected solves, 0 violations, on every preset of Ship Wreck v2 and Ninja Garden and on Hard and Expert
+  of Under the Sea. Before, 24 puzzles took 66 attempts on Ninja Garden Normal and 55 on Expert. The baselines of Home
+  Village, Ninja Garden and Ship Wreck v2 are lowered to zero.
+- **Players will notice:** Under the Sea Hard and Expert are a little harder. For the same seed, some puzzles differ from
+  before in Under the Sea, Ship Wreck v2 and Ninja Garden. Unchanged (24 seeds per preset): Home Village Normal to Expert,
+  Under the Sea Easy and Normal, Ship Wreck v2 Easy and Expert, and all of Ship Wreck.
+- **Tests:** new `tests/constructive_generation.test.js`. `npm test` 424 passed, 5.1 s. `typecheck` and `test:e2e`
+  clean. Full suite: 637 of 639 passed with the two projects side by side; the other two (`generator_fuzz`,
+  `save_and_autosave`) timed out under that load and pass on their own.
+- **Next:** work queue 5 (Level Checker v2 difficulty metrics).

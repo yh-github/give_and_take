@@ -8,7 +8,12 @@
 import type { GenerationDiagnostics, PuzzleData } from '../types/index.ts';
 
 /** Deterministic, RNG-free fixes that make a candidate satisfy its constraints without regenerating it. */
-export type RepairId = 'pickup_swap' | 'trade_role_swap' | 'mound_relocation' | 'trade_requirement_replaced';
+export type RepairId =
+  | 'pickup_swap'
+  | 'trade_role_swap'
+  | 'trader_place_swap'
+  | 'mound_relocation'
+  | 'trade_requirement_replaced';
 
 let active: GenerationDiagnostics | null = null;
 

@@ -208,7 +208,7 @@ export const LEVEL_CONSTRAINTS: readonly LevelConstraint[] = [
   },
   {
     id: 'valid_trades',
-    description: 'Nobody asks for the item they give',
+    description: 'Nobody asks for the item they give (except a declared false-profit trap that never pays more than it took)',
     exemptions: [],
     check: ({ puzzle }) =>
       puzzle.puzzleEntities
