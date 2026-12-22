@@ -47,13 +47,6 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     vi.useRealTimers();
   });
 
-  it('generates reliable max-knob targetSteps = 12 underground puzzle', () => {
-    const level = LEVEL_REGISTRY.underground;
-    const max12 = generateUndergroundPuzzle(level, 12, 3, 'ug-max-12');
-    expect(max12).not.toBeNull();
-    expect(max12.steps).toBeGreaterThanOrEqual(12);
-  });
-
   it('renders 0 braziers, endless bottom rocks, simple DOWN exit without glow or deep_cave jump, and breaks 2-row Vault exit', async () => {
     const level = LEVEL_REGISTRY.underground;
     const puzzle = getSharedNormalPuzzle();

@@ -1,7 +1,9 @@
+// Slow because these settings are off the presets, so they need Underground puzzles of their own (up to 0.6 s each).
 import { describe, expect, it } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { findSillyFreeItemPairs } from '../src/logic/antiSilliness.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
+import { isValidEntityTrade } from '../src/logic/rules.ts';
 
 describe('Short Underground puzzles', () => {
   // Custom settings of 5 steps or fewer used to fail outright or throw most candidates away.
@@ -14,6 +16,11 @@ describe('Short Underground puzzles', () => {
         expect(puzzle, `surplus ${pickaxeSurplus}, seed ${k}`).toBeTruthy();
         expect(puzzle.diagnostics.generation).toMatchObject({ attempts: 1, rejectedSolves: 0 });
         expect(findSillyFreeItemPairs(puzzle.puzzleEntities, level)).toEqual([]);
+        expect(puzzle.puzzleEntities.filter(
+          e => !isValidEntityTrade(e) || (e.reward && e.requires?.includes(e.reward))
+        )).toEqual([]);
+        const sellers = puzzle.puzzleEntities.filter(e => !e.isPreset && !e.isGatekeeper && e.reward === 'mushroom');
+        expect(sellers).toEqual([]);
       }
     }
   }, 30000);

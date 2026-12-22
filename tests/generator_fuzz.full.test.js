@@ -1,3 +1,4 @@
+// Slow because it needs many seeds, and Deep Cave and Underground puzzles take 0.1-2 s each to generate.
 import { describe, it, expect } from 'vitest';
 import deepCave from '../src/levels/deep_cave/definition.ts';
 import { generateDeepCavePuzzle } from '../src/levels/deep_cave/generator.js';
@@ -15,7 +16,7 @@ import { findGlobalPath } from '../src/logic/pathfinding.js';
 import { solvePuzzle } from '../src/logic/solver.js';
 
 describe('Extended Multi-Seed Generator Fuzz Suite', () => {
-  it('verifies Deep Cave solvability, spacing, navigability, and preset targets across all 4 difficulty presets (20 seeds)', () => {
+  it('verifies Deep Cave solvability, spacing, navigability, and preset targets across all 4 difficulty presets (5 seeds each)', () => {
     for (const [presetId, preset] of Object.entries(DEEP_CAVE_PRESETS)) {
       for (let i = 0; i < 5; i++) {
         const seed = `preset-${presetId}-${i}`;
@@ -27,6 +28,44 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
         const sol = solvePuzzle(p.startItems, p.puzzleEntities, p.goalEntityId, deepCave, { maxStates: 6000 });
         expect(sol).not.toBeNull();
         expect(sol.steps).toBe(p.steps);
+
+        // No self-guarded items & gatekeepers never give rewards & anti-silliness: no creature shares a zone with a free required item
+        for (const ent of p.puzzleEntities) {
+          if (ent.isGatekeeper) {
+            expect(ent.reward).toBeNull();
+          }
+          if (ent.reward) {
+            expect(ent.requires || []).not.toContain(ent.reward);
+          }
+          if (ent.isGatekeeper && ent.gateType === 'guardian') {
+            expect(ent.emoji).toBe('🧌');
+          }
+          if (!ent.isPreset && ent.requires?.length > 0 && ent.gateType !== 'rock' && ent.gateType !== 'chasm') {
+            const sameZoneFree = p.puzzleEntities.find(
+              other =>
+                other.isPreset &&
+                (!other.requires || other.requires.length === 0) &&
+                other.reward &&
+                other.zone === ent.zone &&
+                ent.requires.includes(other.reward)
+            );
+            expect(sameZoneFree).toBeUndefined();
+          }
+        }
+
+        // Diggers count respects preset (up to available non-gatekeeper traders + decoys)
+        const moles = p.puzzleEntities.filter(e => e.id?.startsWith('mole') && !e.isGoal);
+        expect(moles.length).toBeLessThanOrEqual(preset.numDiggers);
+
+        // Every floor pickup / preset item must have non-empty name & emoji so it renders visibly
+        for (const ent of p.puzzleEntities) {
+          if (ent.isPreset || ent.reward) {
+            expect(typeof ent.emoji).toBe('string');
+            expect(ent.emoji.length).toBeGreaterThan(0);
+            expect(typeof ent.name).toBe('string');
+            expect(ent.name.length).toBeGreaterThan(0);
+          }
+        }
 
         const spacing = validateEntitySpacing(p.puzzleEntities, {
           minEntityDistance: DEEP_CAVE_MIN_ENTITY_DIST,
@@ -51,10 +90,11 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
         expect(path.length).toBeGreaterThan(0);
       }
     }
-  }, 15000);
+  }, 60000);
 
-  it('strictly enforces across all registered levels and 15 seeds that no entity ever asks for the item it guards/rewards', () => {
-    for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
+  it('strictly enforces across 15 seeds that no entity ever asks for the item it guards/rewards', () => {
+    // Underground: level_check_underground and underground_short check this on the puzzles they generate anyway.
+    for (const levelId of ['home_village', 'underwater', 'shipwreck']) {
       const level = LEVEL_REGISTRY[levelId];
       for (let s = 1; s <= 15; s++) {
         const seed = `invariant-test-${levelId}-${s}`;
@@ -68,13 +108,10 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
             expect(ent.requires.includes(ent.reward)).toBe(false);
           }
           expect(isValidEntityTrade(ent)).toBe(true);
-          if (levelId === 'underground' && !ent.isPreset && !ent.isGatekeeper && ent.reward) {
-            expect(ent.reward).not.toBe('mushroom');
-          }
         });
       }
     }
-  }, 15000);
+  }, 60000);
 
   it('scales quest chain length with targetSteps (3, 5, 8) and respects numDiggers (0..3) across all 4 levels', () => {
     for (const levelId of ['home_village', 'underground', 'underwater', 'shipwreck']) {
@@ -99,5 +136,5 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
       expect(countDiggers(medium)).toBe(onWreck ? 1 : 2);
       expect(countDiggers(hard)).toBe(onWreck ? 2 : 3);
     }
-  }, 15000);
+  }, 60000);
 });

@@ -47,10 +47,16 @@ export function compareProblems(
 
 /** Sweeps every preset of a level and compares it with the level's baseline. */
 export function checkLevelAgainstBaseline(levelId: string, seeds: number): void {
+  checkRowsAgainstBaseline(levelId, seeds, LEVEL_PRESET_CALLS[levelId].map(call => sweepPreset(levelId, call, seeds)));
+}
+
+/** The same for a level that is already swept: `rows` has one row per preset. */
+export function checkRowsAgainstBaseline(levelId: string, seeds: number, rows: readonly SweepRow[]): void {
+  expect(rows.map(row => row.call.presetId)).toEqual(LEVEL_PRESET_CALLS[levelId].map(call => call.presetId));
   const current: Record<string, ProblemCounts> = {};
-  for (const call of LEVEL_PRESET_CALLS[levelId]) {
+  for (const row of rows) {
+    const { call } = row;
     const name = `${levelId}/${call.presetId}`;
-    const row = sweepPreset(levelId, call, seeds);
     expect(row.nulls, `${name} null puzzles`).toBe(0);
     expect(row.failures, `${name} failed generations`).toEqual([]);
     for (const id of MUST_HOLD) {

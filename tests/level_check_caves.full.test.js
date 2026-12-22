@@ -1,10 +1,8 @@
-// The Level Checker ratchet for the caves, in its own file so that the slow cave sweeps run next to the others.
+// The Level Checker ratchet for Deep Cave. Underground has its own file, level_check_underground.full.test.js, where its
+// puzzles are shared with other checks.
 import { describe, it } from 'vitest';
-import { CAVE_LEVELS } from './levelCheck/presets.ts';
 import { checkLevelAgainstBaseline } from './levelCheck/ratchet.ts';
 
 describe.skipIf(process.env.LEVEL_CHECK === '1')('Level Checker ratchet (caves)', () => {
-  it.each([...CAVE_LEVELS])('%s is no worse than its baseline', levelId => {
-    checkLevelAgainstBaseline(levelId, 3);
-  }, 120000);
+  it('deep_cave is no worse than its baseline', () => checkLevelAgainstBaseline('deep_cave', 3), 120000);
 });

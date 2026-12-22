@@ -1,6 +1,7 @@
 // Difficulty tiers of the sea levels: the tables and the knobs that select from them (docs/HEADLESS_ENGINE_PLAN.md §6).
 // The order of the presets is asserted in `difficulty_ladder.full.test.js`.
 import { describe, expect, it } from 'vitest';
+import { createGameState, step } from '../src/engine/index.ts';
 import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { SEA_PRESETS } from '../src/levels/sea_shared/presets.ts';
 import { pickShape, wreckClamCount } from '../src/levels/sea_shared/tiers.ts';
@@ -9,7 +10,9 @@ import { shipwreckTierOf } from '../src/levels/shipwreck/tiers.ts';
 import { shipwreckV2TierOf } from '../src/levels/shipwreck_v2/tiers.ts';
 import { underwaterTierOf } from '../src/levels/underwater/tiers.ts';
 import { measureDifficulty } from '../src/logic/difficultyMetrics.ts';
+import { solutionStepToAction, solvePuzzleWithMeta } from '../src/logic/solver.ts';
 import STRINGS from '../src/strings.ts';
+import { splitRelicSales } from './helpers/relicSales.js';
 
 const TIER_OF = { underwater: underwaterTierOf, shipwreck: shipwreckTierOf, shipwreck_v2: shipwreckV2TierOf };
 const settingsOf = (steps, diggers) => ({ steps, diggers, deepCaveSettings: null });
@@ -48,16 +51,32 @@ describe('Sea tiers', () => {
   it('Under the Sea Expert: selling both relics as a bundle loses the game', () => {
     const level = LEVEL_REGISTRY.underwater;
     const puzzle = level.generatePuzzle(level, 8, 6, 'bundle', null);
-    const paysCoins = (step) => {
-      const entity = puzzle.puzzleEntities.find((e) => e.id === step.entityId);
-      return entity?.reward === 'doubloon' && !entity.isPreset && !entity.requires.includes('blowfish');
-    };
-    // The shipped solution may sell each relic at once. Here the hero first gets both, which is when the bundle tempts.
-    const sales = puzzle.solution.filter(paysCoins);
+    const { beforeSales, sales } = splitRelicSales(puzzle);
     expect(sales).toHaveLength(2);
-    const others = puzzle.solution.filter((step) => !paysCoins(step));
-    const solution = [...others.slice(0, -1), ...sales, others.at(-1)];
-    expect(measureDifficulty({ ...puzzle, solution }, level).traps).toBe(1);
+    const entityOf = (id) => puzzle.puzzleEntities.find((e) => e.id === id);
+    const options = { abstract: true, maxUnique: Infinity };
+    const play = (state, action) => {
+      const result = step(state, action, level, options);
+      expect(result.rejected, JSON.stringify(action)).toBeUndefined();
+      return result.state;
+    };
+    const canWin = (state) => {
+      const { result, exhausted } = solvePuzzleWithMeta(state.inventory, puzzle.puzzleEntities, puzzle.goalEntityId, level, {
+        initialDef: state.defeated,
+        initialTransformed: state.hero.form === 'merman',
+        initialLevelState: state.levelState,
+        maxUnique: Infinity
+      });
+      expect(exhausted).toBe(false);
+      return result !== null;
+    };
+
+    // The hero holds both relics, which is when the bundle tempts.
+    const tempted = beforeSales.reduce((s, sol) => play(s, solutionStepToAction(sol, entityOf(sol.entityId))), createGameState(level, puzzle));
+    const relics = sales.map((sale) => sale.itemId);
+    const bundle = puzzle.puzzleEntities.find((e) => e.reward === 'doubloon' && relics.every((id) => e.requires?.includes(id)));
+    expect(canWin(tempted)).toBe(true);
+    expect(canWin(play(tempted, { type: 'interact', entityId: bundle.id, offer: relics }))).toBe(false);
   });
 
   it('Ship Wreck v2 Expert: no spare kelp floats around, so both traps can lose the game', () => {

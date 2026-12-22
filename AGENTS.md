@@ -22,7 +22,8 @@ The game is a headless engine (`src/engine/`, plus each level's rules in `src/le
 - `npm test` runs Vitest in single-run mode (`vitest run`) with strict per-test, hook, and teardown timeouts. Treat any hung or timed-out test as a failure and investigate before committing.
 - **9-Second Sanity Check & Test Tiering**:
   - Watch the total runtime of `npm test`. If `npm test` takes longer than **9 seconds**, automatically trigger a review and update/optimization of the tests (and/or the code paths they exercise).
-  - If needed to keep `npm test` consistently under 9 seconds without reducing coverage, separate tests into two tiers:
+  - When a test is slow, find out why before moving it. In order: test the rule directly instead of through a generated puzzle; use a frozen fixture (`tests/fixtures/puzzleFixtures.ts`); share generated puzzles between checks (`level_check_underground.full.test.js` is the example); speed up the code. Use the slow tier only for tests that need a GUI or many seeds, and say why at the top of the file.
+  - There are two tiers:
     1. **Default / Fast Suite (`npm test`)**: Engine, logic, scenario and replay tests in plain Node, with no GUI (`tests/*.test.js`), run on every routine change before committing (`< 9s`).
     2. **Extended Regression / Smoke / System Suite (`npm run test:full` and `npm run test:e2e`)**: Everything that mounts React (`tests/*.full.test.jsx`), slower heavy regression and multi-seed fuzzing (`tests/*.full.test.js`), and headless browser E2E/system tests — run for major or risky changes, new milestones/versions, or when a bug is reported or suspected.
   - `npm test` does not render anything. After changing components, hooks or other View code, also run the UI tests: `npx vitest run --project ui`.

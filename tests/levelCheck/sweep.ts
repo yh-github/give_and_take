@@ -51,6 +51,8 @@ export interface SweepRow {
   coordinateGroups: CoordinateGroup[];
   /** Measured on the first `difficultySeeds` seeds only. */
   difficulty: DifficultyMetrics[];
+  /** The shipped puzzles, for tests that check more than the constraints. */
+  puzzles: PuzzleData[];
 }
 
 /** Repairs edit entities in place, so the first puzzle is copied before the wrapper touches it. */
@@ -126,7 +128,7 @@ export function sweepPreset(levelId: string, call: PresetCall, seeds: number, di
 
   const row: SweepRow = {
     levelId, call, seeds, nulls: 0, failures: [], steps: [], generation: [], ms: [],
-    constraints: new Map(), exemptions: new Map(), coordinateGroups: [], difficulty: []
+    constraints: new Map(), exemptions: new Map(), coordinateGroups: [], difficulty: [], puzzles: []
   };
   for (const constraint of LEVEL_CONSTRAINTS) {
     const reason = getExemptionReason(constraint, base, request);
@@ -155,6 +157,7 @@ export function sweepPreset(levelId: string, call: PresetCall, seeds: number, di
       row.nulls++;
       continue;
     }
+    row.puzzles.push(puzzle);
     row.steps.push(puzzle.steps ?? puzzle.solution.length);
     if (k < difficultySeeds) row.difficulty.push(measureDifficulty(puzzle, base));
 

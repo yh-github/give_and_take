@@ -5,12 +5,19 @@ import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { evaluateEntityTrade, isValidEntityTrade, sanitizePuzzleEntities } from '../src/logic/rules.ts';
 import { buildHomeVillageLayout, buildHomeVillageNodes } from '../src/levels/home_village/data.ts';
 import { RIVER_KNOB_DEFS } from '../src/levels/home_village/presets.ts';
+import { STONE_LOOKALIKE_FAMILY } from '../src/levels/ninja_garden/data.ts';
+import { expectWalkthroughWins, WALKTHROUGHS_IN_FULL_SUITE } from './helpers/walkthrough.js';
 import { LEVEL_PRESET_CALLS } from './levelCheck/presets.ts';
 
+const generated = new Map();
+/** The k-th puzzle of a preset, the same as in the Level Checker. Tests share it, so they must not change it. */
 const generate = (levelId, presetId, k) => {
   const { targetSteps, numDiggers, settings } = LEVEL_PRESET_CALLS[levelId].find(c => c.presetId === presetId);
   const seed = `level-check-${levelId}-${presetId}-${k}`;
-  return generateLevelPuzzle(LEVEL_REGISTRY[levelId], targetSteps, numDiggers, seed, settings);
+  if (!generated.has(seed)) {
+    generated.set(seed, generateLevelPuzzle(LEVEL_REGISTRY[levelId], targetSteps, numDiggers, seed, settings));
+  }
+  return generated.get(seed);
 };
 
 /** The first candidate was right: nothing was regenerated and the solver rejected nothing. */
@@ -70,9 +77,18 @@ describe('Generators satisfy their constraints without retrying', () => {
     }
   });
 
-  it.each(['easy', 'normal', 'hard', 'expert'])('Ninja Garden %s', presetId => {
+  // The portal stones: same-shape look-alikes, which only light tells apart, are for Hard and Expert.
+  it.each([
+    ['easy', 2, 0, 1], ['normal', 3, 0, 1], ['hard', 4, 2, 3], ['expert', 5, 2, 3]
+  ])('Ninja Garden %s, with %i portal stones and %i-%i look-alikes', (presetId, stoneCount, min, max) => {
     for (let k = 0; k < 10; k++) {
-      expect(generate('ninja_garden', presetId, k).diagnostics.generation, `seed ${k}`).toMatchObject(FIRST_TRY);
+      const puzzle = generate('ninja_garden', presetId, k);
+      expect(puzzle.diagnostics.generation, `seed ${k}`).toMatchObject(FIRST_TRY);
+      const stones = puzzle.puzzleEntities.find(e => e.id === 'zen_cairn').portalSections.map(s => s.requiredItem);
+      expect(stones, `seed ${k}`).toHaveLength(stoneCount);
+      const lookAlikes = stones.filter(id => STONE_LOOKALIKE_FAMILY.includes(id)).length;
+      expect(lookAlikes, `seed ${k}`).toBeGreaterThanOrEqual(min);
+      expect(lookAlikes, `seed ${k}`).toBeLessThanOrEqual(max);
     }
   });
 
@@ -88,4 +104,14 @@ describe('Generators satisfy their constraints without retrying', () => {
       });
     }
   });
+});
+
+// The levels that are slow to generate: walkthrough.full.test.js.
+describe('"Show Solution" wins every generated puzzle', () => {
+  for (const [levelId, calls] of Object.entries(LEVEL_PRESET_CALLS)) {
+    if (WALKTHROUGHS_IN_FULL_SUITE.includes(levelId)) continue;
+    it.each(calls.map(call => call.presetId))(`${levelId} %s`, presetId => {
+      for (let k = 0; k < 5; k++) expectWalkthroughWins(levelId, generate(levelId, presetId, k), `seed ${k}`);
+    });
+  }
 });

@@ -1,9 +1,13 @@
+// Slow because it plays out every choice of many puzzles with the solver.
 // The difficulty ladder (docs/HEADLESS_ENGINE_PLAN.md §6.3): every preset is harder than the one before it.
 import { describe, expect, it } from 'vitest';
 import { pickShape } from '../src/levels/sea_shared/tiers.ts';
 import { shipwreckTierOf } from '../src/levels/shipwreck/tiers.ts';
 import { shipwreckV2TierOf } from '../src/levels/shipwreck_v2/tiers.ts';
 import { underwaterTierOf } from '../src/levels/underwater/tiers.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
+import { measureDifficulty } from '../src/logic/difficultyMetrics.ts';
+import { splitRelicSales } from './helpers/relicSales.js';
 import { LEVEL_PRESET_CALLS } from './levelCheck/presets.ts';
 import { sweepPreset } from './levelCheck/sweep.ts';
 
@@ -53,6 +57,14 @@ describe('Difficulty ladder', () => {
       expect(rungs.map((r) => r.steps)).toEqual([7, 9, 10, 11]);
     }
   }, 60000);
+
+  it('underwater Expert: with both relics in the bag, the bundle is the only trap', () => {
+    // That the bundle loses the game is checked directly in sea_tiers.test.js.
+    const level = LEVEL_REGISTRY.underwater;
+    const puzzle = level.generatePuzzle(level, 8, 6, 'bundle', null);
+    const { beforeSales, sales, last } = splitRelicSales(puzzle);
+    expect(measureDifficulty({ ...puzzle, solution: [...beforeSales, ...sales, last] }, level).traps).toBe(1);
+  });
 
   it('home_village: the number of traps is chosen, not left to luck', () => {
     const rungs = climb('home_village', 8);

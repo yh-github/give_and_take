@@ -44,7 +44,7 @@ describe('Level Checker', () => {
     return;
   }
 
-  // The caves have their own file: tests/level_check_caves.full.test.js.
+  // The caves have their own files: tests/level_check_caves.full.test.js and tests/level_check_underground.full.test.js.
   it.each(Object.keys(LEVEL_PRESET_CALLS).filter(id => !CAVE_LEVELS.has(id)))(
     '%s is no worse than its baseline',
     levelId => checkLevelAgainstBaseline(levelId, 12),

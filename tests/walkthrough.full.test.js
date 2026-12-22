@@ -1,35 +1,28 @@
 // "Show Solution" plays the actions of `planWalkthrough` on the live engine: on every level and preset they must win,
 // without a refusal, a drowning or loot left on the floor.
-import { describe, it, expect } from 'vitest';
-import { createGameState, planWalkthrough, step } from '../src/engine/index.ts';
-import LEVEL_LOGIC_REGISTRY from '../src/levels/logicRegistry.ts';
+// Slow because these levels take 50 ms to 2 s to generate a puzzle. The other levels: constructive_generation.test.js and
+// engine_solver_cert.test.js. Underground plays the shared puzzles of level_check_underground.full.test.js.
+import { describe, it } from 'vitest';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
+import { expectReplayWins, expectWalkthroughWins, WALKTHROUGHS_IN_FULL_SUITE } from './helpers/walkthrough.js';
 import { LEVEL_PRESET_CALLS } from './levelCheck/presets.ts';
 
 const SEEDS = 5;
-const LANTERNFISH_AT = { x: 60, y: 332 };
 
 describe('planWalkthrough wins every generated puzzle', () => {
-  for (const [levelId, calls] of Object.entries(LEVEL_PRESET_CALLS)) {
-    for (const call of calls) {
-      it(`${levelId} ${call.presetId}`, () => {
-        const level = LEVEL_LOGIC_REGISTRY[levelId];
-        const needsLight = levelId === 'shipwreck_v2';
+  for (const levelId of WALKTHROUGHS_IN_FULL_SUITE.filter(id => id !== 'underground')) {
+    for (const { presetId, targetSteps, numDiggers, settings } of LEVEL_PRESET_CALLS[levelId]) {
+      it(`${levelId} ${presetId}`, () => {
         for (let i = 0; i < SEEDS; i++) {
-          const puzzle = generateLevelPuzzle(level, call.targetSteps, call.numDiggers, `walkthrough-${i}`, call.settings);
-          const actions = planWalkthrough(level, puzzle, needsLight ? { lanternfishAt: LANTERNFISH_AT } : {});
-          expect(actions, `seed ${i}`).not.toBeNull();
-          if (needsLight) expect(actions[0], `seed ${i}`).toMatchObject({ type: 'catchFish', fishType: 'blowfish' });
-          let state = createGameState(level, puzzle);
-          for (const action of actions) {
-            const result = step(state, action, level);
-            expect(result.rejected, `seed ${i} ${JSON.stringify(action)}`).toBeUndefined();
-            expect(result.state.levelState.outOfAir ?? null).toBeNull();
-            state = result.state;
-          }
-          expect(state.status, `seed ${i}`).toBe('won');
+          const puzzle = generateLevelPuzzle(LEVEL_REGISTRY[levelId], targetSteps, numDiggers, `walkthrough-${i}`, settings);
+          expectWalkthroughWins(levelId, puzzle, `seed ${i}`);
         }
       }, 60000);
     }
   }
+});
+
+describe('replaySolution certification', () => {
+  it.each(WALKTHROUGHS_IN_FULL_SUITE)('certifies generated puzzles of %s', expectReplayWins, 60000);
 });

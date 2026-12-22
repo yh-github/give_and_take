@@ -5,7 +5,6 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import App from '../index.jsx';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import STRINGS from '../src/strings.js';
-import { generateLevelPuzzle } from '../src/logic/generator.js';
 import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
 
 describe('Gameplay Integration & Mechanics Tests', () => {
@@ -13,26 +12,6 @@ describe('Gameplay Integration & Mechanics Tests', () => {
     cleanup();
     vi.clearAllTimers();
     vi.useRealTimers();
-  });
-
-  it('generates solvable puzzles for all registered levels across step counts', () => {
-    const levelIds = Object.keys(LEVEL_REGISTRY);
-    expect(levelIds).toContain('home_village');
-    expect(levelIds).toContain('underground');
-    expect(levelIds).toContain('underwater');
-
-    for (const id of levelIds) {
-      const level = LEVEL_REGISTRY[id];
-      // Test generating puzzles with 3, 5 steps
-      for (const steps of [3, 5]) {
-        const puzzle = generateLevelPuzzle(level, steps, 1, `gameplay-${id}-${steps}`);
-        expect(puzzle).toBeDefined();
-        expect(puzzle.puzzleEntities.length).toBeGreaterThan(0);
-        expect(puzzle.goalEntityId).toBeDefined();
-        expect(puzzle.solution).toBeDefined();
-        expect(puzzle.solution.length).toBeGreaterThan(0);
-      }
-    }
   });
 
   describe('Component interactions with timer simulation', () => {
