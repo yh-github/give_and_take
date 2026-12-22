@@ -1,5 +1,6 @@
 import { createRNG, shuffle, type RNG, type SeedInput } from '../../logic/rng.ts';
 import { pickValidReplacementReq, sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import type {
   EntityTemplate,
@@ -509,6 +510,7 @@ export function generateRiverCrossingPuzzle(
   let bestDiff = Infinity;
 
   for (let attempt = 0; attempt < 36; attempt++) {
+    recordAttempt();
     const candidate = buildHomeVillageAttempt(level, resolved.targetSteps, resolved.numDiggers, rng);
     if (!candidate) continue;
 
@@ -523,5 +525,6 @@ export function generateRiverCrossingPuzzle(
   }
 
   if (best) return best;
+  recordAttempt();
   return buildHomeVillageAttempt(level, 8, resolved.numDiggers, createRNG(`${resolvedSeed}_fallback`));
 }

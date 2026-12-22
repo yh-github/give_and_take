@@ -3,6 +3,7 @@ import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
 import { assignTradeRolesAwayFromFreeItems, shouldEnforceAntiSilliness } from '../../logic/antiSilliness.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import type {
   EntityTemplate,
@@ -84,6 +85,7 @@ export function generateShipwreckPuzzle(
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    recordAttempt();
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];

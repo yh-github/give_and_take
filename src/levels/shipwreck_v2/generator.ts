@@ -2,6 +2,7 @@ import { GENERATOR_MAX_ATTEMPTS } from '../../constants.ts';
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import type {
   EntityTemplate,
@@ -58,6 +59,7 @@ export function generateShipwreckV2Puzzle(
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    recordAttempt();
 
     const layout = generateShipwreckV2Layout(rng, difficultySteps);
     const interiorPrimary = shuffle(layout.slots.filter((s) => !s.isExterior && s.isPrimary), rng);

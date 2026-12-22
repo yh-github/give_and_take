@@ -1,4 +1,5 @@
 import { createRNG, shuffle, type SeedInput } from '../../logic/rng.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import type {
   LevelDefinition,
@@ -24,6 +25,7 @@ export function generateSweetAlienPlanetPuzzle(
   _numDiggers?: number,
   seed?: SeedInput
 ): PuzzleData {
+  recordAttempt();
   const rng = createRNG(seed ?? 'sweet-alien-planet');
 
   const treats = shuffle(

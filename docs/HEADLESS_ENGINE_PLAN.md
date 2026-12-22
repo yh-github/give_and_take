@@ -10,9 +10,10 @@
 > decision Option 2 accepted), Phase 5 (Ninja Garden module + time-based `tick`, Sweet Alien Planet mini-game
 > engines), Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification), Phase 7 (Thin View:
 > `GameInstance.tsx` 7,236 → **933 lines**, **0** `level.id` branches outside `src/levels/`) and Phase 8 (test
-> tiering: `npm test` is Node-only) done. **The migration is complete**; next are Level Checker v1 (§5.5) and the sea
-> difficulty ladder (§6.3, needs a decision from the user).
-> Level Checker v0 is live (`npm run level-check`). See the **Progress log** at the end for the latest state.
+> tiering: `npm test` is Node-only) done. **The migration is complete.**
+> Level Checker v1 is live (`npm run level-check`, §5.2). Next are Level Checker v2 (§5.5), the open findings (§5.4,
+> some need a decision from the user) and the sea difficulty ladder (§6.3, needs a decision from the user).
+> See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
 
@@ -524,16 +525,27 @@ Each phase ships independently, keeps the game playable, and ends with green `np
 4. A violation that recurs at the **same map coordinates** across seeds is a **design bug** in level data
    or generator rules (a constraint contradiction), not bad luck.
 
-### 5.2 v0 (shipped): `tests/level_check.full.test.js`
-- `npm run level-check` sweeps every level × difficulty preset × N seeds, calling the generator exactly as
-  the app does, and writes `level-check-report.md` (gitignored).
+### 5.2 How it works (v1, shipped)
+- `npm run level-check` sweeps all 9 levels × difficulty preset × N seeds, calling the generator exactly as
+  the app does, and writes `level-check-report.md` (gitignored). It takes about a minute.
   Options: `LEVEL_CHECK_SEEDS` (default 24), `LEVEL_CHECK_CAVE_SEEDS` (default 6), `LEVEL_CHECK_LEVELS=a,b`.
-- Per row: actual steps (min/median/max) vs knob, null puzzles, **anti-silliness regenerations**
-  (whole-puzzle retries by `generateLevelPuzzle`), **solver calls / rejected solves** (internal retries
-  inside level generators), first-pass vs final constraint violations, invalid trades, timings.
-- "Constraint contradictions" section: violating pairs aggregated by item and coordinates.
-- `npm run test:full` runs a quick mode (12 seeds) that **asserts** zero nulls, zero invalid trades,
-  zero silly puzzles and zero solver rejections for `underwater` and `shipwreck`.
+- **Constraints are data** in `src/logic/constraints.ts`: `{ id, description, exemptions, check(ctx) }`. The context
+  holds the puzzle, the level, the requested settings and a shared engine replay. Each exemption carries its reason.
+  The nine constraints: `free_item_separation`, `valid_trades`, `entity_spacing`, `wall_margin`, `reachability`,
+  `solvable` (replays the solution in the engine, air included), `step_band`, `required_items_obtainable` (only for
+  the solution and the goal: decoys may ask for anything) and `mandatory_entities_used`.
+  Distances are in world units (100 = one screen width). The generators read the same exemption list for free items
+  (`FREE_ITEM_SEPARATION_EXEMPTIONS` in `antiSilliness.ts`).
+- **Generators report their work** in `puzzle.diagnostics.generation = { attempts, solverCalls, rejectedSolves,
+  wrapperRetries, repairs: [{ id, count }] }`, collected by `src/logic/generationDiagnostics.ts`. A new generator
+  calls `recordAttempt()` once per candidate; solver calls and repairs are counted for it. Difficulty probes inside
+  `assessPuzzleDifficulty` are not counted.
+- **Report sections:** generation effort; seeds violating each constraint (first generated puzzle / shipped puzzle);
+  exemptions with reasons; map-data contradictions (the same coordinates on ≥ 2 seeds and ≥ 10%, rule 4 above);
+  violations left in shipped puzzles.
+- **Code:** `tests/levelCheck/` (`presets.ts`, `sweep.ts`, `report.ts`), run by `tests/level_check.full.test.js`.
+- `npm run test:full` **asserts** that `underwater` and `shipwreck` satisfy every constraint with no rejected solve
+  (12 seeds), and that no level outside the caves ships a broken puzzle (4 seeds).
 
 ### 5.3 Results so far
 First design bug fixed: **Ship Wreck's salvage presets sit on fixed nodes** (doubloon at (47,73), spyglass
@@ -560,8 +572,19 @@ relocation (`relocateMoundsAwayFromConsumers`).
 - [ ] **shipwreck_v2**: no silly puzzles left, but the generator's solver **rejects** 42 (normal), 27 (hard),
       11 (expert) candidates per 24 puzzles, and the wrapper still regenerates (9/24 normal). Its constraint
       should be built in, not searched for.
-- [ ] **waterfall_cove**: every preset yields **3 steps** (knob 4–9), 48–96 solver calls per puzzle, and
-      2–5/24 regenerations. The knob has no effect on puzzle length; check whether that's intended.
+- [ ] **Under the Sea Hard and Expert: the coin trap is defused** (found by v1, every seed). The trap is meant to be
+      "relic + doubloon → 1 doubloon" (net zero), but `sanitizePuzzleEntities` forbids asking for the item you give
+      and strips the doubloon, so players get "relic → 1 doubloon". **Decide:** allow this trade, or design another
+      trap. Expert was play-tested in its current form, so fixing it changes the balance.
+- [ ] **Underground: overlapping items** (found by v1, 7 of 24 puzzles): a mushroom as close as 2.8 units to a crate or
+      trader, against the generator's own 8.5. `jitterCaveSpot` falls back to the fixed node when its 10 tries fail,
+      and the extra mushroom nodes at (74,34) and (72,31) lie next to trader slots at (72,36) and (75,28).
+- [ ] **Home Village Easy: two fixed spots are tight** (found by v1, every seed): 6.6 units between the mushroom and a
+      tree at (24,17)/(22,15), and between a trader and a tree at (60,20)/(62,18). Minor and visual only.
+- [ ] **waterfall_cove**: every preset yields **2 steps** (knob 4–9; the dwarf's lantern then walks the hero into the
+      cavern), 48–96 solver calls per puzzle, and 2–5/24 regenerations. The knob has no effect on puzzle length, so
+      `step_band` fails on every seed; check whether that's intended. All regenerations come from one pair of fixed
+      spots: the shell at (60,86) and the trader slot at (45,85).
 - [ ] **Caves vs. the anti-silliness rule**: **every** underground puzzle and 1/3 of deep_cave puzzles ship
       with a free pickaxe/mushroom next to its consumer. `generateLevelPuzzle` deliberately skips retries for
       caves ("pickaxe crates near rock gatekeepers"). The rule contradicts the cave design: **decide**
@@ -573,16 +596,16 @@ relocation (`relocateMoundsAwayFromConsumers`).
 - [ ] **ninja_garden expert**: 6 solver rejections per 24 puzzles.
 
 ### 5.5 Roadmap
-- **v1: constraint registry and built-in diagnostics**
-  - [ ] Constraints as data: `{ id, description, appliesTo(level, settings), check(puzzle, level) → Violation[] }`
-        (free-item separation, valid trades, entity spacing/wall margin, reachability, solvable, step band,
-        every required item obtainable, no unused mandatory entity). Exemptions declared per constraint, not
-        scattered in generators.
-  - [ ] Generators report `diagnostics.generation = { attempts, solverCalls, rejectedSolves, wrapperRetries, repairs[] }`
+- **v1: constraint registry and built-in diagnostics** (done, see §5.2)
+  - [x] Constraints as data (free-item separation, valid trades, entity spacing/wall margin, reachability, solvable,
+        step band, every required item obtainable, no unused mandatory entity). Exemptions declared per constraint,
+        not scattered in generators.
+  - [x] Generators report `diagnostics.generation = { attempts, solverCalls, rejectedSolves, wrapperRetries, repairs[] }`
         instead of the checker mocking the solver.
-  - [ ] Report: per-constraint first-pass violation rates; recurring-coordinate detection flags map-data contradictions.
+  - [x] Report: per-constraint first-pass violation rates; recurring-coordinate detection flags map-data contradictions.
 - **v2: engine-backed (after Phase 4/6)**
-  - [ ] Replay validation: every generated solution replays in the engine to victory (air included).
+  - [x] Replay validation: every generated solution replays in the engine to victory (air included). Phase 6 certifies
+        it in `generateLevelPuzzle`; the `solvable` constraint checks it in the sweep.
   - [ ] Difficulty metrics from search: decision points, dead ends / trap branches, branching factor, items in flight.
   - [ ] **Ladder assertions**: per level, presets must be strictly ordered on the agreed metrics (§6).
 - **v3: ratchet in CI**
@@ -1093,3 +1116,22 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Measurements:** `npm test` 8.34 s → **3.95 s** (4.5 s wall; 434 → 400 tests). `test:full` still has 604 tests, all
   passing (run in two parts, as above). `typecheck` clean. No code under `src/` changed.
 - **Next:** Level Checker v1 (§5.5). The sea difficulty ladder (§6.3) waits for a decision.
+
+### 2026-12-22: Level Checker v1 (constraint registry and built-in diagnostics) done
+- **Built:** `src/logic/constraints.ts` (nine constraints with their exemptions), `src/logic/generationDiagnostics.ts`
+  (the counters behind `diagnostics.generation`) and `tests/levelCheck/` (sweep and report). The checker no longer mocks
+  the solver, and now covers Sweet Alien Planet too. See §5.2.
+- **Design notes:**
+  - `check` takes one context object instead of `(puzzle, level)`, so the requested settings and a single engine replay
+    are shared between constraints.
+  - The counters use one ambient collector instead of a parameter through every solver and repair call. Generation is
+    synchronous, so runs cannot mix.
+- **Puzzles did not change:** 408 puzzles (every level × preset, 12 seeds, 6 for Underground) are byte-identical before
+  and after, apart from the new `diagnostics.generation`.
+- **Counts did not change:** steps, regenerations, solver calls and rejections match the previous report on all 32 rows.
+- **New findings, logged in §5.4 and not fixed:** the defused coin trap in Under the Sea Hard and Expert, overlapping
+  items in Underground, and two tight fixed spots in Home Village Easy. `reachability`, `solvable`, `valid_trades`,
+  `wall_margin`, `required_items_obtainable` and `mandatory_entities_used` have no violations in any level.
+- **Flaky test:** the first test in `underground_ui.full.test.jsx` needs about 3 s alone but about 10 s in the full run,
+  so it sometimes hit the 10 s limit (on the previous commit too). Its limit is now 20 s.
+- **Next:** Level Checker v2 (difficulty metrics; its ladder assertions wait for §6.3), or the open findings in §5.4.

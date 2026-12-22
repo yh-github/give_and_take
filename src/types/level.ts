@@ -162,6 +162,21 @@ export interface AssessDifficultyOptions extends SolverOptions {
   skipTrapProbes?: boolean;
 }
 
+/** What it took to generate a puzzle (recorded by `src/logic/generationDiagnostics.ts`). */
+export interface GenerationDiagnostics {
+  /** Candidates the level generator started building, over all wrapper retries. */
+  attempts: number;
+  solverCalls: number;
+  /** Solver calls that found no solution. */
+  rejectedSolves: number;
+  /** Finished puzzles `generateLevelPuzzle` replaced because a free item lay next to its consumer. */
+  wrapperRetries: number;
+  repairs: Array<{ id: string; count: number }>;
+}
+
+/** Level-specific generator notes plus the common `generation` block. */
+export type PuzzleDiagnostics = Record<string, unknown> & { generation?: GenerationDiagnostics };
+
 export interface PuzzleData {
   startItems: string[];
   puzzleEntities: PuzzleEntityArray;
@@ -178,7 +193,7 @@ export interface PuzzleData {
   boatTradeMap?: Record<string, string>;
   safeBoatItems?: string[];
   difficulty?: PuzzleDifficultyReport;
-  diagnostics?: Record<string, unknown>;
+  diagnostics?: PuzzleDiagnostics;
 }
 
 export interface LevelDefinition {

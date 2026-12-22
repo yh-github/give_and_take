@@ -7,6 +7,7 @@ import {
   repairSillyFreeItemPlacements,
   shouldEnforceAntiSilliness
 } from './antiSilliness.ts';
+import { recordAttempt, recordWrapperRetry, withGenerationDiagnostics } from './generationDiagnostics.ts';
 import { createRNG, shuffle } from './rng.ts';
 import type { RNG, SeedInput } from './rng.ts';
 import {
@@ -513,6 +514,18 @@ export function generateLevelPuzzle(
   seed: SeedInput = null,
   explicitSettings: Record<string, any> | null = null
 ): PuzzleData | null {
+  return withGenerationDiagnostics(() =>
+    generateCertifiedPuzzle(level, targetSteps, numDiggers, seed, explicitSettings)
+  );
+}
+
+function generateCertifiedPuzzle(
+  level: LevelDefinition,
+  targetSteps: any,
+  numDiggers: any,
+  seed: SeedInput,
+  explicitSettings: Record<string, any> | null
+): PuzzleData | null {
   const enforceAntiSilliness = shouldEnforceAntiSilliness(level, targetSteps, explicitSettings);
 
   if (level.generatePuzzle) {
@@ -549,6 +562,7 @@ export function generateLevelPuzzle(
     // and are expensive to regenerate, so rely on the in-place swap repair without full retries.
     const maxRetries = level.mechanics?.isCaveType ? 0 : 12;
     for (let retry = 1; retry <= maxRetries; retry++) {
+      recordWrapperRetry();
       const retrySeed = `${String(seed ?? 'auto')}_ns_${retry}`;
       const candidate = sanitizeCustom(
         level.generatePuzzle(level, targetSteps, numDiggers, retrySeed, explicitSettings)
@@ -570,7 +584,7 @@ export function generateLevelPuzzle(
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 250);
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-
+    recordAttempt();
     const { activeGatekeepers, presetEntities } = buildGatekeepersAndPresets(level, rng);
     const hardcodedLayout = [...activeGatekeepers, ...presetEntities].map(e => ({ ...e }));
 

@@ -18,6 +18,6 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "index.tsx", "main.tsx", "tests/scenarios/**/*.ts", "tests/fixtures/**/*.ts"],
+  "include": ["src/**/*", "index.tsx", "main.tsx", "tests/scenarios/**/*.ts", "tests/levelCheck/**/*.ts", "tests/fixtures/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

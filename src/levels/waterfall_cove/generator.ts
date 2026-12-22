@@ -1,5 +1,6 @@
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import { repairSillyFreeItemPlacements, shouldEnforceAntiSilliness } from '../../logic/antiSilliness.ts';
 import {
@@ -293,6 +294,7 @@ export function generateWaterfallCovePuzzle(
   let bestDiff = Infinity;
 
   for (let attempt = 0; attempt < 24; attempt++) {
+    recordAttempt();
     const candidate = buildWaterfallAttempt(level, resolved.targetSteps, resolved.numDiggers, rng);
     if (!candidate) continue;
     const diff = Math.abs((candidate.steps ?? 0) - resolved.targetSteps);
@@ -304,5 +306,6 @@ export function generateWaterfallCovePuzzle(
   }
 
   if (best) return best;
+  recordAttempt();
   return buildWaterfallAttempt(level, 4, resolved.numDiggers, createRNG(`${resolvedSeed}_fallback`));
 }

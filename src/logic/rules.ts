@@ -1,4 +1,5 @@
 import { MAX_UNIQUE_ITEMS, RESERVED_TOOL_ITEMS } from '../constants.ts';
+import { recordRepair } from './generationDiagnostics.ts';
 import { minDistToPolyline, normalizeWallPolyline } from './geometry.ts';
 import { uniqueCount } from './navigation.ts';
 import type {
@@ -532,6 +533,7 @@ export function sanitizePuzzleEntities<T extends AbstractPuzzleEntity>(
     }
 
     // Violation found: entity asks for the item it guards / rewards!
+    recordRepair('trade_requirement_replaced');
     const filteredReqs = patchedEntity.requires.filter(req => req !== patchedEntity.reward);
     if (filteredReqs.length > 0) {
       return {

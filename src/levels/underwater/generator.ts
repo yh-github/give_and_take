@@ -10,6 +10,7 @@ import {
   getMinFreeItemSeparation,
   shouldEnforceAntiSilliness
 } from '../../logic/antiSilliness.ts';
+import { recordAttempt, recordRepair } from '../../logic/generationDiagnostics.ts';
 import { solvePuzzle } from '../../logic/solver.ts';
 import { HUMAN_TRINKET_BOAT_TIERS, HUMAN_TRINKET_IDS } from '../../logic/underwater.ts';
 import type {
@@ -130,6 +131,7 @@ export function relocateMoundsAwayFromConsumers(
         moves.set(blocker, target);
       }
       if (moves.size !== blockers.length) continue;
+      recordRepair('mound_relocation');
       mound.x = spot.x;
       mound.y = spot.y;
       moves.forEach((target, blocker) => {
@@ -144,6 +146,7 @@ export function relocateMoundsAwayFromConsumers(
     // No fully clear arrangement: at least take the clearest spot that keeps the mounds apart.
     const fallback = spotsFor(mound, false).find((s) => others.every((o) => apart(o, s)));
     if (fallback && fallback.separation > separationFor(mound, mound)) {
+      recordRepair('mound_relocation');
       mound.x = fallback.x;
       mound.y = fallback.y;
     }
@@ -226,6 +229,7 @@ export function generateUnderwaterPuzzle(
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    recordAttempt();
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [];

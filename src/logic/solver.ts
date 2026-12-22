@@ -13,6 +13,7 @@ import {
 } from '../engine/kernel.ts';
 import type { Action, GameState, LegalActionsOptions, StepOptions } from '../engine/types.ts';
 import { resolveLevelRules } from '../levels/rulesRegistry.ts';
+import { recordSolve } from './generationDiagnostics.ts';
 import { uniqueCount } from './navigation.ts';
 import {
   getBrokenRockSegmentIndices,
@@ -350,7 +351,9 @@ export function solvePuzzle(
   level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
   options: SolverOptions = {}
 ): SolverResult | null {
-  return solvePuzzleWithMeta(startItems, puzzleEntities, goalEntityId, level, options).result;
+  const { result } = solvePuzzleWithMeta(startItems, puzzleEntities, goalEntityId, level, options);
+  recordSolve(result !== null);
+  return result;
 }
 
 function solvePuzzleWithMeta(
@@ -1141,7 +1144,7 @@ export function assessPuzzleDifficulty(
   level: (Pick<LevelDefinition, 'mechanics'> & { id?: string }) | null | undefined,
   options: AssessDifficultyOptions = {}
 ): PuzzleDifficultyReport {
-  const sol = options.solution ?? solvePuzzle(startItems, puzzleEntities, goalEntityId, level, options);
+  const sol = options.solution ?? solvePuzzleWithMeta(startItems, puzzleEntities, goalEntityId, level, options).result;
   if (!sol) {
     return {
       solvable: false,

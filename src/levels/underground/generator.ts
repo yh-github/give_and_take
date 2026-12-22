@@ -2,6 +2,7 @@ import { getCorridorBounds } from '../../logic/geometry.ts';
 import { isPointInPolygon } from '../../logic/pathfinding.ts';
 import { createRNG, shuffle, type RNG, type SeedInput } from '../../logic/rng.ts';
 import { pickValidReplacementReq, sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import {
   CAVE_ENTITIES,
@@ -350,6 +351,7 @@ export function generateUndergroundPuzzle(
   const obstaclePolygons = getUndergroundObstaclePolygons(2.5);
 
   for (let attempt = 0; attempt < 40; attempt++) {
+    recordAttempt();
     const shuffledSurface = shuffle(SURFACE_START_ITEMS, rng);
     const startRoll = rng();
     const startItems =

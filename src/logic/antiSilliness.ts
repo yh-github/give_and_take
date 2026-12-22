@@ -1,6 +1,20 @@
+import { recordRepair } from './generationDiagnostics.ts';
 import { shuffle } from './rng.ts';
 import type { RNG } from './rng.ts';
 import type { LevelDefinition, Point2D, PuzzleEntity } from '../types/index.ts';
+
+/** The settings a puzzle was asked for (the arguments of `generateLevelPuzzle`). */
+export interface GenerationRequest {
+  targetSteps?: unknown;
+  numDiggers?: unknown;
+  settings?: Record<string, any> | null;
+}
+
+/** A case where a design constraint does not apply, and why. */
+export interface ConstraintExemption {
+  reason: string;
+  applies: (level: LevelDefinition, request: GenerationRequest) => boolean;
+}
 
 export interface SillyFreeItemPair {
   pickupId: string;
@@ -9,41 +23,48 @@ export interface SillyFreeItemPair {
   distance: number;
 }
 
-const TUTORIAL_OR_FIRST_LEVEL_IDS = new Set(['home_village']);
+const TUTORIAL_LEVEL_IDS: ReadonlySet<string> = new Set(['home_village']);
 const NON_COLLECTIBLE_PRESETS = new Set(['cave_exit', 'treasure', 'empty_crate', 'bubble_vent']);
 const NON_EASY_PRESET_IDS = new Set(['normal', 'hard', 'expert', 'custom']);
 
-/**
- * Determines whether the global anti-silliness constraint applies to a level generation run.
- * Exempts tutorial/first levels (`home_village`), single-screen levels,
- * and Easy difficulty configurations.
- */
+const lowerCaseSetting = (settings: GenerationRequest['settings'], key: string): string =>
+  typeof settings?.[key] === 'string' ? settings[key].toLowerCase() : '';
+
+/** Where a free item may lie next to its consumer. The generators and the Level Checker both read this list. */
+export const FREE_ITEM_SEPARATION_EXEMPTIONS: readonly ConstraintExemption[] = [
+  {
+    reason: 'tutorial level',
+    applies: level => TUTORIAL_LEVEL_IDS.has(level.id)
+  },
+  {
+    reason: 'the whole map fits on one screen',
+    applies: ({ mechanics }) =>
+      (mechanics?.screens ?? 1) <= 1 && (mechanics?.screensX ?? 1) <= 1 && !mechanics?.useIsotropicCoords
+  },
+  {
+    reason: 'Easy difficulty',
+    applies: (_level, { targetSteps, settings }) => {
+      const presetId = lowerCaseSetting(settings, 'presetId');
+      if (presetId === 'easy' || lowerCaseSetting(settings, 'difficulty') === 'easy') return true;
+      return (
+        !NON_EASY_PRESET_IDS.has(presetId) &&
+        typeof targetSteps === 'number' &&
+        Number.isFinite(targetSteps) &&
+        targetSteps <= 4
+      );
+    }
+  }
+];
+
+/** Whether the free-item separation constraint applies to a level generation run. */
 export function shouldEnforceAntiSilliness(
   level: LevelDefinition,
   targetSteps?: unknown,
   explicitSettings?: Record<string, any> | null
 ): boolean {
   if (!level) return false;
-  if (TUTORIAL_OR_FIRST_LEVEL_IDS.has(level.id)) return false;
-
-  const screensY = level.mechanics?.screens ?? 1;
-  const screensX = level.mechanics?.screensX ?? 1;
-  const isSingleScreen = screensY <= 1 && screensX <= 1 && !level.mechanics?.useIsotropicCoords;
-  if (isSingleScreen) return false;
-
-  const presetId = typeof explicitSettings?.presetId === 'string'
-    ? explicitSettings.presetId.toLowerCase()
-    : '';
-  const diffStr = typeof explicitSettings?.difficulty === 'string'
-    ? explicitSettings.difficulty.toLowerCase()
-    : '';
-
-  if (presetId === 'easy' || diffStr === 'easy') return false;
-  if (!NON_EASY_PRESET_IDS.has(presetId) && typeof targetSteps === 'number' && Number.isFinite(targetSteps) && targetSteps <= 4) {
-    return false;
-  }
-
-  return true;
+  const request = { targetSteps, settings: explicitSettings };
+  return !FREE_ITEM_SEPARATION_EXEMPTIONS.some(e => e.applies(level, request));
 }
 
 /**
@@ -241,6 +262,7 @@ export function assignTradeRolesAwayFromFreeItems(
         swapTradeRoles(consumer, partner);
         const next = findSillyFreeItemPairs(entities, level, options);
         if (next.length < pairs.length) {
+          recordRepair('trade_role_swap');
           pairs = next;
           improved = true;
           break;
@@ -298,6 +320,7 @@ export function repairSillyFreeItemPlacements(
 
         const nextPairs = findSillyFreeItemPairs(entities, level, options);
         if (nextPairs.length < currentPairs.length) {
+          recordRepair('pickup_swap');
           currentPairs = nextPairs;
           improved = true;
           break;

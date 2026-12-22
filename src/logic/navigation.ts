@@ -185,7 +185,8 @@ export function resolveCaveNavigationConfig(
   return { res, pathOpts, pathBounds: { width: worldWidth, height: worldHeight } };
 }
 
-function getTightCavePathConfig(
+/** The narrower hero the game falls back to when the normal clearance finds no path. */
+export function getTightCavePathConfig(
   useIsotropic: boolean,
   worldHeight: number,
   res: number,

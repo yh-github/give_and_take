@@ -122,7 +122,8 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
     expect(screen.queryByTestId('next-level-btn')).toBeNull();
     expect(onGenerateNew).not.toHaveBeenCalled();
-  });
+    // About 3 s alone, but around 10 s when the whole suite runs in parallel.
+  }, 20000);
 
   it('renders embedded gems inside rock segments and collects them when that segment is broken', async () => {
     const level = LEVEL_REGISTRY.underground;

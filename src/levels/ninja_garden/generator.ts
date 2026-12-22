@@ -7,6 +7,7 @@ import {
 import { createRNG, shuffle } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { sanitizePuzzleEntities } from '../../logic/rules.ts';
+import { recordAttempt } from '../../logic/generationDiagnostics.ts';
 import { assessPuzzleDifficulty, solvePuzzle } from '../../logic/solver.ts';
 import type {
   LevelDefinition,
@@ -544,6 +545,7 @@ export function generateNinjaGardenPuzzle(
   const defaultLitPolys = computeBrazierLightPolygons(DEFAULT_LIT_BRAZIERS, defaultSegments, GARDEN_SCREENS);
 
   for (let attempt = 0; attempt < 10; attempt++) {
+    recordAttempt();
     const rng = createRNG(attempt === 0 ? seed : `${String(seed)}_retry_${attempt}`);
     const { portalStones, pickups, traderPlans } = buildProceduralRecipe(settings, rng);
 

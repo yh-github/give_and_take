@@ -9,6 +9,7 @@
  */
 
 import { DEEP_CAVE_GENERATOR_VERSION } from '../../constants.ts';
+import { recordAttempt, withGenerationDiagnostics } from '../../logic/generationDiagnostics.ts';
 import { createRNG } from '../../logic/rng.ts';
 import type { SeedInput } from '../../logic/rng.ts';
 import { items as UNDERGROUND_ITEMS } from './data.ts';
@@ -60,7 +61,8 @@ function meetsDifficultyExpectation(
 }
 
 /**
- * Generates a complete, verified `deep_cave` level payload.
+ * Generates a complete, verified `deep_cave` level payload. The app calls this directly (in a worker), without
+ * `generateLevelPuzzle`, so it attaches its own generation diagnostics.
  */
 export function generateDeepCavePuzzle(
   level: LevelDefinition | null,
@@ -68,6 +70,18 @@ export function generateDeepCavePuzzle(
   numDiggers: number | null = null,
   seedInput: SeedInput = null,
   explicitSettings: Record<string, any> | null = null
+): PuzzleData {
+  return withGenerationDiagnostics(() =>
+    buildDeepCavePuzzle(level, targetStepsOrSettings, numDiggers, seedInput, explicitSettings)
+  );
+}
+
+function buildDeepCavePuzzle(
+  level: LevelDefinition | null,
+  targetStepsOrSettings: number | Record<string, any> | null,
+  numDiggers: number | null,
+  seedInput: SeedInput,
+  explicitSettings: Record<string, any> | null
 ): PuzzleData {
   const baseInput = explicitSettings || (targetStepsOrSettings && typeof targetStepsOrSettings === 'object' ? targetStepsOrSettings : {});
   const overrides: Record<string, any> = {};
@@ -95,6 +109,7 @@ export function generateDeepCavePuzzle(
   };
 
   for (let outerAttempt = 0; outerAttempt < 24; outerAttempt++) {
+    recordAttempt();
     const selectedEncounters = chooseEncounters(settings, rng);
     const blueprint = buildSpaceBlueprint(settings, selectedEncounters, rng);
     if (!blueprint) {
