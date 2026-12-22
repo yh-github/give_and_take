@@ -632,19 +632,39 @@ export function castRays(
     angles.push(normalizeAngle(-Math.PI + (i / ringCount) * Math.PI * 2));
   }
 
+  const coords = new Float64Array(localSightSegments.length * 4);
+  localSightSegments.forEach((s, i) => {
+    coords[i * 4] = s.a.x;
+    coords[i * 4 + 1] = s.a.y;
+    coords[i * 4 + 2] = s.b.x - s.a.x;
+    coords[i * 4 + 3] = s.b.y - s.a.y;
+  });
+
   const intersects: Array<RayIntersection & { angle: number }> = [];
   angles.forEach(angle => {
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
 
-    let closest: RayIntersection | null = null;
-    for (let i = 0; i < localSightSegments.length; i++) {
-      const hit = getRaySegmentIntersection(origin.x, origin.y, dx, dy, localSightSegments[i]);
-      if (!hit) continue;
-      if (!closest || hit.param < closest.param) {
-        closest = hit;
-      }
+    // `getRaySegmentIntersection` inlined: a gliding torch runs this for every frame, so it must not allocate.
+    const steepX = Math.abs(dx) > 1e-10;
+    let nearest = Infinity;
+    for (let i = 0; i < coords.length; i += 4) {
+      const sx = coords[i];
+      const sy = coords[i + 1];
+      const sdx = coords[i + 2];
+      const sdy = coords[i + 3];
+      const det = sdx * dy - sdy * dx;
+      if (Math.abs(det) < 1e-10) continue;
+      const along = (dx * (sy - origin.y) + dy * (origin.x - sx)) / det;
+      if (along < -1e-9 || along > 1 + 1e-9) continue;
+      const param = steepX
+        ? (sx + sdx * along - origin.x) / dx
+        : (sy + sdy * along - origin.y) / dy;
+      if (param >= 0 && param < nearest) nearest = param;
     }
+    const closest: RayIntersection | null = nearest < Infinity
+      ? { x: origin.x + dx * nearest, y: origin.y + dy * nearest, param: nearest }
+      : null;
 
     if (closest) {
       if (closest.param > radius) {

@@ -16,6 +16,7 @@ import {
   resolveCaveDarknessMode,
   type CaveDarknessMode
 } from '../../levels/cave_shared/presets.ts';
+import { glideTrail } from '../../levels/cave_shared/darkness.ts';
 import { CAVE_WALL_VERTICES } from '../../levels/underground/components.tsx';
 import { isCampChestItem } from '../../logic/campChest.ts';
 import { getObstacleSegments, getProceduralObstacleSegments } from '../../logic/visibility.ts';
@@ -54,7 +55,36 @@ export interface UseLightingAndVisibilityParams {
   deepCaveSettings: Record<string, any> | null | undefined;
   targetSteps: number;
   yScale: number;
+  /** How long the hero sprite takes to glide to its latest position. */
+  moveDurationMs: number;
 }
+
+/** The sprite arrives just before this ends, or the next step of the walk replaces the trail. */
+const TRAIL_SLACK_MS = 60;
+const NO_TRAIL: Point2D[] = [];
+
+/** While the hero glides (caves): points the torch passes on the way to `pos`. Empty at rest. */
+function useTorchTrail(pos: Point2D | null, yScale: number, durationMs: number, enabled: boolean): Point2D[] {
+  const [glide, setGlide] = useState<{ pos: Point2D | null; trail: Point2D[] }>({ pos, trail: NO_TRAIL });
+  if (glide.pos?.x !== pos?.x || glide.pos?.y !== pos?.y) {
+    setGlide({
+      pos,
+      trail: enabled && pos && glide.pos && durationMs > 0 ? glideTrail(glide.pos, pos, yScale) : NO_TRAIL
+    });
+  }
+  useEffect(() => {
+    if (glide.trail.length === 0) return;
+    const timer = setTimeout(
+      () => setGlide(prev => (prev === glide ? { pos: glide.pos, trail: NO_TRAIL } : prev)),
+      durationMs + TRAIL_SLACK_MS
+    );
+    return () => clearTimeout(timer);
+  }, [glide, durationMs]);
+  return glide.trail;
+}
+
+const withAll = (base: Set<string> | null, more: Set<string> | null | undefined): Set<string> | null =>
+  base && more && more.size > 0 ? new Set([...base, ...more]) : base;
 
 /**
  * Owns radial lighting polygons, obstacle segments, entity/brazier/item visibility sets,
@@ -82,7 +112,8 @@ export function useLightingAndVisibility({
   wildLightSources,
   deepCaveSettings,
   targetSteps,
-  yScale
+  yScale,
+  moveDurationMs
 }: UseLightingAndVisibilityParams) {
   const [exploredPolygons, setExploredPolygons] = useState<string[]>(() => savedState?.exploredPolygons || []);
   const [exploredEntityIds, setExploredEntityIds] = useState<string[]>(() => savedState?.exploredEntityIds || []);
@@ -247,6 +278,30 @@ export function useLightingAndVisibility({
     return selectVisibleWorldItemIds(lightQuery.scene, level, worldCampItems, lightQuery.query);
   }, [lightQuery, campItems, level]);
 
+  // The torch glides with the hero, so what it passes stays on show until the hero arrives.
+  const torchTrail = useTorchTrail(
+    tempPlayerPos || pathHistory[pathHistory.length - 1] || null,
+    yScale,
+    moveDurationMs,
+    Boolean(level.mechanics.isCaveType)
+  );
+  const passingLight = useMemo(() => {
+    if (!lightQuery || torchTrail.length === 0) return null;
+    const entities = new Set<string>();
+    const braziers = new Set<string>();
+    const items = new Set<string>();
+    const worldItems = campItems.filter(ci => !isCampChestItem(level.id, ci));
+    for (const from of torchTrail) {
+      const query = { ...lightQuery.query, from, extraLightSources: [] };
+      selectVisibleEntityIds(lightQuery.scene, level, query)?.forEach(id => entities.add(id));
+      selectVisibleBrazierIds(lightQuery.scene, level, query)?.forEach(id => braziers.add(id));
+      if (worldItems.length > 0) {
+        selectVisibleWorldItemIds(lightQuery.scene, level, worldItems, query)?.forEach(id => items.add(id));
+      }
+    }
+    return { entities, braziers, items };
+  }, [lightQuery, torchTrail, campItems, level]);
+
   useEffect(() => {
     if (!puzzle || caveDarknessMode === 'darkness' || !polyPoints || polyPoints.length < 3) return;
     const pPos = tempPlayerPos || pathHistory[pathHistory.length - 1];
@@ -384,6 +439,19 @@ export function useLightingAndVisibility({
     return new Set(campItems.map(ci => String(ci.uid)));
   }, [caveDarknessMode, visibleCampItemsSet, campItems]);
 
+  const shownEntitiesSet = useMemo(
+    () => withAll(effectiveVisibleEntitiesSet, passingLight?.entities),
+    [effectiveVisibleEntitiesSet, passingLight]
+  );
+  const shownBraziersSet = useMemo(
+    () => withAll(effectiveVisibleBraziersSet, passingLight?.braziers),
+    [effectiveVisibleBraziersSet, passingLight]
+  );
+  const shownCampItemsSet = useMemo(
+    () => withAll(effectiveVisibleCampItemsSet, passingLight?.items),
+    [effectiveVisibleCampItemsSet, passingLight]
+  );
+
   const debugSegments = useMemo(() => {
     if (!debugMode || !obstacleSegments) return [];
     return obstacleSegments;
@@ -419,9 +487,9 @@ export function useLightingAndVisibility({
     visibleBraziersSet,
     visibleCampItemsSet,
     exploredPolygonPointsList,
-    effectiveVisibleEntitiesSet,
-    effectiveVisibleBraziersSet,
-    effectiveVisibleCampItemsSet,
+    effectiveVisibleEntitiesSet: shownEntitiesSet,
+    effectiveVisibleBraziersSet: shownBraziersSet,
+    effectiveVisibleCampItemsSet: shownCampItemsSet,
     debugSegments,
     wallSegments
   };

@@ -1,5 +1,8 @@
 import React, { memo, useMemo } from 'react';
 import { calculateFacetLighting, getCorridorBounds, hashSeed } from '../../logic/geometry.ts';
+import { getBrokenRockSegmentIndices, isEntityCracked, isSegmentedRock } from '../../logic/rules.ts';
+import { getRockCollarExtent } from '../../logic/visibility.ts';
+import type { BoulderSilhouette } from './darkness.ts';
 import { SvgEmbeddedSprite } from '../../components/sprites/SpriteIcon.tsx';
 import type {
   CSSCustomProperties,
@@ -12,6 +15,7 @@ import type {
   OrganicBoulderFacet,
   Point2D,
   ProceduralGeometry,
+  PuzzleEntity,
   RockSegmentSpec,
   Vector3D
 } from '../../types/index.ts';
@@ -1400,6 +1404,46 @@ function buildSegmentedCaveRocks(
     }));
   }
   return boulders;
+}
+
+/** The boulders of a rock barrier that still block the light, as `CaveRockSVG` draws them. */
+export function getCaveRockSilhouettes(
+  rock: PuzzleEntity,
+  defeated: readonly string[],
+  geometry: ProceduralGeometry | null | undefined,
+  fixedWalls: CaveWallVertices | null | undefined
+): BoulderSilhouette[] {
+  const segmented = isSegmentedRock(rock);
+  if (!segmented && (defeated.includes(rock.id) || rock.peekable || isEntityCracked(rock, defeated))) return [];
+  const bounds = getRockCollarExtent(rock, fixedWalls);
+  const isVertical = bounds.orientation === 'vertical';
+  const localLength = segmented ? 160 : 150;
+  const span = isVertical ? bounds.yBottom - bounds.yTop : bounds.xRight - bounds.xLeft;
+  // A lone vertical barrier is sized by its width; every other drawing by its length.
+  const unit = isVertical && !segmented ? (bounds.xRight - bounds.xLeft) / 70 : span / localLength;
+  const center = isVertical
+    ? { x: (bounds.xLeft + bounds.xRight) / 2, y: (bounds.yTop + bounds.yBottom) / 2 }
+    : { x: (bounds.xLeft + bounds.xRight) / 2, y: rock.y };
+
+  let boulders: CaveBoulder[];
+  if (segmented) {
+    const broken = new Set(getBrokenRockSegmentIndices(rock, defeated));
+    boulders = buildSegmentedCaveRocks(bounds, isVertical, rock.id, rock.rockSegments!.length)
+      .filter((_, i) => !broken.has(i))
+      .sort((a, b) => (a.depthRank ?? 0) - (b.depthRank ?? 0));
+  } else {
+    const wallCtx = extractCollarWallContext(geometry, bounds, isVertical ? 'vertical' : 'horizontal', rock.y, rock.x);
+    boulders = buildCaveRockMesh(wallCtx.cb, wallCtx, isVertical, rock.id);
+  }
+  return boulders.map(b => ({
+    id: `${rock.id}:${b.id}`,
+    center,
+    outline: b.vertices.map(v => {
+      const along = (v.x - localLength / 2) * unit;
+      const across = (v.y - 35) * unit;
+      return isVertical ? { x: -across, y: along } : { x: along, y: across };
+    })
+  }));
 }
 
 export interface CaveRockSVGProps {

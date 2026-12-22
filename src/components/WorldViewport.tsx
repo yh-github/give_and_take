@@ -39,6 +39,8 @@ import {
 } from '../levels/ninja_garden/logic.ts';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
+import CaveDarkness from '../levels/cave_shared/CaveDarkness.tsx';
+import { getCaveRockSilhouettes } from '../levels/cave_shared/components.tsx';
 import CaveVisibility from '../levels/underground/CaveVisibility.tsx';
 import type { CaveDarknessMode } from '../levels/cave_shared/presets.ts';
 import Hero from './Hero.tsx';
@@ -100,6 +102,7 @@ export interface WorldViewportProps {
   onLightBrazier?: (brazier: CaveBrazier, e: MouseEvent) => void;
   displayPlayerPos: Point2D;
   debugSegments: readonly ObstacleSegment[];
+  obstacleSegments: readonly ObstacleSegment[];
   lightingSettings: LightingSettings;
   gameTime: number;
   isLevelEditor: boolean;
@@ -209,6 +212,8 @@ const HERO_TRANSFORM_PARTICLES = [
 ] as const;
 
 /** White glow around a camp that can be clicked. */
+/** Stands in for missing garden state; a fresh `[]` per render would defeat the entities' `memo`. */
+const NO_BRAZIERS: string[] = [];
 const CAMP_HALO = 'drop-shadow-[0_0_15px_rgba(255,255,255,0.8)]';
 
 interface SchoolFishSpriteProps {
@@ -548,6 +553,7 @@ export function WorldViewport({
   onLightBrazier,
   displayPlayerPos,
   debugSegments,
+  obstacleSegments,
   lightingSettings,
   gameTime,
   isLevelEditor,
@@ -707,6 +713,24 @@ export function WorldViewport({
     ? worldHeight
     : (level.mechanics.yScaleOverride != null ? 100 * level.mechanics.yScaleOverride : null);
 
+  const fixedCaveWalls = levelRules.cave?.walls ?? null;
+  const isRadialDark = Boolean(level.mechanics.hasDarkness && level.mechanics.darknessType === 'radial');
+  const hasCaveDarkness = Boolean(level.mechanics.isCaveType && isRadialDark);
+  // Boulders on show that block the light. Keyed by their ids: walking changes the set, rarely the rocks in it.
+  const shownRockKey = hasCaveDarkness
+    ? (puzzle?.puzzleEntities ?? [])
+        .filter(e => (e.isGatekeeper || e.isExtraRock) && e.gateType !== 'chasm' && e.gateType !== 'guardian' &&
+          e.id !== 'final_gate' && visibleEntitiesSet?.has(e.id))
+        .map(e => e.id)
+        .join(' ')
+    : '';
+  const lightBlockingBoulders = useMemo(() => {
+    const ids = new Set(shownRockKey.split(' '));
+    return (puzzle?.puzzleEntities ?? [])
+      .filter(e => ids.has(e.id))
+      .flatMap(e => getCaveRockSilhouettes(e, defeated, puzzle?.geometry, fixedCaveWalls));
+  }, [shownRockKey, puzzle, defeated, fixedCaveWalls]);
+
   const ninjaGardenLightState = useMemo(() => {
     if (!garden || !ninjaGardenProps || !puzzle) {
       return {
@@ -837,7 +861,25 @@ export function WorldViewport({
         yScale={yScale}
       />
 
-      {!isLevelEditor && level.mechanics.hasDarkness && level.mechanics.darknessType === 'radial' && (
+      {!isLevelEditor && hasCaveDarkness && (
+        <CaveDarkness
+          heroPos={displayPlayerPos}
+          heroGlideMs={playerTransition === 'transition-none' ? 0 : (parseFloat(playerTransitionDuration ?? '') || 0)}
+          heroGlideLinear={playerTransition === 'ease-linear'}
+          segments={obstacleSegments}
+          extraLightPolygons={shownExtraLightPolygons}
+          exploredPolygons={exploredPolygons}
+          boulders={lightBlockingBoulders}
+          darknessMode={caveDarknessMode}
+          worldWidth={worldWidth}
+          worldHeight={worldHeight}
+          yScale={yScale}
+          bottomExtensionUnits={levelRules.cave?.visibilityBottomExtension ?? 0}
+          lighting={effectiveCaveLighting}
+        />
+      )}
+
+      {!isLevelEditor && isRadialDark && !hasCaveDarkness && (
         <CaveVisibility
           heroPos={displayPlayerPos}
           polygon={polyPoints}
@@ -1181,9 +1223,14 @@ export function WorldViewport({
           buriedEntities={buriedEntities}
           inkFogEntities={inkFogEntities}
           unlockedZones={unlockedZones}
-          visibleEntitiesSet={visibleEntitiesSet}
+          isLit={Boolean(visibleEntitiesSet?.has(ent.id))}
           wallSegments={wallSegments}
-          displayPlayerPos={displayPlayerPos}
+          // In the caves only lit rocks are shaded by where the hero stands; the rest need not follow every step.
+          displayPlayerPos={
+            !hasCaveDarkness || ((ent.isGatekeeper || ent.isExtraRock) && visibleEntitiesSet?.has(ent.id))
+              ? displayPlayerPos
+              : null
+          }
           breakingRockIds={breakingRockIds}
           crackingRockIds={crackingRockIds}
           breakingRockSegment={breakingRockSegment}
@@ -1210,7 +1257,7 @@ export function WorldViewport({
           ninjaAdaptRatio={ninjaGardenLightState.adaptRatio}
           ninjaPortalPlaced={ninjaPortalPlaced}
           ninjaPortalOrientations={ninjaPortalOrientations}
-          ninjaLitBraziers={ninjaGardenProps?.litBraziers || []}
+          ninjaLitBraziers={ninjaGardenProps?.litBraziers || NO_BRAZIERS}
           ninjaHidePortalMatch={ninjaGardenProps?.settings?.presetId === 'expert'}
           inspectedPortalSection={inspectedPortalSection}
           portalSputterIndices={portalSputterIndices}
@@ -1221,10 +1268,11 @@ export function WorldViewport({
             ninjaGardenProps?.portalCutsceneStage === 'sucking' ||
             ninjaGardenProps?.portalCutsceneStage === 'flash'
           )}
-          onPortalSectionClick={onPortalSectionClick}
-          onPortalSectionRotate={onPortalSectionRotate}
-          onPortalSectionRemove={onPortalSectionRemove}
-          onPortalCloseInspect={onPortalCloseInspect}
+          // Only the garden has a portal; these change on every step and would redraw every entity elsewhere.
+          onPortalSectionClick={garden ? onPortalSectionClick : undefined}
+          onPortalSectionRotate={garden ? onPortalSectionRotate : undefined}
+          onPortalSectionRemove={garden ? onPortalSectionRemove : undefined}
+          onPortalCloseInspect={garden ? onPortalCloseInspect : undefined}
         />
         )
       ))}

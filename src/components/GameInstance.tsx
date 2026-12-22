@@ -532,7 +532,7 @@ export function GameInstance({
   } = useLightingAndVisibility({
     level, puzzle, savedState, useIsotropic, debugMode, lightingSettings, sea, seaView,
     inventory, unlockedZones, defeated, campItems, screens, isTransformed, litBraziers,
-    effectiveCampPos, tempPlayerPos, pathHistory, wildLightSources, deepCaveSettings, targetSteps, yScale
+    effectiveCampPos, tempPlayerPos, pathHistory, wildLightSources, deepCaveSettings, targetSteps, yScale, moveDurationMs
   });
   stateRefs.current.exploredPolygons = exploredPolygons;
   stateRefs.current.exploredEntityIds = exploredEntityIds;
@@ -872,6 +872,7 @@ export function GameInstance({
       effectiveVisibleCampItemsSet={effectiveVisibleCampItemsSet}
       effectiveVisibleEntitiesSet={effectiveVisibleEntitiesSet}
       debugSegments={debugSegments}
+      obstacleSegments={obstacleSegments}
       wallSegments={wallSegments}
       gameTime={gameTime}
       clickIndicator={clickIndicator}

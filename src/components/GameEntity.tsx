@@ -48,7 +48,9 @@ export interface GameEntityProps {
   buriedEntities: string[];
   inkFogEntities: Set<string>;
   unlockedZones: number[];
-  visibleEntitiesSet: Set<string> | null;
+  visibleEntitiesSet?: Set<string> | null;
+  /** Whether light reaches this entity, in place of `visibleEntitiesSet` (whose identity changes on every step). */
+  isLit?: boolean;
   wallSegments: readonly ObstacleSegment[];
   displayPlayerPos: Point2D | null;
   breakingRockIds: Record<string, boolean>;
@@ -102,7 +104,8 @@ export const GameEntity = memo(function GameEntity({
   buriedEntities,
   inkFogEntities,
   unlockedZones,
-  visibleEntitiesSet,
+  visibleEntitiesSet = null,
+  isLit,
   wallSegments: _wallSegments,
   displayPlayerPos,
   breakingRockIds,
@@ -190,7 +193,7 @@ export const GameEntity = memo(function GameEntity({
   const inZoneFog = level.mechanics.hasFog && !levelRules.cave?.skipZoneFog && !unlockedZones.includes(ent.zone) && !(ent.isGatekeeper && ent.unlocksZones && ent.unlocksZones.some(z => unlockedZones.includes(z)));
   const inInkFog = inkFogEntities.has(ent.id);
 
-  const isVisible = level.mechanics.darknessType !== 'radial' || (visibleEntitiesSet && visibleEntitiesSet.has(ent.id));
+  const isVisible = level.mechanics.darknessType !== 'radial' || (isLit ?? Boolean(visibleEntitiesSet?.has(ent.id)));
   const inDarkness = !isVisible;
 
   const isClearedFloorObstacle = (isRock && isDefeated && !hasIntactSegments) || (isChasm && isDefeated);
