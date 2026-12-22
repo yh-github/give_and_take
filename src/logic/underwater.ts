@@ -218,7 +218,7 @@ export interface ShipwreckDrowningResolution {
 
 export function resolveShipwreckDrowningTarget(
   dropPos: Point2D,
-  levelId = 'shipwreck'
+  levelId: string
 ): ShipwreckDrowningResolution {
   const resolver = getSeaProfile(levelId)?.resolveDrowningTarget;
   return resolver ? resolver(dropPos) : { mode: 'lost_at_sea' };

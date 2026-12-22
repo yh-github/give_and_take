@@ -89,6 +89,12 @@ export function getLevelRules(levelId: string): LevelRules {
   return GENERIC_RULES[levelId];
 }
 
+/** The level id of a solver/test stub that has only `mechanics`. */
+export function syntheticLevelId(mechanics: LevelDefinition['mechanics']): string {
+  if (!mechanics.hasTransformation) return 'generic';
+  return mechanics.startsTransformed ? shipwreckRules.id : underwaterRules.id;
+}
+
 /**
  * Resolves rules for either a registered level or a synthetic solver/test stub with `mechanics` only.
  */

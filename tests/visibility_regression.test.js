@@ -21,6 +21,8 @@ import {
   resolveCaveDarknessMode
 } from '../src/levels/cave_shared/presets.ts';
 import { DEEP_CAVE_PRESETS } from '../src/levels/deep_cave/presets.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
+import { selectVisibleEntityIds } from '../src/engine/index.ts';
 
 describe('Visibility & Raycasting Regression Suite', () => {
   it('generates a visibility polygon using boundary obstacle segments', () => {
@@ -77,7 +79,6 @@ describe('Visibility & Raycasting Regression Suite', () => {
       obstacleSegments: [],
       torchRadius: 48,
       yScale: 1,
-      levelId: 'deep_cave',
       hasPickaxe: true
     });
     expect(baseVisible.has('far_trader')).toBe(false);
@@ -88,11 +89,23 @@ describe('Visibility & Raycasting Regression Suite', () => {
       obstacleSegments: [],
       torchRadius: 48,
       yScale: 1,
-      levelId: 'deep_cave',
       hasPickaxe: true,
       extraLightSources: [{ x: 75, y: 215, radius: 42 }]
     });
     expect(brazierLitVisible.has('far_trader')).toBe(true);
+  });
+
+  it('never hides what lies outside the wreck in the dark', () => {
+    const query = { from: { x: 0, y: 0 }, segments: [], radius: 1, yScale: 1 };
+    const visible = (levelId, puzzleEntities) =>
+      [...selectVisibleEntityIds({ levelId, puzzle: { puzzleEntities } }, LEVEL_REGISTRY[levelId], query)].sort();
+    const ent = (id, x, y, extra = {}) => ({ id, x, y, zone: 1, requires: [], reqType: 'AND', reward: null, ...extra });
+
+    expect(visible('shipwreck', [ent('sea_witch', 80, 80), ent('crab', 80, 80), ent('chest', 80, 80, { isGoal: true })]))
+      .toEqual(['chest', 'sea_witch']);
+    expect(visible('shipwreck_v2', [ent('sea_witch', 160, 250), ent('inside', 160, 250), ent('outside', 160, 20)]))
+      .toEqual(['outside', 'sea_witch']);
+    expect(visible('underground', [ent('sea_witch', 80, 80)])).toEqual([]);
   });
 
   it('does not leak rays through shared corner vertices or +/- PI wraparound boundaries', () => {

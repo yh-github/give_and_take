@@ -5,6 +5,7 @@ import type {
   Point2D,
   TranslationDictionary
 } from '../types/index.ts';
+import { getSeaProfile } from '../levels/sea_shared/profiles.ts';
 import { canFitInInventory } from './rules.ts';
 
 export const CAMP_ARRIVAL_RADIUS = 10;
@@ -56,11 +57,10 @@ export const CHEST_THEME_STYLES: Record<CampChestTheme, CampChestThemeStyle> = {
   }
 };
 
-const DEFAULT_THEME_BY_LEVEL: Record<string, { theme: CampChestTheme; titleKey: string; fallbackTitle: string }> = {
-  underwater: { theme: 'raft', titleKey: 'raftChestTitle', fallbackTitle: 'Raft Storage Chest' },
-  shipwreck: { theme: 'anchor', titleKey: 'anchorChestTitle', fallbackTitle: 'Anchor Salvage Chest' },
-  shipwreck_v2: { theme: 'anchor', titleKey: 'anchorChestTitle', fallbackTitle: 'Anchor Salvage Chest' },
-  ninja_garden: { theme: 'pavilion', titleKey: 'pavilionChestTitle', fallbackTitle: 'Pavilion Storage Chest' }
+const DEFAULT_CHEST = {
+  theme: 'tent' as CampChestTheme,
+  titleKey: 'tentChestTitle',
+  fallbackTitle: 'Camp Storage Chest'
 };
 
 /**
@@ -70,21 +70,16 @@ export function getCampChestConfig(
   level: Pick<LevelDefinition, 'id' | 'mechanics'> | null | undefined
 ): CampChestConfig {
   const enabled = Boolean(level && level.mechanics?.hasCampChest !== false);
-  const defaults = (level?.id && DEFAULT_THEME_BY_LEVEL[level.id]) || {
-    theme: 'tent' as CampChestTheme,
-    titleKey: 'tentChestTitle',
-    fallbackTitle: 'Camp Storage Chest'
-  };
   const override = level?.mechanics?.campChest;
   const titleKey = override?.titleKey !== undefined
     ? override.titleKey
-    : (override?.fallbackTitle ? '' : defaults.titleKey);
+    : (override?.fallbackTitle ? '' : DEFAULT_CHEST.titleKey);
   return {
     enabled,
     icon: override?.icon || '🧰',
     titleKey,
-    fallbackTitle: override?.fallbackTitle || defaults.fallbackTitle,
-    theme: override?.theme || defaults.theme
+    fallbackTitle: override?.fallbackTitle || DEFAULT_CHEST.fallbackTitle,
+    theme: override?.theme || DEFAULT_CHEST.theme
   };
 }
 
@@ -108,8 +103,8 @@ export function isCampChestItem(
   item: Pick<CampItemState, 'inChest' | 'isFloating' | 'isSunken'>
 ): boolean {
   if (item.inChest !== undefined) return Boolean(item.inChest);
-  // Backward compatibility for legacy underwater saves created before `inChest` existed.
-  return levelId === 'underwater' && !item.isFloating && !item.isSunken;
+  // Saves created before `inChest` existed.
+  return Boolean(getSeaProfile(levelId)?.unmarkedItemsAreInChest) && !item.isFloating && !item.isSunken;
 }
 
 /**

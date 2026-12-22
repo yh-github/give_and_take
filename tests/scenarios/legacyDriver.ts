@@ -295,7 +295,7 @@ function interact(
   }
 
   const tradeResult = evaluateEntityTrade(state.inventory, tradeEvalEntity, selection, {
-    levelId: level.id,
+    witchGrantsMerman: level.id === 'underwater',
     isTransformed: state.isTransformed,
     hasUnlockedMerman: state.hasUnlockedMerman,
     hasDeepTreasure: state.hasDeepTreasure

@@ -498,7 +498,7 @@ export const findSegmentedRockBreachTarget = ({
   candidates.sort((a, b) => a.scoreDist - b.scoreDist);
   const picked = candidates[0];
 
-  const zone = inferTargetZone({ id: levelId || 'underground', mechanics: { isCaveType: true, useIsotropicCoords: useIsotropic } }, picked.peepPoint.x, picked.peepPoint.y, lastPos.zone || 1);
+  const zone = inferTargetZone({ id: levelId ?? 'cave', mechanics: { isCaveType: true, useIsotropicCoords: useIsotropic } }, picked.peepPoint.x, picked.peepPoint.y, lastPos.zone || 1);
   const alreadyThere = Math.hypot(picked.peepPoint.x - lastPos.x, (picked.peepPoint.y - lastPos.y) * yScale) <= 0.45;
   const rawPath = alreadyThere
     ? []

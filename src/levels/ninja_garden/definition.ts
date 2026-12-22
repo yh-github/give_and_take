@@ -21,6 +21,7 @@ const ninjaGardenDefinition: LevelDefinition = {
   sceneryNodes,
   campPos: TEA_PAVILION_CAMP,
   mechanics: {
+    campChest: { theme: 'pavilion', titleKey: 'pavilionChestTitle', fallbackTitle: 'Pavilion Storage Chest' },
     screens: GARDEN_SCREENS,
     isVertical: true,
     hasWalls: true,

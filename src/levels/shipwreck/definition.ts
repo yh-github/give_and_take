@@ -18,6 +18,7 @@ const shipwreckDefinition: LevelDefinition = {
   sceneryNodes,
   campPos: { x: 17, y: 81 },
   mechanics: {
+    campChest: { theme: 'anchor', titleKey: 'anchorChestTitle', fallbackTitle: 'Anchor Salvage Chest' },
     hasAir: true,
     maxAir: MAX_AIR,
     hasTransformation: true,

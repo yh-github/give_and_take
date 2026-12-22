@@ -325,7 +325,7 @@ export function evaluateEntityTrade(
 ): TradeEvaluationResult {
   const rewardCount = entity.rewardCount ?? 1;
   const isSeaWitchUnderwater = Boolean(
-    state.levelId === 'underwater' &&
+    state.witchGrantsMerman &&
     entity.id === 'sea_witch'
   );
 
@@ -364,7 +364,7 @@ export function evaluateEntityTrade(
   }
 
   const isSeaWitchTransformed = Boolean(
-    state.levelId === 'underwater' &&
+    state.witchGrantsMerman &&
     entity.id === 'sea_witch' &&
     state.isTransformed &&
     Array.isArray(entity.returnRequires) &&

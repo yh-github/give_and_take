@@ -12,7 +12,7 @@ import {
   stepWithLevel as step
 } from '../engine/kernel.ts';
 import type { Action, GameState, LegalActionsOptions, StepOptions } from '../engine/types.ts';
-import { resolveLevelRules } from '../levels/rulesRegistry.ts';
+import { resolveLevelRules, syntheticLevelId } from '../levels/rulesRegistry.ts';
 import { recordSolve } from './generationDiagnostics.ts';
 import { uniqueCount } from './navigation.ts';
 import {
@@ -45,11 +45,7 @@ function buildNormalizedLevel(
   const mechanics = level?.mechanics ?? {};
   const fallbackId =
     level?.id ??
-    (mechanics.hasTransformation
-      ? mechanics.startsTransformed
-        ? 'shipwreck'
-        : 'underwater'
-      : 'generic');
+    syntheticLevelId(mechanics);
   return {
     id: fallbackId,
     name: fallbackId,

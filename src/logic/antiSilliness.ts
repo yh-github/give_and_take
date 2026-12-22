@@ -24,7 +24,6 @@ export interface SillyFreeItemPair {
   distance: number;
 }
 
-const TUTORIAL_LEVEL_IDS: ReadonlySet<string> = new Set(['home_village']);
 const NON_COLLECTIBLE_PRESETS = new Set(['cave_exit', 'treasure', 'empty_crate', 'bubble_vent']);
 const NON_EASY_PRESET_IDS = new Set(['normal', 'hard', 'expert', 'custom']);
 
@@ -35,7 +34,7 @@ const lowerCaseSetting = (settings: GenerationRequest['settings'], key: string):
 export const FREE_ITEM_SEPARATION_EXEMPTIONS: readonly ConstraintExemption[] = [
   {
     reason: 'tutorial level',
-    applies: level => TUTORIAL_LEVEL_IDS.has(level.id)
+    applies: level => Boolean(level.mechanics?.isTutorial)
   },
   {
     reason: 'the whole map fits on one screen',

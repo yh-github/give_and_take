@@ -188,7 +188,6 @@ export function interact(
     ? { ...entity, reward: hit.reward, rewardCount: hit.rewardCount }
     : (hit.isFinal ? entity : { ...entity, reward: null, rewardCount: 1 });
   const tradeResult = evaluateEntityTrade(state.inventory, tradeEvalEntity, selection, {
-    levelId: state.levelId,
     isTransformed: state.hero.form === 'merman',
     maxUnique,
     ...rules.tradeState?.(state)

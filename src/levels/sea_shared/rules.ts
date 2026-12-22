@@ -556,6 +556,8 @@ function createSeaRules(variant: SeaVariant): LevelRules {
   return {
     id: variant,
     ignoresZones: true,
+    // Under the Sea's air and merman rules changed in save version 2.
+    ...(isWreck ? {} : { minSaveVersion: 2 }),
     sea,
     actions: {
       catchFish: createCatchSeaFish(variant),
@@ -670,7 +672,7 @@ function createSeaRules(variant: SeaVariant): LevelRules {
     allowsFreeInspect: (_state, entity) => entity.id === GIANT_OCTOPUS_ID,
 
     tradeState: state => ({
-      levelId: isWreck ? variant : 'underwater',
+      witchGrantsMerman: !isWreck,
       isTransformed: isMerman(state),
       hasUnlockedMerman: flag(state, 'hasUnlockedMerman'),
       hasDeepTreasure: flag(state, 'hasDeepTreasure')

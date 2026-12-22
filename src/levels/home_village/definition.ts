@@ -23,6 +23,7 @@ const homeVillageDefinition: LevelDefinition = {
   presets: RIVER_PRESETS,
   defaultSettings: DEFAULT_RIVER_SETTINGS,
   mechanics: {
+    isTutorial: true,
     hasFish: true,
     hasCampChest: true,
     hasWalls: true,

@@ -3,7 +3,6 @@ import {
   isPointInPolygon,
   normalizeWallPolyline
 } from './geometry.ts';
-import { isInsideShipwreckV2Hull } from '../levels/shipwreck_v2/geometry.ts';
 import {
   getBrokenRockSegmentIndices,
   isEntityCracked,
@@ -737,10 +736,12 @@ export interface ComputeVisibleEntitiesParams {
   obstacleSegments: readonly ObstacleSegment[];
   torchRadius: number;
   yScale: number;
-  levelId: string;
   hasPickaxe: boolean;
+  /** Fixed corridor walls: rocks span the corridor at their height. */
   caveWallVertices?: CaveWallVertices | null;
   extraLightSources?: readonly ExtraLightSource[];
+  /** Entities the darkness never hides. */
+  isAlwaysVisible?: (entity: PuzzleEntity) => boolean;
 }
 
 /**
@@ -754,10 +755,10 @@ export function computeVisibleEntitiesSet({
   obstacleSegments,
   torchRadius,
   yScale,
-  levelId,
   hasPickaxe,
   caveWallVertices,
-  extraLightSources = []
+  extraLightSources = [],
+  isAlwaysVisible
 }: ComputeVisibleEntitiesParams): Set<string> {
   const visible = new Set<string>();
   const sightSegments = obstacleSegments.filter((s) => s.blocksSight !== false);
@@ -767,11 +768,7 @@ export function computeVisibleEntitiesSet({
   ];
 
   puzzleEntities.forEach((e) => {
-    if (levelId === 'shipwreck' && (e.id === 'sea_witch' || e.isGoal)) {
-      visible.add(e.id);
-      return;
-    }
-    if (levelId === 'shipwreck_v2' && (e.id === 'sea_witch' || !isInsideShipwreckV2Hull(e.x, e.y))) {
+    if (isAlwaysVisible?.(e)) {
       visible.add(e.id);
       return;
     }
@@ -830,7 +827,7 @@ export function computeVisibleEntitiesSet({
             }
           }
         } else {
-          const bounds = (levelId === 'underground' && caveWallVertices)
+          const bounds = caveWallVertices
             ? getCorridorBounds(e.y, caveWallVertices, e.x >= 50)
             : null;
           const rockX = bounds

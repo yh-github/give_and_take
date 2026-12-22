@@ -12,6 +12,7 @@ import type {
   LightingSettings,
   PuzzleData,
   PuzzleEntity,
+  SolutionStep,
   TradeEvaluationState
 } from '../types/index.ts';
 
@@ -390,6 +391,15 @@ export interface LevelRules {
   normalizeSettings?(settings: Record<string, unknown>): Record<string, unknown>;
   /** The puzzle is rebuilt from `seed + settings` on load, so autosaves leave it out (compact saves). */
   regeneratesFromSeed?: boolean;
+  /** Version of the generator, saved with the game. A compact save from another version cannot be rebuilt. */
+  generatorVersion?: number;
+  /** The oldest save version this level can be resumed from (default: any). */
+  minSaveVersion?: number;
+  /**
+   * The player's actions for one step of a certified solution, when it takes more than `actions` (the plain
+   * interaction). `before` is what the replay has done so far.
+   */
+  expandSolutionStep?(actions: Action[], entity: PuzzleEntity, step: SolutionStep, before: readonly Action[]): Action[];
   /** How the next level (`mechanics.nextLevelId`) starts after a win, from this game's settings. */
   nextLevelStart?(settings: Record<string, unknown>): NextLevelStart;
 }
@@ -468,6 +478,8 @@ export interface SeaViewConfig {
   torchRadius?(heroPos: { x: number; y: number } | null, inventory: readonly string[]): number;
   /** Fog of war: explored places stay dimly visible (`'fog'` darkness) and explored creatures stay shown. */
   fogOfWar?: { exploreSampleDist: number; unlitDetectRadius: number };
+  /** What the dark never hides (the witch outside the wreck). */
+  isAlwaysVisible?(entity: PuzzleEntity): boolean;
   /** Fixed lights in the dark (sunlight through breaches, the strongroom guardian's glow until it is satisfied). */
   extraLightSources?(puzzle: PuzzleData, guardianSatisfied: boolean): SeaLight[];
   /** Lanternfish light up the water around them (drawn lights, not only murky-water reveals). */
@@ -531,6 +543,8 @@ export interface CaveConfig {
    * debug lighting panel.
    */
   torchRadiusFromSettings?: boolean;
+  /** The debug lighting panel's radius never applies outside debug mode; the panel says so. */
+  torchRadiusFixedBySettings?: boolean;
   /** Extra darkness mask units extending below the bottom of the corridor. */
   visibilityBottomExtension?: number;
   /** Skip per-zone fog hiding (entities are hidden purely by radial darkness). */

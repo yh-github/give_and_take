@@ -31,12 +31,15 @@ export interface SeaProfile {
   isCampItemFloating: (item: Point2D, campPos: Point2D) => boolean;
   getLanternfishGlowOpacity: (pos: Point2D) => number;
   abyssInspectDepthY?: number;
+  /** Old saves did not mark chest items: whatever neither floats nor sank is in the chest. */
+  unmarkedItemsAreInChest?: boolean;
 }
 
 const SEA_PROFILES: Record<'underwater' | 'shipwreck' | 'shipwreck_v2', SeaProfile> = {
   underwater: {
     outOfAirDropBounds: { min: 24, max: 88 },
     abyssInspectDepthY: 61,
+    unmarkedItemsAreInChest: true,
     getWaterlineSplashPoint: (fromPos, toPos, campPos) => {
       const surfaceThreshold = (campPos?.y ?? 14) + 2;
       const fromSubmerged = fromPos.y > surfaceThreshold;

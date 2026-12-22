@@ -73,6 +73,8 @@ export interface LevelMechanics {
   campArrivalMaxY?: number;
   /** Uses the two-stage river crossing puzzle chain in the generic generator. */
   useRiverCrossingChain?: boolean;
+  /** The first level a player meets: free items may lie next to whoever wants them. */
+  isTutorial?: boolean;
   [key: string]: unknown;
 }
 

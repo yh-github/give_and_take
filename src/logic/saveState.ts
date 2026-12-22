@@ -1,4 +1,5 @@
-import { DEEP_CAVE_GENERATOR_VERSION, MAX_AIR } from '../constants.ts';
+import { MAX_AIR } from '../constants.ts';
+import { getLevelRules } from '../levels/rulesRegistry.ts';
 import { sanitizePuzzleEntities } from './rules.ts';
 import type {
   AutoSaveStatus,
@@ -19,11 +20,9 @@ import type {
 export const AUTOSAVE_STORAGE_KEY = 'give_and_take_autosave';
 /**
  * 3: the engine state moved into `game` / `history` (docs/HEADLESS_ENGINE_PLAN.md Phase 2).
- * 2: Under the Sea's air and merman rules changed (older Under the Sea saves cannot be loaded).
+ * 2: Under the Sea's air and merman rules changed (older Under the Sea saves cannot be loaded: `minSaveVersion`).
  */
 export const SAVE_STATE_VERSION = 3;
-/** The oldest save version an Under the Sea game can be resumed from. */
-const UNDERWATER_MIN_SAVE_VERSION = 2;
 
 /** The engine's part of a v1/v2 save (or of one of its undo entries), which lived in flat fields. */
 interface LegacyEngineFields {
@@ -180,7 +179,8 @@ export function createSavePayload({
   const resolvedGenVersion =
     generatorVersion ??
     puzzle?.generatorVersion ??
-    (levelId === 'deep_cave' ? DEEP_CAVE_GENERATOR_VERSION : null);
+    getLevelRules(levelId).generatorVersion ??
+    null;
 
   return {
     version: SAVE_STATE_VERSION,
@@ -260,28 +260,29 @@ export function validateSaveState(
     return { valid: false, error: `Unknown realm: ${candidate.levelId}` };
   }
 
-  if (candidate.levelId === 'underwater' && (candidate.version ?? 1) < UNDERWATER_MIN_SAVE_VERSION) {
+  const rules = getLevelRules(candidate.levelId);
+  if ((candidate.version ?? 1) < (rules.minSaveVersion ?? 0)) {
     return {
       valid: false,
       versionMismatch: true,
-      error: `Under the Sea save version mismatch (save: ${candidate.version ?? 1}, current: ${SAVE_STATE_VERSION}).`
+      error: `${levelDictionary?.[candidate.levelId]?.name ?? candidate.levelId} save version mismatch (save: ${candidate.version ?? 1}, current: ${SAVE_STATE_VERSION}).`
     };
   }
 
   const isCompactProceduralSave = Boolean(
     !candidate.puzzle &&
-    candidate.levelId === 'deep_cave' &&
+    rules.regeneratesFromSeed &&
     candidate.seed !== undefined &&
     candidate.seed !== null &&
     candidate.settings
   );
 
   if (isCompactProceduralSave) {
-    if (candidate.generatorVersion !== DEEP_CAVE_GENERATOR_VERSION) {
+    if (candidate.generatorVersion !== rules.generatorVersion) {
       return {
         valid: false,
         versionMismatch: true,
-        error: `Procedural generator version mismatch (save: ${candidate.generatorVersion}, current: ${DEEP_CAVE_GENERATOR_VERSION}).`
+        error: `Procedural generator version mismatch (save: ${candidate.generatorVersion}, current: ${rules.generatorVersion}).`
       };
     }
   } else {

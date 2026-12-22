@@ -3,31 +3,9 @@ import {
   LevelDifficultyEditor,
   resolveFinalSettingsForSubmit
 } from './DifficultyControls.tsx';
-import {
-  normalizeDeepCaveSettings
-} from '../levels/deep_cave/presets.ts';
-import {
-  normalizeUndergroundSettings,
-  resolveCaveDarknessMode,
-  type CaveDarknessMode
-} from '../levels/cave_shared/presets.ts';
-import {
-  detectSeaPresetId,
-  normalizeSeaSettings
-} from '../levels/sea_shared/presets.ts';
-import {
-  detectRiverPresetId,
-  normalizeRiverSettings
-} from '../levels/home_village/presets.ts';
-import {
-  detectDeepCavePresetId
-} from '../levels/deep_cave/presets.ts';
-import {
-  detectUndergroundPresetId
-} from '../levels/cave_shared/presets.ts';
-import {
-  resolveNinjaGardenSettings
-} from '../levels/ninja_garden/presets.ts';
+import type { CaveDarknessMode } from '../levels/cave_shared/presets.ts';
+import { getLevelRules } from '../levels/rulesRegistry.ts';
+import { getLevelSettingsSpec } from '../levels/settingsRegistry.ts';
 import type { EyeStyleId } from '../levels/ninja_garden/eyeOverlays.tsx';
 import { stepDownDifficulty } from '../logic/campaign.ts';
 import {
@@ -301,61 +279,13 @@ export function GameMenu({
   };
   const activeLevelId = currentSource.levelId;
   const activeLevelLabel = dict.levels[activeLevelId] || levelDictionary[activeLevelId]?.name || activeLevelId;
-  let activeDiffId: DeepCavePresetId | null = null;
-  let currentSummaryChips: string[] = [];
-
-  if (activeLevelId === 'deep_cave') {
-    const dc = normalizeDeepCaveSettings(
-      currentSource.deepCaveSettings ||
-        (puzzle?.settings as Record<string, any> | undefined) ||
-        { targetSteps: currentSource.steps, numDiggers: currentSource.diggers }
-    );
-    activeDiffId = detectDeepCavePresetId(dc);
-    const dMode = caveDarknessMode || resolveCaveDarknessMode('deep_cave', dc);
-    currentSummaryChips = [
-      `${dict.stepsLabel || 'Steps'}: ${dc.targetSteps}`,
-      `${dc.rows}×${dc.cols}`,
-      ...(dc.numDiggers > 0 ? [`🐭 ${dc.numDiggers}`] : []),
-      ...(dict.darknessModes?.[dMode] ? [dict.darknessModes[dMode]] : [])
-    ];
-  } else if (activeLevelId === 'underground') {
-    const ug = normalizeUndergroundSettings(
-      currentSource.deepCaveSettings ||
-        (puzzle?.settings as Record<string, any> | undefined) ||
-        { targetSteps: currentSource.steps, numDiggers: currentSource.diggers }
-    );
-    activeDiffId = detectUndergroundPresetId(ug);
-    const dMode = caveDarknessMode || resolveCaveDarknessMode('underground', ug);
-    currentSummaryChips = [
-      `${dict.stepsLabel || 'Steps'}: ${ug.targetSteps}`,
-      ...(ug.numDiggers > 0 ? [`🐭 ${ug.numDiggers}`] : []),
-      ...(dict.darknessModes?.[dMode] ? [dict.darknessModes[dMode]] : [])
-    ];
-  } else if (activeLevelId === 'underwater' || activeLevelId === 'shipwreck' || activeLevelId === 'shipwreck_v2') {
-    const sea = normalizeSeaSettings({
-      targetSteps: currentSource.steps,
-      numDiggers: currentSource.diggers
-    });
-    activeDiffId = detectSeaPresetId(sea);
-    currentSummaryChips = [
-      `${dict.stepsLabel || 'Steps'}: ${sea.targetSteps}`,
-      ...(sea.numDiggers > 0 ? [`🐙 ${sea.numDiggers}`] : [])
-    ];
-  } else if (activeLevelId === 'ninja_garden') {
-    const ng = resolveNinjaGardenSettings(currentSource.steps, currentSource.deepCaveSettings || null);
-    activeDiffId = ng.presetId;
-    currentSummaryChips = [`⛩️ ${ng.portalSections}`, `🥷 ${ng.ninjaCount}`, `🦉 ${ng.critterCount}`];
-  } else if (activeLevelId === 'home_village') {
-    const river = normalizeRiverSettings({
-      targetSteps: currentSource.steps,
-      numDiggers: currentSource.diggers
-    });
-    activeDiffId = detectRiverPresetId(river);
-    currentSummaryChips = [
-      `${dict.stepsLabel || 'Steps'}: ${river.targetSteps}`,
-      ...(river.numDiggers > 0 ? [`🐶 ${river.numDiggers}`] : [])
-    ];
-  }
+  const settingsSummary = getLevelSettingsSpec(activeLevelId).summary?.(currentSource, {
+    dict,
+    puzzleSettings: puzzle?.settings ?? null,
+    darknessMode: caveDarknessMode ?? null
+  });
+  const activeDiffId = settingsSummary?.presetId ?? null;
+  const currentSummaryChips = settingsSummary?.chips ?? [];
 
   const renderLanguageToggle = () => {
     if (!setLang || (menuView !== 'main' && menuView !== 'settings')) return null;
@@ -690,7 +620,7 @@ export function GameMenu({
                 />
               </label>
 
-              {(currentLevelId || menuSettings.levelId) === 'deep_cave' && dict.debugLightOverrideNote && (
+              {getLevelRules(currentLevelId || menuSettings.levelId).cave?.torchRadiusFixedBySettings && dict.debugLightOverrideNote && (
                 <div
                   data-testid="deep-cave-lighting-note"
                   className="bg-amber-950/60 border border-amber-600/70 text-amber-200 px-3 py-2 rounded-lg text-xs font-sans"

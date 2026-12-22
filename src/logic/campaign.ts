@@ -1,9 +1,4 @@
-import { DEEP_CAVE_PRESETS, normalizeDeepCaveSettings } from '../levels/deep_cave/presets.ts';
-import { UNDERGROUND_PRESETS, normalizeUndergroundSettings } from '../levels/cave_shared/presets.ts';
-import { SEA_PRESETS } from '../levels/sea_shared/presets.ts';
-import { RIVER_PRESETS } from '../levels/home_village/presets.ts';
-import { WATERFALL_PRESETS } from '../levels/waterfall_cove/presets.ts';
-import { NINJA_GARDEN_PRESETS } from '../levels/ninja_garden/presets.ts';
+import { getLevelSettingsSpec } from '../levels/settingsRegistry.ts';
 import type {
   ActiveGameSettings,
   CampaignNodeDef,
@@ -430,68 +425,7 @@ export function buildActiveSettingsForCampaignNode(
 ): ActiveGameSettings {
   const node = getCampaignNode(nodeId);
   const safePreset = clampPresetForNode(nodeId, presetId);
-
-  if (node.levelId === 'home_village') {
-    const preset = RIVER_PRESETS[safePreset];
-    return {
-      levelId: 'home_village',
-      steps: preset.targetSteps,
-      diggers: preset.numDiggers,
-      deepCaveSettings: null
-    };
-  }
-  if (node.levelId === 'waterfall_cove') {
-    const preset = WATERFALL_PRESETS[safePreset];
-    return {
-      levelId: 'waterfall_cove',
-      steps: preset.targetSteps,
-      diggers: preset.numDiggers,
-      deepCaveSettings: null
-    };
-  }
-  if (node.levelId === 'underground') {
-    const normalized = normalizeUndergroundSettings(UNDERGROUND_PRESETS[safePreset]);
-    return {
-      levelId: 'underground',
-      steps: normalized.targetSteps,
-      diggers: normalized.numDiggers,
-      deepCaveSettings: normalized
-    };
-  }
-  if (node.levelId === 'deep_cave') {
-    const normalized = normalizeDeepCaveSettings(DEEP_CAVE_PRESETS[safePreset]);
-    return {
-      levelId: 'deep_cave',
-      steps: normalized.targetSteps,
-      diggers: normalized.numDiggers,
-      deepCaveSettings: normalized
-    };
-  }
-  if (node.levelId === 'underwater' || node.levelId === 'shipwreck_v2' || node.levelId === 'shipwreck') {
-    const preset = SEA_PRESETS[safePreset];
-    return {
-      levelId: node.levelId,
-      steps: preset.targetSteps,
-      diggers: preset.numDiggers,
-      deepCaveSettings: null
-    };
-  }
-  if (node.levelId === 'ninja_garden') {
-    const preset = NINJA_GARDEN_PRESETS[safePreset];
-    return {
-      levelId: 'ninja_garden',
-      steps: preset.targetSteps,
-      diggers: preset.critterCount,
-      deepCaveSettings: { ...preset } as unknown as Record<string, any>
-    };
-  }
-
-  return {
-    levelId: node.levelId,
-    steps: 5,
-    diggers: 0,
-    deepCaveSettings: null
-  };
+  return { levelId: node.levelId, ...getLevelSettingsSpec(node.levelId).fromPreset(safePreset) };
 }
 
 export function getCampaignSummary(progress: CampaignProgressState): {

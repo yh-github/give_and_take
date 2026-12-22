@@ -1,38 +1,30 @@
-// Phase 0 ratchet (docs/HEADLESS_ENGINE_PLAN.md §2.4): `level.id` branches outside `src/levels/` may only go down.
-// When you remove branches, lower the numbers below to the new counts in the same commit.
-// Never raise them: move level-specific rules into the level's module instead.
+// Ratchet (docs/HEADLESS_ENGINE_PLAN.md §2.4): code outside `src/levels/` never asks which level it is on.
+// Level-specific behaviour belongs in the level's module: its rules, settings, sea profile or definition.
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const SRC = path.resolve(import.meta.dirname, '..', 'src');
 const LEVELS_DIR = path.join(SRC, 'levels');
-/** Every `level.id ===`, `level.id !==`, `level?.id ===`, `level?.id !==`. */
-const BRANCH_RE = /\blevel\??\.id\s*[!=]==/g;
+const LEVEL_IDS = fs.readdirSync(LEVELS_DIR, { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && fs.existsSync(path.join(LEVELS_DIR, entry.name, 'definition.ts')))
+  .map(entry => entry.name);
 
-/** Occurrences per file (paths relative to `src/`), measured 2026-12-21 (Phase 0: GameInstance 171; Phase 1: 153; Phase 2: 150; Phase 3: 134; Phase 4: 60; Phase 5: 7; Phase 6: solver 0; Phase 7a: GameInstance 0; Phase 7d: 0 outside src/levels/). */
-const BASELINE = {};
-
-/** The plan's headline metric: `level.id ===` occurrences in GameInstance.tsx. */
-const GAME_INSTANCE_EQ_BASELINE = 0;
-
-/** Levels whose rules live entirely in their modules (no id checks in GameInstance), per finished phase. */
-const MIGRATED_LEVEL_IDS = [
-  // Phase 3: caves
-  'underground',
-  'deep_cave',
-  // Phase 4: sea levels
-  'underwater',
-  'shipwreck',
-  'shipwreck_v2',
-  // Phase 5: Ninja Garden
-  'ninja_garden',
-  // Phase 7a: river & rapids
-  'home_village',
-  'waterfall_cove',
-  // Phase 7d: all remaining levels
-  'sweet_alien_planet'
+/** `level.id === …`, and any level id (`levelId`, `activeLevelId`, `node.levelId`) compared to a level's name. */
+const BRANCH_RES = [
+  /\blevel\??\.id\s*[!=]==/g,
+  new RegExp(`\\b\\w*[lL]evelId\\b\\)*\\s*[!=]==\\s*['"\`](${LEVEL_IDS.join('|')})\\b`, 'g')
 ];
+
+/** The only files outside `src/levels/` that may name a level at all, and why. */
+const MAY_NAME_LEVELS = {
+  'types/level.ts': 'the LevelId type',
+  'types/campaign.ts': 'the CampaignNodeId type',
+  'logic/campaign.ts': 'the campaign map: which node leads where',
+  'components/CampaignMap.tsx': 'the campaign map',
+  'components/WorldViewport.tsx': "the Sea Witch's drawing variant",
+  'logic/constraints.ts': 'the Level Checker exemptions, each with its reason'
+};
 
 function listSourceFiles(dir) {
   const out = [];
@@ -47,41 +39,29 @@ function listSourceFiles(dir) {
   return out;
 }
 
-function countBranches() {
-  const counts = {};
-  for (const file of listSourceFiles(SRC)) {
-    const n = (fs.readFileSync(file, 'utf8').match(BRANCH_RE) || []).length;
-    if (n > 0) counts[path.relative(SRC, file).split(path.sep).join('/')] = n;
-  }
-  return counts;
-}
+const sources = listSourceFiles(SRC).map(file => ({
+  file: path.relative(SRC, file).split(path.sep).join('/'),
+  text: fs.readFileSync(file, 'utf8')
+}));
 
-describe('level.id branch ratchet', () => {
-  it('no file outside src/levels gains level.id branches (and the baseline is kept tight)', () => {
-    const current = countBranches();
-    const grew = Object.entries(current)
-      .filter(([file, n]) => n > (BASELINE[file] ?? 0))
-      .map(([file, n]) => `${file}: ${BASELINE[file] ?? 0} → ${n}`);
-    expect(grew, 'level.id branches added outside src/levels; move them into the level module').toEqual([]);
-
-    const shrank = Object.entries(BASELINE)
-      .filter(([file, n]) => (current[file] ?? 0) < n)
-      .map(([file, n]) => `${file}: ${n} → ${current[file] ?? 0}`);
-    expect(shrank, 'branches were removed: lower BASELINE in tests/level_id_ratchet.test.js').toEqual([]);
+describe('level id ratchet', () => {
+  it('finds the levels and the sources', () => {
+    expect(LEVEL_IDS.length).toBeGreaterThanOrEqual(9);
+    expect(sources.length).toBeGreaterThan(50);
   });
 
-  it('GameInstance.tsx `level.id ===` count only goes down', () => {
-    const text = fs.readFileSync(path.join(SRC, 'components', 'GameInstance.tsx'), 'utf8');
-    const n = (text.match(/\blevel\.id\s*===/g) || []).length;
-    expect(n).toBeLessThanOrEqual(GAME_INSTANCE_EQ_BASELINE);
-    if (n < GAME_INSTANCE_EQ_BASELINE) {
-      expect.fail(`GameInstance.tsx level.id === went ${GAME_INSTANCE_EQ_BASELINE} → ${n}: lower GAME_INSTANCE_EQ_BASELINE`);
-    }
+  it('no file outside src/levels compares a level id', () => {
+    const found = sources.flatMap(({ file, text }) =>
+      BRANCH_RES.flatMap(re => (text.match(re) ?? []).map(match => `${file}: ${match}`))
+    );
+    expect(found, 'move the branch into the level module').toEqual([]);
   });
 
-  it('GameInstance.tsx names no migrated level (Phase 3: the caves; Phase 4: the sea levels)', () => {
-    const text = fs.readFileSync(path.join(SRC, 'components', 'GameInstance.tsx'), 'utf8');
-    const found = MIGRATED_LEVEL_IDS.filter(id => text.includes(`'${id}'`));
-    expect(found, 'move the branch into the level rules module (src/levels/<id>/rules.ts)').toEqual([]);
+  it('no file outside src/levels names a level, apart from the campaign, the types and the Level Checker', () => {
+    // `'underwater'` is also a campaign map layer (`layer === 'underwater'`), only used in the campaign files.
+    const found = sources
+      .filter(({ file }) => !(file in MAY_NAME_LEVELS))
+      .flatMap(({ file, text }) => LEVEL_IDS.filter(id => new RegExp(`['"]${id}['"]`).test(text)).map(id => `${file}: ${id}`));
+    expect(found, 'move what is specific to this level into its module').toEqual([]);
   });
 });

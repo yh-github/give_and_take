@@ -149,13 +149,11 @@ export function legalActionsWithLevel(
   const actions: Action[] = rules.legalActions ? [...rules.legalActions(state, level, options)] : [];
   const tradeStateBase = rules.tradeState
     ? {
-        levelId: state.levelId,
         isTransformed: state.hero.form === 'merman',
         maxUnique,
         ...rules.tradeState(state)
       }
     : {
-        levelId: state.levelId,
         isTransformed: state.hero.form === 'merman',
         maxUnique
       };

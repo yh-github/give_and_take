@@ -378,6 +378,18 @@ Shared mechanics are modules too, composed per level (`sea_shared` → air + tra
 into the module that owns it; the count of `level.id ===` outside `src/levels/*/rules.ts` is the
 migration progress metric.
 
+**As built in work queue 8:** no file outside `src/levels/` compares a level id any more. What used to branch now asks:
+- **Settings:** `getLevelSettingsSpec(levelId)` (`src/levels/settingsRegistry.ts`; the shape is in `settingsSpec.ts`, each
+  level's values in its `settings.ts`). It holds defaults, presets, clamping, the editor's controls and the menu's
+  summary, and serves `levelSettings.ts`, `campaign.ts`, `DifficultyControls.tsx` and `GameMenu.tsx`.
+- **Rules:** new `LevelRules` fields `minSaveVersion`, `generatorVersion` (saves) and `expandSolutionStep` (replay);
+  `SeaViewConfig.isAlwaysVisible`; `CaveConfig.torchRadiusFixedBySettings`; and `tradeState` returns
+  `witchGrantsMerman` instead of a level id.
+- **Definition:** `mechanics.campChest` (each level's chest) and `mechanics.isTutorial`.
+
+`tests/level_id_ratchet.test.js` also refuses any file outside `src/levels/` that merely names a level, except the few it
+lists with a reason (the id types, the campaign map, the Level Checker's exemptions).
+
 ### 2.5 Solver on the engine
 - The solver searches `legalActions` + `step` (geometry-free "abstract mode": movement as zone/reachability
   checks, no animation). Existing solver heuristics become **move ordering** and **state canonicalization**,
@@ -699,7 +711,7 @@ The ratchet came first so that every later generator change is measured against 
 6. [ ] Sea difficulty ladder and its assertions (§6.3), without point 3 (deferred). Items 7 and 8 do not depend on it.
 7. [ ] One clock: drive the View from the engine's `tick`. Boats, the dolphin and the Ninja Garden effects still run on
        the View's own timers, and air is View state synced into the engine (the deviations noted in §2.3).
-8. [ ] Move the remaining `levelId === '…'` checks outside `src/levels/` into the level modules (settings, menus,
+8. [x] Move the remaining `levelId === '…'` checks outside `src/levels/` into the level modules (settings, menus,
        campaign, `rules.ts`, `visibility.ts`, `replay.ts`, `saveState.ts`, `campChest.ts`) and extend the ratchet test.
 
 ---
@@ -1251,3 +1263,16 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   649 passed; `generator_fuzz` timed out under that load and passes on its own.
 - **Next:** work queue 6 (sea difficulty ladder). The new findings in §5.4 are documented only and not handled for now, so Under
   the Sea Expert keeps its traps as they are.
+
+### 2026-12-22: No level id checks outside the level modules (work queue 8)
+- **Built:** see "As built in work queue 8" in §2.4. `DifficultyControls.tsx` went from 705 to about 310 lines: one editor
+  driven by each level's settings instead of six copies.
+- **Behaviour did not change:** the settings functions, the settings editor (every preset and knob clicked, both languages),
+  the menu and the campaign's settings are identical before and after for every level. One exception: starting Waterfall
+  Rapids from the menu now clamps its settings like the other levels do. The menu never offers a value outside the limits.
+- **Left as it is:** the campaign's own story rules compare campaign *node* ids (which waterfall exit leads where).
+- **Not a bug, but worth knowing:** Waterfall Rapids shows no difficulty badge or chips in the menu. It never did. Giving
+  its settings a `diggerIcon` would add them.
+- **Checks:** `npm test` 435 passed, 5.2 s. `typecheck`, `level-check` and `test:e2e` clean. Full suite: all pass, but
+  several UI tests and `generator_fuzz` time out when everything runs at once, on the previous commit too. The UI tests
+  pass with `--testTimeout=60000`; `generator_fuzz` has its own limit and passes alone.

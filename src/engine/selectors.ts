@@ -98,10 +98,10 @@ function visibleIds(state: SceneState, level: LevelDefinition, things: readonly 
     obstacleSegments: query.segments as ObstacleSegment[],
     torchRadius: query.radius,
     yScale: query.yScale,
-    levelId: state.levelId,
     hasPickaxe: rocks && Boolean(level.mechanics.hasPickaxe),
     caveWallVertices: caveConfigOf(state.levelId)?.walls ?? null,
-    extraLightSources: (query.extraLightSources ?? []) as LightSource[]
+    extraLightSources: (query.extraLightSources ?? []) as LightSource[],
+    isAlwaysVisible: getLevelRules(state.levelId).sea?.view.isAlwaysVisible
   });
 }
 

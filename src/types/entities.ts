@@ -171,7 +171,8 @@ export interface InventoryFitResult {
 }
 
 export interface TradeEvaluationState {
-  levelId?: string;
+  /** The Sea Witch turns a human into a merman here (Under the Sea), and does it again for free later. */
+  witchGrantsMerman?: boolean;
   isTransformed?: boolean;
   hasUnlockedMerman?: boolean;
   hasDeepTreasure?: boolean;

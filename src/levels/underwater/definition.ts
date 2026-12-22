@@ -12,6 +12,7 @@ const underwaterDefinition: LevelDefinition = {
   sceneryNodes,
   campPos: { x: 50, y: 14 },
   mechanics: {
+    campChest: { theme: 'raft', titleKey: 'raftChestTitle', fallbackTitle: 'Raft Storage Chest' },
     hasSchoolsOfFish: true,
     hasAir: true,
     maxAir: MAX_AIR,

@@ -3,11 +3,9 @@
  * every shipped puzzle is genuinely winnable under the real game rules (including air on sea levels).
  * Shared by `generator.ts` (certification) and the test suites (`solutionReplay.ts`, `airReplay.ts`).
  */
-import { DEFAULT_PORTAL_ORIENTATION, isPortalSectionMatched, rotatePortalOrientation } from '../levels/ninja_garden/logic.ts';
 import { getLevelRules } from '../levels/rulesRegistry.ts';
-import { isSectionedPortal } from '../logic/rules.ts';
 import { isDivingLevel } from '../logic/underwater.ts';
-import type { LevelDefinition, PortalStoneOrientation, PuzzleData, SolutionStep } from '../types/index.ts';
+import type { LevelDefinition, PuzzleData, SolutionStep } from '../types/index.ts';
 import { createGameStateWithLevel, stepWithLevel } from './kernel.ts';
 import type { Action, GameState, StepResult } from './types.ts';
 
@@ -18,7 +16,7 @@ function solutionStepToActions(
   levelId: string,
   puzzle: PuzzleData,
   solStep: SolutionStep,
-  caught: Set<string>
+  before: readonly Action[]
 ): Action[] {
   if (solStep.isEnvironmentAction) {
     if (solStep.isBoatTrade) {
@@ -30,37 +28,19 @@ function solutionStepToActions(
   if (!entity) throw new Error(`Solution references unknown entity "${solStep.entityId}"`);
   const offer = solStep.itemId ? [solStep.itemId] : unique(solStep.usedItems ?? []);
 
-  if (levelId === 'ninja_garden' && isSectionedPortal(entity) && typeof solStep.segmentIndex === 'number') {
-    const sec = entity.portalSections!.find(s => s.index === solStep.segmentIndex)!;
-    const actions: Action[] = [
-      { type: 'placePortalStone', entityId: entity.id, section: sec.index, itemId: offer[0] }
-    ];
-    let orient: PortalStoneOrientation = { ...DEFAULT_PORTAL_ORIENTATION };
-    for (let i = 0; i < 4 && !isPortalSectionMatched(sec, offer[0], orient); i++) {
-      orient = rotatePortalOrientation(orient);
-      actions.push({ type: 'rotatePortalStone', entityId: entity.id, section: sec.index });
-    }
-    return actions;
-  }
-
-  const actions: Action[] = [];
-  if (levelId === 'ninja_garden' && entity.id.startsWith('ninja_') && !caught.has(entity.id)) {
-    caught.add(entity.id);
-    actions.push({ type: 'catchNinja', entityId: entity.id });
-  }
-  actions.push({
+  const interact: Action = {
     type: 'interact',
     entityId: entity.id,
     offer,
     ...(typeof solStep.segmentIndex === 'number' ? { segment: solStep.segmentIndex } : {})
-  });
-  return actions;
+  };
+  return getLevelRules(levelId).expandSolutionStep?.([interact], entity, solStep, before) ?? [interact];
 }
 
 /** Converts `puzzle.solution` into concrete player actions, adding the finishing click(s) per level. */
 export function solutionToActions(levelId: string, puzzle: PuzzleData): Action[] {
-  const caught = new Set<string>();
-  const actions: Action[] = puzzle.solution.flatMap(solStep => solutionStepToActions(levelId, puzzle, solStep, caught));
+  const actions: Action[] = [];
+  for (const solStep of puzzle.solution) actions.push(...solutionStepToActions(levelId, puzzle, solStep, actions));
   const finishers = puzzle.puzzleEntities.filter(e => e.isExit || e.isTreasure);
   const solvedIds = new Set(puzzle.solution.map(s => s.entityId));
   if (finishers.length > 0 && !finishers.some(f => solvedIds.has(f.id))) {

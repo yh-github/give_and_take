@@ -327,7 +327,6 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       obstacleSegments: bSegs0,
       torchRadius: 50,
       yScale: 2.5,
-      levelId: 'underground',
       hasPickaxe: true,
       caveWallVertices: CAVE_WALL_VERTICES
     });
@@ -342,7 +341,6 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       obstacleSegments: bSegs1,
       torchRadius: 50,
       yScale: 2.5,
-      levelId: 'underground',
       hasPickaxe: true,
       caveWallVertices: CAVE_WALL_VERTICES
     });
@@ -366,7 +364,6 @@ describe('Underground Cave Phase 2 Overhaul Suite', () => {
       obstacleSegments: [],
       torchRadius: 50,
       yScale: 2.5,
-      levelId: 'underground',
       hasPickaxe: true
     });
     expect(visible.has('far_vert')).toBe(false);

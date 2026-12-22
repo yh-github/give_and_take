@@ -76,6 +76,7 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
     strongroom: null,
     view: {
       torchRadius: () => 44,
+      isAlwaysVisible: entity => entity.id === 'sea_witch' || Boolean(entity.isGoal),
       legsCutsceneStage: () => ({ hero: { x: 26, y: 74, zone: 1 }, witch: { x: 10, y: 69 } }),
       goalCrownBurst: true,
       airPocketBannerText: true,
@@ -117,6 +118,7 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
         const lanterns = getHeldLanternfishLightCount(inventory);
         return lanterns > 0 ? 42 + lanterns * 14 : 0;
       },
+      isAlwaysVisible: entity => entity.id === 'sea_witch' || !isInsideShipwreckV2Hull(entity.x, entity.y),
       fogOfWar: { exploreSampleDist: 9, unlitDetectRadius: 15 },
       extraLightSources: strongroomWreckLights,
       wildLights: { syncMs: 220, moveThreshold: 1.8, minX: -14, bounds: { minX: 35, maxX: 285, minY: 90, maxY: 410 } },

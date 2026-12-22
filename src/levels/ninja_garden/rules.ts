@@ -660,6 +660,24 @@ export const ninjaGardenRules: LevelRules = {
     };
   },
 
+  /** A ninja is caught before the first trade; a Moon Gate stone is placed and then turned until it fits. */
+  expandSolutionStep(actions, entity, step, before) {
+    if (isSectionedPortal(entity) && typeof step.segmentIndex === 'number') {
+      const sec = entity.portalSections!.find(s => s.index === step.segmentIndex)!;
+      const itemId = step.itemId || (step.usedItems ?? [])[0];
+      const out: Action[] = [{ type: 'placePortalStone', entityId: entity.id, section: sec.index, itemId }];
+      let orient: PortalStoneOrientation = { ...DEFAULT_PORTAL_ORIENTATION };
+      for (let i = 0; i < 4 && !isPortalSectionMatched(sec, itemId, orient); i++) {
+        orient = rotatePortalOrientation(orient);
+        out.push({ type: 'rotatePortalStone', entityId: entity.id, section: sec.index });
+      }
+      return out;
+    }
+    const isUncaughtNinja =
+      entity.id.startsWith('ninja_') && !before.some(a => a.type === 'catchNinja' && a.entityId === entity.id);
+    return isUncaughtNinja ? [{ type: 'catchNinja', entityId: entity.id }, ...actions] : actions;
+  },
+
   afterAction(before: GameState, action: Action, result: StepResult): StepResult {
     if (action.type !== 'interact' && action.type !== 'goToCamp') return result;
     const moved = result.events.some(e => e.type === 'HeroMoved');
