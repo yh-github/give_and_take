@@ -11,6 +11,7 @@ import {
   type ConstraintViolation,
   type GenerationRequest
 } from '../../src/logic/constraints.ts';
+import { measureDifficulty, type DifficultyMetrics } from '../../src/logic/difficultyMetrics.ts';
 import { collectGenerationDiagnostics } from '../../src/logic/generationDiagnostics.ts';
 import { generateLevelPuzzle } from '../../src/logic/generator.ts';
 import type { GenerationDiagnostics, LevelDefinition, PuzzleData } from '../../src/types/index.ts';
@@ -48,6 +49,8 @@ export interface SweepRow {
   constraints: Map<ConstraintId, ConstraintTally>;
   exemptions: Map<ConstraintId, string>;
   coordinateGroups: CoordinateGroup[];
+  /** Measured on the first `difficultySeeds` seeds only. */
+  difficulty: DifficultyMetrics[];
 }
 
 /** Repairs edit entities in place, so the first puzzle is copied before the wrapper touches it. */
@@ -105,7 +108,8 @@ const RECURRING_MIN_SHARE = 0.1;
 export const isMapDataContradiction = (group: CoordinateGroup, seeds: number): boolean =>
   group.seeds >= RECURRING_MIN_SEEDS && group.seeds / seeds >= RECURRING_MIN_SHARE;
 
-export function sweepPreset(levelId: string, call: PresetCall, seeds: number): SweepRow {
+/** `difficultySeeds`: how many of the seeds to measure difficulty on (slow: up to 2 s per puzzle in the caves). */
+export function sweepPreset(levelId: string, call: PresetCall, seeds: number, difficultySeeds = 0): SweepRow {
   const base = LEVEL_REGISTRY[levelId];
   const { presetId, targetSteps, numDiggers, settings } = call;
   const request: GenerationRequest = { targetSteps, numDiggers, settings };
@@ -122,7 +126,7 @@ export function sweepPreset(levelId: string, call: PresetCall, seeds: number): S
 
   const row: SweepRow = {
     levelId, call, seeds, nulls: 0, failures: [], steps: [], generation: [], ms: [],
-    constraints: new Map(), exemptions: new Map(), coordinateGroups: []
+    constraints: new Map(), exemptions: new Map(), coordinateGroups: [], difficulty: []
   };
   for (const constraint of LEVEL_CONSTRAINTS) {
     const reason = getExemptionReason(constraint, base, request);
@@ -152,6 +156,7 @@ export function sweepPreset(levelId: string, call: PresetCall, seeds: number): S
       continue;
     }
     row.steps.push(puzzle.steps ?? puzzle.solution.length);
+    if (k < difficultySeeds) row.difficulty.push(measureDifficulty(puzzle, base));
 
     const final = checkConstraints(puzzle, base, request);
     const first = firstPass ? checkConstraints(firstPass, base, request) : final;

@@ -125,6 +125,8 @@ export interface SolverOptions {
   initialTransformed?: boolean;
   initialUnlockedMerman?: boolean;
   initialHasTreasure?: boolean;
+  /** The rest of the level state to start from, e.g. the stones already placed in the Moon Gate. */
+  initialLevelState?: Record<string, unknown>;
   mustPeekRockIds?: readonly string[];
   maxUnique?: number;
 }

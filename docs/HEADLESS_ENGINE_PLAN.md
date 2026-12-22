@@ -526,7 +526,8 @@ Each phase ships independently, keeps the game playable, and ends with green `np
 
 ### 5.2 How it works (v1, shipped)
 - `npm run level-check` sweeps all 9 levels × difficulty preset × N seeds, calling the generator exactly as
-  the app does, and writes `level-check-report.md` (gitignored). It takes about a minute.
+  the app does, and writes `level-check-report.md` (gitignored). It takes about two minutes; to go faster, run
+  groups of levels side by side with `LEVEL_CHECK_LEVELS` and `LEVEL_CHECK_OUT`.
   Options: `LEVEL_CHECK_SEEDS` (default 24), `LEVEL_CHECK_CAVE_SEEDS` (default 6), `LEVEL_CHECK_LEVELS=a,b`.
 - **Constraints are data** in `src/logic/constraints.ts`: `{ id, description, exemptions, check(ctx) }`. The context
   holds the puzzle, the level, the requested settings and a shared engine replay. Each exemption carries its reason.
@@ -540,8 +541,19 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   calls `recordAttempt()` once per candidate; solver calls and repairs are counted for it. Difficulty probes inside
   `assessPuzzleDifficulty` are not counted.
 - **Report sections:** generation effort; seeds violating each constraint (first generated puzzle / shipped puzzle);
-  exemptions with reasons; map-data contradictions (the same coordinates on ≥ 2 seeds and ≥ 10%, rule 4 above);
+  exemptions with reasons; difficulty; map-data contradictions (the same coordinates on ≥ 2 seeds and ≥ 10%, rule 4 above);
   violations left in shipped puzzles.
+- **Difficulty** (`src/logic/difficultyMetrics.ts`, first 12 seeds per preset, 3 for the caves). The solution is walked
+  trade by trade. At each moment every free item (pickups, fish, boat swaps) counts as at hand and the bag has no limit,
+  because the player can fetch things and has a camp chest. Each trade on offer is then tried, and the solver looks for a
+  win from there.
+  - `decisionPoints`: moments with two or more trades on offer. `branchingFactor`: trades on offer per moment.
+  - `deadEnds`: trades on offer, over all moments, that make the goal unreachable. `traps`: the different trades among them.
+  - `itemsInFlight`: most kinds of trade goods carried at once towards a later trade.
+  - Limits: only one wrong trade at a time is tried, and only along the shipped solution. Air is not considered.
+  - The report also lists where a metric does not rise from one preset to the next. Nothing is asserted yet (§6.3).
+  - `assessPuzzleDifficulty` stays as it is, because generators choose puzzles with it. It is not fit for comparing
+    presets: it only sees trades whose items are already in the bag.
 - **Code:** `tests/levelCheck/` (`presets.ts`, `sweep.ts`, `report.ts`), run by `tests/level_check.full.test.js`.
 - `npm run test:full` compares every preset with a committed **baseline** (`tests/levelCheck/baseline/<level>.json`,
   code in `ratchet.ts`; 12 seeds, 3 for the caves). It fails if regenerations, rejected solves or violations grow, and
@@ -595,6 +607,13 @@ relocation (`relocateMoundsAwayFromConsumers`).
       one trap punishes spending it on the wrong trader, so a spare kelp takes the sting out of that trap. Settle it with
       the difficulty ladder (§6.3).
 
+- [ ] **Under the Sea Expert has no dead ends** (all 12 seeds), found by the difficulty metrics. The octopus wants 8
+      doubloons and the intended route earns 10. The greedy bundle still leaves 9, and the false profit costs one doubloon
+      and returns one. So no single wrong trade can lose the game, while Normal and Hard each have one real trap. Decide
+      in the difficulty ladder (§6.3) whether Expert should bite; it is the play-tested anchor.
+- [ ] **Home Village: traps are a matter of luck**, and Expert has fewer than Hard (1.3 against 3.3 on average, from 0 to
+      7 depending on the seed). Not scheduled.
+
 ### 5.5 Roadmap
 - **v1: constraint registry and built-in diagnostics** (done, see §5.2)
   - [x] Constraints as data (free-item separation, valid trades, entity spacing/wall margin, reachability, solvable,
@@ -606,7 +625,8 @@ relocation (`relocateMoundsAwayFromConsumers`).
 - **v2: engine-backed (after Phase 4/6)**
   - [x] Replay validation: every generated solution replays in the engine to victory (air included). Phase 6 certifies
         it in `generateLevelPuzzle`; the `solvable` constraint checks it in the sweep.
-  - [ ] Difficulty metrics from search: decision points, dead ends / trap branches, branching factor, items in flight.
+  - [x] Difficulty metrics from search: decision points, dead ends / trap branches, branching factor, items in flight
+        (`src/logic/difficultyMetrics.ts`, see §5.2).
   - [ ] **Ladder assertions**: per level, presets must be strictly ordered on the agreed metrics (§6).
 - **v3: ratchet in CI**
   - [x] Commit a baseline JSON; `test:full` fails if regenerations, rejections or violations increase for any
@@ -671,7 +691,7 @@ The ratchet came first so that every later generator change is measured against 
 3. [x] Under the Sea: working coin trap, and the residual retries (§5.4). Before the ladder, because it changes Expert,
        which the ladder is anchored on.
 4. [x] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
-5. [ ] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
+5. [x] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
 6. [ ] Sea difficulty ladder and its assertions (§6.3).
 7. [ ] One clock: drive the View from the engine's `tick`. Boats, the dolphin and the Ninja Garden effects still run on
        the View's own timers, and air is View state synced into the engine (the deviations noted in §2.3).
@@ -1196,3 +1216,33 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   clean. Full suite: 637 of 639 passed with the two projects side by side; the other two (`generator_fuzz`,
   `save_and_autosave`) timed out under that load and pass on their own.
 - **Next:** work queue 5 (Level Checker v2 difficulty metrics).
+
+### 2026-12-22: Level Checker v2 difficulty metrics (work queue 5)
+- **Built:** `src/logic/difficultyMetrics.ts` and two report sections, "Difficulty" and "Where the ladder does not rise"
+  (§5.2). Not part of the ratchet: `test:full` does not measure difficulty.
+- **Bug found and fixed in the solver:** a search started in the middle of a game forgot the stones already placed in the
+  Moon Gate, so it called winning positions lost. `SolverOptions.initialLevelState` now carries them over. No generator
+  depended on it. The metrics throw if the search ever calls the solution's own trade a dead end.
+- **Sea levels**, averages over 12 seeds, for the ladder (§6.3):
+
+  | Level / preset | Steps | Decision points | Trades on offer | Dead ends | Traps | Items in flight |
+  |---|---|---|---|---|---|---|
+  | underwater easy | 7.0 | 6.0 | 6.0 | 0.0 | 0.0 | 1.0 |
+  | underwater normal | 9.0 | 8.0 | 3.8 | 1.0 | 1.0 | 1.0 |
+  | underwater hard | 9.0 | 8.0 | 3.9 | 1.0 | 1.0 | 2.0 |
+  | underwater expert | 11.0 | 10.0 | 3.9 | 0.0 | 0.0 | 4.0 |
+  | shipwreck easy | 5.0 | 3.5 | 2.6 | 1.9 | 0.8 | 2.0 |
+  | shipwreck normal | 7.0 | 4.8 | 3.8 | 9.1 | 3.4 | 3.7 |
+  | shipwreck hard | 8.0 | 6.1 | 4.3 | 11.7 | 3.9 | 3.2 |
+  | shipwreck expert | 8.9 | 7.6 | 5.0 | 12.8 | 2.9 | 3.6 |
+  | shipwreck_v2 easy | 5.0 | 3.1 | 2.3 | 1.1 | 0.6 | 2.0 |
+  | shipwreck_v2 normal | 7.0 | 5.8 | 3.6 | 3.5 | 1.3 | 4.0 |
+  | shipwreck_v2 hard | 7.0 | 6.0 | 3.5 | 5.0 | 2.0 | 4.0 |
+  | shipwreck_v2 expert | 9.0 | 7.6 | 3.9 | 4.9 | 1.6 | 3.6 |
+
+- **For the ladder:** steps and decision points order the presets best. They tie only between Normal and Hard: both in
+  Under the Sea, steps in Ship Wreck v2. Trades on offer and traps do not follow the presets today. New findings in §5.4.
+- **Puzzles did not change:** every level and preset, 6 seeds each (2 for the caves), is byte-identical to the previous commit.
+- **Checks:** `npm test` 434 passed, 4.7 s. `typecheck` and `test:e2e` clean. Full suite, both projects side by side: 648 of
+  649 passed; `generator_fuzz` timed out under that load and passes on its own.
+- **Next:** work queue 6 (sea difficulty ladder). It needs a decision on Under the Sea Expert's traps first (§5.4).

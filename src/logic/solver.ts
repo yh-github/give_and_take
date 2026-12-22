@@ -313,7 +313,7 @@ function actionToSolutionStep(
   };
 }
 
-function solutionStepToAction(solStep: SolutionStep, entity: PuzzleEntity | undefined): Action | null {
+export function solutionStepToAction(solStep: SolutionStep, entity: PuzzleEntity | undefined): Action | null {
   if (solStep.isEnvironmentAction) {
     if (solStep.isBoatTrade) {
       return { type: 'boatTrade', itemId: solStep.itemId!, reqItem: solStep.reqItem || 'fish' };
@@ -356,7 +356,7 @@ export function solvePuzzle(
   return result;
 }
 
-function solvePuzzleWithMeta(
+export function solvePuzzleWithMeta(
   startItems: readonly string[],
   puzzleEntities: ReadonlyArray<AbstractPuzzleEntity> & {
     boatOfferedItem?: string | null;
@@ -679,6 +679,7 @@ function solvePuzzleWithMeta(
     defeated: [...(options?.initialDef || [])],
     form: initTransformed ? 'merman' : 'human',
     levelState: {
+      ...options?.initialLevelState,
       hasUnlockedMerman: initUnlocked,
       hasDeepTreasure: Boolean(options?.initialHasTreasure)
     }
@@ -1307,6 +1308,7 @@ export function assessPuzzleDifficulty(
               initialDef: altRes.state.defeated,
               initialTransformed: altRes.state.hero.form === 'merman',
               initialHasTreasure: Boolean(altRes.state.levelState.hasDeepTreasure),
+              initialLevelState: altRes.state.levelState,
               maxStates: maxProbeStates
             }
           );

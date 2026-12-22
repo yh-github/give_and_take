@@ -1,5 +1,6 @@
 /** Formats Level Checker sweeps as the Markdown report `level-check-report.md`. */
 import { LEVEL_CONSTRAINTS } from '../../src/logic/constraints.ts';
+import type { DifficultyMetrics } from '../../src/logic/difficultyMetrics.ts';
 import type { GenerationDiagnostics } from '../../src/types/index.ts';
 import { isMapDataContradiction, type SweepRow } from './sweep.ts';
 
@@ -98,6 +99,48 @@ function formatShippedViolations(rows: readonly SweepRow[]): string[] {
   return lines.length ? lines : ['None.'];
 }
 
+const METRICS: ReadonlyArray<{ id: Exclude<keyof DifficultyMetrics, 'undecided'>; label: string }> = [
+  { id: 'decisionPoints', label: 'decision points' },
+  { id: 'branchingFactor', label: 'trades on offer' },
+  { id: 'deadEnds', label: 'dead ends' },
+  { id: 'traps', label: 'traps' },
+  { id: 'itemsInFlight', label: 'items in flight' }
+];
+
+function formatDifficultyRow(r: SweepRow): string {
+  const cells = METRICS.map(({ id }) => {
+    const values = r.difficulty.map(d => d[id]);
+    const [low, high] = [Math.min(...values), Math.max(...values)];
+    const range = low === high ? '' : ` (${Number(low.toFixed(1))}–${Number(high.toFixed(1))})`;
+    return `${avg(values).toFixed(1)}${range}`;
+  });
+  const undecided = sum(r.difficulty.map(d => d.undecided));
+  return `| ${[r.levelId, r.call.presetId, r.difficulty.length, avg(r.steps).toFixed(1), ...cells, bold(undecided, undecided > 0)].join(' | ')} |`;
+}
+
+/** Per level and pair of neighbouring presets: the metrics that go down or stay the same. */
+export function formatLadder(rows: readonly SweepRow[]): string[] {
+  const lines: string[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const [easier, harder] = [rows[i - 1], rows[i]];
+    if (easier.levelId !== harder.levelId || !easier.difficulty.length || !harder.difficulty.length) continue;
+    const metrics = [
+      { label: 'steps', before: avg(easier.steps), after: avg(harder.steps) },
+      ...METRICS.map(({ id, label }) => ({
+        label, before: avg(easier.difficulty.map(d => d[id])), after: avg(harder.difficulty.map(d => d[id]))
+      }))
+    ].map(m => ({ ...m, before: m.before.toFixed(1), after: m.after.toFixed(1) }));
+    const down = metrics.filter(m => Number(m.after) < Number(m.before));
+    const same = metrics.filter(m => m.after === m.before);
+    if (!down.length && !same.length) continue;
+    lines.push(`- ${harder.levelId}, ${easier.call.presetId} → ${harder.call.presetId}: ${[
+      down.length ? `**down**: ${down.map(m => `${m.label} ${m.before} → ${m.after}`).join(', ')}` : '',
+      same.length ? `same: ${same.map(m => `${m.label} ${m.after}`).join(', ')}` : ''
+    ].filter(Boolean).join('; ')}`);
+  }
+  return lines.length ? lines : ['Every metric rises with every preset.'];
+}
+
 export function formatReport(rows: readonly SweepRow[], seedInfo: string): string {
   return [
     '# Level Check Report',
@@ -128,6 +171,21 @@ export function formatReport(rows: readonly SweepRow[], seedInfo: string): strin
     '### Exemptions',
     '',
     ...formatExemptions(rows),
+    '',
+    '## Difficulty',
+    '',
+    'Measured along the solution, average (min–max), with every free item at hand (`src/logic/difficultyMetrics.ts`).',
+    '**decision points** = moments with two or more trades on offer. **dead ends** = trades on offer, over all moments,',
+    'that make the goal unreachable. **traps** = the different trades among them. **items in flight** = most kinds of',
+    'trade goods carried towards a later trade. **undecided** = trades the search gave up on (not counted as dead ends).',
+    '',
+    `| level | preset | seeds | steps | ${METRICS.map(m => m.label).join(' | ')} | undecided |`,
+    `|---|---|---|---|${METRICS.map(() => '---').join('|')}|---|`,
+    ...rows.filter(r => r.difficulty.length > 0).map(formatDifficultyRow),
+    '',
+    '### Where the ladder does not rise',
+    '',
+    ...formatLadder(rows),
     '',
     '## Map-data contradictions',
     '',

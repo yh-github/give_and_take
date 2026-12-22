@@ -21,6 +21,9 @@ import { formatReport } from './levelCheck/report.ts';
 import { sweepPreset } from './levelCheck/sweep.ts';
 
 const REPORT_MODE = process.env.LEVEL_CHECK === '1';
+/** Measuring difficulty is slow, and the averages settle quickly. */
+const MAX_DIFFICULTY_SEEDS = 12;
+const MAX_DIFFICULTY_SEEDS_CAVES = 3;
 
 describe('Level Checker', () => {
   if (REPORT_MODE) {
@@ -31,7 +34,9 @@ describe('Level Checker', () => {
       const rows = Object.entries(LEVEL_PRESET_CALLS)
         .filter(([levelId]) => !only || only.includes(levelId))
         .flatMap(([levelId, calls]) =>
-          calls.map(call => sweepPreset(levelId, call, CAVE_LEVELS.has(levelId) ? caveSeeds : seeds)));
+          calls.map(call => (CAVE_LEVELS.has(levelId)
+            ? sweepPreset(levelId, call, caveSeeds, MAX_DIFFICULTY_SEEDS_CAVES)
+            : sweepPreset(levelId, call, seeds, MAX_DIFFICULTY_SEEDS))));
       const out = process.env.LEVEL_CHECK_OUT || 'level-check-report.md';
       fs.writeFileSync(out, formatReport(rows, `${seeds} seeds per preset (${caveSeeds} for cave levels)`));
       console.log(`Level check report written to ${out}`);
