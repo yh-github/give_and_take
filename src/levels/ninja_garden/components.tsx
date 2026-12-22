@@ -7,6 +7,8 @@ import {
   GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   HIDING_SPOTS,
+  MOONLIGHT_ORIGIN,
+  MOONLIGHT_RADIUS,
   ZEN_CAIRN_POS,
   getNinjaGardenObstacleSegments,
   items as GARDEN_ITEMS,
@@ -21,6 +23,7 @@ import {
   getPointReflectionState,
   isHeroTooCloseToSpot,
   isPointInBrazierLight,
+  SWEEP_RADIUS,
   type BrazierLightPolygon,
   type NinjaCritterState,
   type NinjaVanishGhost
@@ -61,9 +64,9 @@ import {
   DriftingPhospheneLayer,
   GARDEN_WORLD_H,
   GroundShadowLayer,
-  ScotopicDesaturateLayer,
-  toSvgPoints
+  ScotopicDesaturateLayer
 } from './LightingLayers.tsx';
+import { drawnLight } from './propLight.ts';
 import { BuffaloHerdLayer, HiddenNinjasLayer } from './ActorLayers.tsx';
 import { NinjaGardenHud, type NinjaGardenHudProps } from './Hud.tsx';
 
@@ -307,13 +310,13 @@ export function NinjaGardenOverlay({
   );
   const sweepPolygon = providedSweepPoly !== undefined ? providedSweepPoly : fallbackSweepPoly;
 
-  const moonlightPointsStr = useMemo(
-    () => toSvgPoints(moonlightPoly),
+  const moonlightPath = useMemo(
+    () => drawnLight(moonlightPoly, MOONLIGHT_ORIGIN, MOONLIGHT_RADIUS).path,
     [moonlightPoly]
   );
-  const sweepPointsStr = useMemo(
-    () => (sweepPolygon ? toSvgPoints(sweepPolygon) : ''),
-    [sweepPolygon]
+  const sweepPath = useMemo(
+    () => (sweepPolygon ? drawnLight(sweepPolygon, heroPos, SWEEP_RADIUS).path : ''),
+    [sweepPolygon, heroPos]
   );
 
   const heroInLight = isPointInBrazierLight(heroPos, brazierPolygons, GARDEN_SCREENS);
@@ -361,10 +364,10 @@ export function NinjaGardenOverlay({
       <BuffaloWallowLayer restorationProgress={restorationProgress} />
 
       <GroundShadowLayer
-        moonlightPointsStr={moonlightPointsStr}
+        moonlightPath={moonlightPath}
         brazierPolygons={brazierPolygons}
-        sweepPointsStr={sweepPointsStr}
-        sweepOrigin={sweepPointsStr ? heroPos : null}
+        sweepPath={sweepPath}
+        sweepOrigin={sweepPath ? heroPos : null}
         lightningActive={lightningActive}
         lightningIntensity={effectiveLightningIntensity}
       />
@@ -859,7 +862,8 @@ export function NinjaGardenOverlay({
         lightningActive={lightningActive}
         lightningIntensity={effectiveLightningIntensity}
         mysticalAwakening={mysticalAwakening}
-        sweepPointsStr={sweepPointsStr}
+        sweepPath={sweepPath}
+        sweepPolygon={sweepPolygon}
         brazierPolygons={brazierPolygons}
       />
 
@@ -882,8 +886,10 @@ export function NinjaGardenOverlay({
           lightningActive={lightningActive}
           lightningIntensity={effectiveLightningIntensity}
           mysticalAwakening={mysticalAwakening}
-          moonlightPointsStr={moonlightPointsStr}
-          sweepPointsStr={sweepPointsStr}
+          moonlightPath={moonlightPath}
+          moonlightPolygon={moonlightPoly}
+          sweepPath={sweepPath}
+          sweepPolygon={sweepPolygon}
           brazierPolygons={brazierPolygons}
         />
 

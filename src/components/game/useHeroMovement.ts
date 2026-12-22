@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { computeNavigationPath } from '../../logic/navigation.ts';
+import { planWalk, type WalkEase } from '../../logic/walkPace.ts';
 import { getDivingMoveDurationMs } from '../../logic/underwater.ts';
 import { navigationWorldHeight, type NinjaGardenConfig, type SeaViewConfig } from '../../engine/index.ts';
 import { GARDEN_SCREENS } from '../../levels/ninja_garden/data.ts';
@@ -14,6 +15,9 @@ import type {
   PuzzleData,
   Waypoint
 } from '../../types/index.ts';
+
+/** Pace of cave moves that are not walks (Show Solution, the ending). */
+const CAVE_GLIDE_MS = 600;
 
 export interface UseHeroMovementParams {
   level: LevelDefinition;
@@ -37,6 +41,8 @@ export interface UseHeroMovementParams {
   setIsNinjaHeroWalking: Dispatch<SetStateAction<boolean>>;
   setIsMidMultiWaypoint: Dispatch<SetStateAction<boolean>>;
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
+  /** The easing of the step to `to`, shared by the hero, the camera and the torch. */
+  setWalkStep: Dispatch<SetStateAction<(WalkEase & { to: Point2D }) | null>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
 }
 
@@ -62,6 +68,7 @@ export function useHeroMovement({
   setIsNinjaHeroWalking,
   setIsMidMultiWaypoint,
   setMoveDurationMs,
+  setWalkStep,
   setPathHistory
 }: UseHeroMovementParams) {
   const navigateTo = useCallback((
@@ -119,6 +126,8 @@ export function useHeroMovement({
       ? computeGardenWaypointDurations(startPos, waypoints, GARDEN_SCREENS)
       : null;
 
+    const caveSteps = level.mechanics.isCaveType ? planWalk(startPos, waypoints, yScale) : null;
+
     return new Promise<boolean>((resolve) => {
       const runStep = (idx: number) => {
         if (walkSessionRef.current !== sessionId) {
@@ -139,7 +148,7 @@ export function useHeroMovement({
         const baseDuration = gardenDurations
           ? gardenDurations[idx]
           : Math.min(maxStepMs, Math.max(minStepMs, Math.round(dist * stepRate)));
-        const duration = getDivingMoveDurationMs(
+        const duration = caveSteps ? caveSteps[idx].durationMs : getDivingMoveDurationMs(
           level,
           baseDuration,
           inventoryRef.current,
@@ -152,6 +161,7 @@ export function useHeroMovement({
           setIsMidMultiWaypoint(idx < waypoints.length - 1);
         }
         setMoveDurationMs(duration);
+        if (caveSteps) setWalkStep({ ...caveSteps[idx], to: wp });
         setPathHistory(prev => [...prev, wp]);
         lastP = wp;
 
@@ -169,6 +179,7 @@ export function useHeroMovement({
             setIsMidMultiWaypoint(false);
             setIsMultiWaypointWalk(false);
             setIsNinjaHeroWalking(false);
+            if (caveSteps) setMoveDurationMs(CAVE_GLIDE_MS);
             if (onArriveSync) onArriveSync();
             resolve(true);
           }
@@ -177,7 +188,7 @@ export function useHeroMovement({
 
       runStep(0);
     });
-  }, [level, garden, seaView, useIsotropic, maybeTriggerWaterSplash, scheduleTimeout]);
+  }, [level, garden, seaView, useIsotropic, yScale, maybeTriggerWaterSplash, scheduleTimeout]);
 
   return { navigateTo, walkWaypointsStepByStep };
 }

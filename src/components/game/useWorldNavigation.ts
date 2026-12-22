@@ -263,7 +263,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       }
     };
 
-    if (isCaveOrWalled && newPath.length > 1) {
+    if (isCaveOrWalled && (newPath.length > 1 || (level.mechanics.isCaveType && !alreadyAtCamp))) {
       if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
         triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
       }
@@ -334,7 +334,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       if (level.mechanics.hasAir) settleAir();
     };
 
-    if (level.mechanics.isCaveType && newPath.length > 1) {
+    if (level.mechanics.isCaveType && (newPath.length > 1 || lastPos?.x !== finalPos.x || lastPos?.y !== finalPos.y)) {
       if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
         triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
       }
@@ -677,7 +677,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
         { undo: false }
       );
     };
-    if (level.mechanics.isCaveType && newPath.length > 1) {
+    if (level.mechanics.isCaveType && (newPath.length > 1 || lastPos?.x !== finalPos.x || lastPos?.y !== finalPos.y)) {
       const completed = await walkWaypointsStepByStep(newPath, lastPos, false);
       if (!completed) return;
       setIsAnimatingLoot(false);

@@ -104,6 +104,7 @@ describe('GameInstance isotropic rendering & interaction', () => {
 
     // Clicking chasm without selecting rope inspects its requirement rather than auto-consuming
     await act(async () => { fireEvent.click(chasmEl); });
+    await act(async () => { vi.advanceTimersByTime(1000); });
     expect(chasmEl.querySelector('[data-sprite-id="rope"]')).toBeTruthy();
 
     // Select rope in inventory bar, then click chasm to walk up and bridge it

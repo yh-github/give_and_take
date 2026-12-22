@@ -81,6 +81,7 @@ Standard level directories (`river_crossing`, `underground`, `underwater`) conta
 ## 📖 `docs/` - Documentation & Backlogs
 
 - [backlog_underwater.md](file:///home/yoavh/code/antigravity/give_and_take/docs/backlog_underwater.md): Notes and planned features for the project.
+- [backlog_caves.md](file:///home/yoavh/code/antigravity/give_and_take/docs/backlog_caves.md): Ideas to brainstorm for the caves (an intentional "hidden passage" feel).
 - [PROJECT_STRUCTURE.md](file:///home/yoavh/code/antigravity/give_and_take/docs/PROJECT_STRUCTURE.md): (This file) Documentation of the codebase.
 
 ---

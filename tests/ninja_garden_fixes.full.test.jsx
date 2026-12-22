@@ -45,11 +45,11 @@ async function hold(el, ms = 500) {
 describe('Ninja Stone Garden darkness layers', () => {
   it('does not depend on the hero position for ground shadows unless the light sweep is on', () => {
     const { container, rerender } = render(
-      <GroundShadowLayer moonlightPointsStr="" brazierPolygons={[]} sweepPointsStr="" sweepOrigin={null} lightningActive={false} />
+      <GroundShadowLayer moonlightPath="" brazierPolygons={[]} sweepPath="" sweepOrigin={null} lightningActive={false} />
     );
     expect(container.querySelector('#ng-g-sweep-grad')).toBeNull();
     rerender(
-      <GroundShadowLayer moonlightPointsStr="" brazierPolygons={[]} sweepPointsStr="0,0 1,0 1,1" sweepOrigin={{ x: 30, y: 50 }} lightningActive={false} />
+      <GroundShadowLayer moonlightPath="" brazierPolygons={[]} sweepPath="M0 0L1 0L1 1Z" sweepOrigin={{ x: 30, y: 50 }} lightningActive={false} />
     );
     expect(container.querySelector('#ng-g-sweep-grad').getAttribute('cx')).toBe('30');
     cleanup();

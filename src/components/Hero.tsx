@@ -14,6 +14,8 @@ export interface HeroProps {
   playerZ: number;
   playerTransition: string;
   playerTransitionDuration?: string;
+  /** Overrides the easing of `playerTransition`. */
+  playerTransitionEasing?: string;
   isTransformed: boolean;
   isSubmerged: boolean;
   isDrowning: boolean;
@@ -38,6 +40,7 @@ export const Hero = memo(function Hero({
   playerZ,
   playerTransition,
   playerTransitionDuration,
+  playerTransitionEasing,
   isTransformed,
   isSubmerged,
   isDrowning,
@@ -65,7 +68,8 @@ export const Hero = memo(function Hero({
         top: `${playerVisualYPct ?? playerVisualY}%`,  
         zIndex: Math.max(playerZ, isDrowning ? 190 : 160), 
         transform: `translate(-50%, -50%) rotate(${playerRotation}deg)`,
-        ...(playerTransitionDuration ? { transitionDuration: playerTransitionDuration } : {})
+        ...(playerTransitionDuration ? { transitionDuration: playerTransitionDuration } : {}),
+        ...(playerTransitionEasing ? { transitionTimingFunction: playerTransitionEasing } : {})
       }}
     >
       {/* Pulsing Hypoxia Ring when Drowning */}

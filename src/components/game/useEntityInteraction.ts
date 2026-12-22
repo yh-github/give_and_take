@@ -422,7 +422,10 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     if (!newPath || newPath.length === 0) return;
     const finalPos = newPath[newPath.length - 1];
     const preWalkPathHistory = [...stateRefs.current.pathHistory];
-    const shouldStepCaveWalk = Boolean((level.mechanics.isCaveType || seaView?.stepWalk) && newPath.length > 1);
+    const isMoving = !lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y;
+    const shouldStepCaveWalk = Boolean(
+      (level.mechanics.isCaveType && (newPath.length > 1 || isMoving)) || (seaView?.stepWalk && newPath.length > 1)
+    );
     const shouldStepGardenWalk =
       Boolean(garden) &&
       newPath.length > 0 &&

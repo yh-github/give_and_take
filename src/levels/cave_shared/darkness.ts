@@ -5,6 +5,7 @@
  * "Darkness units" are the units of the obstacle segments: `x` as in the level, `y` times the level's `yScale`.
  */
 import { isPointInPolygon } from '../../logic/geometry.ts';
+import { walkProgress, type WalkEase } from '../../logic/walkPace.ts';
 import type { Point2D } from '../../types/index.ts';
 
 /** One boulder's outline in its drawing's own units, and where that drawing sits in the level. */
@@ -31,20 +32,21 @@ export interface PlacedLight {
   polygon: readonly Point2D[];
 }
 
-type Stops = ReadonlyArray<readonly [number, number]>;
+/** `[distance or position 0..1, amount]` pairs, in order. */
+export type LightStops = ReadonlyArray<readonly [number, number]>;
 
 /** How much darkness a light removes, by distance (0 = at the flame, 1 = at its radius). */
-export const LIGHT_FALLOFF: Stops = [[0, 1], [0.28, 0.92], [0.56, 0.54], [0.8, 0.2], [1, 0]];
+export const LIGHT_FALLOFF: LightStops = [[0, 1], [0.28, 0.92], [0.56, 0.54], [0.8, 0.2], [1, 0]];
 
 /** Light left across a boulder: full on the edge facing the flame, a hint on the edge turned away. */
-export const BOULDER_SHADE: Stops = [[0, 1], [0.45, 0.72], [1, 0.2]];
+export const BOULDER_SHADE: LightStops = [[0, 1], [0.45, 0.72], [1, 0.2]];
 
 /** A boulder's outline is probed this far towards the light, just off its surface. */
 const PROBE_OFFSET = 1.2;
 /** Boulders sit partly inside the walls, so this share of lit probes already counts as fully lit. */
 const FULLY_LIT_SHARE = 0.6;
 
-export function sampleStops(stops: Stops, t: number): number {
+export function sampleStops(stops: LightStops, t: number): number {
   if (t <= stops[0][0]) return stops[0][1];
   for (let i = 1; i < stops.length; i++) {
     const [t1, v1] = stops[i];
@@ -78,7 +80,11 @@ export interface BoulderLight {
  * How `light` falls on `boulder`, or `null` if it does not. The area a light reaches ends at the boulder's
  * sight-blocking hull, so the boulder counts as lit when the ground just in front of its facing edges is.
  */
-export function lightOnBoulder(boulder: PlacedBoulder, light: PlacedLight): BoulderLight | null {
+export function lightOnBoulder(
+  boulder: PlacedBoulder,
+  light: PlacedLight,
+  falloff: LightStops = LIGHT_FALLOFF
+): BoulderLight | null {
   if (light.radius <= 0 || light.polygon.length < 3) return null;
   let near = Infinity;
   let far = 0;
@@ -105,7 +111,7 @@ export function lightOnBoulder(boulder: PlacedBoulder, light: PlacedLight): Boul
   }
   if (lit === 0) return null;
   const share = Math.min(1, lit / facing / FULLY_LIT_SHARE);
-  const strength = share * sampleStops(LIGHT_FALLOFF, near / light.radius);
+  const strength = share * sampleStops(falloff, near / light.radius);
   return strength > 0.004 ? { strength, near, far } : null;
 }
 
@@ -129,14 +135,15 @@ export interface Glide {
   to: Point2D;
   startMs: number;
   durationMs: number;
-  linear: boolean;
+  /** The walk step's easing; `null` = the plain `ease-out` of other moves. */
+  ease: WalkEase | null;
 }
 
 /** Where a gliding light is at `nowMs`: the same curve as the hero sprite's CSS transition. */
 export function glidePosition(glide: Glide, nowMs: number): Point2D {
   const t = glide.durationMs > 0 ? (nowMs - glide.startMs) / glide.durationMs : 1;
   if (t >= 1) return glide.to;
-  const k = glide.linear ? Math.max(0, t) : easeOut(t);
+  const k = glide.ease ? walkProgress(glide.ease, t) : easeOut(t);
   return {
     x: glide.from.x + (glide.to.x - glide.from.x) * k,
     y: glide.from.y + (glide.to.y - glide.from.y) * k

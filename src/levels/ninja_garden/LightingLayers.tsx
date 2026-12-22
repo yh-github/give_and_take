@@ -1,21 +1,10 @@
-import React, { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import React, { useEffect, useMemo, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import type { Point2D } from '../../types/index.ts';
-import { GARDEN_PROPS, GARDEN_SCREENS, LOW_COVER_PROPS } from './data.ts';
+import { GARDEN_PROPS, GARDEN_SCREENS, LOW_COVER_PROPS, MOONLIGHT_ORIGIN, MOONLIGHT_RADIUS } from './data.ts';
 import { SWEEP_RADIUS, type BrazierLightPolygon } from './logic.ts';
+import { drawnBrazier, usePropGlowTiles, usePropShadeTiles, type PropTile, type SheetFalloff } from './propLight.ts';
 
 export const GARDEN_WORLD_H = Math.round(GARDEN_SCREENS * 100);
-
-const polygonPointsCache = new WeakMap<readonly Point2D[], string>();
-
-/** SVG `points` string for a light polygon, formatted once per polygon (polygons are never mutated). */
-export function toSvgPoints(points: readonly Point2D[]): string {
-  let str = polygonPointsCache.get(points);
-  if (str === undefined) {
-    str = points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
-    polygonPointsCache.set(points, str);
-  }
-  return str;
-}
 
 export function isMobileGraphicsDevice(): boolean {
   if (typeof window === 'undefined') return false;
@@ -99,16 +88,16 @@ function getPrebakedVisualSnowUrl(): string {
  * Uses `GARDEN_WORLD_H` (`214`) so cast shadow polygons align 1:1 with `y * GARDEN_SCREENS`.
  */
 export const GroundShadowLayer = React.memo(function GroundShadowLayer({
-  moonlightPointsStr,
+  moonlightPath,
   brazierPolygons,
-  sweepPointsStr,
+  sweepPath,
   sweepOrigin,
   lightningActive,
   lightningIntensity = lightningActive ? 1 : 0
 }: {
-  moonlightPointsStr: string;
+  moonlightPath: string;
   brazierPolygons: readonly BrazierLightPolygon[];
-  sweepPointsStr: string;
+  sweepPath: string;
   /** Centre of the active light sweep; null otherwise, so walking does not repaint the shadows. */
   sweepOrigin: Point2D | null;
   lightningActive: boolean;
@@ -138,7 +127,7 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
               <stop offset="100%" stopColor="#000000" stopOpacity="0.35" />
             </radialGradient>
           ))}
-          {sweepPointsStr && sweepOrigin && (
+          {sweepPath && sweepOrigin && (
             <radialGradient
               id="ng-g-sweep-grad"
               cx={sweepOrigin.x}
@@ -153,9 +142,9 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
           )}
           <mask id="ng-ground-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
             <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
-            {moonlightPointsStr && (
-              <polygon
-                points={moonlightPointsStr}
+            {moonlightPath && (
+              <path
+                d={moonlightPath}
                 fill={lightningActive ? '#000000' : '#181a24'}
                 stroke={lightningActive ? '#000000' : '#181a24'}
                 strokeWidth="1.6"
@@ -163,13 +152,13 @@ export const GroundShadowLayer = React.memo(function GroundShadowLayer({
                 strokeLinejoin="round"
               />
             )}
-            {sweepPointsStr && (
-              <polygon points={sweepPointsStr} fill="url(#ng-g-sweep-grad)" />
+            {sweepPath && (
+              <path d={sweepPath} fill="url(#ng-g-sweep-grad)" />
             )}
             {brazierPolygons.map(poly => (
-              <polygon
+              <path
                 key={`gmask-${poly.id}`}
-                points={toSvgPoints(poly.points)}
+                d={drawnBrazier(poly).path}
                 fill={`url(#ng-g-grad-${poly.id})`}
               />
             ))}
@@ -323,6 +312,18 @@ const CLOSE_HALO_STOPS: HaloCutout['stops'] = [[0, 1], [0.48, 0.88], [0.82, 0.45
 const NIGHT_VISION_STOPS: HaloCutout['stops'] = [[0, 0.86], [0.55, 0.5], [1, 0]];
 const HALO_MASK_SAMPLES = 40;
 
+/** Must match the gradients of the sheets below. */
+const VEIL_FALLOFF: SheetFalloff = { brazier: [[0, 1], [0.68, 0.85], [1, 0.42]], sweep: [[0, 1], [0.68, 0.85], [1, 0.2]] };
+const SCOTOPIC_FALLOFF: SheetFalloff = { brazier: [[0, 1], [0.7, 0.88], [1, 0.2]], sweep: [[0, 1], [0.7, 0.88], [1, 0.2]] };
+
+const PropTiles = ({ tiles }: { tiles: readonly PropTile[] }) => (
+  <>
+    {tiles.map(t => (
+      <image key={t.id} href={t.href} x={t.x} y={t.y} width={t.width} height={t.height} preserveAspectRatio="none" />
+    ))}
+  </>
+);
+
 function heroHaloTransform(heroPos: Point2D): string {
   return `translate(${heroPos.x.toFixed(2)} ${(heroPos.y * GARDEN_SCREENS).toFixed(2)})`;
 }
@@ -459,6 +460,7 @@ function HeroHaloLayer({
   gliding,
   maskImage,
   style,
+  areaRef,
   children
 }: {
   heroPos: Point2D;
@@ -467,11 +469,12 @@ function HeroHaloLayer({
   gliding: boolean;
   maskImage: string;
   style?: CSSProperties;
+  areaRef?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   const transition = gliding ? `transform ${durationMs}ms ${easing}` : 'none';
   return (
-    <div className="absolute inset-0 pointer-events-none overflow-hidden" style={style}>
+    <div ref={areaRef} className="absolute inset-0 pointer-events-none overflow-hidden" style={style}>
       <div
         className="absolute pointer-events-none"
         data-halo-gliding={gliding ? 'true' : 'false'}
@@ -520,7 +523,8 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
   lightningActive,
   lightningIntensity = lightningActive ? 1 : 0,
   mysticalAwakening = false,
-  sweepPointsStr,
+  sweepPath,
+  sweepPolygon = null,
   brazierPolygons
 }: {
   adaptRatio: number;
@@ -532,9 +536,11 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
   lightningActive: boolean;
   lightningIntensity?: number;
   mysticalAwakening?: boolean;
-  sweepPointsStr: string;
+  sweepPath: string;
+  sweepPolygon?: readonly Point2D[] | null;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
   const gliding = useHeroGliding(heroPos, heroTransitionDurationMs);
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
   const { scotopicDesaturateOpacity } = computeDarkAdaptationVisuals({
@@ -543,6 +549,15 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
     restorationProgress,
     lightningIntensity: lStrength,
     mysticalAwakening
+  });
+
+  const propTiles = usePropShadeTiles({
+    area,
+    brazierPolygons,
+    sweepPolygon,
+    sweepOrigin: sweepPolygon ? heroPos : null,
+    falloff: SCOTOPIC_FALLOFF,
+    shadowFill: '#ffffff'
   });
 
   if (scotopicDesaturateOpacity <= 0.01) {
@@ -558,6 +573,7 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
       easing={heroTransitionEasing}
       gliding={gliding}
       maskImage={SCOTOPIC_HALO_MASK}
+      areaRef={setArea}
       style={{
         zIndex: 184,
         // The fill is a single flat colour, so fading the whole layer looks the same as fading the fill
@@ -596,7 +612,7 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
             </radialGradient>
           ))}
 
-          {sweepPointsStr && (
+          {sweepPath && (
             <radialGradient
               id="ng-sc-sweep-grad"
               cx={heroPos.x}
@@ -612,21 +628,22 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
 
           <mask id="ng-scotopic-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
             <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill="#ffffff" />
+            {sweepPath && (
+              <path d={sweepPath} fill="url(#ng-sc-sweep-grad)" />
+            )}
+            {brazierPolygons.map(poly => (
+              <path
+                key={`sc-poly-${poly.id}`}
+                d={drawnBrazier(poly).path}
+                fill={`url(#ng-sc-brazier-grad-${poly.id})`}
+              />
+            ))}
+            <PropTiles tiles={propTiles} />
             {!gliding && (
               <g transform={heroHaloTransform(heroPos)}>
                 <circle cx={0} cy={0} r={SCOTOPIC_HERO_RADIUS} fill="url(#ng-sc-hero-cutout)" />
               </g>
             )}
-            {sweepPointsStr && (
-              <polygon points={sweepPointsStr} fill="url(#ng-sc-sweep-grad)" />
-            )}
-            {brazierPolygons.map(poly => (
-              <polygon
-                key={`sc-poly-${poly.id}`}
-                points={toSvgPoints(poly.points)}
-                fill={`url(#ng-sc-brazier-grad-${poly.id})`}
-              />
-            ))}
           </mask>
         </defs>
 
@@ -760,8 +777,10 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   lightningActive,
   lightningIntensity = lightningActive ? 1 : 0,
   mysticalAwakening = false,
-  moonlightPointsStr,
-  sweepPointsStr,
+  moonlightPath,
+  moonlightPolygon = null,
+  sweepPath,
+  sweepPolygon = null,
   brazierPolygons
 }: {
   adaptRatio: number;
@@ -773,10 +792,13 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
   lightningActive: boolean;
   lightningIntensity?: number;
   mysticalAwakening?: boolean;
-  moonlightPointsStr: string;
-  sweepPointsStr: string;
+  moonlightPath: string;
+  moonlightPolygon?: readonly Point2D[] | null;
+  sweepPath: string;
+  sweepPolygon?: readonly Point2D[] | null;
   brazierPolygons: readonly BrazierLightPolygon[];
 }) {
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
   const gliding = useHeroGliding(heroPos, heroTransitionDurationMs);
   const snowTileUrl = getPrebakedVisualSnowUrl();
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
@@ -795,6 +817,18 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
     lightningIntensity: lStrength,
     mysticalAwakening
   });
+  const propTiles = usePropShadeTiles({
+    area,
+    brazierPolygons,
+    sweepPolygon,
+    sweepOrigin: sweepPolygon ? heroPos : null,
+    falloff: VEIL_FALLOFF,
+    shadowFill: shadowMaskFill,
+    moon: moonlightPolygon
+      ? { polygon: moonlightPolygon, origin: MOONLIGHT_ORIGIN, radius: MOONLIGHT_RADIUS, fill: moonlightMaskFill }
+      : null
+  });
+  const glowTiles = usePropGlowTiles(area, brazierPolygons, mysticalAwakening ? '45,212,191' : '245,158,11');
   const veilFadeEasing = useVeilFadeEasing(veilFillOpacity);
   const haloMaskImage = useMemo(
     () => buildHaloMaskImage([
@@ -812,6 +846,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
         easing={heroTransitionEasing}
         gliding={gliding}
         maskImage={haloMaskImage}
+        areaRef={setArea}
       >
         <svg
           viewBox={`0 0 100 ${GARDEN_WORLD_H}`}
@@ -851,7 +886,7 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
               </radialGradient>
             ))}
 
-            {sweepPointsStr && (
+            {sweepPath && (
               <radialGradient
                 id="ng-v-sweep-mask-grad"
                 cx={heroPos.x}
@@ -867,12 +902,23 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
 
             <mask id="ng-shadow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height={GARDEN_WORLD_H}>
               <rect x="0" y="0" width="100" height={GARDEN_WORLD_H} fill={shadowMaskFill} />
-              {moonlightPointsStr && (
-                <polygon
-                  points={moonlightPointsStr}
+              {moonlightPath && (
+                <path
+                  d={moonlightPath}
                   fill={moonlightMaskFill}
                 />
               )}
+              {sweepPath && (
+                <path d={sweepPath} fill="url(#ng-v-sweep-mask-grad)" />
+              )}
+              {brazierPolygons.map(poly => (
+                <path
+                  key={`mask-poly-${poly.id}`}
+                  d={drawnBrazier(poly).path}
+                  fill={`url(#ng-v-mask-grad-${poly.id})`}
+                />
+              ))}
+              <PropTiles tiles={propTiles} />
               {/* Always-on close-proximity clear halo around Hero so feet & nearby objects are readable in pitch dark */}
               <g transform={heroHaloTransform(heroPos)} visibility={gliding ? 'hidden' : undefined}>
                 <circle
@@ -893,16 +939,6 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
                   />
                 )}
               </g>
-              {sweepPointsStr && (
-                <polygon points={sweepPointsStr} fill="url(#ng-v-sweep-mask-grad)" />
-              )}
-              {brazierPolygons.map(poly => (
-                <polygon
-                  key={`mask-poly-${poly.id}`}
-                  points={toSvgPoints(poly.points)}
-                  fill={`url(#ng-v-mask-grad-${poly.id})`}
-                />
-              ))}
             </mask>
           </defs>
 
@@ -984,21 +1020,22 @@ export const AtmosphericVeilSvg = React.memo(function AtmosphericVeilSvg({
           />
         )}
 
-        {sweepPointsStr && (
-          <polygon
-            points={sweepPointsStr}
+        {sweepPath && (
+          <path
+            d={sweepPath}
             fill="url(#ng-sweep-beam)"
             opacity={0.75}
           />
         )}
 
         {brazierPolygons.map(poly => (
-          <polygon
+          <path
             key={`warm-cone-${poly.id}`}
-            points={toSvgPoints(poly.points)}
+            d={drawnBrazier(poly).path}
             fill={`url(#ng-warm-cone-grad-${poly.id})`}
           />
         ))}
+        <PropTiles tiles={glowTiles} />
       </svg>
     </>
   );

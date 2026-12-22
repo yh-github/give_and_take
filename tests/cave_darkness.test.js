@@ -82,7 +82,7 @@ describe('light on boulders', () => {
 
 describe('gliding torch', () => {
   it('starts and ends with the hero and never runs backwards', () => {
-    const glide = { from: { x: 10, y: 0 }, to: { x: 30, y: 40 }, startMs: 1000, durationMs: 500, linear: false };
+    const glide = { from: { x: 10, y: 0 }, to: { x: 30, y: 40 }, startMs: 1000, durationMs: 500, ease: null };
     expect(glidePosition(glide, 1000)).toEqual({ x: 10, y: 0 });
     expect(glidePosition(glide, 1500)).toEqual({ x: 30, y: 40 });
     let last = 10;
@@ -91,7 +91,9 @@ describe('gliding torch', () => {
       expect(x).toBeGreaterThanOrEqual(last);
       last = x;
     }
-    expect(glidePosition({ ...glide, linear: true }, 1250)).toEqual({ x: 20, y: 20 });
+    const middle = glidePosition({ ...glide, ease: { startSlope: 1, endSlope: 1 } }, 1250);
+    expect(middle.x).toBeCloseTo(20);
+    expect(middle.y).toBeCloseTo(20);
     expect(glidePosition({ ...glide, durationMs: 0 }, 1000)).toEqual({ x: 30, y: 40 });
   });
 

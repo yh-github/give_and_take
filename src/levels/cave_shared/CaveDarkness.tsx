@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { getVisibilityPolygon } from '../../logic/visibility.ts';
+import type { WalkEase } from '../../logic/walkPace.ts';
 import type { ExtraLightPolygon, LightingSettings, ObstacleSegment, Point2D } from '../../types/index.ts';
 import {
   BOULDER_SHADE,
@@ -20,7 +21,7 @@ export interface CaveDarknessProps {
   heroPos: Point2D;
   /** The hero sprite's transition, so the torch glides with it. */
   heroGlideMs: number;
-  heroGlideLinear: boolean;
+  heroGlideEase: WalkEase | null;
   segments: readonly ObstacleSegment[];
   extraLightPolygons?: readonly ExtraLightPolygon[];
   exploredPolygons?: readonly string[];
@@ -125,7 +126,7 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
 
   let frame = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let glide: Glide = { from: scene.current.heroPos, to: scene.current.heroPos, startMs: 0, durationMs: 0, linear: true };
+  let glide: Glide = { from: scene.current.heroPos, to: scene.current.heroPos, startMs: 0, durationMs: 0, ease: null };
   let torch: { x: number; y: number; radius: number; segments: unknown; yScale: number; polygon: readonly Point2D[] } | null = null;
   let placed: { source: unknown; yScale: number; aspect: number; boulders: PlacedBoulder[] } | null = null;
   let exploredFor: unknown[] = [];
@@ -311,10 +312,10 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
   return {
     /** Something about the scene changed: start a glide if the hero moved, and redraw. */
     update() {
-      const { heroPos, heroGlideMs, heroGlideLinear } = scene.current;
+      const { heroPos, heroGlideMs, heroGlideEase } = scene.current;
       if (heroPos.x !== glide.to.x || heroPos.y !== glide.to.y) {
         const now = performance.now();
-        glide = { from: glidePosition(glide, now), to: heroPos, startMs: now, durationMs: heroGlideMs, linear: heroGlideLinear };
+        glide = { from: glidePosition(glide, now), to: heroPos, startMs: now, durationMs: heroGlideMs, ease: heroGlideEase };
       }
       schedule(0);
     },

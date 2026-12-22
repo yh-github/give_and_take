@@ -39,6 +39,7 @@ import {
 } from '../levels/ninja_garden/logic.ts';
 import { reefKelpHabitats, type ReefKelpHabitat } from '../levels/underwater/data.ts';
 import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
+import { walkEaseCss, type WalkEase } from '../logic/walkPace.ts';
 import CaveDarkness from '../levels/cave_shared/CaveDarkness.tsx';
 import { getCaveRockSilhouettes } from '../levels/cave_shared/components.tsx';
 import CaveVisibility from '../levels/underground/CaveVisibility.tsx';
@@ -165,6 +166,8 @@ export interface WorldViewportProps {
   playerZ: number;
   playerTransition: string;
   playerTransitionDuration?: string;
+  /** Easing of the hero's current walk step (caves); the camera and the torch share it. */
+  walkEase?: WalkEase | null;
   isSubmerged: boolean;
   isDrowning: boolean;
   isDrowningAscending?: boolean;
@@ -616,6 +619,7 @@ export function WorldViewport({
   playerZ,
   playerTransition,
   playerTransitionDuration,
+  walkEase = null,
   isSubmerged,
   isDrowning,
   isDrowningAscending = false,
@@ -819,6 +823,7 @@ export function WorldViewport({
         height: totalMapHeight,
         transform: `translate3d(${mapTranslateX}, ${mapTranslateY}, 0)`,
         backfaceVisibility: 'hidden',
+        ...(!isCameraLocked && walkEase ? { transitionTimingFunction: walkEaseCss(walkEase) } : {}),
         ...(!isCameraLocked
           ? {
               transitionDuration: isDrowning
@@ -826,7 +831,7 @@ export function WorldViewport({
                 : isSwimmingToSurface
                   ? (playerTransitionDuration || '1600ms')
                   : (
-                      (Boolean(garden) && playerTransitionDuration) ||
+                      (Boolean(garden || walkEase) && playerTransitionDuration) ||
                       (isAnimatingLoot && playerTransitionDuration && (useIsotropic || Boolean(seaView?.syncViewportDurationToHero)))
                     )
                     ? playerTransitionDuration
@@ -865,7 +870,7 @@ export function WorldViewport({
         <CaveDarkness
           heroPos={displayPlayerPos}
           heroGlideMs={playerTransition === 'transition-none' ? 0 : (parseFloat(playerTransitionDuration ?? '') || 0)}
-          heroGlideLinear={playerTransition === 'ease-linear'}
+          heroGlideEase={walkEase}
           segments={obstacleSegments}
           extraLightPolygons={shownExtraLightPolygons}
           exploredPolygons={exploredPolygons}
@@ -1304,6 +1309,7 @@ export function WorldViewport({
         playerZ={playerZ}
         playerTransition={playerTransition}
         playerTransitionDuration={playerTransitionDuration}
+        playerTransitionEasing={walkEase ? walkEaseCss(walkEase) : undefined}
         isTransformed={isTransformed}
         isSubmerged={isSubmerged}
         isDrowning={isDrowning}

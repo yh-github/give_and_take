@@ -27,6 +27,7 @@ import { useWorldNavigation } from './game/useWorldNavigation.ts';
 import { useEntityInteraction } from './game/useEntityInteraction.ts';
 import { GameWorldShell } from './game/GameWorldShell.tsx';
 import { getMaxAir } from '../logic/underwater.ts';
+import type { WalkEase } from '../logic/walkPace.ts';
 import { DEFAULT_LIGHTING } from './GameMenu.tsx';
 import type { RiverRaftBuildStage } from '../levels/home_village/components.tsx';
 import type { TransformCinematicState } from './WorldViewport.tsx';
@@ -222,6 +223,7 @@ export function GameInstance({
   const [moveDurationMs, setMoveDurationMs] = useState(300);
   const [isMidMultiWaypoint, setIsMidMultiWaypoint] = useState(false);
   const [isMultiWaypointWalk, setIsMultiWaypointWalk] = useState(false);
+  const [walkStep, setWalkStep] = useState<(WalkEase & { to: Point2D }) | null>(null);
   const [isNinjaHeroWalking, setIsNinjaHeroWalking] = useState(false);
 
   /** The generator settings of levels with their own settings shape (caves, Ninja Garden); `null` elsewhere. */
@@ -626,7 +628,7 @@ export function GameInstance({
     obstacleSegments, obstaclePolygons, inventoryRef, isTransformedRef, walkSessionRef,
     maybeTriggerWaterSplash, scheduleTimeout,
     setIsAnimatingLoot, setIsMultiWaypointWalk, setIsNinjaHeroWalking, setIsMidMultiWaypoint,
-    setMoveDurationMs, setPathHistory
+    setMoveDurationMs, setWalkStep, setPathHistory
   });
 
   const {
@@ -839,6 +841,7 @@ export function GameInstance({
       moveDurationMs={moveDurationMs}
       isMidMultiWaypoint={isMidMultiWaypoint}
       isMultiWaypointWalk={isMultiWaypointWalk}
+      walkStep={walkStep}
       heroEnteredShip={heroEnteredShip}
       alertEntityId={alertEntityId}
       alertReason={alertReason}

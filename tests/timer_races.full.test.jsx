@@ -112,6 +112,8 @@ describe('Undo does not strand short-lived effects', () => {
     await act(async () => {
       fireEvent.click(segment());
     });
+    // The hero strikes on arrival.
+    for (let i = 0; i < 20 && !segment().getAttribute('class').includes('animate-hit-spark'); i++) await step(50);
     expect(segment().getAttribute('class')).toContain('animate-hit-spark');
 
     // The swing ends (and undo unlocks) before the spark does.

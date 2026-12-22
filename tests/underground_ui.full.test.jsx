@@ -10,6 +10,19 @@ import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
 import { getSegmentedRockSegmentCenter } from '../src/logic/visibility.js';
 import { GameInstance } from '../src/components/GameInstance.jsx';
 
+const step = async (ms, chunk = 50) => {
+  for (let t = 0; t < ms; t += chunk) {
+    await act(async () => {
+      vi.advanceTimersByTime(Math.min(chunk, ms - t));
+    });
+  }
+};
+
+/** Lets the hero walk until `seen()`: what a click does shows when the hero arrives. */
+const walkUntil = async (seen, maxMs = 2000) => {
+  for (let t = 0; t < maxMs && !seen(); t += 50) await step(50);
+};
+
 describe('Underground Cave Extended UI & Stress Suite', () => {
   let cachedNormalPuzzle = null;
   const getSharedNormalPuzzle = () => {
@@ -105,8 +118,8 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
         const segEl = screen.getByTestId(`rock-seg-${rowId}-${segIdx}`);
         await act(async () => {
           fireEvent.click(segEl);
-          vi.advanceTimersByTime(900);
         });
+        await step(1800);
         expect(screen.getByTestId(`rock-seg-${rowId}-${segIdx}`).getAttribute('data-segment-broken')).toBe('true');
         expect(screen.queryByText(STRINGS.en.questComplete)).toBeNull();
       }
@@ -116,8 +129,8 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     const exitEntity = screen.getByTestId('entity-deep_cave_exit');
     await act(async () => {
       fireEvent.click(exitEntity);
-      vi.advanceTimersByTime(1500);
     });
+    await step(2500);
 
     expect(screen.getByText(STRINGS.en.questComplete)).toBeDefined();
     expect(screen.queryByTestId('next-level-btn')).toBeNull();
@@ -197,6 +210,7 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
     });
+    await step(1000);
     expect(rockEntityEl.textContent).toContain('x1');
     expect(rockEntityEl.querySelector(`[data-sprite-id="${gemSeg.reward}"]`)).toBeTruthy();
 
@@ -207,8 +221,8 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
-      vi.advanceTimersByTime(1400);
     });
+    await step(2000);
 
     expect(
       Array.from(container.querySelectorAll('button')).some(
@@ -253,8 +267,8 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     });
     await act(async () => {
       fireEvent.click(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`));
-      vi.advanceTimersByTime(1400);
     });
+    await step(2000);
 
     expect(screen.getByTestId(`rock-seg-${rockWithGem.id}-${gemSeg.index}`).getAttribute('data-segment-broken')).toBe('true');
     const droppedGem = screen.getByTestId(`ground-item-${gemSeg.reward}`);
@@ -309,8 +323,8 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     // Open empty crate: opens briefly with NO 💨 dust puff, then re-closes
     await act(async () => {
       fireEvent.click(emptyEl);
-      vi.advanceTimersByTime(300);
     });
+    await walkUntil(() => emptyEl.querySelector('[data-crate-state="open_empty"]'));
     expect(emptyEl.querySelector('[data-crate-state="open_empty"]')).not.toBeNull();
     expect(container.textContent).not.toContain('💨');
 
@@ -322,16 +336,16 @@ describe('Underground Cave Extended UI & Stress Suite', () => {
     // Open filled pickaxe crate: adds pickaxes to inventory AND re-closes cleanly
     await act(async () => {
       fireEvent.click(pickEl);
-      vi.advanceTimersByTime(1400);
     });
+    await step(2400);
     expect(pickEl.querySelector('[data-crate-state="closed"]')).not.toBeNull();
     expect(Array.from(container.querySelectorAll('button')).some(b => b.textContent.includes('⛏️'))).toBe(true);
 
     // Re-checking already-looted crate opens it empty briefly and re-closes with no dust puff
     await act(async () => {
       fireEvent.click(pickEl);
-      vi.advanceTimersByTime(300);
     });
+    await walkUntil(() => pickEl.querySelector('[data-crate-state="open_empty"]'));
     expect(pickEl.querySelector('[data-crate-state="open_empty"]')).not.toBeNull();
     expect(container.textContent).not.toContain('💨');
     await act(async () => {

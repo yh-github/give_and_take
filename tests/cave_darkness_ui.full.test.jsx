@@ -28,7 +28,7 @@ const wall = (ax, ay, bx, by) => ({ a: { x: ax, y: ay }, b: { x: bx, y: by } });
 const props = {
   heroPos: { x: 20, y: 20 },
   heroGlideMs: 400,
-  heroGlideLinear: true,
+  heroGlideEase: { startSlope: 1, endSlope: 1 },
   segments: [wall(0, 0, 100, 0), wall(100, 0, 100, 100), wall(100, 100, 0, 100), wall(0, 100, 0, 0)],
   worldWidth: 100,
   worldHeight: 100,

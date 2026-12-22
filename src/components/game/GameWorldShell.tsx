@@ -8,6 +8,7 @@ import type { CaveDarknessMode } from '../../levels/cave_shared/presets.ts';
 import type { EyeStyleId, NinjaGardenOverlayProps } from '../../levels/ninja_garden/components.tsx';
 import type { LevelRules, NinjaGardenConfig, SeaConfig, SeaHullConfig, SeaViewConfig } from '../../engine/index.ts';
 import type { CampChestConfig } from '../../logic/campChest.ts';
+import type { WalkEase } from '../../logic/walkPace.ts';
 import {
   getAquaticHeroFace,
   getDivingAirCost,
@@ -120,6 +121,7 @@ export interface GameWorldShellProps {
   moveDurationMs: number;
   isMidMultiWaypoint: boolean;
   isMultiWaypointWalk: boolean;
+  walkStep: (WalkEase & { to: Point2D }) | null;
   heroEnteredShip: boolean;
   alertEntityId: string | number | null;
   alertReason: AlertReason;
@@ -248,7 +250,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
     zoomState, isPanning, suppressNextClickRef, resetZoom, handleZoomPointerDown, cinematicZoom,
     useIsotropic, worldWidth, worldHeight, screens, screensX, pathHistory, tempPlayerPos,
     drowningFloatPos, attachedEntityId, dolphinYPos, moveDurationMs, isMidMultiWaypoint,
-    isMultiWaypointWalk, heroEnteredShip, alertEntityId, alertReason, isInventoryFullAlert,
+    isMultiWaypointWalk, walkStep, heroEnteredShip, alertEntityId, alertReason, isInventoryFullAlert,
     isTransformed, hasUnlockedMerman, hasDeepTreasure, unlockedZones, defeated, inventory,
     selectedItemTypes, selectedEntityId, selectedRockSegment, historyStack, campItems,
     campChestItems, isCampChestOpen, setIsCampChestOpen, air, debugMode, setDebugMode,
@@ -604,6 +606,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
                   playerZ={playerZ}
                   playerTransition={playerTransition}
                   playerTransitionDuration={playerTransitionDuration}
+                  walkEase={walkStep && walkStep.to === displayPlayerPos ? walkStep : null}
                   isSubmerged={isSubmerged}
                   isDrowning={isDrowning}
                   isDrowningAscending={isDrowningAscending}

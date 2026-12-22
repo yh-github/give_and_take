@@ -677,8 +677,9 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
         const vaultEl = screen.getByText('👑');
         await act(async () => {
           fireEvent.click(vaultEl);
-          vi.advanceTimersByTime(1200);
         });
+        // The walk there, then the victory.
+        for (let i = 0; i < 25; i++) await act(async () => { vi.advanceTimersByTime(100); });
         expect(container.textContent).toContain('Quest Complete!');
       } finally {
         vi.useRealTimers();
@@ -790,7 +791,7 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
       expect(heroEl.style.transform).toContain('translate(-50%, -50%)');
     });
 
-    it('ignites a lightable cave brazier on click, cuts an extra light pool in CaveVisibility, and supports Undo', () => {
+    it('ignites a lightable cave brazier when the hero reaches it, and supports Undo', async () => {
       const brazierPuzzle = {
         levelId: 'deep_cave',
         startItems: ['crystal'],
@@ -870,7 +871,8 @@ describe('Deep Cave Phase 4 UI, Worker, Persistence & Hydration', () => {
       expect(brazierBtn.getAttribute('data-lit')).toBe('false');
 
       fireEvent.click(brazierBtn);
-      expect(brazierBtn.getAttribute('data-lit')).toBe('true');
+      expect(brazierBtn.getAttribute('data-lit')).toBe('false');
+      await waitFor(() => expect(brazierBtn.getAttribute('data-lit')).toBe('true'), { timeout: 5000 });
 
       const undoBtn = screen.getByTitle('Undo');
       fireEvent.click(undoBtn);
