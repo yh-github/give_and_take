@@ -26,15 +26,36 @@ export interface RiverWaterProps {
 const BASE_PACE = 78;
 const NO_ROCKS: readonly RiverRock[] = [];
 const MAX_BUFFER = 4096;
-const FLOATS_PER_VERTEX = 10;
+const FLOATS_PER_VERTEX = 16;
+/** How far upstream and downstream a lip's ragged shape is felt. Must exceed the largest offset in lipShape. */
+const LIP_REACH = 44;
+
+/** Drops are never ruler-straight: the edge bows upstream in the middle and is a little broken. */
+const lipShape = (d: number, halfWidth: number, lipS: number) => {
+  const v = Math.min(1, Math.abs(d) / halfWidth);
+  return (v * v - 0.6) * halfWidth * 0.26 + Math.sin(d * 0.17 + lipS) * 2.6 + Math.sin(d * 0.39 + lipS * 2) * 1.5;
+};
 
 function buildRibbon({ samples }: RiverCourse) {
   const vertices = new Float32Array(samples.length * RIBBON_COLUMNS * FLOATS_PER_VERTEX);
+  const faces = samples.filter((p) => p.onFall && p.fallen === 0);
   let o = 0;
   for (const p of samples) {
+    // Distances with the drops closed up, so lip and landing move together
+    const flatS = p.s - p.descent;
+    const lips = faces
+      .map((f) => ({ s: f.s - f.descent, near: 1 - Math.abs(flatS - f.s + f.descent) / LIP_REACH }))
+      .filter((l) => l.near > 0);
     for (let c = 0; c < RIBBON_COLUMNS; c++) {
       const d = ((c / (RIBBON_COLUMNS - 1)) * 2 - 1) * (p.halfWidth + BANK_REACH);
-      vertices.set([p.x + p.nx * d, p.y + p.ny * d, d, p.halfWidth, p.drift, p.s, p.tx, p.ty, p.bend, p.rapid], o);
+      const along = lips.reduce((sum, l) => sum + (l.near * lipShape(d, p.halfWidth, l.s)) / lips.length, 0);
+      vertices.set([
+        p.x + p.nx * d + p.tx * along, p.y + p.ny * d + p.ty * along,
+        d, p.halfWidth, p.drift, p.s,
+        p.tx, p.ty, p.bend, p.rapid,
+        p.onFall ? 1 : 0, p.fallen, p.fallHeight, p.descent,
+        p.lip, p.plunge
+      ], o);
       o += FLOATS_PER_VERTEX;
     }
   }
@@ -154,7 +175,7 @@ export const RiverWater: React.FC<RiverWaterProps> = (props) => {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
     let offset = 0;
-    for (const [name, size] of [['aPos', 2], ['aFlow', 4], ['aShape', 4]] as const) {
+    for (const [name, size] of [['aPos', 2], ['aFlow', 4], ['aShape', 4], ['aFall', 4], ['aNear', 2]] as const) {
       const location = gl.getAttribLocation(program, name);
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, FLOATS_PER_VERTEX * 4, offset * 4);

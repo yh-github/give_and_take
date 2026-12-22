@@ -1,5 +1,5 @@
 /** Vertices across the ribbon. Extra columns keep across-river interpolation smooth on bends. */
-export const RIBBON_COLUMNS = 13;
+export const RIBBON_COLUMNS = 25;
 /** How far the ribbon reaches past the waterline, in world units. Must cover the tallest bank. */
 export const BANK_REACH = 64;
 export const MAX_ROCKS = 16;
@@ -8,14 +8,20 @@ export const RIVER_VERTEX_SHADER = `#version 300 es
 in vec2 aPos;
 in vec4 aFlow;   // signed distance from centre, half-width, drift, distance downstream
 in vec4 aShape;  // tangent xy, bend, rapid
+in vec4 aFall;   // on a falling face (0/1), distance below the lip, height of the face, total descent
+in vec2 aNear;   // nearness to the next lip, churn from the last drop
 uniform vec2 uWorld;
 out vec2 vPos;
 out vec4 vFlow;
 out vec4 vShape;
+out vec4 vFall;
+out vec2 vNear;
 void main() {
   vPos = aPos;
   vFlow = aFlow;
   vShape = aShape;
+  vFall = aFall;
+  vNear = aNear;
   // On tight bends the ribbon folds over itself; depth lets the part nearest the centre line win.
   float depth = clamp(abs(aFlow.x) / 400.0, 0.0, 1.0);
   gl_Position = vec4(aPos.x / uWorld.x * 2.0 - 1.0, 1.0 - aPos.y / uWorld.y * 2.0, depth, 1.0);
@@ -27,6 +33,8 @@ precision highp int;
 in vec2 vPos;
 in vec4 vFlow;
 in vec4 vShape;
+in vec4 vFall;
+in vec2 vNear;
 uniform float uTime;
 uniform float uPace;
 uniform float uMeanHalf;
@@ -65,7 +73,37 @@ vec3 fields(vec2 p, float seed) {
   return vec3(swell, glint, foam);
 }
 
+const vec3 FOAM = vec3(0.95, 0.985, 0.97);
+
+// Water in the air. Streaks speed up and stretch as they fall.
+vec3 fallingWater(float lateral, float fallen, float height, float shore) {
+  float down = sqrt(fallen + 8.0) * 14.0 - uTime * 95.0;
+  float wander = (noise(vec2(lateral * 0.05, down * 0.012)) - 0.5) * 10.0;
+  float x = lateral + wander;
+  float streak = noise(vec2(x * 0.17, down * 0.045)) * 0.6 + noise(vec2(x * 0.42 + 40.0, down * 0.075)) * 0.4;
+  float up = fallen / height;
+  float tone = streak + up * 0.16;
+  vec3 col = vec3(0.13, 0.46, 0.58);
+  col = mix(col, vec3(0.25, 0.65, 0.71), edge(0.36, tone));
+  col = mix(col, vec3(0.56, 0.85, 0.85), edge(0.52, tone));
+  col = mix(col, FOAM, edge(0.66, tone));
+  // Here and there the sheet parts over a rock in the ledge
+  float gap = noise(vec2(lateral * 0.075 + height, 3.5)) - 0.10 * abs(up - 0.45);
+  float rock = edge(0.74, gap) * edge(2.5, fallen);
+  vec3 stone = mix(vec3(0.20, 0.23, 0.23), vec3(0.36, 0.37, 0.34), edge(0.5, noise(vec2(lateral * 0.12, fallen * 0.1))));
+  col = mix(col, stone, rock * 0.9);
+  // Light catches the curl at the lip; everything is white where it lands
+  col = mix(col, vec3(0.80, 0.95, 0.94), 1.0 - edge(2.6, fallen));
+  float landing = smoothstep(height - 6.0 - height * 0.18, height, fallen);
+  col = mix(col, FOAM, edge(1.0 - landing, noise(vec2(lateral * 0.16, uTime * 2.6)) * 0.7 + streak * 0.3));
+  return mix(vec3(0.10, 0.15, 0.17), col, edge(2.2, shore));
+}
+
 void main() {
+  // The river as if it were flat: patterns that belong to the ground carry on unbroken across a drop
+  vec2 ground = vPos - vec2(0.0, vFall.w);
+  float lip = vNear.x;
+  float plunge = vNear.y;
   float d = vFlow.x;
   float halfW = vFlow.y;
   vec2 along = normalize(vShape.xy);
@@ -75,17 +113,19 @@ void main() {
   float side = d < 0.0 ? -1.0 : 1.0;
 
   // Fixed wobble in the bank line, so it never runs parallel to the centre
-  float ragged = (noise(vPos * 0.035) - 0.5) * 13.0 + (noise(vPos * 0.11 + 9.0) - 0.5) * 5.0;
+  float ragged = (noise(ground * 0.035) - 0.5) * 13.0 + (noise(ground * 0.11 + 9.0) - 0.5) * 5.0;
   float shore = halfW - abs(d) + ragged;   // > 0 in the water
 
   // The camera looks from the south: a bank on the far side shows its rock face, a near one only its lip
   float facing = clamp(-side * right.y, 0.0, 1.0);
-  float face = mix(7.0, 34.0, smoothstep(0.0, 0.8, facing)) + (noise(vPos * vec2(0.05, 0.02) + 5.0) - 0.5) * 9.0;
+  float face = mix(7.0, 34.0, smoothstep(0.0, 0.8, facing)) + (noise(ground * vec2(0.05, 0.02) + 5.0) - 0.5) * 9.0;
 
   vec3 col;
   float alpha = 1.0;
 
-  if (shore > 0.0) {
+  if (shore > 0.0 && vFall.x > 0.5) {
+    col = fallingWater(d / halfW * uMeanHalf, vFall.y, vFall.z, shore);
+  } else if (shore > 0.0) {
     float v = clamp(d / halfW, -1.15, 1.15);
 
     // Rocks: bend the flow around them (ideal flow past a cylinder), and collect their foam
@@ -149,11 +189,15 @@ void main() {
     float bank = 1.0 - smoothstep(lap * 0.5, lap * 2.4, shore);
     float squeeze = smoothstep(1.15, 1.7, uMeanHalf / halfW);
     float cause = max(max(bank * 0.62, rockFoam), max(rapid * 0.72, squeeze * 0.4));
+    cause = max(cause, max(plunge * 0.92, lip * 0.42));
     cause = max(cause, 0.17);
     float foam = edge(1.0 - cause, f.z);
     float thin = edge(0.90 - cause, f.z);
     col = mix(col, mix(col, vec3(0.80, 0.94, 0.94), 0.45), thin * smoothstep(0.2, 0.4, cause));
-    col = mix(col, vec3(0.95, 0.985, 0.97), foam * 0.95);
+    col = mix(col, FOAM, foam * 0.95);
+    // Spray hanging over the landing of a tall drop
+    float spray = smoothstep(0.7, 1.0, plunge) * noise(vPos * 0.05 - vec2(0.0, uTime * 0.5));
+    col = mix(col, FOAM, spray * 0.7);
 
     // Ink line where water meets bank, like the outlines on the painted sprites
     col = mix(vec3(0.10, 0.15, 0.17), col, edge(2.2, shore));

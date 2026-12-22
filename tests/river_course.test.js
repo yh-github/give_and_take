@@ -51,6 +51,41 @@ describe('river course', () => {
     expect(riverPointAt(course, 40, 1).y).toBeGreaterThan(riverPointAt(course, 40, -1).y);
   });
 
+  describe('drops', () => {
+    const points = [
+      { x: 0, y: 0, width: 60 }, { x: 40, y: 200, width: 60, drop: 70 }, { x: 80, y: 480, width: 90, drop: 12 }, { x: 90, y: 700, width: 60 }
+    ];
+    const course = buildRiverCourse(points, { spacing: 6 });
+    const { samples } = course;
+
+    it('fall straight down the screen from the lip, by the height asked for', () => {
+      const tops = samples.filter((p) => p.onFall && p.fallen === 0);
+      const landings = samples.filter((p) => p.onFall && p.fallen > 0);
+      expect(tops.map((p) => [p.x, p.y].map(Math.round))).toEqual([[40, 200], [80, 480]]);
+      expect(landings.map((p) => [p.x, p.y].map(Math.round))).toEqual([[40, 270], [80, 492]]);
+    });
+
+    it('leave the rest of the river where the map drew it', () => {
+      const end = samples[samples.length - 1];
+      expect([end.x, end.y].map(Math.round)).toEqual([90, 700]);
+      expect(end.s).toBeCloseTo(course.length);
+      for (let i = 1; i < samples.length; i++) expect(samples[i].s).toBeGreaterThanOrEqual(samples[i - 1].s);
+    });
+
+    it('churn the water below them, a tall one more than a ledge', () => {
+      const [fall, ledge] = samples.filter((p) => p.onFall && p.fallen > 0);
+      expect(fall.plunge).toBeGreaterThan(ledge.plunge);
+      expect(at(course, fall.s + 40).plunge).toBeLessThan(fall.plunge);
+      expect(at(course, 20).plunge).toBe(0);
+    });
+
+    it('can be used to place props half way down', () => {
+      const top = samples.find((p) => p.onFall);
+      const mid = riverPointAt(course, top.s + 35);
+      expect([mid.x, mid.y].map(Math.round)).toEqual([40, 235]);
+    });
+  });
+
   it('rejects a river that goes nowhere', () => {
     expect(() => buildRiverCourse([{ x: 0, y: 0, width: 10 }])).toThrow();
   });

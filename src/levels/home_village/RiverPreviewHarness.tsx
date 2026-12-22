@@ -10,45 +10,47 @@ interface Point {
 const WORLD_W = 1600;
 const WORLD_H = 1200;
 
-// Test course: a cascade, wide lazy bends, a squeeze under the Troll Bridge, a pool at the Raft Dock, then
-// rapids. Stands in for the real island map; swap the points and everything below follows.
+// Test course: a mountain waterfall, a ledge, a squeeze under the Troll Bridge, a pool at the Raft Dock, then
+// rapids stepping down over a ledge and a second fall. Stands in for the real island map; swap the points and
+// everything below follows.
 const RIVER_POINTS: readonly RiverPoint[] = [
-  { x: 236, y: 132, width: 58 },
-  { x: 285, y: 235, width: 88 },
-  { x: 400, y: 268, width: 118 },
-  { x: 500, y: 330, width: 112 },
-  { x: 575, y: 425, width: 98 },
-  { x: 690, y: 452, width: 104 },
-  { x: 785, y: 510, width: 84 },
+  { x: 222, y: 62, width: 40 },
+  { x: 238, y: 104, width: 50, drop: 84 },
+  { x: 285, y: 250, width: 104 },
+  { x: 400, y: 285, width: 116 },
+  { x: 495, y: 335, width: 108 },
+  { x: 542, y: 388, width: 100, drop: 15 },
+  { x: 600, y: 442, width: 100 },
+  { x: 690, y: 460, width: 104 },
+  { x: 785, y: 512, width: 84 },
   { x: 868, y: 580, width: 66 },
   { x: 950, y: 668, width: 86 },
   { x: 1070, y: 728, width: 130 },
   { x: 1195, y: 728, width: 142 },
-  { x: 1305, y: 672, width: 100 },
-  { x: 1405, y: 672, width: 78 },
-  { x: 1480, y: 755, width: 82 },
-  { x: 1550, y: 850, width: 92 },
-  { x: 1680, y: 900, width: 96 }
+  { x: 1300, y: 672, width: 100 },
+  { x: 1385, y: 678, width: 84 },
+  { x: 1430, y: 735, width: 84, drop: 18 },
+  { x: 1480, y: 822, width: 88, drop: 52 },
+  { x: 1535, y: 945, width: 116 },
+  { x: 1680, y: 1010, width: 100 }
 ];
 
 const RIVER = buildRiverCourse(RIVER_POINTS, {
   rapids: [
-    { s: 0, reach: 95, strength: 1 },
-    { s: 900, reach: 60, strength: 0.6 },
-    { s: 1480, reach: 130, strength: 0.75 }
+    { s: 1000, reach: 60, strength: 0.6 },
+    { s: 1590, reach: 80, strength: 0.6 }
   ]
 });
 
 const ROCKS: readonly RiverRock[] = [
-  { s: 250, across: 0.3, r: 15 },
-  { s: 430, across: -0.35, r: 19 },
-  { s: 468, across: -0.05, r: 11 },
-  { s: 640, across: 0.25, r: 14 },
-  { s: 985, across: -0.3, r: 15 },
-  { s: 1130, across: 0.45, r: 20 },
-  { s: 1410, across: 0.3, r: 13 },
-  { s: 1500, across: -0.35, r: 15 },
-  { s: 1590, across: 0.2, r: 12 }
+  { s: 290, across: 0.35, r: 15 },
+  { s: 405, across: -0.35, r: 18 },
+  { s: 590, across: 0.1, r: 12 },
+  { s: 720, across: 0.3, r: 14 },
+  { s: 1085, across: -0.3, r: 15 },
+  { s: 1230, across: 0.45, r: 20 },
+  { s: 1510, across: 0.3, r: 13 },
+  { s: 1845, across: 0.35, r: 14 }
 ].map(({ s, across, r }) => ({ ...riverPointAt(RIVER, s, across), r }));
 
 /** Everything on the left-hand (north-east) side of the river is woodland. */
@@ -235,9 +237,6 @@ export const RiverPreviewHarness: React.FC = () => {
             <polygon points="110,98 180,10 250,98 205,112 180,92 150,112" fill="#f1f5f9" />
             <polygon points="240,210 420,25 600,190" fill="#334155" stroke="#0f172a" strokeWidth="4" />
             <polygon points="370,86 420,25 470,86 440,96 420,80 398,96" fill="#e2e8f0" />
-            {/* Small Waterfall #1 chute */}
-            <path d="M 220 95 L 258 148 L 235 154 L 198 102 Z" fill="#7dd3fc" opacity="0.85" />
-
             {/* Market Plaza Cobblestone Terrace (First Hill) */}
             <ellipse cx="700" cy="840" rx="235" ry="135" fill="#d6d3d1" opacity="0.58" />
             <ellipse cx="700" cy="840" rx="185" ry="102" fill="#e7e5e4" opacity="0.45" />
@@ -271,8 +270,8 @@ export const RiverPreviewHarness: React.FC = () => {
           <div
             className="absolute pointer-events-none rounded-full"
             style={{
-              left: '180px', top: '78px', width: '115px', height: '100px',
-              background: 'radial-gradient(closest-side, rgba(240,249,255,0.9), rgba(224,242,254,0.45) 55%, transparent)'
+              left: '165px', top: '135px', width: '160px', height: '105px',
+              background: 'radial-gradient(closest-side, rgba(240,249,255,0.6), rgba(224,242,254,0.3) 55%, transparent)'
             }}
           />
 
@@ -401,6 +400,20 @@ export const RiverPreviewHarness: React.FC = () => {
             className="px-2.5 py-1 rounded bg-sky-900 hover:bg-sky-800 cursor-pointer"
           >
             Focus Bridge
+          </button>
+          <button
+            type="button"
+            onClick={() => focusPreset(1.5, 400, 280)}
+            className="px-2.5 py-1 rounded bg-sky-900 hover:bg-sky-800 cursor-pointer"
+          >
+            Focus Falls
+          </button>
+          <button
+            type="button"
+            onClick={() => focusPreset(1.5, 1400, 830)}
+            className="px-2.5 py-1 rounded bg-sky-900 hover:bg-sky-800 cursor-pointer"
+          >
+            Focus Rapids
           </button>
           <button
             type="button"
