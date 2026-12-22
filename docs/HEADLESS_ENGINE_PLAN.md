@@ -607,12 +607,15 @@ relocation (`relocateMoundsAwayFromConsumers`).
       one trap punishes spending it on the wrong trader, so a spare kelp takes the sting out of that trap. Settle it with
       the difficulty ladder (§6.3).
 
-- [ ] **Under the Sea Expert has no dead ends** (all 12 seeds), found by the difficulty metrics. The octopus wants 8
+**Found by the difficulty metrics, documented only: do not handle for now** (decided 2026-12-22):
+- **Under the Sea Expert has no dead ends** (all 12 seeds). The octopus wants 8
       doubloons and the intended route earns 10. The greedy bundle still leaves 9, and the false profit costs one doubloon
-      and returns one. So no single wrong trade can lose the game, while Normal and Hard each have one real trap. Decide
-      in the difficulty ladder (§6.3) whether Expert should bite; it is the play-tested anchor.
-- [ ] **Home Village: traps are a matter of luck**, and Expert has fewer than Hard (1.3 against 3.3 on average, from 0 to
-      7 depending on the seed). Not scheduled.
+      and returns one. So no single wrong trade can lose the game, while Normal and Hard each have one real trap. Expert
+      stays as it is, so the ladder (§6.3) must not require dead ends or traps to rise.
+- **Under the Sea Normal and Hard measure almost the same**: equal steps, decision points, dead ends and traps. Only the
+      items in flight differ clearly (1 against 2). §6.3 point 3 proposes a fix.
+- **Home Village: traps are a matter of luck**, and Expert has fewer than Hard (1.3 against 3.3 on average; 0–4
+      and 0–7 depending on the seed).
 
 ### 5.5 Roadmap
 - **v1: constraint registry and built-in diagnostics** (done, see §5.2)
@@ -1245,4 +1248,5 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Puzzles did not change:** every level and preset, 6 seeds each (2 for the caves), is byte-identical to the previous commit.
 - **Checks:** `npm test` 434 passed, 4.7 s. `typecheck` and `test:e2e` clean. Full suite, both projects side by side: 648 of
   649 passed; `generator_fuzz` timed out under that load and passes on its own.
-- **Next:** work queue 6 (sea difficulty ladder). It needs a decision on Under the Sea Expert's traps first (§5.4).
+- **Next:** work queue 6 (sea difficulty ladder). The new findings in §5.4 are documented only and not handled for now, so Under
+  the Sea Expert keeps its traps as they are.
