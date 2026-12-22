@@ -516,7 +516,7 @@ describe('Underwater Level Mechanics, Overhaul & Solvability Suite', () => {
       expect(expertB).not.toBeNull();
       expect(expertA.puzzleEntities.filter(e => e.id.startsWith('clam_')).length).toBe(6);
       const hasGreedyBundleTrap = expertA.puzzleEntities.some(
-        e => (e.requires || []).length === 2 && e.reward === 'doubloon' && e.rewardCount === 6
+        e => (e.requires || []).length === 2 && e.reward === 'doubloon' && e.rewardCount === 4
       );
       expect(hasGreedyBundleTrap).toBe(true);
 

@@ -63,42 +63,43 @@ const EXPERT: UnderwaterTier = {
     { wants: ['gold_fish', 'fish'], gives: 'relicC' }
   ]],
   traps: [
-    // The greedy bundle: 1 + 6 = 7, one short.
-    { wants: ['relicA', 'relicB'], gives: 'doubloon', count: 6 },
+    // The greedy bundle: 1 + 4 = 5, and 7 with the buried doubloons, one short.
+    { wants: ['relicA', 'relicB'], gives: 'doubloon', count: 4 },
     { wants: ['relicC', 'doubloon'], gives: 'doubloon', isFalseProfit: true }
   ],
   filler: NOBODY_CAN_PAY
 };
 
-/** Expert with one investment (or one set of relics) instead of two, and a competing buyer instead of the greedy bundle. */
+/** Expert with one chain of relics instead of two, and a competing buyer instead of the greedy bundle. */
 const HARD: UnderwaterTier = {
   id: 'hard',
   mermaids: { trinkets: ['fishTrinket', 'goldTrinket'], deepest: ['mermaidRelic'] },
   traders: 7,
   firstTradeIsVisible: true,
   shapes: [
-    // Buy a relic, sell it: 3 - 1 + 6.
+    // Every shape needs all its trades and both relics, so each trap can lose the game.
+    // Buy one relic, catch the other, sell them as a set: 3 - 1 + 6.
     [
       { wants: ['gold_fish'], gives: 'mermaidRelic' },
       { wants: ['blowfish'], gives: 'doubloon', count: 3 },
       { wants: ['doubloon'], gives: 'relicA' },
-      { wants: ['relicA'], gives: 'doubloon', count: 6 },
+      { wants: ['relicA', 'relicB'], gives: 'doubloon', count: 6 },
       { wants: ['gold_fish'], gives: 'relicB' }
     ],
-    // The same with a higher stake: 4 - 2 + 6.
+    // Buy a relic, trade it for a better one, sell that: 4 - 2 + 6.
     [
       { wants: ['gold_fish'], gives: 'mermaidRelic' },
       { wants: ['blowfish'], gives: 'doubloon', count: 4 },
       { wants: ['doubloon', 'doubloon'], gives: 'relicA' },
-      { wants: ['relicA'], gives: 'doubloon', count: 6 },
-      { wants: ['gold_fish'], gives: 'relicB' }
+      { wants: ['relicA'], gives: 'relicB' },
+      { wants: ['relicB'], gives: 'doubloon', count: 6 }
     ],
-    // Two relics that only pay as a set: 8. Here the false profit costs a relic that is needed.
+    // Two relics that only pay as a set, and a direct deal: 5 + 3.
     [
       { wants: ['gold_fish'], gives: 'mermaidRelic' },
       { wants: ['blowfish'], gives: 'relicA' },
       { wants: ['gold_fish'], gives: 'relicB' },
-      { wants: ['relicA', 'relicB'], gives: 'doubloon', count: 8 },
+      { wants: ['relicA', 'relicB'], gives: 'doubloon', count: 5 },
       { wants: ['blowfish'], gives: 'doubloon', count: 3 }
     ]
   ],

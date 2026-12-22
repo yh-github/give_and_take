@@ -54,6 +54,12 @@ describe('Generators satisfy their constraints without retrying', () => {
     }
   });
 
+  it.each(['easy', 'normal', 'hard', 'expert'])('Home Village %s', presetId => {
+    for (let k = 0; k < 10; k++) {
+      expect(generate('home_village', presetId, k).diagnostics.generation, `seed ${k}`).toMatchObject(FIRST_TRY);
+    }
+  });
+
   it.each(['easy', 'normal', 'hard', 'expert'])('Ninja Garden %s', presetId => {
     for (let k = 0; k < 10; k++) {
       expect(generate('ninja_garden', presetId, k).diagnostics.generation, `seed ${k}`).toMatchObject(FIRST_TRY);

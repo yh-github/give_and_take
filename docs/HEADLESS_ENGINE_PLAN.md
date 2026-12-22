@@ -578,8 +578,8 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   - `deadEnds`: trades on offer, over all moments, that make the goal unreachable. `traps`: the different trades among them.
   - `itemsInFlight`: most kinds of trade goods carried at once towards a later trade.
   - Limits: only one wrong trade at a time is tried, and only along the shipped solution. Air is not considered.
-  - The report also lists where a metric does not rise from one preset to the next. Only the sea levels are
-    asserted, on steps and decision points (`tests/sea_ladder.full.test.js`, §6.3).
+  - The report also lists where a metric does not rise from one preset to the next. The sea levels and
+    Home Village are asserted, on steps and decision points (`tests/difficulty_ladder.full.test.js`, §6.3).
   - `assessPuzzleDifficulty` stays as it is, because generators choose puzzles with it. It is not fit for comparing
     presets: it only sees trades whose items are already in the bag.
 - **Code:** `tests/levelCheck/` (`presets.ts`, `sweep.ts`, `report.ts`), run by `tests/level_check.full.test.js`.
@@ -631,20 +631,23 @@ relocation (`relocateMoundsAwayFromConsumers`).
 - [x] **Underground returned `null`** for Custom settings of 4 steps, and of 3 or 5 steps with a pickaxe surplus below 2:
       fixed 2026-12-22 (see the Progress log).
 - [x] **ninja_garden expert**: fixed 2026-12-22, along with the rerolls of the other presets (see the Progress log).
-- [ ] **Ship Wreck v2 Expert: the decoy can be a second kelp** (about half the seeds). The level starts with a kelp, and
-      one trap punishes spending it on the wrong trader, so a spare kelp takes the sting out of that trap. The ladder left
-      it alone, because Expert had to stay byte-identical. Fixing it changes Expert puzzles: needs a decision.
+- [x] **Ship Wreck v2 Expert: the decoy could be a second kelp** (about half the seeds), which took the sting out of the
+      trap that wastes the first: fixed 2026-12-22. Nothing the hero starts with floats around as well.
 
-**Found by the difficulty metrics, documented only: do not handle for now** (decided 2026-12-22):
-- **Under the Sea Expert has no dead ends** (all 12 seeds). The octopus wants 8
-      doubloons and the intended route earns 10. The greedy bundle still leaves 9, and the false profit costs one doubloon
-      and returns one. So no single wrong trade can lose the game, while Normal and Hard each have one real trap. Expert
-      stays as it is, so the ladder (§6.3) must not require dead ends or traps to rise.
-- **Under the Sea Normal and Hard have the same length** (9 steps). Before the new shapes (§6.3 point 4) only the items in
-      flight differed clearly. Now decision points do too (6.6 against 8.0), because the new Normal shapes offer fewer
-      choices. Making Hard longer (§6.3 point 3) is deferred.
-- **Home Village: traps are a matter of luck**, and Expert has fewer than Hard (1.3 against 3.3 on average; 0–4
-      and 0–7 depending on the seed).
+**Found by the difficulty metrics**, first documented only, then fixed on 2026-12-22 at the user's request:
+- [x] **Under the Sea Expert had no trade that could lose the game.** With the two buried doubloons the greedy bundle still
+      left 9 of the 8 needed. It now pays 4 instead of 6, which leaves 7. The metrics still show 0 traps, because they
+      walk the shipped solution, which sells each relic at once and so never sees the bundle; `sea_tiers.test.js` checks it
+      with both relics in hand. The false profit remains harmless: it costs a relic nobody needs. So the ladder (§6.3)
+      does not require dead ends or traps to rise.
+- [x] **Under the Sea Normal and Hard had the same length.** Hard takes 10 steps now, between 9 and 11, and both of its
+      traps can lose the game (§6.1).
+- [x] **Home Village: traps were a matter of luck**, and Expert had fewer than Hard. Expert's chains used up all seven
+      goods, so decoys gave away goods the solution needs. Now there are two more goods (meat, hat) from 9 steps on, no
+      decoy gives or takes anything that matters, and a chosen number of traps does: 0, 2, 3 and 4.
+- **Home Village: the custom steps slider starts at 3, but the shortest puzzle has 8 steps** (four pines, the raft, the
+      troll, axe and rope). Settings 3–6 build 36 candidates and ship the 8-step one. Presets are not affected. Found
+      2026-12-22 and left as it is; starting the slider at 7 would settle it.
 
 ### 5.5 Roadmap
 - **v1: constraint registry and built-in diagnostics** (done, see §5.2)
@@ -659,7 +662,7 @@ relocation (`relocateMoundsAwayFromConsumers`).
         it in `generateLevelPuzzle`; the `solvable` constraint checks it in the sweep.
   - [x] Difficulty metrics from search: decision points, dead ends / trap branches, branching factor, items in flight
         (`src/logic/difficultyMetrics.ts`, see §5.2).
-  - [x] **Ladder assertions** for the sea levels: steps and decision points never fall from one preset to the next, and
+  - [x] **Ladder assertions** for the sea levels and Home Village: steps and decision points never fall from one preset to the next, and
         one of them rises (§6.3).
 - **v3: ratchet in CI**
   - [x] Commit a baseline JSON; `test:full` fails if regenerations, rejections or violations increase for any
@@ -677,7 +680,7 @@ knobs that mean the same thing on every sea level.
   the number of decoys. The seed picks the shape with its own random numbers, so adding a shape does not move the
   traders or items of the rest of the puzzle. **To add a puzzle, add a shape**; the ladder test checks that its seeds
   cover every shape and that the presets stay in order.
-- Expert has one shape on every level and must stay as it is.
+- Expert has one shape on every level, the play-tested one. Only its two broken traps were changed (§5.4).
 - Ship Wreck v2 still reads the steps setting for the layout, decoy places, the lantern slot and the greedy-play check.
 
 ### 6.1 Under the Sea (`underwater/tiers.ts`)
@@ -688,7 +691,7 @@ shows it as "Puzzle: Easy … Expert". `diggers` = clam count (0/2/4/6).
 |---|---|---|---|---|
 | Easy | 7 | 3 single trinkets | 4 direct deals; or a relic that sells for 8 | 1 decoy |
 | Normal | 9 | 3 single trinkets (one per boat tier) | relic + 2 direct deals; two relics; a relic traded up + 1 direct deal | competing buyer |
-| Hard | 9 | 2 trinkets + a relic (cross-act) | investment 1 → 6; investment 2 → 6; two relics sold as a set | competing buyer + false profit |
+| Hard | 10 | 2 trinkets + a relic (cross-act) | buy a relic and sell it in a set; buy, trade up, sell; a set of two caught relics + 1 direct deal | competing buyer + false profit |
 | **Expert** | **11** | 2 trinkets + [trinket **and** relic] | 2 investment chains | greedy bundle + false profit |
 
 ### 6.2 Ship Wreck (`shipwreck/tiers.ts`) and Ship Wreck v2 (`shipwreck_v2/tiers.ts`)
@@ -709,7 +712,7 @@ shows it as "Puzzle: Easy … Expert". `diggers` = clam count (0/2/4/6).
 | Hard | 7 | pair and bundle; pair for the witch, bundle for the spirit; three relics for three traders | 2 |
 | **Expert** | 9 | the witch's own treasure buys the bundle, so it is needed twice | 2 |
 
-### 6.3 Proposal (accepted by the user on 2026-12-22, built the same day except point 3)
+### 6.3 Proposal (accepted by the user on 2026-12-22, built the same day)
 1. **Declarative tier specs**: express each tier as a feature set in one table per level
    (`SEA_TIER_FEATURES`), derived from Expert by removing features. Generators read the spec instead of
    `isHard`/`difficultySteps === 7` branches. Expert stays byte-identical.
@@ -717,8 +720,7 @@ shows it as "Puzzle: Easy … Expert". `diggers` = clam count (0/2/4/6).
    Ship Wreck maps `diggers` 0–6 onto its scale explicitly (e.g. `ceil(d/2)` → 0/1/2/3, keeping Expert at 3),
    or raises the cap to its 6 clam nodes.
 3. **Separate Normal from Hard** in Under the Sea by at least one measured axis (length or decision points),
-   asserted by the Level Checker ladder test. **Deferred** (2026-12-22); it blocks nothing. Until then the ladder test
-   must accept equal steps and decision points for this pair (items in flight already rise, 1 → 2).
+   asserted by the Level Checker ladder test. First deferred, then built: Hard takes 10 steps.
 4. **Structural variety**: 2–3 trade-graph variants per tier, chosen by seed, each generated constructively.
    Not for Expert, which point 1 keeps byte-identical.
 5. **Air feasibility**: **decided (Option 2)** — enforced in `generateLevelPuzzle` via `replaySolution(level, puzzle,
@@ -737,14 +739,14 @@ The ratchet came first so that every later generator change is measured against 
        which the ladder is anchored on.
 4. [x] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
 5. [x] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
-6. [x] Sea difficulty ladder and its assertions (§6.3), without point 3 (deferred).
+6. [x] Sea difficulty ladder and its assertions (§6.3).
 7. [x] One clock: drive the View from the engine's `tick`. Boats, the dolphin, the Ninja Garden effects and air are engine
        state now ("As built in work queue 7" in §2.3).
 8. [x] Move the remaining `levelId === '…'` checks outside `src/levels/` into the level modules (settings, menus,
        campaign, `rules.ts`, `visibility.ts`, `replay.ts`, `saveState.ts`, `campChest.ts`) and extend the ratchet test.
 
-**Left over** (each needs a decision by the user first): the spare kelp in Ship Wreck v2 Expert (§5.4), a longer Hard in
-Under the Sea (§6.3 point 3), the difficulty findings in §5.4, and the rewrite of `waterfall_cove`.
+**Left over:** only the rewrite of `waterfall_cove` (§5.4). It needs a design first: what the player does there, and how
+the two endings (sea and cavern) share one puzzle.
 
 ---
 
@@ -1355,3 +1357,24 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Checks:** `npm test` 453 passed, 4.6 s. UI tests 166/166, slow logic tests 55/55, `generator_fuzz` 3/3 (it pinned the old
   clam counts). `typecheck`, `level-check` and `test:e2e` clean.
 - **Next:** the work queue is empty; see "Left over" in §7.
+
+### 2026-12-22: The leftovers: sea traps, a longer Hard, Home Village traps
+- **Built:** the fixes ticked in §5.4. The ladder test is now `difficulty_ladder.full.test.js`; it covers Home Village too and
+  no longer lets Normal and Hard tie in Under the Sea.
+- **Expert changed on purpose** in two places: the bundle in Under the Sea pays 4 instead of 6, and the spare salvage in Ship
+  Wreck v2 is never a kelp. The winning routes are the same.
+- **Home Village:** Easy is byte-identical (60 seeds). Retries are gone too (Hard needed up to 6 candidates per puzzle). They came
+  from a toll trader that did not fit in the step budget, and from traders who gave a fish, which the hero can simply catch.
+- **Measured** (averages over 12 seeds, before → after):
+
+  | Level / preset | Steps | Decision points | Dead ends | Traps |
+  |---|---|---|---|---|
+  | underwater hard | 9.0 → 10.0 | 8.0 → 8.4 | 1.8 → 2.8 | 1.4 → 2.0 |
+  | underwater expert | 11.0 | 10.0 | 0.0 (3.0 with both relics in hand) | 0.0 (1.0) |
+  | shipwreck_v2 expert | 9.0 | 7.6 → 8.0 | 4.9 → 7.0 | 1.6 → 2.0 |
+
+  Home Village (16 seeds): traps on Normal 2.4 → 2.0, Hard 3.3 → 3.0, Expert 1.4 → 4.0, now the same on every seed.
+- **Checks:** `npm test` 459 passed. UI tests 166/166, slow logic tests 56/56, `generator_fuzz` 3/3. `typecheck` and `test:e2e`
+  clean. `level-check` on the three changed levels: one attempt per puzzle, no violations. The same holds for every custom
+  setting, except Home Village below 7 steps (§5.4).
+- **Next:** a design for `waterfall_cove`.

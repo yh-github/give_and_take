@@ -144,7 +144,10 @@ export function generateShipwreckV2Puzzle(
     // Choose floating salvage presets first (preferring sea_kelp & starfish so treasure pool stays collision-free)
     const nonTreasureKeys = shuffle(['kelp', 'starfish'] as const, rng);
     const otherSalvageKeys = shuffle(['doubloon', 'spyglass'] as const, rng);
-    const orderedSalvageKeys = [...nonTreasureKeys, ...otherSalvageKeys];
+    // A starting item never floats around as well: a second one would undo the trap that wastes the first.
+    const orderedSalvageKeys = [...nonTreasureKeys, ...otherSalvageKeys].filter(
+      (key) => !tier.startItems.some((id) => id === PRESET_ITEM_MAP[key].id)
+    );
 
     const puzzleEntities: PuzzleEntityArray = [];
     const startItems: string[] = [...tier.startItems];
@@ -316,8 +319,8 @@ export function generateShipwreckV2Puzzle(
 
     const sanitizedEntities = sanitizePuzzleEntities(puzzleEntities, level.items);
     // Short chains fit in 3 slots, which leaves 1 for a carried lanternfish. The bundle chains of 6+ steps need all 4
-    // (the Anchor Chest handles swaps), unless Expert's decoy preset happens to be a spare kelp.
-    const leavesLanternSlot = difficultySteps <= 5 || (isExpert && itemOf.spareSalvage === 'sea_kelp');
+    // (the Anchor Chest handles swaps).
+    const leavesLanternSlot = difficultySteps <= 5;
     const solved = solvePuzzle(
       startItems,
       sanitizedEntities,

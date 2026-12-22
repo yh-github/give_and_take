@@ -1,5 +1,5 @@
 // Difficulty tiers of the sea levels: the tables and the knobs that select from them (docs/HEADLESS_ENGINE_PLAN.md §6).
-// The order of the presets is asserted in `sea_ladder.full.test.js`.
+// The order of the presets is asserted in `difficulty_ladder.full.test.js`.
 import { describe, expect, it } from 'vitest';
 import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { SEA_PRESETS } from '../src/levels/sea_shared/presets.ts';
@@ -8,6 +8,7 @@ import { getLevelSettingsSpec } from '../src/levels/settingsRegistry.ts';
 import { shipwreckTierOf } from '../src/levels/shipwreck/tiers.ts';
 import { shipwreckV2TierOf } from '../src/levels/shipwreck_v2/tiers.ts';
 import { underwaterTierOf } from '../src/levels/underwater/tiers.ts';
+import { measureDifficulty } from '../src/logic/difficultyMetrics.ts';
 import STRINGS from '../src/strings.ts';
 
 const TIER_OF = { underwater: underwaterTierOf, shipwreck: shipwreckTierOf, shipwreck_v2: shipwreckV2TierOf };
@@ -41,6 +42,31 @@ describe('Sea tiers', () => {
     const level = LEVEL_REGISTRY.shipwreck_v2;
     for (const { targetSteps, numDiggers } of Object.values(SEA_PRESETS)) {
       expect(level.generatePuzzle(level, targetSteps, numDiggers, 'kept', null).settings).toEqual({ targetSteps, numDiggers });
+    }
+  });
+
+  it('Under the Sea Expert: selling both relics as a bundle loses the game', () => {
+    const level = LEVEL_REGISTRY.underwater;
+    const puzzle = level.generatePuzzle(level, 8, 6, 'bundle', null);
+    const paysCoins = (step) => {
+      const entity = puzzle.puzzleEntities.find((e) => e.id === step.entityId);
+      return entity?.reward === 'doubloon' && !entity.isPreset && !entity.requires.includes('blowfish');
+    };
+    // The shipped solution may sell each relic at once. Here the hero first gets both, which is when the bundle tempts.
+    const sales = puzzle.solution.filter(paysCoins);
+    expect(sales).toHaveLength(2);
+    const others = puzzle.solution.filter((step) => !paysCoins(step));
+    const solution = [...others.slice(0, -1), ...sales, others.at(-1)];
+    expect(measureDifficulty({ ...puzzle, solution }, level).traps).toBe(1);
+  });
+
+  it('Ship Wreck v2 Expert: no spare kelp floats around, so both traps can lose the game', () => {
+    const level = LEVEL_REGISTRY.shipwreck_v2;
+    for (let k = 0; k < 12; k++) {
+      const puzzle = level.generatePuzzle(level, 8, 6, `kelp-${k}`, null);
+      expect(puzzle.startItems).toContain('sea_kelp');
+      expect(puzzle.puzzleEntities.filter((e) => e.isPreset).map((e) => e.reward)).not.toContain('sea_kelp');
+      expect(measureDifficulty(puzzle, level).traps).toBe(2);
     }
   });
 

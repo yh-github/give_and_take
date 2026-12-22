@@ -37,6 +37,19 @@ const VILLAGE_GOODS = [
   'flute'
 ] as const;
 
+/** More goods for the long chains, which would otherwise use up all of the above and leave none for the decoys. */
+const EXTRA_GOODS = ['meat', 'hat'] as const;
+
+/** Free as often as the hero likes, so neither asking for one nor giving one changes anything. */
+const UNLIMITED_ITEMS: readonly string[] = ['apple', 'fish'];
+
+/** How many traders waste something the solution needs. */
+function trapCountFor(steps: number): number {
+  if (steps <= 8) return 0;
+  if (steps <= 10) return 2;
+  return steps <= 12 ? 3 : 4;
+}
+
 const RESERVED_RIVER_TOOLS = new Set<string>(['lantern', 'rope', 'axe', 'pickaxe', 'wood', 'map']);
 
 function getTemplate(level: LevelDefinition, id: string): EntityTemplate {
@@ -96,11 +109,19 @@ function buildHomeVillageAttempt(
   const layout = buildHomeVillageLayout(safeSteps);
   const nodes = buildHomeVillageNodes(layout);
 
-  const southTemplates = SOUTH_TRADER_IDS.map(id => getTemplate(level, id));
+  const isBeginner = safeSteps <= 8;
+  const goods: readonly string[] = isBeginner ? VILLAGE_GOODS : [...VILLAGE_GOODS, ...EXTRA_GOODS];
+  const traderTemplate = (id: string): EntityTemplate => {
+    const template = getTemplate(level, id);
+    const isAround = (item: string) => goods.includes(item) || !EXTRA_GOODS.some(extra => extra === item);
+    return { ...template, allowedReqs: template.allowedReqs?.filter(isAround) };
+  };
+
+  const southTemplates = SOUTH_TRADER_IDS.map(traderTemplate);
   const dogTemplate = getTemplate(level, 'dog');
-  const trollTemplate = getTemplate(level, 'troll');
-  const northCommonTemplates = NORTH_COMMON_TRADER_IDS.map(id => getTemplate(level, id));
-  const northRareTemplates = NORTH_RARE_TRADER_IDS.map(id => getTemplate(level, id));
+  const trollTemplate = traderTemplate('troll');
+  const northCommonTemplates = NORTH_COMMON_TRADER_IDS.map(traderTemplate);
+  const northRareTemplates = NORTH_RARE_TRADER_IDS.map(traderTemplate);
   const treeTemplate = getTemplate(level, 'timber_tree');
   const raftTemplate = getTemplate(level, 'raft_dock');
 
@@ -115,7 +136,7 @@ function buildHomeVillageAttempt(
   const usedItems = new Set<string>(['axe', 'wood', 'rope']);
   const usedSouthIds = new Set<string>();
   const usedNorthIds = new Set<string>();
-  const goodsPool = shuffle([...VILLAGE_GOODS], rng);
+  const goodsPool = shuffle([...goods], rng);
 
   // 1. Free natural forage spots (0-item start: fixed Apple Tree in Orchard, Wildflower Patch in Meadow, Mushrooms in North Woods)
   const southForageItemByNodeId: Record<string, string> = {
@@ -194,7 +215,10 @@ function buildHomeVillageAttempt(
 
       let outItem: string;
       if (isLast) {
-        const tollCandidate = trollReqsPool.find(id => !usedItems.has(id) && id !== curItem);
+        // Not a fish: the hero can catch one, and skip the whole chain
+        const tollCandidate = trollReqsPool.find(
+          id => !usedItems.has(id) && id !== curItem && !UNLIMITED_ITEMS.includes(id)
+        );
         outItem = tollCandidate || pickNextGroundedItem(goodsPool, usedItems, trollTemplate, curItem);
       } else {
         outItem = pickNextGroundedItem(goodsPool, usedItems, null, curItem);
@@ -228,30 +252,7 @@ function buildHomeVillageAttempt(
   } else {
     const secondForage = southSeedOrder[1] || southSeedOrder[0];
     consumedZeroStepSources.add(secondForage);
-    if (safeSteps >= 11 && southCursor < southSlots.length - 1) {
-      const node = southSlots[southCursor++];
-      const tpl = pickTemplateAccepting(southTemplates, secondForage, usedSouthIds, rng);
-      usedSouthIds.add(tpl.id);
-      const outB = trollReqsPool.find(id => !usedItems.has(id) && id !== secondForage)
-        || pickNextGroundedItem(goodsPool, usedItems, trollTemplate, secondForage);
-      usedItems.add(outB);
-      southEntities.push({
-        id: `${tpl.id}_sb`,
-        name: tpl.name,
-        emoji: tpl.emoji,
-        x: node.x,
-        y: node.y,
-        zone: 1,
-        requires: [secondForage],
-        reqType: 'OR',
-        reward: outB,
-        isGatekeeper: false,
-        isGoal: false
-      });
-      tollItemB = outB;
-    } else {
-      tollItemB = secondForage;
-    }
+    tollItemB = secondForage;
   }
 
   const trollRequires = tollItemB && tollItemB !== tollItemA ? [tollItemA, tollItemB] : [tollItemA];
@@ -402,13 +403,32 @@ function buildHomeVillageAttempt(
     goodsPool.filter(id => !essentialRewards.has(id)),
     rng
   );
-  const rawDecoyInputs = [...VILLAGE_GOODS, ...SOUTH_FORAGE_ITEM_IDS, ...NORTH_FORAGE_ITEM_IDS, 'fish'];
-  const isBeginner = safeSteps <= 8;
+  // Nothing the solution needs is given away or, except by the traps below, asked for
+  const isHarmlessInput = (id: string) =>
+    !essentialInputs.has(id) || (!isBeginner && UNLIMITED_ITEMS.includes(id));
+  const decoyRewards = safeDecoyRewardPool.length > 0 ? safeDecoyRewardPool : UNLIMITED_ITEMS;
   const decoyInputPool = shuffle(
-    isBeginner ? rawDecoyInputs.filter(id => !essentialInputs.has(id)) : rawDecoyInputs,
+    [...goods, ...SOUTH_FORAGE_ITEM_IDS, ...NORTH_FORAGE_ITEM_IDS, 'fish'].filter(isHarmlessInput),
     rng
   );
   let decoyCursor = 0;
+
+  // Traps: decoys that ask for a good of the main chains, of which there is only one. The southern goods are spent
+  // before the bridge opens, so a northern trap asks for a northern good.
+  const goodsGivenBy = (entities: readonly PuzzleEntity[]) =>
+    entities.map(e => e.reward!).filter(id => goods.includes(id));
+  const northGoods = goodsGivenBy(northEntities);
+  const baitByZone: Record<number, string[]> = { 1: [...goodsGivenBy(southEntities), ...northGoods], 2: northGoods };
+  const decoyZones = [
+    ...southSlots.slice(southCursor).map(() => 1),
+    ...northSlots.slice(northCursor).map(() => 2)
+  ];
+  const trapDecoys = new Set(
+    trapCountFor(safeSteps) > 0
+      ? shuffle(decoyZones.map((_, i) => i).filter(i => baitByZone[decoyZones[i]].length > 0), rng)
+        .slice(0, trapCountFor(safeSteps))
+      : []
+  );
 
   const makeDecoy = (
     node: MapNode,
@@ -417,17 +437,19 @@ function buildHomeVillageAttempt(
     usedIds: Set<string>,
     suffix: string
   ): PuzzleEntity => {
+    const bait = trapDecoys.has(decoyCursor) ? shuffle(baitByZone[zone], rng) : [];
+    const wantedBait = bait.find(id => pool.some(t => !usedIds.has(t.id) && t.allowedReqs?.includes(id))) || bait[0];
     const unusedTpls = shuffle(pool.filter(t => !usedIds.has(t.id)), rng);
-    const tpl = unusedTpls[0] || shuffle([...pool], rng)[0];
+    const tpl = wantedBait
+      ? pickTemplateAccepting(pool, wantedBait, usedIds, rng)
+      : unusedTpls[0] || shuffle([...pool], rng)[0];
     usedIds.add(tpl.id);
-    const reward =
-      safeDecoyRewardPool[decoyCursor % Math.max(1, safeDecoyRewardPool.length)] ||
-      goodsPool[decoyCursor % goodsPool.length];
+    const reward = decoyRewards[decoyCursor % decoyRewards.length];
     decoyCursor++;
     const safeAllowed = (tpl.allowedReqs || decoyInputPool).filter(
-      r => !RESERVED_RIVER_TOOLS.has(r) && (!isBeginner || !essentialInputs.has(r))
+      r => !RESERVED_RIVER_TOOLS.has(r) && isHarmlessInput(r)
     );
-    const req = pickValidReplacementReq(reward, safeAllowed, decoyInputPool, decoyCursor);
+    const req = wantedBait || pickValidReplacementReq(reward, safeAllowed, decoyInputPool, decoyCursor);
     return {
       id: `${tpl.id}_dec_${suffix}`,
       name: tpl.name,
