@@ -1,0 +1,11 @@
+{
+  "seeds": 12,
+  "presets": {
+    "easy": {},
+    "normal": {},
+    "hard": {},
+    "expert": {
+      "rejectedSolves": 6
+    }
+  }
+}

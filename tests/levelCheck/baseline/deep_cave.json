@@ -1,0 +1,16 @@
+{
+  "seeds": 3,
+  "presets": {
+    "easy": {},
+    "normal": {
+      "free_item_separation": 2
+    },
+    "hard": {
+      "rejectedSolves": 1
+    },
+    "expert": {
+      "rejectedSolves": 4,
+      "free_item_separation": 1
+    }
+  }
+}

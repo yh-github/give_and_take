@@ -1,0 +1,9 @@
+{
+  "seeds": 12,
+  "presets": {
+    "easy": {},
+    "normal": {},
+    "hard": {},
+    "expert": {}
+  }
+}

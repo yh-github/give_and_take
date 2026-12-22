@@ -1,0 +1,11 @@
+{
+  "seeds": 12,
+  "presets": {
+    "easy": {
+      "entity_spacing": 12
+    },
+    "normal": {},
+    "hard": {},
+    "expert": {}
+  }
+}

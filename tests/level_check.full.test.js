@@ -4,7 +4,8 @@
  * (`puzzle.diagnostics.generation`).
  *
  * Two modes:
- * - `npm run test:full` (default): quick sweeps with hard assertions.
+ * - `npm run test:full` (default): quick sweeps compared with the committed
+ *   baseline (`tests/levelCheck/ratchet.ts`): problems may only go down.
  * - `npm run level-check`: full report over all levels, written to `level-check-report.md`
  *   (gitignored). Tune with LEVEL_CHECK_SEEDS, LEVEL_CHECK_CAVE_SEEDS and LEVEL_CHECK_LEVELS.
  *
@@ -15,6 +16,7 @@
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { CAVE_LEVELS, LEVEL_PRESET_CALLS } from './levelCheck/presets.ts';
+import { checkLevelAgainstBaseline, compareProblems } from './levelCheck/ratchet.ts';
 import { formatReport } from './levelCheck/report.ts';
 import { sweepPreset } from './levelCheck/sweep.ts';
 
@@ -37,39 +39,17 @@ describe('Level Checker', () => {
     return;
   }
 
-  it.each(['underwater', 'shipwreck'])(
-    '%s: every preset satisfies every constraint without a rejected solve',
-    (levelId) => {
-      for (const call of LEVEL_PRESET_CALLS[levelId]) {
-        const name = `${levelId}/${call.presetId}`;
-        const row = sweepPreset(levelId, call, 12);
-        expect(row.nulls, `${name} null puzzles`).toBe(0);
-        expect(row.failures, `${name} failed generations`).toEqual([]);
-        for (const [id, tally] of row.constraints) {
-          expect(tally.finalSeeds, `${name} ${id}: ${tally.example}`).toBe(0);
-        }
-        const rejected = row.generation.reduce((n, g) => n + g.rejectedSolves, 0);
-        expect(rejected, `${name} solver rejections`).toBe(0);
-      }
-    },
+  // The caves have their own file: tests/level_check_caves.full.test.js.
+  it.each(Object.keys(LEVEL_PRESET_CALLS).filter(id => !CAVE_LEVELS.has(id)))(
+    '%s is no worse than its baseline',
+    levelId => checkLevelAgainstBaseline(levelId, 12),
     60000
   );
 
-  // Caves take seconds per puzzle and have their own multi-seed suites; the full report covers them.
-  it('no preset outside the caves ships a broken puzzle', () => {
-    const mustHold = ['valid_trades', 'reachability', 'solvable', 'required_items_obtainable', 'mandatory_entities_used'];
-    for (const [levelId, calls] of Object.entries(LEVEL_PRESET_CALLS)) {
-      if (CAVE_LEVELS.has(levelId)) continue;
-      for (const call of calls) {
-        const name = `${levelId}/${call.presetId}`;
-        const row = sweepPreset(levelId, call, 4);
-        expect(row.nulls, `${name} null puzzles`).toBe(0);
-        expect(row.failures, `${name} failed generations`).toEqual([]);
-        for (const id of mustHold) {
-          const tally = row.constraints.get(id);
-          if (tally) expect(tally.finalSeeds, `${name} ${id}: ${tally.example}`).toBe(0);
-        }
-      }
-    }
-  }, 60000);
+  it('the ratchet tells improvements from regressions', () => {
+    expect(compareProblems({ step_band: 3, regenerations: 1 }, { step_band: 2, rejectedSolves: 4 })).toEqual({
+      grew: ['rejectedSolves: 0 → 4'],
+      shrank: ['step_band: 3 → 2', 'regenerations: 1 → 0']
+    });
+  });
 });

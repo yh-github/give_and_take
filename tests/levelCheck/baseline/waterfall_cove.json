@@ -1,0 +1,19 @@
+{
+  "seeds": 12,
+  "presets": {
+    "easy": {
+      "step_band": 12
+    },
+    "normal": {
+      "regenerations": 2,
+      "step_band": 12
+    },
+    "hard": {
+      "regenerations": 2,
+      "step_band": 12
+    },
+    "expert": {
+      "step_band": 12
+    }
+  }
+}
