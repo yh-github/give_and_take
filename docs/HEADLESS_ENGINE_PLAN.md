@@ -645,9 +645,9 @@ relocation (`relocateMoundsAwayFromConsumers`).
 - [x] **Home Village: traps were a matter of luck**, and Expert had fewer than Hard. Expert's chains used up all seven
       goods, so decoys gave away goods the solution needs. Now there are two more goods (meat, hat) from 9 steps on, no
       decoy gives or takes anything that matters, and a chosen number of traps does: 0, 2, 3 and 4.
-- **Home Village: the custom steps slider starts at 3, but the shortest puzzle has 8 steps** (four pines, the raft, the
-      troll, axe and rope). Settings 3–6 build 36 candidates and ship the 8-step one. Presets are not affected. Found
-      2026-12-22 and left as it is; starting the slider at 7 would settle it.
+- [x] **Home Village: the custom steps slider started at 3, but the shortest puzzle has 8 steps** (four pines, the raft, the
+      troll, axe and rope), so 3–6 built 36 candidates each and shipped the 8-step one. Fixed 2026-12-22: the slider
+      starts at 7 (Easy), and lower saved settings are read as 7.
 
 ### 5.5 Roadmap
 - **v1: constraint registry and built-in diagnostics** (done, see §5.2)
@@ -1376,5 +1376,5 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   Home Village (16 seeds): traps on Normal 2.4 → 2.0, Hard 3.3 → 3.0, Expert 1.4 → 4.0, now the same on every seed.
 - **Checks:** `npm test` 459 passed. UI tests 166/166, slow logic tests 56/56, `generator_fuzz` 3/3. `typecheck` and `test:e2e`
   clean. `level-check` on the three changed levels: one attempt per puzzle, no violations. The same holds for every custom
-  setting, except Home Village below 7 steps (§5.4).
+  setting (Home Village's now start at 7 steps, §5.4).
 - **Next:** a design for `waterfall_cove`.

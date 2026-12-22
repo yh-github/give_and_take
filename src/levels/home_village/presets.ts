@@ -47,7 +47,8 @@ export const RIVER_PRESETS: Record<Exclude<RiverPresetId, 'custom'>, RiverPreset
 };
 
 export const RIVER_KNOB_DEFS: Record<RiverKnobKey, RiverKnobDef> = {
-  targetSteps: { min: 3, max: 16, step: 1 },
+  // The shortest puzzle (setting 7) takes 8 steps: axe, four pines, rope, troll and raft
+  targetSteps: { min: 7, max: 16, step: 1 },
   numDiggers: { min: 0, max: 3, step: 1 }
 };
 

@@ -4,6 +4,7 @@ import { findSillyFreeItemPairs } from '../src/logic/antiSilliness.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { evaluateEntityTrade, isValidEntityTrade, sanitizePuzzleEntities } from '../src/logic/rules.ts';
 import { buildHomeVillageLayout, buildHomeVillageNodes } from '../src/levels/home_village/data.ts';
+import { RIVER_KNOB_DEFS } from '../src/levels/home_village/presets.ts';
 import { LEVEL_PRESET_CALLS } from './levelCheck/presets.ts';
 
 const generate = (levelId, presetId, k) => {
@@ -57,6 +58,15 @@ describe('Generators satisfy their constraints without retrying', () => {
   it.each(['easy', 'normal', 'hard', 'expert'])('Home Village %s', presetId => {
     for (let k = 0; k < 10; k++) {
       expect(generate('home_village', presetId, k).diagnostics.generation, `seed ${k}`).toMatchObject(FIRST_TRY);
+    }
+  });
+
+  it('Home Village: every steps setting the slider offers is honoured', () => {
+    const { min, max } = RIVER_KNOB_DEFS.targetSteps;
+    for (let steps = min; steps <= max; steps++) {
+      const puzzle = generateLevelPuzzle(LEVEL_REGISTRY.home_village, steps, 0, `slider-${steps}`, null);
+      expect(puzzle.steps, `setting ${steps}`).toBe(steps + 1);
+      expect(puzzle.diagnostics.generation, `setting ${steps}`).toMatchObject(FIRST_TRY);
     }
   });
 
