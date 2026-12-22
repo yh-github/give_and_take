@@ -357,6 +357,16 @@ export interface LevelRules {
   isSolverGoalReached?(state: GameState, level: LevelDefinition, goalEntityId: string): boolean;
   /** Time-based mechanics (Phases 4–5). `state.clockMs` is already advanced by `dtMs`. */
   tick?(state: GameState, dtMs: number, ctx: ActionContext): StepResult;
+  /**
+   * A saved game is opened again: what passes with time starts over on a new clock (boats, critters, lightning),
+   * what the player earned stays.
+   */
+  resumeSaved?(state: GameState): GameState;
+  /**
+   * An undo returns to `restored`, but time does not run backwards: the clock and what sails or hops on its own
+   * go on from `current`.
+   */
+  resumeUndone?(restored: GameState, current: GameState): GameState;
   /** Sea levels (§2.4 `sea_shared`): what the View and selectors ask about air, surface, hull and sea life. */
   sea?: SeaConfig;
   /** Ninja Garden (§2.4): timing, dimensions and portal geometry owned by the level module. */

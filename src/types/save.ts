@@ -62,6 +62,11 @@ export interface HistoryEntryInput {
   [key: string]: unknown;
 }
 
+/**
+ * The View's part of a saved undo step. Saves from before the engine owned them also have `air`, `litBraziers`,
+ * `dolphinState`, `dolphinYPos` and the garden's `ninjaAdaptationMoves`, `ninjaHidingSlots` and `ninjaCritters`
+ * here, and in those saves these are the true values (`restoreSavedGame`).
+ */
 export interface SerializedHistoryEntry {
   inventory?: string[];
   defeated?: string[];

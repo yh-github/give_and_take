@@ -1,28 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type MouseEvent, type MutableRefObject, type SetStateAction } from 'react';
-import type { Action, NinjaGardenConfig, StepResult } from '../../engine/index.ts';
+import type { Action, GameState, HeroPos, NinjaGardenConfig, StepResult } from '../../engine/index.ts';
 import type { EyeStyleId, NinjaSurrenderOfferState, NinjaWalkOffState } from '../../levels/ninja_garden/components.tsx';
 import { CRITTER_PERCHES, GARDEN_SCREENS, TEMPLE_GONG_POS, type GardenBrazierSpec, type HidingSpotSpec } from '../../levels/ninja_garden/data.ts';
 import {
-  SWEEP_COOLDOWN_MS,
-  SWEEP_DURATION_MS,
-  computeBrazierLightPolygons,
   computeGardenWalkPath,
   computeGardenWaypointDurations,
-  computeLightningFlashIntensity,
-  computeNextLightningDelayMs,
   findNearestGardenStandPoint,
-  fleeNinjasFromLight,
-  generateLightningFlashProfile,
-  hopCritters,
   isGardenStandable,
   isPointInBrazierLight,
   isPortalSectionMatched,
-  scatterHiddenNinjas,
+  type BrazierLightPolygon,
   type NinjaCritterState,
   type NinjaVanishGhost
 } from '../../levels/ninja_garden/logic.ts';
 import { portalOrientationsOf, portalPlacedOf } from '../../levels/ninja_garden/rules.ts';
-import { computeNextAdaptation, evaluateNinjaCatch } from '../../levels/ninja_garden/time.ts';
+import { evaluateCatchNow } from '../../levels/ninja_garden/time.ts';
 import { canFitInInventory, isSectionedPortal } from '../../logic/rules.ts';
 import type {
   FlyingItemState,
@@ -44,7 +36,7 @@ export interface UseNinjaGardenRuntimeParams {
   resolvedNinjaGardenSettings: NinjaSettingsResolved;
   ninjaObstacleSegments: ReturnType<typeof import('../../levels/ninja_garden/data.ts').getNinjaGardenObstacleSegments>;
   ninjaMoonlightPoly: Point2D[];
-  ninjaBrazierPolys: ReturnType<typeof computeBrazierLightPolygons>;
+  ninjaBrazierPolys: BrazierLightPolygon[];
   ninjaSweepOrigin: Point2D;
   ninjaSweepPoly: Point2D[] | null;
   effectiveCampPos: Point2D;
@@ -57,7 +49,6 @@ export interface UseNinjaGardenRuntimeParams {
   moveDurationMs: number;
   isMidMultiWaypoint: boolean;
   isMultiWaypointWalk: boolean;
-  isNinjaHeroWalking: boolean;
   isVictorious: boolean;
   isDemonstrating: boolean;
   isAnimatingLoot: boolean;
@@ -75,7 +66,6 @@ export interface UseNinjaGardenRuntimeParams {
   ninjaSpookedSpotId: string | null;
   ninjaSpookReason: 'bright' | 'adapting' | 'hidden' | null;
   ninjaSweepActive: boolean;
-  ninjaSweepCoolingDown: boolean;
   ninjaLightningActive: boolean;
   ninjaLightningIntensity: number;
   ninjaPortalCutsceneStage: 'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash';
@@ -83,19 +73,12 @@ export interface UseNinjaGardenRuntimeParams {
   ninjaBellCoolingDown: boolean;
   ninjaDarkStepCue: { x: number; y: number; id: number } | null;
   ninjaEyeStyle: EyeStyleId;
-  ninjaAdaptRef: MutableRefObject<number>;
-  ninjaSlotsRef: MutableRefObject<Record<string, string>>;
   ninjaFoundRef: MutableRefObject<string[]>;
   ninjaPortalPlacedRef: MutableRefObject<Record<number, string>>;
   ninjaPortalOrientationsRef: MutableRefObject<Record<number, PortalStoneOrientation>>;
-  ninjaCrittersRef: MutableRefObject<NinjaCritterState[]>;
-  ninjaHideUntilRef: MutableRefObject<Record<string, number>>;
-  ninjaSweepActiveRef: MutableRefObject<boolean>;
-  ninjaScatterNonceRef: MutableRefObject<number>;
   ninjaSpookNonceRef: MutableRefObject<number>;
   ninjaWalkTargetRef: MutableRefObject<{ pt: Point2D; arrivalAt: number; sessionId: number } | null>;
   walkSessionRef: MutableRefObject<number>;
-  stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[]; litBraziers: string[] }>;
   inventoryRef: { readonly current: string[] };
   liveDefeated: () => string[];
   navigateTo: (targetX: number, targetY: number, targetZone: number, targetDepth?: number, avoidBlockers?: boolean) => Waypoint[];
@@ -103,43 +86,40 @@ export interface UseNinjaGardenRuntimeParams {
   saveHistory: (pathHistoryOverride?: PathHistoryPoint[]) => void;
   triggerInventoryFullAlert: (targetId: string | number) => void;
   triggerNinjaGardenPortalVictory: (portalPos: Point2D) => void;
-  dispatch: (action: Action, player?: () => void, options?: { undo?: boolean }) => StepResult | null;
+  getEngineState: () => GameState | null;
+  /** The game's clock now (critters, ghosts, walk-offs and eyes are timed on it). */
+  getClockMs: () => number;
+  dispatch: (action: Action, player?: () => void, options?: { undo?: boolean; from?: HeroPos }) => StepResult | null;
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
   setIsMidMultiWaypoint: Dispatch<SetStateAction<boolean>>;
   setIsMultiWaypointWalk: Dispatch<SetStateAction<boolean>>;
   setIsNinjaHeroWalking: Dispatch<SetStateAction<boolean>>;
-  setLitBraziers: Dispatch<SetStateAction<string[]>>;
-  setNinjaAdaptationMoves: Dispatch<SetStateAction<number>>;
-  setNinjaHidingSlots: Dispatch<SetStateAction<Record<string, string>>>;
   setNinjaFoundIds: Dispatch<SetStateAction<string[]>>;
   setNinjaPortalPlaced: Dispatch<SetStateAction<Record<number, string>>>;
   setNinjaPortalOrientations: Dispatch<SetStateAction<Record<number, PortalStoneOrientation>>>;
   setInspectedPortalSection: Dispatch<SetStateAction<number | null>>;
   setPortalSputterIndices: Dispatch<SetStateAction<number[]>>;
-  setNinjaCritters: Dispatch<SetStateAction<NinjaCritterState[]>>;
   setNinjaVanishGhosts: Dispatch<SetStateAction<NinjaVanishGhost[]>>;
-  setNinjaHideUntilMap: Dispatch<SetStateAction<Record<string, number>>>;
   setNinjaDecoyLogs: Dispatch<SetStateAction<Array<{ id: string; x: number; y: number }>>>;
   setNinjaSurrenderOffer: Dispatch<SetStateAction<(NinjaSurrenderOfferState & { spotId: string }) | null>>;
   setNinjaWalkOffs: Dispatch<SetStateAction<NinjaWalkOffState[]>>;
   setNinjaSpookedSpotId: Dispatch<SetStateAction<string | null>>;
   setNinjaSpookReason: Dispatch<SetStateAction<'bright' | 'adapting' | 'hidden' | null>>;
-  setNinjaSweepActive: Dispatch<SetStateAction<boolean>>;
-  setNinjaSweepCoolingDown: Dispatch<SetStateAction<boolean>>;
-  setNinjaLightningActive: Dispatch<SetStateAction<boolean>>;
-  setNinjaLightningIntensity: Dispatch<SetStateAction<number>>;
-  setNinjaBellRippleAt: Dispatch<SetStateAction<number | null>>;
-  setNinjaBellCoolingDown: Dispatch<SetStateAction<boolean>>;
   setCinematicZoom: Dispatch<SetStateAction<{ scale: number; worldX: number; worldY: number; durationMs?: number } | null>>;
   setFlyingItem: Dispatch<SetStateAction<FlyingItemState | null>>;
   setSelectedItemTypes: Dispatch<SetStateAction<string[]>>;
 }
 
+/** How long the smoke puffs and decoy logs stay on screen. */
+const LIGHT_FLEE_GHOST_MS = 1350;
+const SCATTER_GHOST_MS = 1150;
+const DECOY_LOG_MS = 2200;
+
 /**
- * Owns Ninja Garden's non-blocking stepper, ambient effects (dark adaptation, critter hops,
- * storm lightning), lantern/gong/stealth/critter handlers, Moon Gate portal handlers,
- * keyboard shortcuts, and `memoizedNinjaGardenProps`.
+ * Owns Ninja Garden's non-blocking stepper, lantern/gong/stealth/critter handlers, Moon Gate portal handlers,
+ * keyboard shortcuts, and `memoizedNinjaGardenProps`. What happens by itself (dark adaptation, critter hops,
+ * storm lightning, cooldowns) is the engine's `tick` (`levels/ninja_garden/time.ts`).
  */
 export function useNinjaGardenRuntime({
   level,
@@ -161,7 +141,6 @@ export function useNinjaGardenRuntime({
   moveDurationMs,
   isMidMultiWaypoint,
   isMultiWaypointWalk,
-  isNinjaHeroWalking,
   isVictorious,
   isDemonstrating,
   isAnimatingLoot,
@@ -179,7 +158,6 @@ export function useNinjaGardenRuntime({
   ninjaSpookedSpotId,
   ninjaSpookReason,
   ninjaSweepActive,
-  ninjaSweepCoolingDown,
   ninjaLightningActive,
   ninjaLightningIntensity,
   ninjaPortalCutsceneStage,
@@ -187,19 +165,12 @@ export function useNinjaGardenRuntime({
   ninjaBellCoolingDown,
   ninjaDarkStepCue,
   ninjaEyeStyle,
-  ninjaAdaptRef,
-  ninjaSlotsRef,
   ninjaFoundRef,
   ninjaPortalPlacedRef,
   ninjaPortalOrientationsRef,
-  ninjaCrittersRef,
-  ninjaHideUntilRef,
-  ninjaSweepActiveRef,
-  ninjaScatterNonceRef,
   ninjaSpookNonceRef,
   ninjaWalkTargetRef,
   walkSessionRef,
-  stateRefs,
   inventoryRef,
   liveDefeated,
   navigateTo,
@@ -207,34 +178,25 @@ export function useNinjaGardenRuntime({
   saveHistory,
   triggerInventoryFullAlert,
   triggerNinjaGardenPortalVictory,
+  getEngineState,
+  getClockMs,
   dispatch,
   setMoveDurationMs,
   setPathHistory,
   setIsMidMultiWaypoint,
   setIsMultiWaypointWalk,
   setIsNinjaHeroWalking,
-  setLitBraziers,
-  setNinjaAdaptationMoves,
-  setNinjaHidingSlots,
   setNinjaFoundIds,
   setNinjaPortalPlaced,
   setNinjaPortalOrientations,
   setInspectedPortalSection,
   setPortalSputterIndices,
-  setNinjaCritters,
   setNinjaVanishGhosts,
-  setNinjaHideUntilMap,
   setNinjaDecoyLogs,
   setNinjaSurrenderOffer,
   setNinjaWalkOffs,
   setNinjaSpookedSpotId,
   setNinjaSpookReason,
-  setNinjaSweepActive,
-  setNinjaSweepCoolingDown,
-  setNinjaLightningActive,
-  setNinjaLightningIntensity,
-  setNinjaBellRippleAt,
-  setNinjaBellCoolingDown,
   setCinematicZoom,
   setFlyingItem,
   setSelectedItemTypes
@@ -338,250 +300,42 @@ export function useNinjaGardenRuntime({
     setPathHistory
   ]);
 
-  const triggerNinjaScatter = useCallback((excludeSpotIds: string[] = [], extraDecoySpot?: { x: number; y: number } | null) => {
-    if (!puzzle || !garden) return;
-    const unfoundIds = puzzle.puzzleEntities
-      .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !liveDefeated().includes(e.id))
-      .map(e => e.id);
-    if (unfoundIds.length === 0) return;
+  /** A walk (to a lantern, the gong, the gate) ended: the engine settles the eyes. Its undo step was taken at the tap. */
+  const settleWalkEnd = useCallback((to: Point2D, from: Point2D) => {
+    dispatch({ type: 'arrive', x: to.x, y: to.y }, undefined, { undo: false, from: { x: from.x, y: from.y, zone: 1 } });
+  }, [dispatch]);
 
-    ninjaScatterNonceRef.current += 1;
-    const activePolys = computeBrazierLightPolygons(stateRefs.current.litBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
-    const { nextSlotMap, vanishGhosts } = scatterHiddenNinjas(
-      unfoundIds,
-      ninjaSlotsRef.current,
-      activePolys,
-      `${puzzle.seed || 'ng'}_scatter_${ninjaScatterNonceRef.current}`,
-      excludeSpotIds,
-      GARDEN_SCREENS
-    );
-    setNinjaHidingSlots(nextSlotMap);
-    setNinjaVanishGhosts(vanishGhosts);
-    const nextHideUntil = Date.now() + 1800;
-    const hideMap: Record<string, number> = {};
-    unfoundIds.forEach(id => { hideMap[id] = nextHideUntil; });
-    setNinjaHideUntilMap(hideMap);
-    scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), 1150);
-
-    if (resolvedNinjaGardenSettings.hasKawarimiDecoy) {
-      const decoyPoints = [
-        ...(extraDecoySpot ? [extraDecoySpot] : []),
-        ...vanishGhosts.slice(0, 2).map(g => ({ x: g.x, y: g.y }))
-      ];
-      const nextLogs = decoyPoints.map((pt, idx) => ({
-        id: `log_${ninjaScatterNonceRef.current}_${idx}`,
-        x: pt.x,
-        y: pt.y
-      }));
-      setNinjaDecoyLogs(nextLogs);
-      scheduleTimeout(() => setNinjaDecoyLogs(prev => (prev === nextLogs ? [] : prev)), 2200);
+  /** Puffs of smoke where ninjas just fled from (and the logs some leave behind). */
+  const showVanished = (vanishGhosts: NinjaVanishGhost[], ghostMs: number, decoyLogs: Array<{ id: string; x: number; y: number }> = []) => {
+    if (vanishGhosts.length > 0) {
+      setNinjaVanishGhosts(vanishGhosts);
+      scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), ghostMs);
     }
-  }, [
-    puzzle,
-    garden,
-    ninjaObstacleSegments,
-    resolvedNinjaGardenSettings.hasKawarimiDecoy,
-    scheduleTimeout,
-    ninjaFoundRef,
-    liveDefeated,
-    ninjaScatterNonceRef,
-    stateRefs,
-    ninjaSlotsRef,
-    setNinjaHidingSlots,
-    setNinjaVanishGhosts,
-    setNinjaHideUntilMap,
-    setNinjaDecoyLogs
-  ]);
-
-  const updateGardenAdaptationAt = useCallback((
-    pos: Point2D,
-    nextBraziers: readonly string[],
-    prevPos?: Point2D,
-    prevBraziers?: readonly string[]
-  ) => {
-    if (!garden) return;
-    setNinjaAdaptationMoves(prev =>
-      computeNextAdaptation(
-        pos,
-        nextBraziers,
-        prev,
-        resolvedNinjaGardenSettings.adaptMoves,
-        prevPos,
-        prevBraziers,
-        ninjaObstacleSegments
-      )
-    );
-  }, [garden, ninjaObstacleSegments, resolvedNinjaGardenSettings.adaptMoves, setNinjaAdaptationMoves]);
-
-  // Gentle passive dark-adaptation recovery when standing quietly in moonlight/shadows outside Tōrō light
-  useEffect(() => {
-    if (!garden) return;
-    if (ninjaAdaptationMoves >= resolvedNinjaGardenSettings.adaptMoves) return;
-    if (isNinjaHeroWalking || isAnimatingLoot) return;
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
-    const curPos = pathHistory[pathHistory.length - 1];
-    if (curPos && isPointInBrazierLight(curPos, ninjaBrazierPolys, GARDEN_SCREENS)) return;
-    const timer = window.setTimeout(() => {
-      setNinjaAdaptationMoves(prev => Math.min(resolvedNinjaGardenSettings.adaptMoves, prev + 1));
-    }, 6500);
-    return () => window.clearTimeout(timer);
-  }, [garden, ninjaAdaptationMoves, resolvedNinjaGardenSettings.adaptMoves, isNinjaHeroWalking, isAnimatingLoot, pathHistory, ninjaBrazierPolys, setNinjaAdaptationMoves]);
-
-  // Occasional autonomous nocturnal critter movement (natural garden life & subtle misdirection)
-  useEffect(() => {
-    if (!garden || isVictorious || Boolean(ninjaSurrenderOffer)) return;
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
-    const timer = window.setInterval(() => {
-      const current = ninjaCrittersRef.current;
-      if (current.length === 0) return;
-      ninjaScatterNonceRef.current += 1;
-      const picked = current[ninjaScatterNonceRef.current % current.length];
-      setNinjaCritters(prev =>
-        hopCritters(prev, `critter_auto_${ninjaScatterNonceRef.current}`, picked.id, {
-          startled: false,
-          nowMs: Date.now()
-        })
-      );
-    }, 7600);
-    return () => window.clearInterval(timer);
-  }, [garden, isVictorious, ninjaSurrenderOffer, ninjaCrittersRef, ninjaScatterNonceRef, setNinjaCritters]);
-
-  // Realistic randomized multi-stroke storm lightning flash (1-4 return strokes, irregular cadence)
-  useEffect(() => {
-    if (!garden || isVictorious || !puzzle || ninjaPortalCutsceneStage !== 'idle') return;
-    if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') return;
-    const shrines = puzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'));
-    const restoredCount = shrines.filter(s => defeated.includes(s.id)).length;
-    const isRainingNow = restoredCount < Math.min(2, Math.max(1, shrines.length));
-    let nextTimer: number | null = null;
-    let tickTimer: number | null = null;
-    let cancelled = false;
-
-    const scheduleNext = () => {
-      if (cancelled) return;
-      const delayMs = computeNextLightningDelayMs(isRainingNow);
-      nextTimer = window.setTimeout(() => {
-        if (!cancelled) triggerMultiStrokeFlash();
-      }, delayMs);
-    };
-
-    const triggerMultiStrokeFlash = () => {
-      const profile = generateLightningFlashProfile();
-      const startedAt = Date.now();
-      setNinjaLightningActive(true);
-      setNinjaLightningIntensity(computeLightningFlashIntensity(0, profile));
-
-      // Scotopic photostress: bright storm flash momentarily bumps eye adaptation down 1 step when in darkness
-      const curPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1];
-      const polys = computeBrazierLightPolygons(stateRefs.current.litBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
-      const inLanternLight = curPos ? isPointInBrazierLight(curPos, polys, GARDEN_SCREENS) : false;
-      if (!inLanternLight && ninjaAdaptRef.current > 0) {
-        setNinjaAdaptationMoves(prev => Math.max(0, prev - 1));
-      }
-
-      if (tickTimer !== null) window.clearInterval(tickTimer);
-      tickTimer = window.setInterval(() => {
-        const elapsed = Date.now() - startedAt;
-        const intensity = computeLightningFlashIntensity(elapsed, profile);
-        if (elapsed >= profile.totalDurationMs || intensity <= 0) {
-          setNinjaLightningIntensity(0);
-          setNinjaLightningActive(false);
-          if (tickTimer !== null) {
-            window.clearInterval(tickTimer);
-            tickTimer = null;
-          }
-          scheduleNext();
-        } else {
-          setNinjaLightningIntensity(intensity);
-        }
-      }, 16);
-    };
-
-    scheduleNext();
-    return () => {
-      cancelled = true;
-      if (nextTimer !== null) window.clearTimeout(nextTimer);
-      if (tickTimer !== null) window.clearInterval(tickTimer);
-    };
-  }, [
-    garden,
-    isVictorious,
-    puzzle,
-    defeated,
-    ninjaObstacleSegments,
-    ninjaPortalCutsceneStage,
-    stateRefs,
-    ninjaAdaptRef,
-    setNinjaLightningActive,
-    setNinjaLightningIntensity,
-    setNinjaAdaptationMoves
-  ]);
-
-  const handleTriggerGardenSweep = () => {
-    if (!garden || isVictorious || Boolean(ninjaSurrenderOffer) || ninjaSweepActive || ninjaSweepCoolingDown) return;
-    setNinjaSweepActive(true);
-    scheduleTimeout(() => {
-      setNinjaSweepActive(false);
-      setNinjaSweepCoolingDown(true);
-      scheduleTimeout(() => setNinjaSweepCoolingDown(false), SWEEP_COOLDOWN_MS);
-    }, SWEEP_DURATION_MS);
+    if (decoyLogs.length > 0) {
+      setNinjaDecoyLogs(decoyLogs);
+      scheduleTimeout(() => setNinjaDecoyLogs(prev => (prev === decoyLogs ? [] : prev)), DECOY_LOG_MS);
+    }
   };
 
   const handleMoveToGardenBrazier = (brazier: GardenBrazierSpec, _e: MouseEvent) => {
     if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone, (arrivedPt) => {
-      const currentBraziers = stateRefs.current.litBraziers;
-      updateGardenAdaptationAt(arrivedPt, currentBraziers, lastPos, currentBraziers);
-    });
+    walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone, arrivedPt => settleWalkEnd(arrivedPt, lastPos));
   };
 
-  const handleToggleGardenBrazier = async (brazier: GardenBrazierSpec, _e: MouseEvent) => {
+  const handleToggleGardenBrazier = (brazier: GardenBrazierSpec, _e: MouseEvent) => {
     if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     walkNinjaGardenNonBlocking(lastPos, brazier, brazier.zone, (arrivedPt) => {
-      const prevBraziers = stateRefs.current.litBraziers;
-      const alreadyLit = prevBraziers.includes(brazier.id);
-      const nextBraziers = alreadyLit
-        ? prevBraziers.filter(id => id !== brazier.id)
-        : [...prevBraziers, brazier.id];
-      setLitBraziers(nextBraziers);
-      updateGardenAdaptationAt(
-        arrivedPt,
-        nextBraziers,
-        arrivedPt,
-        prevBraziers
+      const toggled = dispatch(
+        { type: 'toggleBrazier', brazierId: brazier.id, arrivalPos: { x: arrivedPt.x, y: arrivedPt.y, zone: brazier.zone } },
+        undefined,
+        { undo: false }
       );
-
-      if (!alreadyLit && puzzle) {
-        const nextPolys = computeBrazierLightPolygons(nextBraziers, ninjaObstacleSegments, GARDEN_SCREENS);
-        const unfoundIds = puzzle.puzzleEntities
-          .filter(e => e.id.startsWith('ninja_') && !ninjaFoundRef.current.includes(e.id) && !liveDefeated().includes(e.id))
-          .map(e => e.id);
-        if (unfoundIds.length > 0) {
-          ninjaScatterNonceRef.current += 1;
-          const { fledIds, nextSlotMap, vanishGhosts } = fleeNinjasFromLight(
-            unfoundIds,
-            ninjaSlotsRef.current,
-            nextPolys,
-            `${puzzle.seed || 'ng'}_flee_${ninjaScatterNonceRef.current}`,
-            GARDEN_SCREENS
-          );
-          if (fledIds.length > 0) {
-            setNinjaHidingSlots(nextSlotMap);
-            setNinjaVanishGhosts(vanishGhosts);
-            const until = Date.now() + 1500;
-            setNinjaHideUntilMap(prev => {
-              const copy = { ...prev };
-              fledIds.forEach(id => { copy[id] = until; });
-              return copy;
-            });
-            scheduleTimeout(() => setNinjaVanishGhosts(prev => (prev === vanishGhosts ? [] : prev)), 1350);
-          }
-        }
-      }
+      const fled = toggled?.events.find(ev => ev.type === 'LevelEvent' && ev.name === 'ninjasFledLight');
+      if (fled?.type === 'LevelEvent') showVanished(fled.data?.vanishGhosts as NinjaVanishGhost[], LIGHT_FLEE_GHOST_MS);
     });
   };
 
@@ -590,26 +344,21 @@ export function useNinjaGardenRuntime({
     if (ninjaFoundRef.current.includes(ninja.id) || defeated.includes(ninja.id)) return;
 
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const catchEval = evaluateNinjaCatch({
-      ninjaId: ninja.id,
-      spot,
-      heroPos: lastPos,
-      brazierPolys: ninjaBrazierPolys,
-      sweepActive: ninjaSweepActiveRef.current,
-      obstacleSegments: ninjaObstacleSegments,
-      nowMs: Date.now(),
-      hideUntilMs: ninjaHideUntilRef.current[ninja.id] || 0,
-      adaptationMoves: ninjaAdaptRef.current,
-      settings: resolvedNinjaGardenSettings
-    });
-    const { nextAdapt, catchable, spookReason: reason, approachPos, adaptHideDeltaMs } = catchEval;
+    // Whether the hero can see the ninja is decided at the tap, by the clock the eyes blink on.
+    const engineState = getEngineState();
+    if (!engineState) return;
+    const { nextAdapt, catchable, spookReason: reason, approachPos, adaptHideDeltaMs } = evaluateCatchNow(engineState, ninja.id, spot);
     const heroApproachX = approachPos.x;
     const heroApproachPt = { x: approachPos.x, y: approachPos.y, depth: 3, zone: approachPos.zone };
 
     saveHistory();
     walkNinjaGardenNonBlocking(lastPos, heroApproachPt, spot.zone, () => {
       if (ninjaFoundRef.current.includes(ninja.id) || liveDefeated().includes(ninja.id)) return;
-      setNinjaAdaptationMoves(nextAdapt);
+      dispatch(
+        { type: 'settleCatchAttempt', entityId: ninja.id, adaptationMoves: nextAdapt, hideMs: catchable ? 0 : adaptHideDeltaMs },
+        undefined,
+        { undo: false }
+      );
 
       if (!catchable) {
         setNinjaSpookReason(reason);
@@ -620,10 +369,6 @@ export function useNinjaGardenRuntime({
           setNinjaSpookedSpotId(null);
           setNinjaSpookReason(null);
         }, 1050);
-        if (adaptHideDeltaMs > 0) {
-          const until = Date.now() + adaptHideDeltaMs;
-          setNinjaHideUntilMap(prev => ({ ...prev, [ninja.id]: until }));
-        }
         return;
       }
 
@@ -697,7 +442,7 @@ export function useNinjaGardenRuntime({
       toX: destX,
       toY: destY,
       waypoints: walkWaypoints.length > 0 ? walkWaypoints : undefined,
-      startedAt: Date.now(),
+      startedAt: getClockMs(),
       durationMs: walkDurationMs
     };
     setNinjaWalkOffs(prev => [...prev, walkEntry]);
@@ -711,51 +456,50 @@ export function useNinjaGardenRuntime({
     saveHistory();
     const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId);
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
-    const triggerHop = () => {
-      ninjaScatterNonceRef.current += 1;
-      setNinjaCritters(prev =>
-        hopCritters(prev, `critter_hop_${ninjaScatterNonceRef.current}`, critter.id, {
-          startled: true,
-          nowMs: Date.now()
-        })
-      );
+    const startle = (at: Point2D) => {
+      dispatch({ type: 'clickCritter', critterId: critter.id, arrivalPos: { x: at.x, y: at.y, zone: 1 } }, undefined, {
+        undo: false,
+        from: { x: lastPos.x, y: lastPos.y, zone: 1 }
+      });
     };
     if (perch) {
       const heroApproachX = perch.x + (perch.x > 50 ? -6.5 : 6.5);
       const approachPt = { x: heroApproachX, y: perch.y, depth: 3, zone: 1 };
-      walkNinjaGardenNonBlocking(lastPos, approachPt, 1, (arrivedPt) => {
-        updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-        triggerHop();
-      });
+      walkNinjaGardenNonBlocking(lastPos, approachPt, 1, startle);
     } else {
-      triggerHop();
+      startle(lastPos);
     }
   };
 
-  const walkToGardenGong = (onArrive?: () => void) => {
+  const walkToGardenGong = (onArrive: (arrivedPt: Point2D, from: Point2D) => void) => {
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const approachPt = { x: TEMPLE_GONG_POS.x + (lastPos.x < TEMPLE_GONG_POS.x ? -5 : 5), y: TEMPLE_GONG_POS.y + 3, depth: 3, zone: 1 };
-    walkNinjaGardenNonBlocking(lastPos, approachPt, 1, (arrivedPt) => {
-      updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-      onArrive?.();
-    });
+    walkNinjaGardenNonBlocking(lastPos, approachPt, 1, arrivedPt => onArrive(arrivedPt, lastPos));
   };
 
   const handleMoveToGardenGong = () => {
     if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || Boolean(ninjaSurrenderOffer)) return;
-    walkToGardenGong();
+    walkToGardenGong(settleWalkEnd);
   };
 
   const handleRingGardenGong = () => {
     if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || isCutsceneActive || ninjaBellCoolingDown) return;
-    walkToGardenGong(() => {
-      const now = Date.now();
-      setNinjaBellRippleAt(now);
-      setNinjaBellCoolingDown(true);
-      scheduleTimeout(() => setNinjaBellRippleAt(prev => (prev === now ? null : prev)), 1550);
-      scheduleTimeout(() => setNinjaBellCoolingDown(false), 2200);
-      triggerNinjaScatter();
+    walkToGardenGong((arrivedPt, from) => {
+      const rung = dispatch({ type: 'ringGong', arrivalPos: { x: arrivedPt.x, y: arrivedPt.y, zone: 1 } }, undefined, {
+        undo: false,
+        from: { x: from.x, y: from.y, zone: 1 }
+      });
+      // Still humming from a ring that ended meanwhile: only the walk counts.
+      if (rung?.rejected) settleWalkEnd(arrivedPt, from);
+      const ev = rung?.events.find(e => e.type === 'LevelEvent' && e.name === 'gongRung');
+      if (ev?.type === 'LevelEvent') {
+        showVanished(
+          ev.data?.vanishGhosts as NinjaVanishGhost[],
+          SCATTER_GHOST_MS,
+          ev.data?.decoyLogs as Array<{ id: string; x: number; y: number }>
+        );
+      }
     });
   };
 
@@ -857,7 +601,7 @@ export function useNinjaGardenRuntime({
 
     if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
       walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1, (arrivedPt) => {
-        updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+        settleWalkEnd(arrivedPt, curPos);
         applyPortalPlace();
       });
       return;
@@ -877,12 +621,11 @@ export function useNinjaGardenRuntime({
     selectedItemTypes,
     saveHistory,
     walkNinjaGardenNonBlocking,
-    updateGardenAdaptationAt,
+    settleWalkEnd,
     runPortalAction,
     ninjaPortalPlacedRef,
     inventoryRef,
     triggerInventoryFullAlert,
-    stateRefs,
     setInspectedPortalSection,
     setSelectedItemTypes
   ]);
@@ -926,7 +669,7 @@ export function useNinjaGardenRuntime({
 
     if (Math.hypot(curPos.x - portalApproachPt.x, (curPos.y - portalApproachPt.y) * GARDEN_SCREENS) > 12) {
       walkNinjaGardenNonBlocking(curPos, portalApproachPt, 1, (arrivedPt) => {
-        updateGardenAdaptationAt(arrivedPt, stateRefs.current.litBraziers, curPos, stateRefs.current.litBraziers);
+        settleWalkEnd(arrivedPt, curPos);
         applyPortalRemove();
       });
       return;
@@ -945,13 +688,12 @@ export function useNinjaGardenRuntime({
     effectiveCampPos,
     saveHistory,
     walkNinjaGardenNonBlocking,
-    updateGardenAdaptationAt,
+    settleWalkEnd,
     runPortalAction,
     ninjaPortalPlacedRef,
     inventoryRef,
     liveDefeated,
     triggerInventoryFullAlert,
-    stateRefs,
     setInspectedPortalSection
   ]);
 
@@ -1064,6 +806,7 @@ export function useNinjaGardenRuntime({
       spookedSpotId: ninjaSpookedSpotId,
       spookReason: ninjaSpookReason,
       gameTime,
+      getClockMs,
       hintedEntityId: selectedEntityId,
       bellRippleAt: ninjaBellRippleAt,
       bellCoolingDown: ninjaBellCoolingDown,
@@ -1107,6 +850,7 @@ export function useNinjaGardenRuntime({
     ninjaSpookedSpotId,
     ninjaSpookReason,
     gameTime,
+    getClockMs,
     selectedEntityId,
     ninjaBellRippleAt,
     ninjaBellCoolingDown,
@@ -1126,9 +870,6 @@ export function useNinjaGardenRuntime({
   ]);
 
   return {
-    triggerNinjaScatter,
-    updateGardenAdaptationAt,
-    handleTriggerGardenSweep,
     handlePortalSectionClick,
     handleRotatePortalSection,
     handleRemovePortalSection,

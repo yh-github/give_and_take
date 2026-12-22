@@ -10,8 +10,7 @@ import {
   getDivingMoveDurationMs,
   isDivingLevel,
   isHeavyDivingLoad,
-  isPointIlluminatedByWildLight,
-  shouldRefillAirOnTrade
+  isPointIlluminatedByWildLight
 } from '../../logic/underwater.ts';
 import {
   findCaveBreach,
@@ -64,7 +63,6 @@ export interface UseEntityInteractionParams {
   sea: SeaConfig | null;
   seaView: SeaViewConfig | null;
   garden: NinjaGardenConfig | null;
-  maxAir: number;
   useIsotropic: boolean;
   walkGeometry: WalkGeometry;
   pathHistory: PathHistoryPoint[];
@@ -91,19 +89,16 @@ export interface UseEntityInteractionParams {
   isTransformedRef: MutableRefObject<boolean>;
   hasUnlockedMermanRef: MutableRefObject<boolean>;
   hasTransformedOnceRef: MutableRefObject<boolean>;
-  airRef: MutableRefObject<number>;
-  dolphinStateRef: MutableRefObject<string>;
-  dolphinYPosRef: MutableRefObject<number>;
   wildLightSourcesRef: MutableRefObject<Point2D[]>;
   ninjaPortalPlacedRef: MutableRefObject<Record<number, string>>;
   ninjaPortalOrientationsRef: MutableRefObject<Record<number, PortalStoneOrientation>>;
-  stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[]; litBraziers: string[] }>;
+  stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[] }>;
   prepare: (action: Action) => StepResult | null;
   commit: (
     result: StepResult,
     action: Action,
     play?: EventPlayer,
-    options?: { view?: GameHistoryEntry }
+    options?: { view?: GameHistoryEntry; undo?: boolean }
   ) => void;
   present: (filter?: (event: EngineEvent) => boolean) => void;
   captureViewSnapshot: (pathHistoryOverride?: PathHistoryPoint[]) => GameHistoryEntry;
@@ -131,19 +126,9 @@ export interface UseEntityInteractionParams {
   triggerAirPocketBlocked: () => void;
   triggerAirLossBubbles: (x: number, y: number, isHeavy?: boolean, count?: number) => void;
   maybeTriggerWaterSplash: (fromPos: Point2D, toPos: Point2D) => void;
-  handlePostActionAir: (
-    targetY: number,
-    isVent?: boolean,
-    options?: {
-      nextInventory?: string[];
-      wasFullBeforeMove?: boolean;
-      preMoveItemCount?: number;
-      dropPos?: Point2D;
-    }
-  ) => void;
-  startDolphinDive: () => void;
-  startDolphinReturn: (attachPlayer?: boolean) => void;
-  updateGardenAdaptationAt: (pos: Point2D, litBraziers: string[], prevPos: Point2D, prevLitBraziers: string[]) => void;
+  settleAir: () => void;
+  rideDolphin: () => void;
+  sendDolphinUp: () => void;
   triggerVictory: (outcome?: string) => void;
   triggerUnderwaterGoalVictory: () => void;
   triggerNinjaGardenPortalVictory: (pos: Point2D) => void;
@@ -181,7 +166,6 @@ export interface UseEntityInteractionParams {
   setTransformCinematic: Dispatch<SetStateAction<TransformCinematicState | null>>;
   setIsTransformed: Dispatch<SetStateAction<boolean>>;
   setHasUnlockedMerman: Dispatch<SetStateAction<boolean>>;
-  setAir: Dispatch<SetStateAction<number>>;
   setHasDeepTreasure: Dispatch<SetStateAction<boolean>>;
   setBreakingRockSegment: Dispatch<SetStateAction<Record<string, number | null>>>;
   setFlyingItem: Dispatch<SetStateAction<FlyingItemState | null>>;
@@ -196,25 +180,25 @@ export interface UseEntityInteractionParams {
 
 export function useEntityInteraction(p: UseEntityInteractionParams) {
   const {
-    level, levelRules, puzzle, sea, seaView, garden, maxAir, useIsotropic, walkGeometry,
+    level, levelRules, puzzle, sea, seaView, garden, useIsotropic, walkGeometry,
     pathHistory, defeated, buriedEntities, selectedItemTypes, selectedEntityId,
     selectedRockSegment, attachedEntityId, isVictorious, isDemonstrating, isAnimatingLoot,
     isCutsceneActive, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch,
     ninjaBrazierPolys, ninjaSweepPoly, ninjaAdaptationMoves, resolvedNinjaGardenSettings,
     ninjaLightningActive, inventoryRef, isTransformedRef, hasUnlockedMermanRef,
-    hasTransformedOnceRef, airRef, dolphinStateRef, dolphinYPosRef, wildLightSourcesRef,
+    hasTransformedOnceRef, wildLightSourcesRef,
     ninjaPortalPlacedRef, ninjaPortalOrientationsRef, stateRefs, prepare, commit, present,
     captureViewSnapshot, getCustomEntityMovement, navigateTo, walkWaypointsStepByStep,
     scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,
     triggerSqueezeFeedback, triggerAirPocketBlocked, triggerAirLossBubbles,
-    maybeTriggerWaterSplash, handlePostActionAir, startDolphinDive, startDolphinReturn,
-    updateGardenAdaptationAt, triggerVictory, triggerUnderwaterGoalVictory,
+    maybeTriggerWaterSplash, settleAir, rideDolphin, sendDolphinUp,
+    triggerVictory, triggerUnderwaterGoalVictory,
     triggerNinjaGardenPortalVictory, triggerRiverRaftVictory, launchFlyingReward,
     setAttachedEntityId, setSelectedEntityId, setSelectedItemTypes, setSelectedRockSegment,
     setAlertReason, setAlertEntityId, setIsAnimatingLoot, setTempPlayerPos, setClickIndicator,
     setInspectedPortalSection, setBuriedEntities, setOpeningCrateIds, setAnimatingEntities,
     setMassFlyingTreasures, setIsMagicAnimating, setMoveDurationMs, setCinematicZoom,
-    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setAir, setHasDeepTreasure,
+    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
     setBreakingRockSegment, setFlyingItem, setCrackingRockIds, setBreakingRockIds,
     setBridgingChasmIds, setWaterfallOutcome, setWaterfallRaftSailing, setPathHistory,
     setInkFogEntities
@@ -233,16 +217,12 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
     if (!puzzle) return;
 
-    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const interactSwimDuration = isDivingLevel(level)
       ? getDivingMoveDurationMs(level, 500, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
       : ACTION_ANIM_MS;
 
     if (attachedEntityId && attachedEntityId !== entity.id) setAttachedEntityId(null);
-    if (dolphinStateRef.current === 'idle_deep' && entity.id !== 'dolphin_1') {
-      startDolphinReturn(false);
-    }
 
     let targetY = entity.y;
 
@@ -266,6 +246,8 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     if (!result) return;
     const rejectedReason = result.rejected?.reason ?? null;
     const heroWalks = result.events.some(ev => ev.type === 'HeroMoved');
+    // A swim elsewhere sends a waiting dolphin back up when it is committed; a tap that moves nobody does it here.
+    if (!heroWalks && entity.id !== DOLPHIN_ID) sendDolphinUp();
 
     if (rejectedReason === 'requires_human') {
       triggerAirPocketBlocked();
@@ -469,25 +451,22 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
         setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
         if (finishPostAction) {
           setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+          settleAir();
         }
       }, durationMs);
     };
 
     const completeInteractAtArrival = () => {
-      if (garden && finalPos && (!lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
-        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-      }
-
       // Under the Sea: a human reaching the Giant Octopus on the last breath is refused (engine rule); the swim
       // there is still paid for, which drowns the hero.
       if (rejectedReason === 'not_enough_air') {
         setSelectedItemTypes([]);
         setSelectedEntityId(null);
         setIsAnimatingLoot(true);
+        commit(arrivalResult, arrivalAction, undefined, { undo: false });
         scheduleTimeout(() => {
           setIsAnimatingLoot(false);
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+          settleAir();
         }, interactSwimDuration);
         return;
       }
@@ -517,14 +496,6 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           triggerTransientContainerOpen(550, true);
           return;
         }
-        if (entity.id === 'dolphin_1') {
-          if (dolphinStateRef.current === 'idle_deep' || dolphinYPosRef.current > 40) {
-            startDolphinReturn(true);
-          } else {
-            startDolphinDive();
-          }
-          return;
-        }
         if (entity.roamClass?.includes('elevator')) {
           setAttachedEntityId(entity.id);
         }
@@ -534,10 +505,10 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           scheduleTimeout(() => {
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-            handlePostActionAir(targetY, true, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+            settleAir();
           }, interactSwimDuration);
         } else {
-          handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+          settleAir();
         }
         return;
       }
@@ -556,7 +527,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           scheduleTimeout(() => {
             triggerVictory();
             setIsAnimatingLoot(false);
-            handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+            settleAir();
           }, ACTION_ANIM_MS);
           return;
         }
@@ -570,7 +541,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             triggerVictory();
             setMassFlyingTreasures([]);
             setIsAnimatingLoot(false);
-            handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+            settleAir();
           }, ACTION_ANIM_MS + (allTreasures.length * 150));
           return;
         }
@@ -602,7 +573,6 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             () => {
               // The reward lands in the backpack, or on the floor when a crate's loot does not fit.
               showRest();
-              const nextInv = inventoryRef.current;
               setIsAnimatingLoot(false);
               setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
               if (isSearchableContainer) {
@@ -612,11 +582,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
                   return copy;
                 });
               }
-              handlePostActionAir(targetY, Boolean(entity.isVent), {
-                nextInventory: nextInv,
-                wasFullBeforeMove,
-                dropPos: finalPos
-              });
+              settleAir();
             }
           );
         } else if (isSearchableContainer) {
@@ -626,7 +592,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           applyDefeats();
           setIsAnimatingLoot(false);
           scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
-          handlePostActionAir(targetY, Boolean(entity.isVent), { wasFullBeforeMove, dropPos: finalPos });
+          settleAir();
         }
         return;
       }
@@ -645,10 +611,9 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           setIsAnimatingLoot(true);
           scheduleTimeout(() => {
             setIsAnimatingLoot(false);
-            handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
+            settleAir();
           }, interactSwimDuration);
         } else {
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: finalPos });
           setIsAnimatingLoot(false);
         }
         return;
@@ -661,8 +626,6 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
 
       const consumed = findEngineEvent(res, 'ItemsConsumed');
       if (consumed || rejectedReason === 'already_done') {
-        let transformedJustEnded = false;
-
         let isSeaWitchTransform = false;
         const startSeaWitchTransformCutscene = (toMerman: boolean, onFlipForm: () => void) => {
           isSeaWitchTransform = true;
@@ -724,12 +687,9 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             hasTransformedOnceRef.current = true;
           });
         } else if (transformation?.form === 'human') {
-          transformedJustEnded = true;
           startSeaWitchTransformCutscene(false, () => {
             isTransformedRef.current = false;
             setIsTransformed(false);
-            airRef.current = maxAir;
-            setAir(maxAir);
           });
         }
         if (hasEngineEvent(res, 'LevelEvent', ev => ev.name === 'deepTreasureFound')) {
@@ -746,7 +706,6 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
 
         // The offered items leave the backpack now; any reward lands when its animation does.
         present(ev => ev.type === 'ItemsConsumed');
-        const postConsumeInv = inventoryRef.current;
 
         const brokenSegment = findEngineEvent(res, 'RockSegmentBroken');
         if (brokenSegment) {
@@ -783,11 +742,10 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             scheduleTimeout(() => {
               // In the backpack, or on the floor next to the hero when it does not fit.
               showRest();
-              const nextInv = inventoryRef.current;
               setFlyingItem(null);
               setIsAnimatingLoot(false);
               setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-              handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+              settleAir();
             }, ACTION_ANIM_MS);
           } else {
             showRest();
@@ -795,7 +753,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
               setIsAnimatingLoot(false);
               setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
             }, opensGapNow ? 550 : 450);
-            handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+            settleAir();
           }
           return;
         }
@@ -822,7 +780,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             setIsAnimatingLoot(false);
             setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
           }, 450);
-          handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+          settleAir();
           return;
         }
 
@@ -850,11 +808,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
         applyZoneUnlocks();
 
         if (hasEngineEvent(res, 'LevelEvent', ev => ev.name === 'dolphinRide')) {
-          if (dolphinStateRef.current === 'idle_deep' || dolphinYPosRef.current > 40) {
-            startDolphinReturn(true);
-          } else {
-            startDolphinDive();
-          }
+          rideDolphin();
           showRest();
           setSelectedItemTypes([]); setSelectedEntityId(null);
           return;
@@ -865,7 +819,6 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
         setSelectedItemTypes([]); setSelectedEntityId(null);
 
         const postActionDelay = isDivingLevel(level) ? Math.max(ACTION_ANIM_MS, interactSwimDuration) : ACTION_ANIM_MS;
-        const refillsMaxAir = shouldRefillAirOnTrade(entity, transformedJustEnded);
 
         if (entity.reward) {
           const rewardId = entity.reward;
@@ -886,15 +839,9 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             () => {
               // The reward lands in the backpack (or on the floor when it does not fit), and any ending it opens.
               showRest();
-              const nextInv = inventoryRef.current;
               setIsAnimatingLoot(false);
               setAnimatingEntities(prev => prev.filter(id => id !== entity.id));
-              if (refillsMaxAir && isDivingLevel(level)) {
-                airRef.current = maxAir;
-                setAir(maxAir);
-              } else {
-                handlePostActionAir(targetY, false, { nextInventory: nextInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-              }
+              settleAir();
               const endingEntity = victory?.entityId && victory.entityId !== entity.id
                 ? puzzle.puzzleEntities.find((e) => e.id === victory.entityId)
                 : null;
@@ -911,7 +858,8 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
                 }, 480);
                 return;
               }
-              if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+              // The engine declares no win for a hero who drowns on the last trade.
+              if (victory) {
                 if (sea?.goalWitchCameo) triggerUnderwaterGoalVictory();
                 else triggerVictory(victory.outcome);
               }
@@ -923,12 +871,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             setIsAnimatingLoot(false);
             scheduleTimeout(() => setAnimatingEntities(prev => prev.filter(id => id !== entity.id)), ACTION_ANIM_MS);
           }
-          if (refillsMaxAir && isDivingLevel(level)) {
-            airRef.current = maxAir;
-            setAir(maxAir);
-          } else {
-            handlePostActionAir(targetY, false, { nextInventory: postConsumeInv, wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
-          }
+          settleAir();
           if (seaView?.goalCrownBurst && entity.id === puzzle.goalEntityId) {
             setFlyingItem({ itemId: 'crown', emoji: '👑', x: entity.x, y: targetY, zIndex: 120 });
             scheduleTimeout(() => setFlyingItem(null), ACTION_ANIM_MS);
@@ -939,7 +882,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             setMoveDurationMs(420);
             setPathHistory(prev => [...prev, { ...carriedTo.to }]);
           }
-          if (victory && (!isDivingLevel(level) || isTransformedRef.current || airRef.current > 0)) {
+          if (victory) {
             if (garden) {
               triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
             } else if (levelRules.victoryCinematic === 'riverRaft') {
@@ -1008,7 +951,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           setSelectedItemTypes([]);
           setIsAnimatingLoot(false);
         }
-        handlePostActionAir(targetY, false, { wasFullBeforeMove, preMoveItemCount, dropPos: finalPos });
+        settleAir();
       }
     };
 
@@ -1028,7 +971,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
       if (!completed) return;
       setIsAnimatingLoot(false);
     } else {
-      if (isDivingLevel(level) && entity.id !== 'dolphin_1') {
+      if (isDivingLevel(level) && entity.id !== DOLPHIN_ID) {
         setMoveDurationMs(interactSwimDuration);
       } else if (garden && lastPos && finalPos) {
         setMoveDurationMs(computeGardenWalkDurationMs(lastPos, finalPos, GARDEN_SCREENS));

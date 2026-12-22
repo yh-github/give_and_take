@@ -968,7 +968,7 @@ export function WorldViewport({
             data-testid={`roaming-boat-${lane}`}
             onClick={(e) => handleBoatTrade(e, b)}
             className={`absolute cursor-pointer ${b.isRight ? 'animate-boat-glide-right' : 'animate-boat-glide-left'}`}
-            style={{ top: laneTop, left: '0%', zIndex: laneZ }}
+            style={{ top: laneTop, left: '0%', zIndex: laneZ, animationDelay: `-${b.ageMs ?? 0}ms` }}
           >
             <div className="relative -translate-x-1/2 flex flex-col items-center hover:scale-110 transition-transform">
               <div className={`relative flex flex-col items-center ${laneScaleClass}`}>

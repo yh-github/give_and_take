@@ -1,18 +1,17 @@
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
-  BOAT_SPAWN_INTERVAL_MS,
   DROWNING_ALERT_DELAY_MS,
   FISH_SPAWN_INTERVAL_MS,
   LANTERNFISH_LIGHT_SYNC_MS,
   SURFACING_REVERTS_MERMAN
 } from '../../constants.ts';
-import type { SeaConfig, SeaHullConfig, SeaViewConfig } from '../../engine/index.ts';
-import { chargeAir } from '../../levels/sea_shared/air.ts';
-import { boatPlanOf, dolphinEase, pickBoatOffer } from '../../levels/sea_shared/time.ts';
-import { createShuffleBag } from '../../logic/rng.ts';
+import { findEngineEvent, hasEngineEvent } from '../../engine/index.ts';
+import type { Action, GameState, SeaConfig, SeaHullConfig, SeaViewConfig, StepResult } from '../../engine/index.ts';
+import { DOLPHIN_ID, airOf, outOfAirOf } from '../../levels/sea_shared/rules.ts';
 import {
   getWaterlineSplashPoint,
   getWildLitEntityKey,
+  isAtAirRefillZone,
   isDivingLevel,
   isHeroSubmerged,
   isSchoolFishExpired,
@@ -23,40 +22,22 @@ import type {
   LevelDefinition,
   PathHistoryPoint,
   Point2D,
-  PuzzleData,
   PuzzleEntity,
-  RoamingBoatState,
   SchoolFishState,
   WaterSplashState
 } from '../../types/index.ts';
 
 export interface UseSeaEnvironmentParams {
   level: LevelDefinition;
-  puzzle: PuzzleData | null;
   sea: SeaConfig | null | undefined;
   seaHull: SeaHullConfig | null | undefined;
   seaView: SeaViewConfig | null | undefined;
-  maxAir: number;
-  effectiveCampPos: Point2D;
-  dolphinState: string;
   schoolsOfFish: SchoolFishState[];
   scheduleTimeout: (fn: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   scheduleEffectEnd: (fn: () => void, delayMs: number) => void;
-  inventoryRef: { readonly current: string[] };
-  liveDefeated: () => string[];
-  stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[] }>;
-  airRef: MutableRefObject<number>;
+  getEngineState: () => GameState | null;
+  dispatch: (action: Action, player?: () => void, options?: { undo?: boolean }) => StepResult | null;
   isTransformedRef: MutableRefObject<boolean>;
-  dolphinStateRef: MutableRefObject<string>;
-  dolphinYPosRef: MutableRefObject<number>;
-  dolphinAnimRef: MutableRefObject<{
-    startTime: number;
-    startY: number;
-    targetY: number;
-    duration: number;
-    isDiving: boolean;
-    attachPlayer: boolean;
-  }>;
   schoolsOfFishRef: MutableRefObject<SchoolFishState[]>;
   fishUidRef: MutableRefObject<number>;
   fishCleanupTimersRef: MutableRefObject<Record<string, ReturnType<typeof setTimeout>>>;
@@ -73,38 +54,26 @@ export interface UseSeaEnvironmentParams {
   setOutOfAirModal: Dispatch<SetStateAction<{ items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null>>;
   setAttachedEntityId: Dispatch<SetStateAction<string | null>>;
   setIsAnimatingLoot: Dispatch<SetStateAction<boolean>>;
-  setDolphinState: Dispatch<SetStateAction<string>>;
-  setDolphinYPos: Dispatch<SetStateAction<number>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
   setSchoolsOfFish: Dispatch<SetStateAction<SchoolFishState[]>>;
   setWildLightSources: Dispatch<SetStateAction<Point2D[]>>;
-  setRoamingBoats: Dispatch<SetStateAction<RoamingBoatState[]>>;
 }
 
 /**
- * Owns Sea visual effects (bubbles/splashes), air charging and surfacing, dolphin shuttle
- * animation loop, school-fish spawner, lanternfish light sync, and roaming boat spawner.
+ * Owns Sea visual effects (bubbles/splashes), the air gauge and the start of drowning, riding the dolphin, the
+ * school-fish spawner, and the lanternfish light sync. Air, the dolphin and the boats themselves are engine state.
  */
 export function useSeaEnvironment({
   level,
-  puzzle,
   sea,
   seaHull,
   seaView,
-  maxAir,
-  effectiveCampPos,
-  dolphinState,
   schoolsOfFish,
   scheduleTimeout,
   scheduleEffectEnd,
-  inventoryRef,
-  liveDefeated,
-  stateRefs,
-  airRef,
+  getEngineState,
+  dispatch,
   isTransformedRef,
-  dolphinStateRef,
-  dolphinYPosRef,
-  dolphinAnimRef,
   schoolsOfFishRef,
   fishUidRef,
   fishCleanupTimersRef,
@@ -121,12 +90,9 @@ export function useSeaEnvironment({
   setOutOfAirModal,
   setAttachedEntityId,
   setIsAnimatingLoot,
-  setDolphinState,
-  setDolphinYPos,
   setPathHistory,
   setSchoolsOfFish,
-  setWildLightSources,
-  setRoamingBoats
+  setWildLightSources
 }: UseSeaEnvironmentParams) {
   const triggerAirLossBubbles = useCallback((x: number, y: number, isHeavy = false, countOverride?: number) => {
     if (!isDivingLevel(level) || isTransformedRef.current) return;
@@ -164,129 +130,51 @@ export function useSeaEnvironment({
     }
   }, [seaHull, isTransformedRef, level, triggerWaterSplash]);
 
-  const revertMermanOnSurface = useCallback(() => {
-    if (!sea?.hasSurface) return;
-    airRef.current = maxAir;
-    setAir(maxAir);
-    if (SURFACING_REVERTS_MERMAN && isTransformedRef.current) {
+  /**
+   * The swim's animation is over: the gauge shows the air the engine charged for it (`sea_shared/air.ts`), and a hero
+   * who ran out of air starts to drown.
+   */
+  const settleAir = useCallback(() => {
+    const state = getEngineState();
+    if (!isDivingLevel(level) || !state) return;
+    setAir(airOf(state, level));
+    if (SURFACING_REVERTS_MERMAN && sea?.hasSurface && isTransformedRef.current && isAtAirRefillZone(level, state.hero)) {
       isTransformedRef.current = false;
       setIsTransformed(false);
       setIsMagicAnimating(true);
       scheduleTimeout(() => setIsMagicAnimating(false), 800);
     }
-  }, [sea, maxAir, airRef, isTransformedRef, setAir, setIsTransformed, setIsMagicAnimating, scheduleTimeout]);
-
-  /** Applies one action's air (the rule is `sea_shared/air.ts`, shared with the engine) when its swim ends. */
-  const handlePostActionAir = useCallback((
-    finalY: number,
-    isVentAction = false,
-    options?: { nextInventory?: string[]; wasFullBeforeMove?: boolean; preMoveItemCount?: number; dropPos?: Point2D }
-  ) => {
-    if (!isDivingLevel(level)) return;
-    const effectiveInv = options?.nextInventory ?? inventoryRef.current;
-    const fallbackPos = stateRefs.current.pathHistory[stateRefs.current.pathHistory.length - 1] || level.campPos;
-    const dropPos = options?.dropPos || { x: fallbackPos.x, y: fallbackPos.y };
-    const charge = chargeAir({
-      level,
-      air: airRef.current,
-      isMerman: isTransformedRef.current,
-      at: { x: options?.dropPos?.x ?? effectiveCampPos.x, y: finalY },
-      campPos: effectiveCampPos,
-      inventory: effectiveInv,
-      preMoveItemCount: options?.preMoveItemCount,
-      isVent: isVentAction,
-      dropPos
-    });
-    if (charge.surfaced) revertMermanOnSurface();
-    if (charge.air !== airRef.current || charge.refilled) {
-      airRef.current = charge.air;
-      setAir(charge.air);
-    }
-    const drowning = charge.outOfAir;
+    const drowning = outOfAirOf(state);
     if (drowning) {
-      triggerAirLossBubbles(dropPos.x, dropPos.y, true, 18);
+      triggerAirLossBubbles(drowning.dropPos.x, drowning.dropPos.y, true, 18);
       setAlertEntityId('out_of_air');
       scheduleTimeout(() => {
         setOutOfAirModal(drowning);
       }, DROWNING_ALERT_DELAY_MS);
     }
-  }, [level, effectiveCampPos, revertMermanOnSurface, scheduleTimeout, triggerAirLossBubbles, inventoryRef, stateRefs, airRef, isTransformedRef, setAir, setAlertEntityId, setOutOfAirModal]);
+  }, [level, sea, getEngineState, scheduleTimeout, triggerAirLossBubbles, isTransformedRef, setAir, setIsTransformed, setIsMagicAnimating, setAlertEntityId, setOutOfAirModal]);
 
-  const startDolphinDive = useCallback(() => {
-    setAttachedEntityId('dolphin_1');
+  /** The engine started a ride with the hero on the dolphin's back. */
+  const rideDolphin = useCallback(() => {
+    setAttachedEntityId(DOLPHIN_ID);
     setIsAnimatingLoot(true);
-    setDolphinState('diving');
-    dolphinAnimRef.current = {
-      startTime: performance.now(),
-      startY: dolphinYPosRef.current,
-      targetY: 58,
-      duration: 1500,
-      isDiving: true,
-      attachPlayer: true
-    };
-  }, [setAttachedEntityId, setIsAnimatingLoot, setDolphinState, dolphinAnimRef, dolphinYPosRef]);
+  }, [setAttachedEntityId, setIsAnimatingLoot]);
 
-  const startDolphinReturn = useCallback((attachPlayer = false) => {
-    if (attachPlayer) {
-      setAttachedEntityId('dolphin_1');
-      setIsAnimatingLoot(true);
-    }
-    setDolphinState('rising');
-    dolphinAnimRef.current = {
-      startTime: performance.now(),
-      startY: dolphinYPosRef.current,
-      targetY: 22,
-      duration: 1400,
-      isDiving: false,
-      attachPlayer
-    };
-  }, [setAttachedEntityId, setIsAnimatingLoot, setDolphinState, dolphinAnimRef, dolphinYPosRef]);
+  /** The hero goes elsewhere: a dolphin waiting in the deep swims back up. */
+  const sendDolphinUp = useCallback(() => {
+    if (sea?.hasDolphin) dispatch({ type: 'sendDolphinUp' }, undefined, { undo: false });
+  }, [sea, dispatch]);
 
-  useEffect(() => {
-    if (!sea?.hasDolphin) return;
-    if (dolphinState !== 'diving' && dolphinState !== 'rising') return;
-
-    let frameId = 0;
-    let lastRenderTime = 0;
-    const update = () => {
-      const anim = dolphinAnimRef.current;
-      const state = dolphinStateRef.current;
-
-      if (state === 'diving' || state === 'rising') {
-        const now = performance.now();
-        const elapsed = now - anim.startTime;
-        const progress = Math.min(1, Math.max(0, elapsed / anim.duration));
-        const shouldUpdate = now - lastRenderTime >= 40 || progress >= 1;
-        if (shouldUpdate) {
-          lastRenderTime = now;
-          const ease = dolphinEase(progress);
-          const currentY = anim.startY + (anim.targetY - anim.startY) * ease;
-          setDolphinYPos(currentY);
-        }
-
-        if (progress >= 1) {
-          if (state === 'diving') {
-            setDolphinState('idle_deep');
-            setAttachedEntityId(null);
-            setIsAnimatingLoot(false);
-            setPathHistory(prev => [...prev, { x: 50, y: 58, zone: 2 }]);
-          } else if (state === 'rising') {
-            setDolphinState('idle_surface');
-            if (anim.attachPlayer) {
-              setAttachedEntityId(null);
-              setIsAnimatingLoot(false);
-              setPathHistory(prev => [...prev, { x: 50, y: 20, zone: 1 }]);
-              handlePostActionAir(20);
-            }
-          }
-          return;
-        }
-        frameId = requestAnimationFrame(update);
-      }
-    };
-    frameId = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frameId);
-  }, [sea, dolphinState, handlePostActionAir, dolphinAnimRef, dolphinStateRef, setDolphinYPos, setDolphinState, setAttachedEntityId, setIsAnimatingLoot, setPathHistory]);
+  /** Plays what the clock brought about: the dolphin arriving with the hero. */
+  const onSeaTick = useCallback((result: StepResult) => {
+    if (!hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'dolphinArrived')) return;
+    const landed = findEngineEvent(result, 'HeroMoved');
+    if (!landed) return;
+    setAttachedEntityId(null);
+    setIsAnimatingLoot(false);
+    setPathHistory(prev => [...prev, { ...landed.to }]);
+    settleAir();
+  }, [settleAir, setAttachedEntityId, setIsAnimatingLoot, setPathHistory]);
 
   useEffect(() => {
     if (!level.mechanics.hasSchoolsOfFish) return;
@@ -472,45 +360,13 @@ export function useSeaEnvironment({
     return () => clearInterval(timer);
   }, [hasActiveLanternfish, seaView, level, wildLightSourcesRef, setWildLightSources, schoolsOfFishRef, setSchoolsOfFish, puzzleEntitiesRef]);
 
-  useEffect(() => {
-    if (!sea?.hasBoats || !puzzle) return;
-    const timeoutIds: Array<ReturnType<typeof setTimeout>> = [];
-    // What each boat offers is the module's rule (`sea_shared/time.ts`); the View sails them on its own clock.
-    const plan = boatPlanOf(puzzle);
-    const requiredBag = createShuffleBag(plan.required);
-    const junkBag = plan.junk.length > 0 ? createShuffleBag(plan.junk) : null;
-    let boatSpawnCount = 0;
-
-    const spawnBoat = () => {
-      if (isDemoRef.current || isVicRef.current) return;
-      const spawnTime = Date.now();
-      const id = spawnTime + Math.random();
-      const { offeredItem, reqItem, isRight } = pickBoatOffer(
-        puzzle,
-        boatSpawnCount,
-        inventoryRef.current,
-        liveDefeated(),
-        bag => (bag === 'required' ? requiredBag.next() : junkBag!.next())
-      );
-      boatSpawnCount++;
-      const lane: 'far' | 'near' = isRight ? 'near' : 'far';
-      setRoamingBoats(prev => [...prev.slice(-3), { id, spawnTime, offeredItem, reqItem, lane, x: isRight ? -20 : 120, isRight }]);
-      const tId = setTimeout(() => { setRoamingBoats(prev => prev.filter(b => b.id !== id)); }, 20000);
-      timeoutIds.push(tId);
-    };
-    const initialBoatTimer = setTimeout(spawnBoat, 400);
-    timeoutIds.push(initialBoatTimer);
-    const intervalId = setInterval(spawnBoat, BOAT_SPAWN_INTERVAL_MS);
-    return () => { clearInterval(intervalId); timeoutIds.forEach(clearTimeout); };
-  }, [sea, puzzle, isDemoRef, isVicRef, inventoryRef, setRoamingBoats]);
-
   return {
     triggerAirLossBubbles,
     triggerWaterSplash,
     maybeTriggerWaterSplash,
-    revertMermanOnSurface,
-    handlePostActionAir,
-    startDolphinDive,
-    startDolphinReturn
+    settleAir,
+    rideDolphin,
+    sendDolphinUp,
+    onSeaTick
   };
 }

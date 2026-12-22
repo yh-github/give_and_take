@@ -2,14 +2,15 @@
  * Time on the sea levels (docs/HEADLESS_ENGINE_PLAN.md §2.3): the dolphin shuttle and the roaming surface boats as
  * deterministic functions of the simulated clock (`GameState.clockMs`) and the state's RNG, advanced by `tick`.
  *
- * The same pure functions drive the View's animations (it passes its own clock), so "where is the dolphin" and
- * "what does the next boat offer" have one definition.
+ * The View ticks this same state (`useGameClock`) and draws the dolphin and the boats from it.
  */
 import { BOAT_SPAWN_INTERVAL_MS } from '../../constants.ts';
-import { copyState } from '../../engine/results.ts';
+import { copyState, unchanged } from '../../engine/results.ts';
 import { nextRandom } from '../../engine/rng.ts';
 import type {
+  Action,
   ActionContext,
+  ActionHandler,
   EngineEvent,
   GameState,
   HeroPos,
@@ -67,11 +68,47 @@ const DOLPHIN_ENTITY_ID = 'dolphin_1';
 
 const INITIAL_DOLPHIN: DolphinState = { phase: 'surface', fromY: DOLPHIN_SURFACE_Y, startedAtMs: 0, carriesHero: false };
 
+/** Where the dolphin is heading (its stop when it waits). */
+export function dolphinTargetY(dolphin: DolphinState): number {
+  return dolphinTarget(dolphin.phase);
+}
+
 /**
- * After an interaction: the dolphin ride starts (down from the surface, or back up from the deep), and any other
+ * The dolphin as saves name it (`dolphinState`, `dolphinYPos`). Saves from before the engine ran the dolphin have
+ * the true position only there.
+ */
+const SAVED_PHASES: Record<string, DolphinPhase> = {
+  idle_surface: 'surface',
+  diving: 'diving',
+  idle_deep: 'deep',
+  rising: 'rising'
+};
+
+export function savedDolphinName(dolphin: DolphinState | null): string {
+  return Object.keys(SAVED_PHASES).find(name => SAVED_PHASES[name] === dolphin?.phase) ?? 'idle_surface';
+}
+
+export function dolphinFromSave(name: string | undefined, yPos: number | undefined, clockMs: number): DolphinState {
+  const phase = SAVED_PHASES[name ?? ''] ?? 'surface';
+  const fromY = typeof yPos === 'number' && (phase === 'diving' || phase === 'rising') ? yPos : dolphinTarget(phase);
+  // The dolphin only ever dives with the hero on its back.
+  return { phase, fromY, startedAtMs: clockMs, carriesHero: phase === 'diving' };
+}
+
+/** `{ type: 'sendDolphinUp' }`: a dolphin waiting in the deep swims back up alone (the hero went elsewhere). */
+export const sendDolphinUp: ActionHandler = state => {
+  const dolphin = dolphinOf(state);
+  if (dolphin?.phase !== 'deep') return unchanged(state);
+  const s = copyState(state);
+  s.levelState.dolphin = { phase: 'rising', fromY: DOLPHIN_DEEP_Y, startedAtMs: state.clockMs, carriesHero: false };
+  return { state: s, events: [], undoable: false };
+};
+
+/**
+ * After an action: the dolphin ride starts (down from the surface, or back up from the deep), and any other
  * swim sends a waiting deep dolphin back up alone.
  */
-export function startDolphinRide(before: GameState, action: InteractAction, result: StepResult): StepResult {
+export function startDolphinRide(before: GameState, action: Action, result: StepResult): StepResult {
   const dolphin = dolphinOf(result.state);
   if (!dolphin) return result;
   const ride = result.events.some(e => e.type === 'LevelEvent' && e.name === 'dolphinRide');
@@ -82,7 +119,7 @@ export function startDolphinRide(before: GameState, action: InteractAction, resu
   if (ride) {
     const goUp = dolphin.phase === 'deep' || y > 40;
     next = { phase: goUp ? 'rising' : 'diving', fromY: y, startedAtMs: now, carriesHero: true };
-  } else if (moved && dolphin.phase === 'deep' && action.entityId !== DOLPHIN_ENTITY_ID) {
+  } else if (moved && dolphin.phase === 'deep' && (action as Partial<InteractAction>).entityId !== DOLPHIN_ENTITY_ID) {
     next = { phase: 'rising', fromY: y, startedAtMs: now, carriesHero: false };
   }
   if (!next) return result;
@@ -219,6 +256,14 @@ function tickBoats(state: GameState, events: EngineEvent[]): void {
   if (!boats) return;
   const now = state.clockMs;
   const alive = boats.active.filter(b => now - b.spawnedAtMs < BOAT_LIFETIME_MS);
+  if (alive.length === boats.active.length && now < boats.nextSpawnAtMs) return;
+  if (state.status !== 'playing') {
+    // The game is over: no new boats, but the schedule keeps its beat (an undo can bring the game back).
+    let next = boats.nextSpawnAtMs;
+    while (now >= next) next += BOAT_SPAWN_INTERVAL_MS;
+    state.levelState.boats = { ...boats, active: alive, nextSpawnAtMs: next };
+    return;
+  }
   boats = { ...boats, active: alive, requiredBag: [...boats.requiredBag], junkBag: [...boats.junkBag] };
   const plan = boatPlanOf(state.puzzle);
   while (now >= boats.nextSpawnAtMs) {
@@ -266,10 +311,44 @@ export function initialSeaTimeState(sea: SeaConfig, init: LevelState): LevelStat
   return out;
 }
 
+/** `resumeSaved` for the sea levels: a new clock and a new boat schedule; the dolphin goes on where it was. */
+export function resumeSavedSea(state: GameState, sea: SeaConfig): GameState {
+  const dolphin = dolphinOf(state);
+  const { boats: _boats, ...levelState } = state.levelState;
+  return {
+    ...state,
+    clockMs: 0,
+    levelState: {
+      ...levelState,
+      outOfAir: null,
+      ...initialSeaTimeState(
+        sea,
+        dolphin ? { dolphin: { ...dolphin, startedAtMs: dolphin.startedAtMs - state.clockMs } } : {}
+      )
+    }
+  };
+}
+
+/** `resumeUndone` for the sea levels: the boats sail on; the dolphin returns to where it was at that step. */
+export function resumeUndoneSea(restored: GameState, current: GameState): GameState {
+  const dolphin = dolphinOf(restored);
+  return {
+    ...restored,
+    clockMs: current.clockMs,
+    rng: { ...current.rng },
+    levelState: {
+      ...restored.levelState,
+      ...(current.levelState.boats ? { boats: current.levelState.boats } : {}),
+      ...(dolphin
+        ? { dolphin: { ...dolphin, startedAtMs: dolphin.startedAtMs + current.clockMs - restored.clockMs } }
+        : {})
+    }
+  };
+}
+
 /** `tick` for the sea levels: the dolphin shuttle and the boats move on with the simulated clock. */
 export function seaTick(state: GameState, _dtMs: number, ctx: ActionContext, sea: SeaConfig): StepResult {
   if (!sea.hasDolphin && !sea.hasBoats) return { state, events: [], undoable: false };
-  if (state.status !== 'playing') return { state, events: [], undoable: false };
   const s = copyState(state);
   const events: EngineEvent[] = [];
   if (sea.hasDolphin) tickDolphin(s, events, ctx.level);

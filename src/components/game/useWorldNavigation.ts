@@ -5,7 +5,6 @@ import { clampCaveWaypointsToLightRadius, inferTargetZone } from '../../logic/na
 import { canFitInInventory } from '../../logic/rules.ts';
 import {
   getDivingMoveDurationMs,
-  isAtAirRefillZone,
   isDivingLevel,
   isFishItem,
   isHeavyDivingLoad,
@@ -14,9 +13,9 @@ import {
 import { checkCollision, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import {
   findCaveBreach,
-  findEngineEvent,
   isPointRevealed,
   type Action,
+  type HeroPos,
   type LevelRules,
   type NinjaGardenConfig,
   type SeaConfig,
@@ -26,13 +25,13 @@ import {
   type WalkGeometry
 } from '../../engine/index.ts';
 import { GARDEN_SCREENS, isPointInGardenWallOrPond } from '../../levels/ninja_garden/data.ts';
-import { clampGardenDarkStep, hopCritters, type BrazierLightPolygon } from '../../levels/ninja_garden/logic.ts';
+import { clampGardenDarkStep, type BrazierLightPolygon } from '../../levels/ninja_garden/logic.ts';
 import type { NinjaGardenSettings } from '../../levels/ninja_garden/presets.ts';
 import { DOLPHIN_ID } from '../../levels/sea_shared/rules.ts';
+import { dolphinTargetY, type DolphinState } from '../../levels/sea_shared/time.ts';
 import type { CaveDarknessMode } from '../../levels/cave_shared/presets.ts';
 import type { TransformCinematicState } from '../WorldViewport.tsx';
 import type {
-  AlertReason,
   CampItemState,
   CaveBrazier,
   ClickIndicatorState,
@@ -58,7 +57,6 @@ export interface UseWorldNavigationParams {
   seaView: SeaViewConfig | null;
   garden: NinjaGardenConfig | null;
   chestConfig: CampChestConfig;
-  maxAir: number;
   fishingMode: string;
   screens: number;
   screensX: number;
@@ -87,6 +85,7 @@ export interface UseWorldNavigationParams {
   alertEntityId: string | number | null;
   outOfAirModal: unknown;
   fishingCatch: unknown;
+  dolphin: DolphinState | null;
   dolphinYPos: number;
   transformCinematic: TransformCinematicState | null;
   witchCameoActive: boolean;
@@ -99,15 +98,10 @@ export interface UseWorldNavigationParams {
   ninjaSurrenderOffer: unknown;
   inventoryRef: { readonly current: string[] };
   isTransformedRef: MutableRefObject<boolean>;
-  dolphinStateRef: MutableRefObject<string>;
-  dolphinAnimRef: MutableRefObject<{ startTime: number; startY: number; targetY: number; duration: number; isDiving: boolean; attachPlayer: boolean }>;
   schoolsOfFishRef: MutableRefObject<SchoolFishState[]>;
-  stateRefs: MutableRefObject<{ litBraziers: string[] }>;
-  airRef: MutableRefObject<number>;
-  ninjaScatterNonceRef: MutableRefObject<number>;
   prepare: (action: Action) => StepResult | null;
   commit: (result: StepResult, action: Action) => void;
-  dispatch: (action: Action, onPlay?: undefined, options?: { undo?: boolean }) => StepResult | null;
+  dispatch: (action: Action, onPlay?: undefined, options?: { undo?: boolean; from?: HeroPos }) => StepResult | null;
   navigateTo: (
     targetX: number,
     targetY: number,
@@ -130,21 +124,10 @@ export interface UseWorldNavigationParams {
   triggerSqueezeFeedback: (rockId: string, nudgePt: Point2D, rockZone: number) => void;
   triggerAirLossBubbles: (x: number, y: number, isHeavy?: boolean, count?: number) => void;
   maybeTriggerWaterSplash: (fromPos: Point2D, toPos: Point2D) => void;
-  revertMermanOnSurface: () => void;
-  handlePostActionAir: (
-    targetY: number,
-    isVent?: boolean,
-    options?: {
-      nextInventory?: string[];
-      wasFullBeforeMove?: boolean;
-      preMoveItemCount?: number;
-      dropPos?: Point2D;
-    }
-  ) => void;
-  startDolphinReturn: (attachPlayer?: boolean) => void;
+  settleAir: () => void;
+  sendDolphinUp: () => void;
   triggerAirPocketBlocked: () => void;
   spookFishById: (fishId: string | number) => void;
-  updateGardenAdaptationAt: (pos: Point2D, litBraziers: string[], prevPos: Point2D, prevLitBraziers: string[]) => void;
   setSelectedItemTypes: Dispatch<SetStateAction<string[]>>;
   setSelectedEntityId: Dispatch<SetStateAction<string | null>>;
   setIsCampChestOpen: Dispatch<SetStateAction<boolean>>;
@@ -152,35 +135,29 @@ export interface UseWorldNavigationParams {
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setIsAnimatingLoot: Dispatch<SetStateAction<boolean>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
-  setAir: Dispatch<SetStateAction<number>>;
   setInspectedPortalSection: Dispatch<SetStateAction<number | null>>;
   setClickIndicator: Dispatch<SetStateAction<ClickIndicatorState | null>>;
   setNinjaDarkStepCue: Dispatch<SetStateAction<{ x: number; y: number; id: number } | null>>;
   setAlertEntityId: Dispatch<SetStateAction<string | number | null>>;
-  setAlertReason: Dispatch<SetStateAction<AlertReason>>;
-  setLitBraziers: Dispatch<SetStateAction<string[]>>;
-  setNinjaCritters: Dispatch<SetStateAction<Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>>>;
 }
 
 export function useWorldNavigation(p: UseWorldNavigationParams) {
   const {
-    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig, maxAir, fishingMode,
-    screens, screensX, useIsotropic, yScale, effectiveCampPos, walkGeometry, wallSegments,
+    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig, fishingMode,
+    screens,screensX, useIsotropic, yScale, effectiveCampPos, walkGeometry, wallSegments,
     polyPoints, extraLightPolygons, exploredPolygonPointsList, caveDarknessMode, activeTorchRadius,
     visibleEntitiesSet, campItems, unlockedZones, defeated, pathHistory, selectedItemTypes,
     isCampChestOpen, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive,
-    isRefillingAir, alertEntityId, outOfAirModal, fishingCatch, dolphinYPos, transformCinematic,
+    isRefillingAir, alertEntityId, outOfAirModal, fishingCatch, dolphin, dolphinYPos, transformCinematic,
     witchCameoActive, inspectedPortalSection, ninjaBrazierPolys, ninjaSweepPoly,
     ninjaAdaptationMoves, resolvedNinjaGardenSettings, ninjaLightningActive, ninjaSurrenderOffer,
-    inventoryRef, isTransformedRef, dolphinStateRef, dolphinAnimRef, schoolsOfFishRef, stateRefs,
-    airRef, ninjaScatterNonceRef, prepare, commit, dispatch, navigateTo, walkWaypointsStepByStep,
-    scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,
-    triggerSqueezeFeedback, triggerAirLossBubbles, maybeTriggerWaterSplash, revertMermanOnSurface,
-    handlePostActionAir, startDolphinReturn, triggerAirPocketBlocked, spookFishById,
-    updateGardenAdaptationAt, setSelectedItemTypes, setSelectedEntityId, setIsCampChestOpen,
-    setAttachedEntityId, setMoveDurationMs, setIsAnimatingLoot, setPathHistory, setAir,
-    setInspectedPortalSection, setClickIndicator, setNinjaDarkStepCue, setAlertEntityId,
-    setAlertReason, setLitBraziers, setNinjaCritters
+    inventoryRef, isTransformedRef, schoolsOfFishRef, prepare, commit, dispatch, navigateTo,
+    walkWaypointsStepByStep, scheduleTimeout, clearAlertIfStill, saveHistory,
+    triggerInventoryFullAlert, triggerSqueezeFeedback, triggerAirLossBubbles,
+    maybeTriggerWaterSplash, settleAir, sendDolphinUp, triggerAirPocketBlocked, spookFishById,
+    setSelectedItemTypes, setSelectedEntityId, setIsCampChestOpen, setAttachedEntityId,
+    setMoveDurationMs, setIsAnimatingLoot, setPathHistory, setInspectedPortalSection,
+    setClickIndicator, setNinjaDarkStepCue, setAlertEntityId
   } = p;
 
   const campChestItems = useMemo(
@@ -234,10 +211,10 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
     const lastPos = pathHistory[pathHistory.length - 1];
     const alreadyAtCamp = isHeroAtCamp(level, lastPos, effectiveCampPos, yScale);
     if (alreadyAtCamp && !itemToDrop) {
-      if (level.mechanics.hasAir && isAtAirRefillZone(level, lastPos, effectiveCampPos)) {
-        revertMermanOnSurface();
-        airRef.current = maxAir;
-        setAir(maxAir);
+      if (level.mechanics.hasAir) {
+        // Already there: only air can change (the engine refills it at the surface).
+        dispatch({ type: 'goToCamp' }, undefined, { undo: false });
+        settleAir();
       }
       if (chestConfig.enabled) {
         setIsCampChestOpen(true);
@@ -245,7 +222,6 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       return;
     }
 
-    const preMoveItemCount = inventoryRef.current.length;
     const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
     const swimDuration = isDivingLevel(level)
       ? getDivingMoveDurationMs(level, 650, inventoryRef.current, isTransformedRef.current, wasFullBeforeMove)
@@ -265,39 +241,23 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
 
     if (isDivingLevel(level)) setMoveDurationMs(swimDuration);
 
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
     setAttachedEntityId(null);
     saveHistory();
+    sendDolphinUp();
 
     const finalPos = newPath[newPath.length - 1];
     const applyCampArrival = () => {
-      if (itemToDrop) {
-        // Stashed in the chest, or left next to the camp when there is none (engine rule). The undo step was
-        // taken when the hero set off.
-        dispatch({ type: 'goToCamp', offer: [itemToDrop] }, undefined, { undo: false });
-        setSelectedItemTypes([]);
+      // Stashed in the chest, or left next to the camp when there is none (engine rule). The undo step was taken
+      // when the hero set off; the engine decides from there, so the swim is paid for.
+      if (itemToDrop || level.mechanics.hasAir || garden) {
+        dispatch({ type: 'goToCamp', ...(itemToDrop ? { offer: [itemToDrop] } : {}) }, undefined, {
+          undo: false,
+          ...(level.mechanics.hasAir || garden ? { from: { x: lastPos.x, y: lastPos.y, zone: lastPos.zone ?? 1 } } : {})
+        });
       }
+      if (itemToDrop) setSelectedItemTypes([]);
       setIsAnimatingLoot(false);
-      if (level.mechanics.hasAir) {
-        const landedPos = finalPos || lastPos;
-        if (isAtAirRefillZone(level, landedPos, effectiveCampPos)) {
-          revertMermanOnSurface();
-          airRef.current = maxAir;
-          setAir(maxAir);
-        } else if (!alreadyAtCamp) {
-          handlePostActionAir(landedPos.y, false, {
-            nextInventory: inventoryRef.current,
-            wasFullBeforeMove,
-            preMoveItemCount,
-            dropPos: landedPos
-          });
-        }
-      }
-      if (garden && finalPos) {
-        updateGardenAdaptationAt(finalPos, stateRefs.current.litBraziers, lastPos, stateRefs.current.litBraziers);
-      }
+      if (level.mechanics.hasAir) settleAir();
       if (chestConfig.enabled && (openChestOnArrival || (!itemToDrop && !level.mechanics.hasAir))) {
         setIsCampChestOpen(true);
       }
@@ -362,25 +322,16 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
 
     if (isDivingLevel(level)) setMoveDurationMs(swimDuration);
 
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
     setAttachedEntityId(null);
     saveHistory();
+    sendDolphinUp();
 
     const finalPos = newPath[newPath.length - 1];
     const applyCampItemPickup = () => {
       // The undo step was taken when the hero set off for the item.
-      const picked = dispatch({ type: 'pickUpItem', uid: campItem.uid }, undefined, { undo: false });
-      const nextInv = picked?.state.inventory ?? inventoryRef.current;
+      dispatch({ type: 'pickUpItem', uid: campItem.uid }, undefined, { undo: false });
       setIsAnimatingLoot(false);
-      if (level.mechanics.hasAir) {
-        handlePostActionAir(campItem.y, false, {
-          nextInventory: nextInv,
-          wasFullBeforeMove,
-          dropPos: { x: finalPos.x, y: finalPos.y }
-        });
-      }
+      if (level.mechanics.hasAir) settleAir();
     };
 
     if (level.mechanics.isCaveType && newPath.length > 1) {
@@ -529,9 +480,6 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
 
       const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, isTransformedRef.current);
 
-      if (dolphinStateRef.current === 'idle_deep') {
-        startDolphinReturn(false);
-      }
       setAttachedEntityId(null);
 
       const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
@@ -609,10 +557,11 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       );
 
       saveHistory();
+      sendDolphinUp();
 
       triggerAirLossBubbles(startP.x, startP.y, wasFullBeforeMove);
 
-      const lastP: Point2D = newPath[newPath.length - 1];
+      const lastP = newPath[newPath.length - 1];
       const onFloorArrive = () => {
         setIsAnimatingLoot(false);
         if (sea?.fishSchools && fishingMode === 'chase') {
@@ -623,22 +572,16 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
           fishToSpook.forEach(f => spookFishById(f.id));
         }
 
+        // The undo step was taken when the hero set off.
         if (level.mechanics.hasAir) {
-          handlePostActionAir(effectiveTargetY, false, { wasFullBeforeMove, dropPos: lastP });
+          dispatch({ type: 'moveTo', x: lastP.x, y: lastP.y }, undefined, { undo: false });
+          settleAir();
         }
         if (garden) {
-          updateGardenAdaptationAt(lastP, stateRefs.current.litBraziers, startP, stateRefs.current.litBraziers);
-          ninjaScatterNonceRef.current += 1;
-          if (ninjaScatterNonceRef.current % 3 === 0) {
-            setNinjaCritters(prev => {
-              if (prev.length === 0) return prev;
-              const picked = prev[ninjaScatterNonceRef.current % prev.length];
-              return hopCritters(prev, `critter_walk_${ninjaScatterNonceRef.current}`, picked.id, {
-                startled: false,
-                nowMs: Date.now()
-              });
-            });
-          }
+          dispatch({ type: 'arrive', x: lastP.x, y: lastP.y, rustle: true }, undefined, {
+            undo: false,
+            from: { x: startP.x, y: startP.y, zone: startP.zone ?? 1 }
+          });
         }
       };
 
@@ -650,10 +593,6 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       const completed = await walkWaypointsStepByStep(newPath, startP, wasFullBeforeMove);
       if (!completed) return;
       onFloorArrive();
-    } else {
-      if (sea?.hasSurface && Math.abs(targetY - level.campPos.y) < 5) {
-        handlePostActionAir(targetY);
-      }
     }
   };
 
@@ -678,13 +617,12 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
         isActiveMotion: false
       };
     }
-    if (!sea?.hasDolphin) return null;
+    if (!dolphin) return null;
     if (ent.id === DOLPHIN_ID) {
-      const state = dolphinStateRef.current;
+      const { phase, fromY: startY } = dolphin;
+      const targetY = dolphinTargetY(dolphin);
 
-      if (state === 'diving') {
-        const startY = dolphinAnimRef.current.startY || 22;
-        const targetY = dolphinAnimRef.current.targetY || 58;
+      if (phase === 'diving') {
         const rawProg = Math.min(1, Math.max(0, (dolphinYPos - startY) / Math.max(1, targetY - startY)));
         const waveX = 50 + Math.sin(rawProg * Math.PI * 2.5) * 14;
         const isMovingLeft = Math.cos(rawProg * Math.PI * 2.5) < 0;
@@ -692,9 +630,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
         return { x: waveX, y: dolphinYPos, rotate: diveTilt, flip: !isMovingLeft, isActiveMotion: true };
       }
 
-      if (state === 'rising') {
-        const startY = dolphinAnimRef.current.startY || 58;
-        const targetY = dolphinAnimRef.current.targetY || 22;
+      if (phase === 'rising') {
         const rawProg = Math.min(1, Math.max(0, (startY - dolphinYPos) / Math.max(1, startY - targetY)));
         const waveX = 50 + Math.sin(rawProg * Math.PI * 2.5) * 14;
         const isMovingLeft = Math.cos(rawProg * Math.PI * 2.5) < 0;
@@ -702,14 +638,14 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
         return { x: waveX, y: dolphinYPos, rotate: riseTilt, flip: !isMovingLeft, isActiveMotion: true };
       }
 
-      if (state === 'idle_deep') {
+      if (phase === 'deep') {
         return { x: 50, y: 58, rotate: 0, flip: false, isActiveMotion: false };
       }
 
       return { x: ent.x || 50, y: ent.y || 22, rotate: 0, flip: false, isActiveMotion: false };
     }
     return null;
-  }, [sea, defeated, transformCinematic, witchCameoActive, dolphinYPos]);
+  }, [dolphin, transformCinematic, witchCameoActive, dolphinYPos]);
 
   const handleLightBrazier = async (brazier: CaveBrazier, e: MouseEvent) => {
     e.stopPropagation();
@@ -733,17 +669,13 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
     saveHistory();
     const lastPos = pathHistory[pathHistory.length - 1];
     const finalPos = newPath[newPath.length - 1];
-    // On arrival: the step is committed (the undo entry was taken above) and the View shows the flame.
+    // On arrival: the step is committed (the undo entry was taken above) and the flame is lit.
     const lightOnArrival = () => {
-      const lit = dispatch(
+      dispatch(
         { ...lightAction, arrivalPos: { x: finalPos.x, y: finalPos.y, zone: finalPos.zone ?? brazier.zone } },
         undefined,
         { undo: false }
       );
-      const litEvent = lit && findEngineEvent(lit, 'LevelEvent');
-      if (litEvent?.name === 'brazierLit') {
-        setLitBraziers(prev => (prev.includes(brazier.id) ? prev : [...prev, brazier.id]));
-      }
     };
     if (level.mechanics.isCaveType && newPath.length > 1) {
       const completed = await walkWaypointsStepByStep(newPath, lastPos, false);

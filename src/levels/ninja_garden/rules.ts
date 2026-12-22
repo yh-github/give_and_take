@@ -51,7 +51,7 @@ import {
   adaptationMovesOf,
   computeNextAdaptation,
   crittersOf,
-  evaluateNinjaCatch,
+  evaluateCatchNow,
   getGardenObstacleSegments,
   getGardenSettings,
   gongOf,
@@ -64,6 +64,8 @@ import {
   lightningOf,
   litBraziersOf,
   ninjaTick,
+  resumeSavedGarden,
+  resumeUndoneGarden,
   scatterNonceOf,
   sweepOf
 } from './time.ts';
@@ -140,23 +142,7 @@ const attemptCatchNinja: ActionHandler = (state, action) => {
   const spot = HIDING_SPOTS.find(sp => sp.id === spotId);
   if (!spot) return rejectWith(state, 'unknown_entity', ninja.id);
 
-  const settings = getGardenSettings(state);
-  const segments = getGardenObstacleSegments();
-  const brazierPolys = computeBrazierLightPolygons(litBraziersOf(state), segments, GARDEN_SCREENS);
-  const sweepActive = isSweepActiveAt(sweepOf(state), state.clockMs);
-  const evalResult = evaluateNinjaCatch({
-    ninjaId: ninja.id,
-    spot,
-    heroPos: state.hero,
-    brazierPolys,
-    sweepActive,
-    obstacleSegments: segments,
-    nowMs: state.clockMs,
-    hideUntilMs: hideUntilOf(state)[ninja.id] || 0,
-    adaptationMoves: adaptationMovesOf(state),
-    settings
-  });
-
+  const evalResult = evaluateCatchNow(state, ninja.id, spot);
   const s = copyState(state);
   const events: EngineEvent[] = [];
   s.hero = { ...s.hero, ...evalResult.approachPos };
@@ -192,6 +178,68 @@ const attemptCatchNinja: ActionHandler = (state, action) => {
   return { state: s, events, undoable: true };
 };
 
+/**
+ * `{ type: 'settleCatchAttempt', entityId, adaptationMoves, hideMs }`: the hero reached the hiding spot after an
+ * attempt that was decided at the tap (`evaluateCatchNow`). The eyes take their new adaptation, and a ninja the
+ * hero could not see yet ducks for `hideMs`. The View plays the rest: the refusal, or the ninja's offer and then
+ * `catchNinja`.
+ */
+const settleCatchAttempt: ActionHandler = (state, action) => {
+  const id = String(action.entityId ?? '');
+  const s = copyState(state);
+  s.levelState.adaptationMoves = Number(action.adaptationMoves) || 0;
+  s.levelState.passiveAdaptNextMs = null;
+  const hideMs = Number(action.hideMs) || 0;
+  if (hideMs > 0) s.levelState.hideUntil = { ...hideUntilOf(state), [id]: state.clockMs + hideMs };
+  return { state: s, events: [], undoable: false };
+};
+
+/** A finished walk: the eyes adapt to where the hero stands now (dazzled in, or just out of, lantern light). */
+function settleWalk(before: GameState, s: GameState, to: HeroPos): void {
+  const litBraziers = litBraziersOf(before);
+  s.hero = { ...s.hero, ...to };
+  s.levelState.adaptationMoves = computeNextAdaptation(
+    to,
+    litBraziers,
+    adaptationMovesOf(before),
+    getGardenSettings(before).adaptMoves,
+    before.hero,
+    litBraziers
+  );
+  s.levelState.passiveAdaptNextMs = null;
+}
+
+/** Every third walk across the garden makes a critter hop. */
+function rustleCritters(before: GameState, s: GameState, events: EngineEvent[]): void {
+  const nonce = scatterNonceOf(before) + 1;
+  s.levelState.scatterNonce = nonce;
+  const critters = crittersOf(before);
+  if (nonce % 3 !== 0 || critters.length === 0) return;
+  const picked = critters[nonce % critters.length];
+  s.levelState.critters = hopCritters(critters, `critter_walk_${nonce}`, picked.id, {
+    startled: false,
+    nowMs: before.clockMs
+  });
+  events.push({ type: 'LevelEvent', name: 'critterHopped', entityId: picked.id, data: { startled: false } });
+}
+
+/**
+ * `{ type: 'arrive', x, y, zone?, rustle? }`: a walk the View routed and animated has ended at `(x, y)`. `moveTo`
+ * is the same for a plain click, with the garden's own checks on where the hero may go. `rustle`: a walk across
+ * the floor (not to a lantern or the gate), which can startle a critter.
+ */
+const arrive: ActionHandler = (state, action) => {
+  const x = Number(action.x);
+  const y = Number(action.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return rejectWith(state, 'impassable');
+  const s = copyState(state);
+  const to: HeroPos = { x, y, zone: typeof action.zone === 'number' ? action.zone : state.hero.zone };
+  const events: EngineEvent[] = [{ type: 'HeroMoved', to }];
+  settleWalk(state, s, to);
+  if (action.rustle) rustleCritters(state, s, events);
+  return { state: s, events, undoable: false };
+};
+
 /** `{ type: 'moveTo', x, y }`: walk across the terraced garden with wall/pond checks and dark-step clamping. */
 const moveTo: ActionHandler = (state, action) => {
   const x = Number(action.x);
@@ -223,33 +271,12 @@ const moveTo: ActionHandler = (state, action) => {
   const s = copyState(state);
   const events: EngineEvent[] = [];
   const to: HeroPos = { x: darkStep.point.x, y: darkStep.point.y, zone: state.hero.zone };
-  s.hero = { ...s.hero, ...to };
   events.push({ type: 'HeroMoved', to });
   if (darkStep.clamped) {
     events.push({ type: 'LevelEvent', name: 'darkStepClamped', data: { x: to.x, y: to.y } });
   }
-  s.levelState.adaptationMoves = computeNextAdaptation(
-    to,
-    litBraziers,
-    adaptationMovesOf(state),
-    settings.adaptMoves,
-    state.hero,
-    litBraziers,
-    segments
-  );
-  s.levelState.passiveAdaptNextMs = null;
-
-  const nonce = scatterNonceOf(state) + 1;
-  s.levelState.scatterNonce = nonce;
-  const critters = crittersOf(state);
-  if (nonce % 3 === 0 && critters.length > 0) {
-    const picked = critters[nonce % critters.length];
-    s.levelState.critters = hopCritters(critters, `critter_walk_${nonce}`, picked.id, {
-      startled: false,
-      nowMs: state.clockMs
-    });
-    events.push({ type: 'LevelEvent', name: 'critterHopped', entityId: picked.id, data: { startled: false } });
-  }
+  settleWalk(state, s, to);
+  rustleCritters(state, s, events);
   return { state: s, events, undoable: true };
 };
 
@@ -576,6 +603,8 @@ export const ninjaGardenRules: LevelRules = {
   actions: {
     catchNinja,
     attemptCatchNinja,
+    settleCatchAttempt,
+    arrive,
     moveTo,
     toggleBrazier,
     ringGong,
@@ -704,5 +733,7 @@ export const ninjaGardenRules: LevelRules = {
     return { ...result, state: nextState };
   },
 
-  tick: ninjaTick
+  tick: ninjaTick,
+  resumeSaved: resumeSavedGarden,
+  resumeUndone: resumeUndoneGarden
 };

@@ -316,22 +316,37 @@ a state; `changesItemsOrProgress(event)` says which events it covers. `useGameEn
 
 **As built in Phase 4:** air is charged per action, not per millisecond (the game never drained air over time):
 `sea_shared/air.ts` `chargeAir` (cost `1 + max(0, items - 3)`, free for a merman, refilled at the surface/air pocket
-or a vent; the hull's drowning target) is the one rule, used by the engine's `afterAction` and by the View's
-`handlePostActionAir`. Time lives in `sea_shared/time.ts`: the dolphin (`levelState.dolphin`, a dive/rise on
-`clockMs` with `dolphinEase`/`dolphinDepthAt`; arrival moves the rider, surfacing refills) and the roaming boats
+or a vent; the hull's drowning target) is the one rule, used by the engine's `afterAction`. Time lives in
+`sea_shared/time.ts`: the dolphin (`levelState.dolphin`, a dive/rise on `clockMs` with
+`dolphinEase`/`dolphinDepthAt`; arrival moves the rider, surfacing refills) and the roaming boats
 (`levelState.boats`: schedule, offers from `pickBoatOffer` with the state RNG, `boatXAt(boat, ageMs)`), advanced by
-`tick`. **Deviation:** the View still runs its own timers for the dolphin and boats (using the same pure
-functions: `dolphinEase`, `boatPlanOf`, `pickBoatOffer`) and keeps the air gauge as View state, synced into the
-engine before every step (`syncViewOwnedFields`), so the game's timing and `Math.random` boat ids are unchanged.
-Driving the View from `tick` is Phase 7 work (thin View).
+`tick`. The View's own dolphin and boat timers were removed in work queue 7 (below).
 
 **As built in Phase 5:** Ninja Garden's simulated clock (`ninja_garden/time.ts` `ninjaTick`) advances sweep
 expiry/cooldown, gong ripple/cooldown, passive dark adaptation (6.5 s), autonomous critter hops (7.6 s),
 multi-stroke storm lightning (deterministic via `GameState.rng`, with photostress knocking dark adaptation down
 by 1), and `hideUntil` pruning. `fleeNinjasFromLight` and `scatterHiddenNinjas` accept an explicit `nowMs`
-so the engine never calls `Date.now()`. **Deviation:** as in Phase 4 for sea, `GameInstance` still runs its own
-wall-clock timers for Ninja Garden effects (while reusing shared pure `computeNextAdaptation` and
-`evaluateNinjaCatch`). Driving the View from `tick` is Phase 7 work (thin View).
+so the engine never calls `Date.now()`. The View's own garden timers were removed in work queue 7 (below).
+
+**As built in work queue 7 (one clock):**
+- `src/components/game/useGameClock.ts` is the only game timer in the View. It passes real time to `useGameEngine().tick`
+  every 50 ms (40 ms while the dolphin moves, 16 ms during a lightning flash). It uses an interval, not
+  `requestAnimationFrame`. A tick that changes nothing that can be shown does not re-render: rules keep the identity of the
+  `levelState` entries they do not change, and the bridge compares by identity. It stops while a sea solution is shown.
+- The View reads boats, the dolphin, lanterns, critters, hiding spots, eyes, gong, sweep and lightning from the shown state.
+  `syncViewOwnedFields` still copies in the hero's place and form, story flags and Moon Gate sockets. In the garden it also
+  sets `heroWalking` (eyes do not adapt during a walk) and holds the critters while a ninja makes an offer.
+- Air is the engine's. The View keeps only the *gauge*, which follows (`settleAir`) when the swim ends.
+- A step prepared at the click is decided again on arrival if the clock moved meanwhile, from where the hero set out
+  (`PrepareOptions.from`). `patchLevelState` sets module state for cutscenes and the solution demo.
+- New `LevelRules` hooks: `resumeSaved` (a reopened save gets a new clock, boats, critters and storm; what the player earned
+  stays) and `resumeUndone` (an undo takes back the step, not the time).
+- New actions: `sendDolphinUp` (sea); `arrive{x, y, zone?, rustle?}` and `settleCatchAttempt{entityId, adaptationMoves,
+  hideMs}` (garden: the walk was routed, and the catch decided, at the tap).
+- The save format is unchanged. The flat fields (`air`, `litBraziers`, `dolphinState`, …) are still written, and older saves
+  are read from them.
+- **Still timed by the View:** school fish and lanternfish, kelp, the drowning float, walks, cutscenes, and the animations of
+  steps already decided.
 
 ### 2.4 Level rule modules (replace `level.id ===` branches)
 ```ts
@@ -709,8 +724,8 @@ The ratchet came first so that every later generator change is measured against 
 4. [x] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
 5. [x] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
 6. [ ] Sea difficulty ladder and its assertions (§6.3), without point 3 (deferred). Items 7 and 8 do not depend on it.
-7. [ ] One clock: drive the View from the engine's `tick`. Boats, the dolphin and the Ninja Garden effects still run on
-       the View's own timers, and air is View state synced into the engine (the deviations noted in §2.3).
+7. [x] One clock: drive the View from the engine's `tick`. Boats, the dolphin, the Ninja Garden effects and air are engine
+       state now ("As built in work queue 7" in §2.3).
 8. [x] Move the remaining `levelId === '…'` checks outside `src/levels/` into the level modules (settings, menus,
        campaign, `rules.ts`, `visibility.ts`, `replay.ts`, `saveState.ts`, `campChest.ts`) and extend the ratchet test.
 
@@ -1276,3 +1291,21 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Checks:** `npm test` 435 passed, 5.2 s. `typecheck`, `level-check` and `test:e2e` clean. Full suite: all pass, but
   several UI tests and `generator_fuzz` time out when everything runs at once, on the previous commit too. The UI tests
   pass with `--testTimeout=60000`; `generator_fuzz` has its own limit and passes alone.
+
+### 2026-12-22: One clock (work queue 7)
+- **Built:** see "As built in work queue 7" in §2.3. `GameInstance.tsx` and `components/game/` went from 9,255 to 8,715 lines.
+  `GameInstance.tsx` itself went from 936 to 959: it now derives what the hooks used to keep.
+- **Small differences for the player:**
+  - The first boat still comes after 0.4 s. Later ones come 6.5 s apart counted from it, so 0.4 s later than before. What they
+    offer now follows the puzzle's seed instead of `Math.random`. A boat that sails off while the hero swims to it still gives its deal.
+  - Air is paid for the spot where the hero lands. A save made while the gauge is still filling stores the full value.
+  - A waiting dolphin leaves when the hero arrives somewhere else to interact, not when they set out.
+  - Ninjas' peeking starts from the moment the level opens, not from the time of day.
+  - A gong still cooling down when the hero arrives counts only as a walk.
+- **Removed:** the View's light-sweep handler, which nothing called. The engine's `triggerSweep` stays.
+- **Test changed:** the "second tap cut short" garden test jumped the time by 20 s. Eyes now adapt on that same clock, so it
+  jumps by 3 s.
+- **Checks:** `npm test` 445 passed, 5.0 s. UI tests 166/166 and the slow logic tests 55/55 (`generator_fuzz` run on its own).
+  `typecheck` and `test:e2e` clean. `level-check` gives the same report as before, apart from generation times. In headless
+  Chrome over 20 s, before and after: Under the Sea 57 and 56 fps, Ninja Garden 60 and 60 fps, no page errors.
+- **Next:** work queue 6 (sea difficulty ladder).

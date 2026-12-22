@@ -20,8 +20,10 @@ import {
   boatXAt,
   boatsOf,
   dolphinDepthAt,
+  dolphinFromSave,
   dolphinOf,
-  pickBoatOffer
+  pickBoatOffer,
+  savedDolphinName
 } from '../src/levels/sea_shared/time.ts';
 import { BOAT_SPAWN_INTERVAL_MS } from '../src/constants.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
@@ -152,6 +154,68 @@ describe('sea_shared: time (tick)', () => {
       expect(boatsOf(traded.state).active.some(b => b.id === boat.id)).toBe(false);
     }
     expect(step(later.state, { type: 'boatTrade', boatId: 999 }).rejected?.reason).toBe('unknown_entity');
+  });
+
+  it('sendDolphinUp calls a waiting deep dolphin back, and does nothing otherwise', () => {
+    const deep = uw({ clockMs: 700, levelState: { dolphin: { phase: 'deep', fromY: 58, startedAtMs: 0, carriesHero: false } } });
+    const sent = step(deep, { type: 'sendDolphinUp' });
+    expect(sent.undoable).toBe(false);
+    expect(dolphinOf(sent.state)).toEqual({ phase: 'rising', fromY: 58, startedAtMs: 700, carriesHero: false });
+    const again = step(sent.state, { type: 'sendDolphinUp' });
+    expect(dolphinOf(again.state)).toEqual(dolphinOf(sent.state));
+    const home = tick(sent.state, DOLPHIN_RISE_MS);
+    expect(dolphinOf(home.state).phase).toBe('surface');
+    // Nobody rode it: the hero stays put.
+    expect(home.state.hero).toEqual(deep.hero);
+  });
+
+  it('a quiet tick keeps every level state entry as it is, so the View has nothing to redraw', () => {
+    const { state } = tick(uw(), BOAT_FIRST_SPAWN_MS);
+    const quiet = tick(state, 50);
+    expect(quiet.events).toEqual([]);
+    expect(quiet.state.clockMs).toBe(state.clockMs + 50);
+    for (const key of Object.keys(state.levelState)) expect(quiet.state.levelState[key]).toBe(state.levelState[key]);
+  });
+
+  it('no boats sail after the win, and the schedule keeps its beat for an undo', () => {
+    const won = { ...uw(), status: 'won' };
+    const later = tick(won, BOAT_FIRST_SPAWN_MS + BOAT_SPAWN_INTERVAL_MS * 2);
+    expect(boatsOf(later.state).active).toEqual([]);
+    expect(boatsOf(later.state).nextSpawnAtMs).toBe(BOAT_FIRST_SPAWN_MS + BOAT_SPAWN_INTERVAL_MS * 3);
+  });
+
+  it('a reopened save starts a new clock and boat schedule; the dolphin ride goes on where it was', () => {
+    const sailing = tick(uw({ inventory: ['fish'], levelState: { air: 9 } }), BOAT_FIRST_SPAWN_MS).state;
+    const riding = tick(step(sailing, { type: 'interact', entityId: 'dolphin_1', offer: ['fish'] }).state, 500).state;
+    const resumed = getLevelRules('underwater').resumeSaved(riding);
+    expect(resumed.clockMs).toBe(0);
+    expect(boatsOf(resumed)).toMatchObject({ spawnCount: 0, nextSpawnAtMs: BOAT_FIRST_SPAWN_MS, active: [] });
+    expect(airOf(resumed, underwater)).toBe(airOf(riding, underwater));
+    expect(dolphinDepthAt(dolphinOf(resumed), 0)).toBeCloseTo(dolphinDepthAt(dolphinOf(riding), riding.clockMs));
+    expect(dolphinOf(tick(resumed, DOLPHIN_DIVE_MS - 500).state).phase).toBe('deep');
+  });
+
+  it('an undo returns air and dolphin, but the clock and the boats go on', () => {
+    const before = tick(uw({ inventory: ['fish'], levelState: { air: 9 } }), BOAT_FIRST_SPAWN_MS).state;
+    const swum = step(before, { type: 'moveTo', x: 30, y: 60 }).state;
+    const now = tick(swum, BOAT_SPAWN_INTERVAL_MS).state;
+    const undone = getLevelRules('underwater').resumeUndone(before, now);
+    expect(airOf(undone, underwater)).toBe(9);
+    expect(undone.hero).toEqual(before.hero);
+    expect(undone.clockMs).toBe(now.clockMs);
+    expect(undone.rng).toEqual(now.rng);
+    expect(boatsOf(undone)).toBe(boatsOf(now));
+    expect(dolphinOf(undone).phase).toBe('surface');
+  });
+
+  it('dolphins from old saves, by name and depth', () => {
+    expect(dolphinFromSave('idle_deep', 58, 0)).toMatchObject({ phase: 'deep', carriesHero: false });
+    expect(dolphinFromSave('diving', 40, 0)).toEqual({ phase: 'diving', fromY: 40, startedAtMs: 0, carriesHero: true });
+    expect(dolphinFromSave('rising', 30, 0)).toMatchObject({ phase: 'rising', fromY: 30, carriesHero: false });
+    expect(dolphinFromSave(undefined, undefined, 0)).toMatchObject({ phase: 'surface', fromY: 22 });
+    for (const name of ['idle_surface', 'diving', 'idle_deep', 'rising']) {
+      expect(savedDolphinName(dolphinFromSave(name, undefined, 0))).toBe(name);
+    }
   });
 
   it('pickBoatOffer prefers a trinket the player still lacks', () => {

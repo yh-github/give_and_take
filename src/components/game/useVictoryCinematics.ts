@@ -1,6 +1,6 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { ACTION_ANIM_MS } from '../../constants.ts';
-import type { Action, SeaConfig } from '../../engine/index.ts';
+import type { Action, LevelState, SeaConfig } from '../../engine/index.ts';
 import type { RiverRaftBuildStage } from '../../levels/home_village/components.tsx';
 import { GARDEN_BRAZIERS } from '../../levels/ninja_garden/data.ts';
 import type { RapidsResult } from '../../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
@@ -14,6 +14,7 @@ export interface UseVictoryCinematicsParams {
   scheduleTimeout: (fn: () => void, delayMs: number) => void;
   onVictory: ((outcome?: string) => void) | null | undefined;
   dispatch: (action: Action) => unknown;
+  patchLevelState: (patch: LevelState) => void;
   isVicRef: MutableRefObject<boolean>;
   isTransformedRef: MutableRefObject<boolean>;
   hasUnlockedMermanRef: MutableRefObject<boolean>;
@@ -31,10 +32,7 @@ export interface UseVictoryCinematicsParams {
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setTempPlayerPos: Dispatch<SetStateAction<PathHistoryPoint | null>>;
   setHeroEnteredShip: Dispatch<SetStateAction<boolean>>;
-  setNinjaLightningActive: Dispatch<SetStateAction<boolean>>;
-  setNinjaLightningIntensity: Dispatch<SetStateAction<number>>;
   setNinjaPortalCutsceneStage: Dispatch<SetStateAction<'idle' | 'awakening' | 'illuminating' | 'sucking' | 'flash'>>;
-  setLitBraziers: Dispatch<SetStateAction<string[]>>;
   setRiverRaftCutsceneStage: Dispatch<SetStateAction<RiverRaftBuildStage>>;
   setFlyingItem: Dispatch<SetStateAction<FlyingItemState | null>>;
   setMassFlyingTreasures: Dispatch<SetStateAction<FlyingItemState[]>>;
@@ -50,6 +48,7 @@ export function useVictoryCinematics({
   scheduleTimeout,
   onVictory,
   dispatch,
+  patchLevelState,
   isVicRef,
   isTransformedRef,
   hasUnlockedMermanRef,
@@ -67,10 +66,7 @@ export function useVictoryCinematics({
   setMoveDurationMs,
   setTempPlayerPos,
   setHeroEnteredShip,
-  setNinjaLightningActive,
-  setNinjaLightningIntensity,
   setNinjaPortalCutsceneStage,
-  setLitBraziers,
   setRiverRaftCutsceneStage,
   setFlyingItem,
   setMassFlyingTreasures
@@ -195,8 +191,6 @@ export function useVictoryCinematics({
 
   const triggerNinjaGardenPortalVictory = useCallback((portalPos: Point2D) => {
     setIsAnimatingLoot(true);
-    setNinjaLightningActive(false);
-    setNinjaLightningIntensity(0);
     setNinjaPortalCutsceneStage('awakening');
     setMoveDurationMs(1000);
     setTempPlayerPos({ x: portalPos.x, y: portalPos.y + 10.5, zone: 1 });
@@ -209,7 +203,7 @@ export function useVictoryCinematics({
 
     scheduleTimeout(() => {
       setNinjaPortalCutsceneStage('illuminating');
-      setLitBraziers(GARDEN_BRAZIERS.map(b => b.id));
+      patchLevelState({ litBraziers: GARDEN_BRAZIERS.map(b => b.id) });
     }, 1050);
 
     scheduleTimeout(() => {
@@ -240,13 +234,11 @@ export function useVictoryCinematics({
     scheduleTimeout,
     triggerVictory,
     setIsAnimatingLoot,
-    setNinjaLightningActive,
-    setNinjaLightningIntensity,
+    patchLevelState,
     setNinjaPortalCutsceneStage,
     setMoveDurationMs,
     setTempPlayerPos,
     setCinematicZoom,
-    setLitBraziers,
     setHeroEnteredShip
   ]);
 

@@ -79,34 +79,29 @@ export interface RoamingBoatState {
   lane?: 'far' | 'near';
   reqItem?: string;
   offeredItem: string;
+  /** How long it had been sailing when it was first drawn (its CSS voyage starts that far in). */
+  ageMs?: number;
   [key: string]: unknown;
 }
 
 /**
  * The View's part of an undo entry: what `GameInstance` still owns outside the engine's `GameState`
- * (the backpack, camp items, defeated set and zones are in the entry's `GameState` since Phase 2).
+ * (items and progress, air, the dolphin, lit braziers and the garden's ninjas are in the entry's `GameState`).
  */
 export type GameHistoryEntry = {
   pathHistory: PathHistoryPoint[];
   envItemState: string;
   buriedEntities: string[];
-  litBraziers?: string[];
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];
-  air: number;
   isTransformed: boolean;
   hasUnlockedMerman?: boolean;
   hasDeepTreasure: boolean;
   inkFogEntities: Set<string>;
-  dolphinState: string;
-  dolphinYPos: number;
-  ninjaAdaptationMoves?: number;
-  ninjaHidingSlots?: Record<string, string>;
   ninjaFoundIds?: string[];
   ninjaPortalPlaced?: Record<number, string>;
   ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
-  ninjaCritters?: Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>;
 };
 
 export interface FlyingItemState {

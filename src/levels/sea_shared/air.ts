@@ -1,7 +1,7 @@
 /**
  * Air on the sea levels (docs/HEADLESS_ENGINE_PLAN.md Phase 4): one rule implementation, used by the engine's
- * `sea_shared` rules module (every step that moves a diver) and by the View, which still decides *when* a charge
- * lands (at the end of the swim animation) and plays the drowning.
+ * `sea_shared` rules module (every step that moves a diver). The View only shows the result when the swim
+ * animation ends, and plays the drowning.
  *
  * Model: a human diver pays `1 + max(0, items - 3)` air per action (`getDivingAirCost`), a merman pays nothing;
  * ending an action in a refill zone (the surface, a Ship Wreck air pocket) or at an air vent refills to the max.
@@ -61,7 +61,7 @@ export interface AirChargeResult {
   cost: number;
 }
 
-/** What one action costs and leaves (`handlePostActionAir` in the View). */
+/** What one action costs and leaves. */
 export function chargeAir(input: AirChargeInput): AirChargeResult {
   const { level } = input;
   const maxAir = getMaxAir(level);

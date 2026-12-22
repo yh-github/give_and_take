@@ -177,6 +177,8 @@ export interface NinjaGardenOverlayProps {
   spookedSpotId: string | null;
   spookReason: 'bright' | 'adapting' | 'hidden' | null;
   gameTime: number;
+  /** The game's clock, which every time in these props is measured on (the overlay's own frames read it). */
+  getClockMs?: () => number;
   hintedEntityId: string | null;
   bellRippleAt?: number | null;
   bellCoolingDown?: boolean;
@@ -219,6 +221,7 @@ export function NinjaGardenOverlay({
   spookedSpotId,
   spookReason,
   gameTime,
+  getClockMs = Date.now,
   hintedEntityId,
   bellRippleAt = null,
   bellCoolingDown = false,
@@ -236,31 +239,33 @@ export function NinjaGardenOverlay({
   onMoveToGong,
   onRingGong
 }: NinjaGardenOverlayProps) {
-  const startedAtRef = useRef(0);
-  const [clock, setClock] = useState(() => ({ now: Date.now(), localTime: 0 }));
+  const startedAtRef = useRef<number | null>(null);
+  const [clock, setClock] = useState(() => ({ now: getClockMs(), localTime: 0 }));
   const animNow = clock.now;
   const effectiveLightningIntensity = lightningIntensity ?? (lightningActive ? 1 : 0);
 
   const hasMovingCritter = critters.some(
-    c => Boolean(c.prevPerchId && c.moveStartedAt && (animNow - c.moveStartedAt) < (c.moveDurationMs || 2400))
+    c => Boolean(c.prevPerchId && c.moveStartedAt != null && (animNow - c.moveStartedAt) < (c.moveDurationMs || 2400))
   );
   const hasHighFreqAnim =
     hasMovingCritter ||
     walkOffs.length > 0 ||
     vanishGhosts.length > 0 ||
-    Boolean(bellRippleAt && (animNow - bellRippleAt) < BELL_RIPPLE_MS);
+    (bellRippleAt !== null && (animNow - bellRippleAt) < BELL_RIPPLE_MS);
 
   useEffect(() => {
     if (gameTime > 0 || typeof window === 'undefined') return;
     // One start time for the whole level, so switching tick rate never rewinds blink and mirage phases.
-    if (startedAtRef.current === 0) startedAtRef.current = Date.now();
+    startedAtRef.current ??= getClockMs();
     const intervalMs = hasHighFreqAnim ? 60 : 600;
     const timer = window.setInterval(() => {
-      const now = Date.now();
+      const now = getClockMs();
+      // A restart or a loaded game sets the clock back to zero.
+      if (startedAtRef.current === null || now < startedAtRef.current) startedAtRef.current = now;
       setClock({ now, localTime: now - startedAtRef.current });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [gameTime, hasHighFreqAnim]);
+  }, [gameTime, hasHighFreqAnim, getClockMs]);
 
   const effectiveTime = gameTime > 0 ? gameTime : clock.localTime;
 
@@ -343,7 +348,7 @@ export function NinjaGardenOverlay({
     }
   }
 
-  const bellRippleActive = Boolean(bellRippleAt && (animNow - bellRippleAt) < BELL_RIPPLE_MS);
+  const bellRippleActive = bellRippleAt !== null && (animNow - bellRippleAt) < BELL_RIPPLE_MS;
   const isCutsceneRunning = portalCutsceneStage !== 'idle';
   const mysticalAwakening =
     portalCutsceneStage === 'illuminating' ||
@@ -598,8 +603,8 @@ export function NinjaGardenOverlay({
         const perch = CRITTER_PERCHES.find(p => p.id === critter.perchId) || CRITTER_PERCHES[0];
         const fromPerch = critter.prevPerchId ? CRITTER_PERCHES.find(p => p.id === critter.prevPerchId) : null;
         const moveDur = critter.moveDurationMs || 2200;
-        const moveElapsed = critter.moveStartedAt ? Math.max(0, animNow - critter.moveStartedAt) : moveDur;
-        const isMoving = Boolean(fromPerch && critter.moveStartedAt && moveElapsed < moveDur);
+        const moveElapsed = critter.moveStartedAt != null ? Math.max(0, animNow - critter.moveStartedAt) : moveDur;
+        const isMoving = Boolean(fromPerch && moveElapsed < moveDur);
 
         let drawX = perch.x;
         let drawY = perch.y;
@@ -747,7 +752,7 @@ export function NinjaGardenOverlay({
       {vanishGhosts.map(ghost => {
         const isLightFlee = ghost.reason === 'light_flee';
         const durMs = isLightFlee ? LIGHT_FLEE_GHOST_MS : VANISH_GHOST_MS;
-        const elapsed = Math.max(0, animNow - (ghost.startedAt || animNow));
+        const elapsed = Math.max(0, animNow - (ghost.startedAt ?? animNow));
         const t = Math.min(1, elapsed / durMs);
         // Quick full opaque burst then smooth dissipation
         const cloudOpacity = t < 0.15 ? 1 : Math.max(0, 1 - (t - 0.15) / 0.85);

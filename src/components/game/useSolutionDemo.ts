@@ -9,11 +9,13 @@ import {
   planEntityHit,
   type GameState,
   type LevelRules,
+  type LevelState,
   type NinjaGardenConfig,
   type SeaConfig,
   type SeaViewConfig
 } from '../../engine/index.ts';
 import { HIDING_SPOTS } from '../../levels/ninja_garden/data.ts';
+import { hidingSlotsOf } from '../../levels/ninja_garden/time.ts';
 import { strongroomChestPos } from '../../levels/sea_shared/rules.ts';
 import {
   isCampChestItem,
@@ -68,13 +70,12 @@ export interface UseSolutionDemoParams {
   scheduleTimeout: (fn: () => void, delayMs: number) => void;
   getShown: () => GameState | null;
   replaceShown: (next: GameState) => void;
+  patchLevelState: (patch: LevelState) => void;
   launchStrongroomChestFinale: (chestPos: Point2D, onComplete?: () => void) => void;
   triggerVictory: (outcome?: string) => void;
   triggerRiverRaftVictory: () => void;
   schoolsOfFishRef: MutableRefObject<SchoolFishState[]>;
-  airRef: MutableRefObject<number>;
   hasUnlockedMermanRef: MutableRefObject<boolean>;
-  ninjaSlotsRef: MutableRefObject<Record<string, string>>;
   massLootBurstIdRef: MutableRefObject<number>;
   demoRef: MutableRefObject<boolean>;
   setWaterfallRapidsActive: Dispatch<SetStateAction<boolean>>;
@@ -91,7 +92,6 @@ export interface UseSolutionDemoParams {
   setEnvItemCaughtPos: Dispatch<SetStateAction<{ x: number; y: number }>>;
   setSelectedItemTypes: Dispatch<SetStateAction<string[]>>;
   setNinjaFoundIds: Dispatch<SetStateAction<string[]>>;
-  setNinjaAdaptationMoves: Dispatch<SetStateAction<number>>;
   setNinjaPortalPlaced: Dispatch<SetStateAction<Record<number, string>>>;
   setNinjaPortalOrientations: Dispatch<SetStateAction<Record<number, PortalStoneOrientation>>>;
   setBreakingRockSegment: Dispatch<SetStateAction<Record<string, number | null>>>;
@@ -129,13 +129,12 @@ export function useSolutionDemo({
   scheduleTimeout,
   getShown,
   replaceShown,
+  patchLevelState,
   launchStrongroomChestFinale,
   triggerVictory,
   triggerRiverRaftVictory,
   schoolsOfFishRef,
-  airRef,
   hasUnlockedMermanRef,
-  ninjaSlotsRef,
   massLootBurstIdRef,
   demoRef,
   setWaterfallRapidsActive,
@@ -152,7 +151,6 @@ export function useSolutionDemo({
   setEnvItemCaughtPos,
   setSelectedItemTypes,
   setNinjaFoundIds,
-  setNinjaAdaptationMoves,
   setNinjaPortalPlaced,
   setNinjaPortalOrientations,
   setBreakingRockSegment,
@@ -354,7 +352,6 @@ export function useSolutionDemo({
             transformedSim = false;
             setIsTransformed(false);
           }
-          airRef.current = maxAir;
           setAir(maxAir);
           const stepDef = level.items.find(i => i.id === step.itemId);
           setFlyingItem({ itemId: stepDef?.spriteId || step.itemId, spriteSrc: stepDef?.spriteSrc, emoji: stepDef?.emoji || '', x: 50, y: 16 });
@@ -571,14 +568,15 @@ export function useSolutionDemo({
 
       if (garden) {
         setNinjaFoundIds(prev => (prev.includes(entity.id) ? prev : [...prev, entity.id]));
-        setNinjaAdaptationMoves(resolvedNinjaGardenSettings.adaptMoves);
+        patchLevelState({ adaptationMoves: resolvedNinjaGardenSettings.adaptMoves });
       }
 
       if (!demoWalkPath) {
         const lastSimPos = currentPath[currentPath.length - 1];
         const prevPoint = waypoints.length > 0 ? waypoints[waypoints.length - 1] : lastSimPos;
+        const shown = getShown();
         const liveNinjaSpot = garden && entity.id.startsWith('ninja_')
-          ? HIDING_SPOTS.find(s => s.id === (ninjaSlotsRef.current[entity.id] || entity.hidingSpotId))
+          ? HIDING_SPOTS.find(s => s.id === ((shown && hidingSlotsOf(shown)[entity.id]) || entity.hidingSpotId))
           : null;
         let targetX = liveNinjaSpot
           ? liveNinjaSpot.x

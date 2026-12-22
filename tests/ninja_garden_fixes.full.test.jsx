@@ -135,7 +135,8 @@ describe('Ninja Stone Garden interactions', () => {
     await quickTap();
     for (let i = 0; i < 400 && heroPlace() !== destination; i++) await advance(20);
     expect(heroPlace()).toBe(destination);
-    vi.setSystemTime(Date.now() + 20000);
+    // Past the arrival, but short of the 6.5 s after which resting eyes adapt a step on the same clock.
+    vi.setSystemTime(Date.now() + 3000);
     await quickTap();
     await advance(100);
 

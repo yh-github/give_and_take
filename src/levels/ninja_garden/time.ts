@@ -316,6 +316,21 @@ export function lightningIntensityAt(lightning: NinjaLightningState, clockMs: nu
   return computeLightningFlashIntensity(clockMs - lightning.startedAtMs, lightning.profile);
 }
 
+/** Can the hero catch `ninjaId` at `spot` right now, and if not, why? (`attemptCatchNinja`, and the View's tap.) */
+export function evaluateCatchNow(state: GameState, ninjaId: string, spot: HidingSpotSpec): NinjaCatchEvaluation {
+  return evaluateNinjaCatch({
+    ninjaId,
+    spot,
+    heroPos: state.hero,
+    brazierPolys: brazierLightOf(litBraziersOf(state)),
+    sweepActive: isSweepActiveAt(sweepOf(state), state.clockMs),
+    nowMs: state.clockMs,
+    hideUntilMs: hideUntilOf(state)[ninjaId] || 0,
+    adaptationMoves: adaptationMovesOf(state),
+    settings: getGardenSettings(state)
+  });
+}
+
 /** Pure selector returning live peek, reflection glint, and catchability state for every unfound ninja. */
 export function selectNinjaGlints(state: GameState): NinjaGlintInfo[] {
   const settings = getGardenSettings(state);
@@ -505,8 +520,55 @@ export function initialNinjaTimeState(puzzle: PuzzleData, init: LevelState): Lev
 
 const MAX_TICK_ITERATIONS = 100;
 
+/** Light polygons of the last lantern set: `ninjaTick` runs many times a second and the set rarely changes. */
+let lastBrazierLight: { key: string; polys: BrazierLightPolygon[] } | null = null;
+
+function brazierLightOf(litBraziers: readonly string[]): BrazierLightPolygon[] {
+  const key = litBraziers.join('|');
+  if (lastBrazierLight?.key !== key) {
+    lastBrazierLight = { key, polys: computeBrazierLightPolygons(litBraziers, getGardenObstacleSegments(), GARDEN_SCREENS) };
+  }
+  return lastBrazierLight.polys;
+}
+
+/** `resumeSaved`: a new clock; ninjas and critters return to their first places and nothing is cooling down. */
+export function resumeSavedGarden(state: GameState): GameState {
+  const { litBraziers, adaptationMoves, ninjaFoundIds } = state.levelState;
+  return {
+    ...state,
+    clockMs: 0,
+    levelState: {
+      ...state.levelState,
+      ...initialNinjaTimeState(state.puzzle, { litBraziers, adaptationMoves, ninjaFoundIds })
+    }
+  };
+}
+
+/** `resumeUndone`: hiding spots, critters and eyes return to that step; the storm and the clock go on. */
+export function resumeUndoneGarden(restored: GameState, current: GameState): GameState {
+  const { lightning, critterNextHopMs, scatterNonce } = current.levelState;
+  return {
+    ...restored,
+    clockMs: current.clockMs,
+    rng: { ...current.rng },
+    levelState: {
+      ...restored.levelState,
+      critters: crittersOf(restored).map(({ id, kind, perchId }) => ({ id, kind, perchId })),
+      hideUntil: {},
+      sweep: { activeUntilMs: null, cooldownUntilMs: null },
+      gong: { rippleUntilMs: null, cooldownUntilMs: null },
+      passiveAdaptNextMs: null,
+      lightning,
+      critterNextHopMs,
+      scatterNonce
+    }
+  };
+}
+
 export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): StepResult {
-  if (dtMs <= 0 || state.status !== 'playing') return unchanged(state);
+  if (dtMs <= 0) return unchanged(state);
+  // After a win only what is already running ends; nothing new starts.
+  const playing = state.status === 'playing';
   const clockMs = state.clockMs;
   const prevClockMs = Math.max(0, clockMs - dtMs);
 
@@ -555,15 +617,15 @@ export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): 
   // 3. Passive dark adaptation
   const settings = getGardenSettings(state);
   const litBraziers = litBraziersOf(state);
-  const brazierPolys = computeBrazierLightPolygons(litBraziers, getGardenObstacleSegments(), GARDEN_SCREENS);
-  const inLight = isPointInBrazierLight(state.hero, brazierPolys, GARDEN_SCREENS);
+  const inLight = isPointInBrazierLight(state.hero, brazierLightOf(litBraziers), GARDEN_SCREENS);
   let adapt = adaptationMovesOf(state);
   const prevPassiveNext =
     typeof state.levelState.passiveAdaptNextMs === 'number'
       ? state.levelState.passiveAdaptNextMs
       : null;
 
-  if (inLight || adapt >= settings.adaptMoves) {
+  // `heroWalking`: the View is still animating the walk (the engine's own moves are instant).
+  if (!playing || inLight || adapt >= settings.adaptMoves || state.levelState.heroWalking) {
     if (prevPassiveNext !== null) {
       ensureCopy().levelState.passiveAdaptNextMs = null;
     }
@@ -593,7 +655,7 @@ export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): 
     typeof state.levelState.critterNextHopMs === 'number'
       ? state.levelState.critterNextHopMs
       : NINJA_GARDEN_CONFIG.critterAutoHopIntervalMs;
-  if (critters.length > 0 && clockMs >= critterNextHopMs) {
+  if (playing && critters.length > 0 && clockMs >= critterNextHopMs) {
     let iters = 0;
     while (clockMs >= critterNextHopMs && iters < MAX_TICK_ITERATIONS) {
       scatterNonce += 1;
@@ -621,7 +683,7 @@ export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): 
   const lightning = lightningOf(state);
   if (
     (lightning.activeUntilMs !== null && clockMs >= lightning.activeUntilMs) ||
-    (lightning.activeUntilMs === null && clockMs >= lightning.nextStrikeMs)
+    (playing && lightning.activeUntilMs === null && clockMs >= lightning.nextStrikeMs)
   ) {
     const target = ensureCopy();
     const nextLightning: NinjaLightningState = { ...lightning };
@@ -645,7 +707,7 @@ export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): 
         nextLightning.nextStrikeMs = endedAt + computeNextLightningDelayMs(progress.isRaining, draw);
         events.push({ type: 'LevelEvent', name: 'lightningEnded' });
         iters += 1;
-      } else if (nextLightning.activeUntilMs === null && clockMs >= nextLightning.nextStrikeMs) {
+      } else if (playing && nextLightning.activeUntilMs === null && clockMs >= nextLightning.nextStrikeMs) {
         const startedAt = nextLightning.nextStrikeMs;
         const profile = generateLightningFlashProfile(draw);
         nextLightning.startedAtMs = startedAt;

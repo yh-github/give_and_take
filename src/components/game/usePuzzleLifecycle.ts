@@ -2,8 +2,7 @@ import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } 
 import { DIGGER_BURY_ANIM_MS, DIGGER_BURY_DELAY_MS } from '../../constants.ts';
 import { generateLevelPuzzle } from '../../logic/generator.ts';
 import { createGameState, type GameState, type LevelRules, type NinjaGardenConfig } from '../../engine/index.ts';
-import { createInitialCritters } from '../../levels/ninja_garden/logic.ts';
-import { resolveNinjaGardenSettings } from '../../levels/ninja_garden/presets.ts';
+import { airOf } from '../../levels/sea_shared/rules.ts';
 import type { RiverRaftBuildStage } from '../../levels/home_village/components.tsx';
 import { restoreSavedGame, type UndoStep } from './useGamePersistence.ts';
 import type {
@@ -35,7 +34,6 @@ export interface UsePuzzleLifecycleParams {
   dict: TranslationDictionary;
   maxAir: number;
   defaultTransformed: boolean;
-  defaultLitBraziers: readonly string[];
   pathHistory: PathHistoryPoint[];
   unlockedZones: number[];
   isDemonstrating: boolean;
@@ -50,7 +48,6 @@ export interface UsePuzzleLifecycleParams {
   lastExploredSampleRef: MutableRefObject<Point2D | null>;
   exploredSampleAnchorsRef: MutableRefObject<Point2D[]>;
   needsExploredSeedFromSaveRef: MutableRefObject<boolean>;
-  airRef: MutableRefObject<number>;
   isTransformedRef: MutableRefObject<boolean>;
   hasUnlockedMermanRef: MutableRefObject<boolean>;
   hasTransformedOnceRef: MutableRefObject<boolean>;
@@ -60,7 +57,6 @@ export interface UsePuzzleLifecycleParams {
   setGenerationFailed: Dispatch<SetStateAction<boolean>>;
   setGenerationFailureHint: Dispatch<SetStateAction<string | null>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
-  setLitBraziers: Dispatch<SetStateAction<string[]>>;
   setExploredPolygons: Dispatch<SetStateAction<string[]>>;
   setExploredEntityIds: Dispatch<SetStateAction<string[]>>;
   setExploredBrazierIds: Dispatch<SetStateAction<string[]>>;
@@ -72,8 +68,6 @@ export interface UsePuzzleLifecycleParams {
   setHasDeepTreasure: Dispatch<SetStateAction<boolean>>;
   setEnvItemState: Dispatch<SetStateAction<string>>;
   setEnvItemCaughtPos: Dispatch<SetStateAction<Point2D>>;
-  setDolphinState: Dispatch<SetStateAction<string>>;
-  setDolphinYPos: Dispatch<SetStateAction<number>>;
   setLightingSettings: Dispatch<SetStateAction<LightingSettings>>;
   setDebugMode: Dispatch<SetStateAction<boolean>>;
   setInkFogEntities: Dispatch<SetStateAction<Set<string>>>;
@@ -99,34 +93,30 @@ export interface UsePuzzleLifecycleParams {
   setShipwreckChestClicks: Dispatch<SetStateAction<number>>;
   setIsChestShaking: Dispatch<SetStateAction<boolean>>;
   setAnimatingEntities: Dispatch<SetStateAction<string[]>>;
-  setNinjaHidingSlots: Dispatch<SetStateAction<Record<string, string>>>;
   setNinjaFoundIds: Dispatch<SetStateAction<string[]>>;
   setNinjaPortalPlaced: Dispatch<SetStateAction<Record<number, string>>>;
   setNinjaPortalOrientations: Dispatch<SetStateAction<Record<number, PortalStoneOrientation>>>;
-  setNinjaCritters: Dispatch<SetStateAction<Array<{ id: string; kind: 'frog' | 'owl'; perchId: string }>>>;
-  setNinjaAdaptationMoves: Dispatch<SetStateAction<number>>;
 }
 
 export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
   const {
     level, levelRules, garden, puzzle, targetSteps, numDiggers, savedState, resolvedLevelSettings,
-    dict, maxAir, defaultTransformed, defaultLitBraziers, pathHistory, unlockedZones,
+    dict, maxAir, defaultTransformed, pathHistory, unlockedZones,
     isDemonstrating, isAnimatingLoot, buriedEntities, animatingEntities, defeated, isTransformed,
     visibleEntitiesSet, load, resetNinjaTransientState, lastExploredSampleRef,
-    exploredSampleAnchorsRef, needsExploredSeedFromSaveRef, airRef, isTransformedRef,
+    exploredSampleAnchorsRef, needsExploredSeedFromSaveRef, isTransformedRef,
     hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef, activeDigTimers,
-    setPuzzle, setGenerationFailed, setGenerationFailureHint, setPathHistory, setLitBraziers,
+    setPuzzle, setGenerationFailed, setGenerationFailureHint, setPathHistory,
     setExploredPolygons, setExploredEntityIds, setExploredBrazierIds, setIsMidMultiWaypoint,
     setBuriedEntities, setAir, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
-    setEnvItemState, setEnvItemCaughtPos, setDolphinState, setDolphinYPos, setLightingSettings,
+    setEnvItemState, setEnvItemCaughtPos, setLightingSettings,
     setDebugMode, setInkFogEntities, setSelectedItemTypes, setIsAnimatingLoot,
     setIsSwimmingToSurface, setIsRefillingAir, setFishReachCue, setTempPlayerPos,
     setAlertEntityId, setAttachedEntityId, setOutOfAirModal, setIsCampChestOpen,
     setWitchCameoPhase, setHeroEnteredShip, setRiverRaftCutsceneStage, setWaterfallRaftSailing,
     setWaterfallRapidsActive, setWaterfallOutcome, setDrowningFloatPos, setFishingCatch,
     setRustlingKelpId, setShipwreckChestClicks, setIsChestShaking, setAnimatingEntities,
-    setNinjaHidingSlots, setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations,
-    setNinjaCritters, setNinjaAdaptationMoves
+    setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations
   } = p;
 
   useEffect(() => {
@@ -136,14 +126,13 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
     const applySavedProgress = (saved: SavePayload, loadedPuzzle: PuzzleData) => {
       const fallbackCamp = loadedPuzzle?.geometry?.campPos || level.campPos;
       setPuzzle(loadedPuzzle);
-      const restored = restoreSavedGame(level, loadedPuzzle, saved, maxAir);
+      const restored = restoreSavedGame(level, loadedPuzzle, saved);
       load(restored.state, restored.history);
       setPathHistory(
         saved.pathHistory && saved.pathHistory.length > 0
           ? saved.pathHistory
           : [{ ...fallbackCamp, zone: 1 }]
       );
-      setLitBraziers(saved.litBraziers ?? [...defaultLitBraziers]);
       lastExploredSampleRef.current = null;
       exploredSampleAnchorsRef.current = [];
       needsExploredSeedFromSaveRef.current = Boolean(
@@ -155,9 +144,7 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setExploredBrazierIds(saved.exploredBrazierIds || []);
       setIsMidMultiWaypoint(false);
       setBuriedEntities(saved.buriedEntities || []);
-      const restoredAir = saved.air ?? maxAir;
-      airRef.current = restoredAir;
-      setAir(restoredAir);
+      setAir(level.mechanics.hasAir ? airOf(restored.state, level) : maxAir);
       const restoredTransformed = saved.isTransformed !== undefined ? Boolean(saved.isTransformed) : defaultTransformed;
       const restoredUnlocked = Boolean(saved.hasUnlockedMerman || restoredTransformed || saved.hasDeepTreasure);
       isTransformedRef.current = restoredTransformed;
@@ -168,8 +155,6 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       hasTransformedOnceRef.current = Boolean(restoredUnlocked || defaultTransformed);
       setEnvItemState(saved.envItemState || 'active');
       setEnvItemCaughtPos(saved.envItemCaughtPos || { x: 50, y: 50 });
-      setDolphinState(saved.dolphinState || 'idle_surface');
-      setDolphinYPos(typeof saved.dolphinYPos === 'number' ? saved.dolphinYPos : 22);
       if (saved.lightingSettings) setLightingSettings(saved.lightingSettings);
       if (saved.debugMode !== undefined) setDebugMode(saved.debugMode);
       if (saved.inkFogEntities) setInkFogEntities(new Set(saved.inkFogEntities));
@@ -193,19 +178,9 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setFishingCatch(null);
       setRustlingKelpId(null);
       if (garden) {
-        const initSlots: Record<string, string> = {};
-        loadedPuzzle.puzzleEntities.forEach(e => {
-          if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
-            initSlots[e.id] = e.hidingSpotId;
-          }
-        });
-        setNinjaHidingSlots(initSlots);
         setNinjaFoundIds(saved.ninjaFoundIds || []);
         setNinjaPortalPlaced(saved.ninjaPortalPlaced || {});
         setNinjaPortalOrientations(saved.ninjaPortalOrientations || {});
-        const ngSet = resolveNinjaGardenSettings(targetSteps, loadedPuzzle.settings as Record<string, any> | undefined);
-        setNinjaCritters(createInitialCritters(ngSet.critterCount, loadedPuzzle.seed || 'ng'));
-        setNinjaAdaptationMoves(saved.ninjaAdaptationMoves ?? 0);
         resetNinjaTransientState();
       }
     };
@@ -215,7 +190,6 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setPuzzle(generated);
       load(createGameState(level, generated));
       setPathHistory([{ ...startCamp, zone: 1 }]);
-      setLitBraziers([...defaultLitBraziers]);
       lastExploredSampleRef.current = null;
       exploredSampleAnchorsRef.current = [];
       needsExploredSeedFromSaveRef.current = false;
@@ -225,7 +199,6 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setIsMidMultiWaypoint(false);
       setBuriedEntities([]);
       setSelectedItemTypes([]);
-      airRef.current = maxAir;
       setAir(maxAir);
       isTransformedRef.current = defaultTransformed;
       hasUnlockedMermanRef.current = false;
@@ -255,19 +228,9 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setIsChestShaking(false);
       kelpCooldownsRef.current = {};
       if (garden) {
-        const initSlots: Record<string, string> = {};
-        generated.puzzleEntities.forEach(e => {
-          if (e.id.startsWith('ninja_') && typeof e.hidingSpotId === 'string') {
-            initSlots[e.id] = e.hidingSpotId;
-          }
-        });
-        setNinjaHidingSlots(initSlots);
         setNinjaFoundIds([]);
         setNinjaPortalPlaced({});
         setNinjaPortalOrientations({});
-        const ngSet = resolveNinjaGardenSettings(targetSteps, generated.settings as Record<string, any> | undefined);
-        setNinjaCritters(createInitialCritters(ngSet.critterCount, generated.seed || 'ng'));
-        setNinjaAdaptationMoves(0);
         resetNinjaTransientState();
       }
     };

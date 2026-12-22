@@ -42,7 +42,17 @@ import type { CampItemState, LevelDefinition, Point2D, PuzzleEntity } from '../.
 import { SHIPWRECK_V2_CHEST_POS } from '../shipwreck_v2/geometry.ts';
 import { MAROONED_SPIRIT_ID, SEA_CONFIGS, type SeaVariant } from './config.ts';
 import { arrivesOnLastBreath, chargeAir, drowningReturnPos, type AirChargeResult, type OutOfAirPending } from './air.ts';
-import { boatXAt, boatsOf, findBoat, initialSeaTimeState, seaTick, startDolphinRide } from './time.ts';
+import {
+  boatXAt,
+  boatsOf,
+  findBoat,
+  initialSeaTimeState,
+  resumeSavedSea,
+  resumeUndoneSea,
+  seaTick,
+  sendDolphinUp,
+  startDolphinRide
+} from './time.ts';
 
 export const SEA_WITCH_ID = 'sea_witch';
 export const DOLPHIN_ID = 'dolphin_1';
@@ -565,6 +575,7 @@ function createSeaRules(variant: SeaVariant): LevelRules {
       confirmOutOfAir: createResolveOutOfAir(variant, true),
       moveTo: createSeaMoveTo(variant),
       swimToSurface: createSwimToSurface(variant),
+      ...(sea.hasDolphin ? { sendDolphinUp } : {}),
       ...(sea.hasBoats ? { boatTrade: createBoatTrade(variant) } : {}),
       ...(sea.strongroom ? { openStrongroom: createOpenStrongroom(variant, sea.strongroom.guardianId) } : {})
     },
@@ -585,21 +596,16 @@ function createSeaRules(variant: SeaVariant): LevelRules {
     },
 
     afterAction(before: GameState, action: Action, result: StepResult, ctx: ActionContext): StepResult {
-      switch (action.type) {
-        case 'interact': {
-          const next = interactAir(before, action as InteractAction, result, ctx.level, variant);
-          return sea.hasDolphin ? startDolphinRide(before, action as InteractAction, next) : next;
-        }
-        case 'goToCamp':
-          return goToCampAir(before, result, ctx.level, variant);
-        case 'pickUpItem':
-          return pickUpAir(before, action, result, ctx.level, variant);
-        default:
-          return result;
-      }
+      let next = result;
+      if (action.type === 'interact') next = interactAir(before, action as InteractAction, result, ctx.level, variant);
+      else if (action.type === 'goToCamp') next = goToCampAir(before, result, ctx.level, variant);
+      else if (action.type === 'pickUpItem') next = pickUpAir(before, action, result, ctx.level, variant);
+      return sea.hasDolphin ? startDolphinRide(before, action, next) : next;
     },
 
     tick: (state, dtMs, ctx) => seaTick(state, dtMs, ctx, sea),
+    resumeSaved: state => resumeSavedSea(state, sea),
+    resumeUndone: resumeUndoneSea,
 
     canInteract(state: GameState, entity: PuzzleEntity, level: LevelDefinition, options?: StepOptions): Rejection | null {
       // Ship Wreck: a merman cannot reach the dry air pockets (or anything that needs legs).

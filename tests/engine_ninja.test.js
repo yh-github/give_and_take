@@ -7,6 +7,7 @@ import path from 'node:path';
 import {
   createGameState,
   getLevelDefinition,
+  getLevelRules,
   restoreGameState,
   serializeGameState,
   step,
@@ -249,6 +250,65 @@ describe('Ninja Garden actions', () => {
     expect(endFlash.events.some(e => e.type === 'LevelEvent' && e.name === 'lightningEnded')).toBe(true);
     expect(lightningIntensityAt(lightningOf(endFlash.state), endFlash.state.clockMs)).toBe(0);
     expect(lightningOf(endFlash.state).nextStrikeMs).toBeGreaterThan(endFlash.state.clockMs);
+  });
+
+  it('arrive settles a walk the View animated: eyes adapt, and only floor walks rustle the critters', () => {
+    const start = deepFreeze(garden({
+      hero: { x: 20, y: 88, zone: 1 },
+      levelState: { litBraziers: [], adaptationMoves: 0, scatterNonce: 2, passiveAdaptNextMs: 5000 }
+    }));
+    const toLantern = step(start, { type: 'arrive', x: 30, y: 88 });
+    expect(toLantern.undoable).toBe(false);
+    expect(toLantern.state.hero).toMatchObject({ x: 30, y: 88 });
+    expect(adaptationMovesOf(toLantern.state)).toBe(1);
+    expect(toLantern.state.levelState.passiveAdaptNextMs).toBeNull();
+    expect(crittersOf(toLantern.state)).toBe(crittersOf(start));
+
+    const acrossFloor = step(start, { type: 'arrive', x: 30, y: 88, rustle: true });
+    expect(acrossFloor.events.some(e => e.type === 'LevelEvent' && e.name === 'critterHopped')).toBe(true);
+    expect(step(start, { type: 'arrive', x: 'nowhere' }).rejected?.reason).toBe('impassable');
+  });
+
+  it('settleCatchAttempt takes the adaptation decided at the tap and hides an unseen ninja', () => {
+    const start = deepFreeze(garden({ clockMs: 3000 }));
+    const id = start.puzzle.puzzleEntities.find(e => e.id.startsWith('ninja_')).id;
+    const hid = step(start, { type: 'settleCatchAttempt', entityId: id, adaptationMoves: 2, hideMs: 1500 });
+    expect(hid.undoable).toBe(false);
+    expect(adaptationMovesOf(hid.state)).toBe(2);
+    expect(hideUntilOf(hid.state)[id]).toBe(4500);
+    const seen = step(start, { type: 'settleCatchAttempt', entityId: id, adaptationMoves: 0 });
+    expect(hideUntilOf(seen.state)[id]).toBeUndefined();
+  });
+
+  it('eyes do not adapt by themselves while the hero walks, and a quiet tick changes no entry', () => {
+    const dark = garden({ hero: { x: 20, y: 88, zone: 1 }, levelState: { litBraziers: [], adaptationMoves: 0 } });
+    // The View's sync sets `heroWalking` on the running game.
+    const walking = { ...dark, levelState: { ...dark.levelState, heroWalking: true } };
+    expect(adaptationMovesOf(tick(walking, NINJA_GARDEN_CONFIG.passiveAdaptIntervalMs).state)).toBe(0);
+    expect(adaptationMovesOf(tick(dark, NINJA_GARDEN_CONFIG.passiveAdaptIntervalMs).state)).toBe(1);
+
+    const { state } = tick(dark, 50);
+    const quiet = tick(state, 50);
+    expect(quiet.events).toEqual([]);
+    for (const key of Object.keys(state.levelState)) expect(quiet.state.levelState[key]).toBe(state.levelState[key]);
+  });
+
+  it('a reopened save starts a new clock; an undo keeps the clock and the storm', () => {
+    const rules = getLevelRules('ninja_garden');
+    const start = garden({ levelState: { litBraziers: [], adaptationMoves: 2 } });
+    const rung = tick(step(start, { type: 'ringGong' }).state, 100).state;
+
+    const resumed = rules.resumeSaved(rung);
+    expect(resumed.clockMs).toBe(0);
+    expect(adaptationMovesOf(resumed)).toBe(adaptationMovesOf(rung));
+    expect(resumed.levelState.litBraziers).toEqual([]);
+    expect(gongOf(resumed)).toEqual({ rippleUntilMs: null, cooldownUntilMs: null });
+
+    const undone = rules.resumeUndone(start, rung);
+    expect(undone.clockMs).toBe(rung.clockMs);
+    expect(hidingSlotsOf(undone)).toBe(hidingSlotsOf(start));
+    expect(lightningOf(undone)).toEqual(lightningOf(rung));
+    expect(isGongCoolingDownAt(gongOf(undone), undone.clockMs)).toBe(false);
   });
 
   it('attemptCatchNinja handles bright/hidden/adapting spooks and catches when dark-adapted & peeking', () => {

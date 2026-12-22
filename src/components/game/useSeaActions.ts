@@ -5,10 +5,11 @@ import {
   ALERT_DURATION_MS,
   DROWNING_RETURN_DELAY_MS
 } from '../../constants.ts';
-import type { Action, SeaConfig, SeaHullConfig, SeaViewConfig, StepResult } from '../../engine/index.ts';
+import type { Action, GameState, HeroPos, SeaConfig, SeaHullConfig, SeaViewConfig, StepResult } from '../../engine/index.ts';
 import { drowningReturnPos } from '../../levels/sea_shared/air.ts';
 import { SEA_PRESETS } from '../../levels/sea_shared/presets.ts';
 import { STRONGROOM_CHEST_CLICKS, strongroomChestPos } from '../../levels/sea_shared/rules.ts';
+import { boatXAt, findBoat } from '../../levels/sea_shared/time.ts';
 import type { ReefKelpHabitat } from '../../levels/underwater/data.ts';
 import { canFitInInventory } from '../../logic/rules.ts';
 import {
@@ -69,15 +70,14 @@ export interface UseSeaActionsParams {
   fishCleanupTimersRef: MutableRefObject<Record<string, ReturnType<typeof setTimeout>>>;
   kelpCooldownsRef: MutableRefObject<Record<string, number>>;
   drowningRafRef: MutableRefObject<number>;
-  dolphinStateRef: MutableRefObject<string>;
   stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[] }>;
-  airRef: MutableRefObject<number>;
   isTransformedRef: MutableRefObject<boolean>;
   inventoryRef: { readonly current: string[] };
+  getEngineState: () => GameState | null;
   prepare: (action: Action) => StepResult | null;
   commit: (result: StepResult, action: Action, player?: () => void, options?: { undo?: boolean }) => unknown;
   present: () => void;
-  dispatch: (action: Action, player?: () => void, options?: { undo?: boolean }) => StepResult | null;
+  dispatch: (action: Action, player?: () => void, options?: { undo?: boolean; from?: HeroPos }) => StepResult | null;
   scheduleTimeout: (fn: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   clearAlertIfStill: (id: string | number | null) => void;
   triggerInventoryFullAlert: (targetId: string | number) => void;
@@ -88,13 +88,8 @@ export interface UseSeaActionsParams {
   triggerAirLossBubbles: (x: number, y: number, isHeavy?: boolean, countOverride?: number) => void;
   triggerWaterSplash: (x: number, y: number, intensity?: 'normal' | 'bounce') => void;
   maybeTriggerWaterSplash: (fromPos: Point2D | null | undefined, toPos: Point2D | null | undefined) => void;
-  revertMermanOnSurface: () => void;
-  handlePostActionAir: (
-    finalY: number,
-    isVentAction?: boolean,
-    options?: { nextInventory?: string[]; wasFullBeforeMove?: boolean; preMoveItemCount?: number; dropPos?: Point2D }
-  ) => void;
-  startDolphinReturn: (attachPlayer?: boolean) => void;
+  settleAir: () => void;
+  sendDolphinUp: () => void;
   launchStrongroomChestFinale: (chestPos: Point2D, onComplete?: () => void) => void;
   setSchoolsOfFish: Dispatch<SetStateAction<SchoolFishState[]>>;
   setClickIndicator: Dispatch<SetStateAction<ClickIndicatorState | null>>;
@@ -116,7 +111,6 @@ export interface UseSeaActionsParams {
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setFishReachCue: Dispatch<SetStateAction<FishReachCueState | null>>;
   setFlyingItem: Dispatch<SetStateAction<FlyingItemState | null>>;
-  setRoamingBoats: Dispatch<SetStateAction<RoamingBoatState[]>>;
   setShipwreckChestClicks: Dispatch<SetStateAction<number>>;
   setIsChestShaking: Dispatch<SetStateAction<boolean>>;
   setIsSwimmingToSurface: Dispatch<SetStateAction<boolean>>;
@@ -158,11 +152,10 @@ export function useSeaActions({
   fishCleanupTimersRef,
   kelpCooldownsRef,
   drowningRafRef,
-  dolphinStateRef,
   stateRefs,
-  airRef,
   isTransformedRef,
   inventoryRef,
+  getEngineState,
   prepare,
   commit,
   present,
@@ -177,9 +170,8 @@ export function useSeaActions({
   triggerAirLossBubbles,
   triggerWaterSplash,
   maybeTriggerWaterSplash,
-  revertMermanOnSurface,
-  handlePostActionAir,
-  startDolphinReturn,
+  settleAir,
+  sendDolphinUp,
   launchStrongroomChestFinale,
   setSchoolsOfFish,
   setClickIndicator,
@@ -201,7 +193,6 @@ export function useSeaActions({
   setMoveDurationMs,
   setFishReachCue,
   setFlyingItem,
-  setRoamingBoats,
   setShipwreckChestClicks,
   setIsChestShaking,
   setIsSwimmingToSurface
@@ -263,14 +254,13 @@ export function useSeaActions({
       resetGameState();
       return;
     }
-    // The hero keeps one item; the rest float or sink around where air ran out (engine rule).
-    dispatch({ type: 'outOfAirDrop', keep: keepItemId, dropPos: outOfAirModal.dropPos });
+    // The hero keeps one item; the rest float or sink around where air ran out (engine rule). Air is full again;
+    // the gauge fills up once the hero has floated back.
+    dispatch({ type: 'confirmOutOfAir', keep: keepItemId });
     setSelectedItemTypes([]);
     setOutOfAirModal(null);
 
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
+    sendDolphinUp();
     setAttachedEntityId(null);
     setIsAnimatingLoot(true);
 
@@ -382,8 +372,7 @@ export function useSeaActions({
     outOfAirModal,
     resetGameState,
     dispatch,
-    dolphinStateRef,
-    startDolphinReturn,
+    sendDolphinUp,
     stateRefs,
     level,
     seaHull,
@@ -415,20 +404,18 @@ export function useSeaActions({
     schoolsOfFishRef.current = updatedFish;
     setSchoolsOfFish(updatedFish);
 
-    let nextInv = inventoryRef.current;
-    if (caught) {
-      // The undo step was taken when the hero swam out for the fish.
-      const result = dispatch({ type: 'catchFish', fishType: active.fish.type }, undefined, { undo: false });
-      nextInv = result?.state.inventory ?? nextInv;
-    }
+    // The undo step was taken when the hero swam out for the fish.
+    dispatch(
+      caught
+        ? { type: 'catchFish', fishType: active.fish.type, ...active.targetPos }
+        : { type: 'moveTo', ...active.targetPos },
+      undefined,
+      { undo: false }
+    );
 
     setIsAnimatingLoot(false);
-    handlePostActionAir(active.targetPos.y, false, {
-      nextInventory: nextInv,
-      wasFullBeforeMove: active.wasFullBeforeMove,
-      dropPos: active.targetPos
-    });
-  }, [fishingCatch, handlePostActionAir, setFishingCatch, setIsAnimatingLoot, schoolsOfFishRef, setSchoolsOfFish, inventoryRef, dispatch]);
+    settleAir();
+  }, [fishingCatch, settleAir, setFishingCatch, setIsAnimatingLoot, schoolsOfFishRef, setSchoolsOfFish, dispatch]);
 
   const handleFlushKelp = useCallback((habitat: ReefKelpHabitat, e: MouseEvent) => {
     e.stopPropagation();
@@ -497,6 +484,7 @@ export function useSeaActions({
     setSchoolsOfFish
   ]);
 
+  // The gauge filling up after a drowning (an animation: the engine's air is already full).
   useEffect(() => {
     if (!isRefillingAir) return;
     const timer = setInterval(() => {
@@ -504,16 +492,13 @@ export function useSeaActions({
         if (prev >= maxAir - 1) {
           clearInterval(timer);
           setIsRefillingAir(false);
-          airRef.current = maxAir;
           return maxAir;
         }
-        const nextVal = prev + 1;
-        airRef.current = nextVal;
-        return nextVal;
+        return prev + 1;
       });
     }, AIR_REFILL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [isRefillingAir, maxAir, setAir, setIsRefillingAir, airRef]);
+  }, [isRefillingAir, maxAir, setAir, setIsRefillingAir]);
 
   const handleCatchRiverFish = (e: MouseEvent) => {
     e.stopPropagation();
@@ -535,7 +520,6 @@ export function useSeaActions({
       scheduleTimeout(() => {
         setEnvItemState('hidden');
         present();
-        handlePostActionAir(53, false, { nextInventory: inventoryRef.current });
       }, ACTION_ANIM_MS);
     });
   };
@@ -650,14 +634,17 @@ export function useSeaActions({
         const live = schoolsOfFishRef.current.find(f => f.id === fishObj.id);
         caughtFish = live ? findInterceptedFish([live], targetPos, arrivalNow, isMerman) : null;
       }
-      let nextInv = inventoryRef.current;
+
+      // The undo step was taken when the hero swam out for the fish. A swim without a catch is just a swim.
+      const swimOnly = () => dispatch({ type: 'moveTo', ...targetPos }, undefined, { undo: false });
 
       if (caughtFish) {
         const catchFit = canFitInInventory(inventoryRef.current, [], caughtFish.type);
         if (!catchFit.fits) {
+          swimOnly();
           setIsAnimatingLoot(false);
           triggerInventoryFullAlert('school_fish');
-          handlePostActionAir(targetY, false, { wasFullBeforeMove, dropPos: targetPos });
+          settleAir();
           return;
         }
 
@@ -670,33 +657,30 @@ export function useSeaActions({
         schoolsOfFishRef.current = remainingFish;
         setSchoolsOfFish(remainingFish);
 
-        // The undo step was taken when the hero swam out for the fish.
-        const caught = dispatch({ type: 'catchFish', fishType: caughtFish.type }, undefined, { undo: false });
-        nextInv = caught?.state.inventory ?? nextInv;
+        dispatch({ type: 'catchFish', fishType: caughtFish.type, ...targetPos }, undefined, { undo: false });
 
         const fishDef = level.items.find(i => i.id === caughtFish.type);
         const fishEmoji = fishDef?.emoji || '🐟';
         setFlyingItem({ itemId: fishDef?.spriteId || caughtFish.type, spriteSrc: fishDef?.spriteSrc, emoji: fishEmoji, x: targetX, y: targetY, zIndex: 90 });
         scheduleTimeout(() => setFlyingItem(null), Math.round(ACTION_ANIM_MS * 0.6));
-      } else if (canGrab) {
-        const missId = Date.now();
-        setClickIndicator({
-          x: targetX,
-          y: targetY,
-          isValid: false,
-          kind: 'fish_whiff',
-          flipX: isSchoolFishFacingRight(fishObj, arrivalNow),
-          id: missId
-        });
-        scheduleTimeout(() => setClickIndicator(prev => prev?.id === missId ? null : prev), 650);
+      } else {
+        swimOnly();
+        if (canGrab) {
+          const missId = Date.now();
+          setClickIndicator({
+            x: targetX,
+            y: targetY,
+            isValid: false,
+            kind: 'fish_whiff',
+            flipX: isSchoolFishFacingRight(fishObj, arrivalNow),
+            id: missId
+          });
+          scheduleTimeout(() => setClickIndicator(prev => prev?.id === missId ? null : prev), 650);
+        }
       }
 
       setIsAnimatingLoot(false);
-      handlePostActionAir(targetY, false, {
-        nextInventory: nextInv,
-        wasFullBeforeMove,
-        dropPos: targetPos
-      });
+      settleAir();
     }, swimDuration);
   };
 
@@ -725,29 +709,27 @@ export function useSeaActions({
     saveHistory(); setIsAnimatingLoot(true);
     const startPos = pathHistory[pathHistory.length - 1];
     triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
-    const elapsed = Date.now() - (boat.spawnTime || Math.floor(boat.id));
-    const progress = Math.min(1, Math.max(0, elapsed / 20000));
-    const boatX = boat.isRight ? (-20 + progress * 140) : (120 - progress * 140);
-    const clampedBoatX = Math.max(10, Math.min(90, boatX));
+    const engineState = getEngineState();
+    const sailing = engineState && findBoat(engineState, boat.id);
+    if (!sailing) return;
+    const clampedBoatX = Math.max(10, Math.min(90, boatXAt(sailing, engineState.clockMs - sailing.spawnedAtMs)));
     maybeTriggerWaterSplash(startPos, { x: clampedBoatX, y: 19 });
     setPathHistory(prev => [...prev, { x: clampedBoatX, y: 19, depth: 3, zone: 1 }]);
 
     scheduleTimeout(() => {
-      // The undo step was taken when the hero swam out to the boat.
-      const traded = dispatch(
-        { type: 'boatTrade', itemId: boat.offeredItem, reqItem: tradeReq, x: clampedBoatX },
-        undefined,
-        { undo: false }
-      );
-      const nextInv = traded?.state.inventory ?? inventoryRef.current;
-
-      setRoamingBoats(prev => prev.filter(b => b.id !== boat.id));
+      // The undo step was taken when the hero swam out to the boat. A boat that sailed off during the swim still
+      // keeps the deal it was tapped for.
+      const live = getEngineState();
+      const deal = live && findBoat(live, boat.id)
+        ? { boatId: boat.id }
+        : { itemId: boat.offeredItem, reqItem: tradeReq, x: clampedBoatX };
+      dispatch({ type: 'boatTrade', ...deal }, undefined, { undo: false });
       const offeredDef = level.items.find(i => i.id === boat.offeredItem);
       setFlyingItem({ itemId: offeredDef?.spriteId || boat.offeredItem, spriteSrc: offeredDef?.spriteSrc, emoji: offeredDef?.emoji || '', x: clampedBoatX, y: 19 });
       scheduleTimeout(() => {
         setFlyingItem(null);
         setIsAnimatingLoot(false);
-        handlePostActionAir(19, false, { nextInventory: nextInv, wasFullBeforeMove });
+        settleAir();
       }, ACTION_ANIM_MS);
     }, swimDuration);
   };
@@ -831,7 +813,8 @@ export function useSeaActions({
           setIsAnimatingLoot(false);
           if (!completed) return;
           const landed = approachPath[approachPath.length - 1];
-          handlePostActionAir(landed.y, false, { wasFullBeforeMove, dropPos: landed });
+          dispatch({ type: 'moveTo', x: landed.x, y: landed.y }, undefined, { undo: false });
+          settleAir();
         }
       }
       setAlertEntityId(guardianId);
@@ -848,7 +831,8 @@ export function useSeaActions({
       setIsAnimatingLoot(false);
       if (!completed) return;
       const landed = walkPath[walkPath.length - 1];
-      handlePostActionAir(landed.y, false, { wasFullBeforeMove, dropPos: landed });
+      dispatch({ type: 'moveTo', x: landed.x, y: landed.y }, undefined, { undo: false });
+      settleAir();
     }
 
     const nextClicks = Math.min(STRONGROOM_CHEST_CLICKS, shipwreckChestClicks + 1);
@@ -871,10 +855,8 @@ export function useSeaActions({
     if (seaHull) {
       if (isTransformedRef.current) return;
       if (seaHull.isInAirPocket(curPos.x, curPos.y)) {
-        if (airRef.current < maxAir) {
-          airRef.current = maxAir;
-          setAir(maxAir);
-        }
+        dispatch({ type: 'swimToSurface' }, undefined, { undo: false });
+        settleAir();
         return;
       }
     } else if (curPos.y <= effectiveCampPos.y + 2) {
@@ -893,12 +875,19 @@ export function useSeaActions({
       ? returnPath
       : [{ x: airTarget.x, y: airTarget.y, depth: airTarget.depth || 3, zone: airTarget.zone || 1 }];
 
-    if (dolphinStateRef.current === 'idle_deep') {
-      startDolphinReturn(false);
-    }
     setAttachedEntityId(null);
     saveHistory();
+    sendDolphinUp();
     setIsSwimmingToSurface(true);
+    // The undo step was taken above; the engine decides from where the hero set out.
+    const surface = () => {
+      dispatch(
+        { type: 'swimToSurface' },
+        undefined,
+        { undo: false, from: { x: curPos.x, y: curPos.y, zone: curPos.zone ?? 1 } }
+      );
+      settleAir();
+    };
 
     if (seaView?.stepWalk && resolvedReturnPath.length > 1) {
       triggerAirLossBubbles(curPos.x, curPos.y, wasFullBeforeMove);
@@ -906,8 +895,7 @@ export function useSeaActions({
       setIsSwimmingToSurface(false);
       setIsAnimatingLoot(false);
       if (!completed) return;
-      airRef.current = maxAir;
-      setAir(maxAir);
+      surface();
       return;
     }
 
@@ -927,9 +915,7 @@ export function useSeaActions({
     scheduleTimeout(() => {
       setIsSwimmingToSurface(false);
       setIsAnimatingLoot(false);
-      revertMermanOnSurface();
-      airRef.current = maxAir;
-      setAir(maxAir);
+      surface();
     }, swimDuration);
   };
 
