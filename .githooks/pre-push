@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs before every `git push` (installed by `npm install`, see "prepare" in package.json).
+# The fast suite holds the architecture and level contract tests: a push cannot move rules back into React.
+npm run --silent typecheck && npm test

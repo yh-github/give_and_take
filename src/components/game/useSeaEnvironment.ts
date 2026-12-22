@@ -1,7 +1,6 @@
 import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import {
   DROWNING_ALERT_DELAY_MS,
-  FISH_SPAWN_INTERVAL_MS,
   LANTERNFISH_LIGHT_SYNC_MS,
   SURFACING_REVERTS_MERMAN
 } from '../../constants.ts';
@@ -39,12 +38,8 @@ export interface UseSeaEnvironmentParams {
   dispatch: (action: Action, player?: () => void, options?: { undo?: boolean }) => StepResult | null;
   isTransformedRef: MutableRefObject<boolean>;
   schoolsOfFishRef: MutableRefObject<SchoolFishState[]>;
-  fishUidRef: MutableRefObject<number>;
-  fishCleanupTimersRef: MutableRefObject<Record<string, ReturnType<typeof setTimeout>>>;
   puzzleEntitiesRef: MutableRefObject<PuzzleEntity[]>;
   wildLightSourcesRef: MutableRefObject<Point2D[]>;
-  isDemoRef: MutableRefObject<boolean>;
-  isVicRef: MutableRefObject<boolean>;
   setHeroBubbleBursts: Dispatch<SetStateAction<HeroBubbleBurst[]>>;
   setWaterSplashes: Dispatch<SetStateAction<WaterSplashState[]>>;
   setAir: Dispatch<SetStateAction<number>>;
@@ -55,13 +50,12 @@ export interface UseSeaEnvironmentParams {
   setAttachedEntityId: Dispatch<SetStateAction<string | null>>;
   setIsAnimatingLoot: Dispatch<SetStateAction<boolean>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
-  setSchoolsOfFish: Dispatch<SetStateAction<SchoolFishState[]>>;
   setWildLightSources: Dispatch<SetStateAction<Point2D[]>>;
 }
 
 /**
- * Owns Sea visual effects (bubbles/splashes), the air gauge and the start of drowning, riding the dolphin, the
- * school-fish spawner, and the lanternfish light sync. Air, the dolphin and the boats themselves are engine state.
+ * Owns Sea visual effects (bubbles/splashes), the air gauge and the start of drowning, riding the dolphin, and the
+ * lanternfish light sync. Air, the dolphin, the boats and the fish themselves are engine state.
  */
 export function useSeaEnvironment({
   level,
@@ -75,12 +69,8 @@ export function useSeaEnvironment({
   dispatch,
   isTransformedRef,
   schoolsOfFishRef,
-  fishUidRef,
-  fishCleanupTimersRef,
   puzzleEntitiesRef,
   wildLightSourcesRef,
-  isDemoRef,
-  isVicRef,
   setHeroBubbleBursts,
   setWaterSplashes,
   setAir,
@@ -91,7 +81,6 @@ export function useSeaEnvironment({
   setAttachedEntityId,
   setIsAnimatingLoot,
   setPathHistory,
-  setSchoolsOfFish,
   setWildLightSources
 }: UseSeaEnvironmentParams) {
   const triggerAirLossBubbles = useCallback((x: number, y: number, isHeavy = false, countOverride?: number) => {
@@ -176,149 +165,6 @@ export function useSeaEnvironment({
     settleAir();
   }, [settleAir, setAttachedEntityId, setIsAnimatingLoot, setPathHistory]);
 
-  useEffect(() => {
-    if (!level.mechanics.hasSchoolsOfFish) return;
-    const timeoutIds: Array<ReturnType<typeof setTimeout>> = [];
-    let sw2LastActiveAt = 0;
-    let sw2LaneIndex = 0;
-    const spawnFish = (
-      tierOverride?: 'fish' | 'gold_fish' | 'blowfish',
-      customY?: number,
-      forceRight?: boolean,
-      isInitial = false
-    ) => {
-      if (isDemoRef.current || isVicRef.current) return;
-      const now = Date.now();
-      // Ship Wreck v2's trench: one lanternfish at a time, swimming in and back out on two lanes.
-      const isTrench = sea?.fishSchools === 'trench';
-      if (isTrench) {
-        const activeSw2 = schoolsOfFishRef.current.filter(f => !isSchoolFishExpired(f, now));
-        if (activeSw2.length >= 1) {
-          sw2LastActiveAt = now;
-          return;
-        }
-        if (!isInitial && sw2LastActiveAt > 0 && now - sw2LastActiveAt < 6500) {
-          return;
-        }
-      }
-      const id = `fish_${fishUidRef.current++}`;
-      let type: 'fish' | 'gold_fish' | 'blowfish' = tierOverride || (isTrench ? 'blowfish' : 'fish');
-      if (!tierOverride && sea?.fishSchools === 'reef') {
-        const roll = Math.random();
-        type = roll < 0.48 ? 'fish' : roll < 0.80 ? 'gold_fish' : 'blowfish';
-      }
-
-      let yPos: number;
-      let speed: number;
-      let isRight: boolean;
-      let startX: number;
-      let endX: number;
-      let turnaroundX: number | undefined;
-      let startY: number | undefined;
-      let endY: number | undefined;
-
-      if (isTrench) {
-        type = 'blowfish';
-        const lane = sw2LaneIndex++ % 2;
-        isRight = true;
-        // Spawn strictly offscreen left (-30), swim smoothly into left trench channel (x = 62), turn around, and exit offscreen left (-30)
-        startX = -30;
-        endX = -30;
-        turnaroundX = 62;
-        startY = lane === 0 ? 220 : 285;
-        endY = lane === 0 ? 305 : 360;
-        yPos = startY;
-        speed = 20 + Math.random() * 4;
-        sw2LastActiveAt = now;
-      } else {
-        yPos =
-          customY !== undefined
-            ? customY
-            : type === 'fish'
-              ? 18 + Math.random() * 16
-              : type === 'gold_fish'
-                ? 30 + Math.random() * 22
-                : Math.random() < 0.65
-                  ? 76 + Math.random() * 19
-                  : 54 + Math.random() * 22;
-        speed =
-          type === 'fish'
-            ? 10 + Math.random() * 5
-            : type === 'gold_fish'
-              ? 9 + Math.random() * 3
-              : 11 + Math.random() * 3;
-        isRight = forceRight !== undefined ? forceRight : Math.random() > 0.5;
-        startX = type === 'blowfish'
-          ? (isRight ? -26 : 126)
-          : (isRight ? -12 : 112);
-        endX = type === 'blowfish'
-          ? (isRight ? 128 : -28)
-          : (isRight ? 115 : -15);
-      }
-
-      const fishObj: SchoolFishState = {
-        id,
-        type,
-        y: yPos,
-        depth: 3,
-        isRight,
-        speed,
-        spawnTime: now,
-        startX,
-        endX,
-        ...(turnaroundX !== undefined ? { turnaroundX } : {}),
-        ...(startY !== undefined ? { startY } : {}),
-        ...(endY !== undefined ? { endY } : {}),
-        isSpooked: false,
-        spookCount: 0
-      };
-      setSchoolsOfFish(prev => {
-        const activePrev = prev.filter(f => !isSchoolFishExpired(f, now));
-        const keptPrev = isTrench ? [] : activePrev.slice(-11);
-        const next = [...keptPrev, fishObj];
-        schoolsOfFishRef.current = next;
-        return next;
-      });
-      const tId = setTimeout(() => {
-        delete fishCleanupTimersRef.current[String(id)];
-        if (isTrench) sw2LastActiveAt = Date.now();
-        setSchoolsOfFish(prev => {
-          const next = prev.filter(f => f.id !== id);
-          schoolsOfFishRef.current = next;
-          return next;
-        });
-      }, Math.round(speed * 1000) + 400);
-      fishCleanupTimersRef.current[String(id)] = tId;
-      timeoutIds.push(tId);
-    };
-    if (sea?.fishSchools === 'reef') {
-      spawnFish('fish');
-      spawnFish('fish');
-      spawnFish('gold_fish');
-      spawnFish('blowfish', 62);
-      spawnFish('blowfish', 88);
-    } else if (sea?.fishSchools === 'trench') {
-      Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
-      fishCleanupTimersRef.current = {};
-      schoolsOfFishRef.current = [];
-      setSchoolsOfFish([]);
-      spawnFish('blowfish', undefined, true, true);
-    }
-    const intervalId = setInterval(() => {
-      spawnFish();
-    }, FISH_SPAWN_INTERVAL_MS);
-    return () => {
-      clearInterval(intervalId);
-      timeoutIds.forEach(clearTimeout);
-      Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
-      fishCleanupTimersRef.current = {};
-      if (sea?.fishSchools === 'trench') {
-        schoolsOfFishRef.current = [];
-        setSchoolsOfFish([]);
-      }
-    };
-  }, [level.mechanics.hasSchoolsOfFish, sea, isDemoRef, isVicRef, schoolsOfFishRef, fishUidRef, fishCleanupTimersRef, setSchoolsOfFish]);
-
   const hasActiveLanternfish =
     Boolean(level.mechanics.hasMurkyWater) &&
     schoolsOfFish.some((f) => f.type === 'blowfish');
@@ -335,13 +181,8 @@ export function useSeaEnvironment({
     const moveThreshold = drawn ? drawn.moveThreshold : 0.6;
     const updateLights = () => {
       const now = Date.now();
-      const activeFish = schoolsOfFishRef.current.filter((f) => !isSchoolFishExpired(f, now));
-      if (activeFish.length !== schoolsOfFishRef.current.length) {
-        schoolsOfFishRef.current = activeFish;
-        setSchoolsOfFish(activeFish);
-      }
-      const nextPositions = activeFish
-        .filter((f) => f.type === 'blowfish')
+      const nextPositions = schoolsOfFishRef.current
+        .filter((f) => f.type === 'blowfish' && !isSchoolFishExpired(f, now))
         .map((f) => getSchoolFishPosition(f, now));
       const next = drawn ? nextPositions.filter((p) => p.x >= drawn.minX) : nextPositions;
       wildLightSourcesRef.current = next;
@@ -358,7 +199,7 @@ export function useSeaEnvironment({
     updateLights();
     const timer = setInterval(updateLights, syncIntervalMs);
     return () => clearInterval(timer);
-  }, [hasActiveLanternfish, seaView, level, wildLightSourcesRef, setWildLightSources, schoolsOfFishRef, setSchoolsOfFish, puzzleEntitiesRef]);
+  }, [hasActiveLanternfish, seaView, level, wildLightSourcesRef, setWildLightSources, schoolsOfFishRef, puzzleEntitiesRef]);
 
   return {
     triggerAirLossBubbles,

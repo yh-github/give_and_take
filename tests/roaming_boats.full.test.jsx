@@ -6,12 +6,14 @@ import GameInstance from '../src/components/GameInstance.tsx';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import { BOAT_SPAWN_INTERVAL_MS } from '../src/constants.ts';
 import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
+import { useEngineParity } from './helpers/engineParity.js';
 
 afterEach(() => {
   cleanup();
   vi.clearAllTimers();
   vi.useRealTimers();
 });
+useEngineParity();
 
 describe('Under the Sea roaming boats', () => {
   it('spawn on their own schedule, however often the game re-renders', () => {

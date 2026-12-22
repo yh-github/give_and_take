@@ -6,8 +6,7 @@ import {
 import STRINGS from '../strings.ts';
 import {
   getLevelRules,
-  type GameState,
-  type LevelState,
+  type Action,
   type StepResult,
   type WalkGeometry
 } from '../engine/index.ts';
@@ -41,6 +40,7 @@ import {
   type NinjaWalkOffState
 } from '../levels/ninja_garden/components.tsx';
 import {
+  GARDEN_BRAZIERS,
   GARDEN_SCREENS,
   getNinjaGardenObstacleSegments
 } from '../levels/ninja_garden/data.ts';
@@ -62,7 +62,8 @@ import {
   lightningOf,
   sweepOf
 } from '../levels/ninja_garden/time.ts';
-import { airOf } from '../levels/sea_shared/rules.ts';
+import { fishSchoolOf } from '../levels/sea_shared/fish.ts';
+import { airOf, strongroomClicksOf } from '../levels/sea_shared/rules.ts';
 import {
   DOLPHIN_SURFACE_Y,
   boatsOf,
@@ -101,9 +102,6 @@ interface GameStateSnapshotRef {
   exploredPolygons: string[];
   exploredEntityIds: string[];
   exploredBrazierIds: string[];
-  isTransformed: boolean;
-  hasUnlockedMerman: boolean;
-  hasDeepTreasure: boolean;
   inkFogEntities: Set<string>;
 }
 
@@ -117,6 +115,10 @@ const NO_TIMES: Record<string, number> = {};
 const NO_ITEMS: string[] = [];
 const START_ZONES: number[] = [1];
 const NO_CAMP_ITEMS: CampItemState[] = [];
+const NO_FISH: SchoolFishState[] = [];
+const NO_PLACED: Record<number, string> = {};
+const NO_ORIENTATIONS: Record<number, PortalStoneOrientation> = {};
+const ALL_GARDEN_LANTERNS: string[] = GARDEN_BRAZIERS.map(b => b.id);
 
 export function GameInstance({
   level,
@@ -172,7 +174,7 @@ export function GameInstance({
     level,
     initial: () =>
       savedState?.puzzle ? restoreSavedGame(level, savedState.puzzle as PuzzleData, savedState) : { state: null },
-    sync: state => syncViewOwnedFields(state),
+    observe: () => observeHero(),
     captureView: () => captureViewSnapshot()
   });
   const inventory = gameEngine.state?.inventory ?? NO_ITEMS;
@@ -186,10 +188,13 @@ export function GameInstance({
   const { getShown, getClockMs } = gameEngine;
   const inventoryRef = useMemo(() => ({ get current(): string[] { return getShown()?.inventory ?? NO_ITEMS; } }), [getShown]);
   const liveDefeated = useCallback((): string[] => getShown()?.defeated ?? NO_ITEMS, [getShown]);
-  const litBraziers =
-    (gameEngine.state?.levelState.litBraziers as string[] | undefined) ??
-    savedState?.litBraziers ??
-    (defaultLitBraziers as string[]);
+  /** The Moon Gate's finale lights every lantern of the garden (only on screen). */
+  const [isGardenAglow, setIsGardenAglow] = useState(false);
+  const litBraziers = isGardenAglow
+    ? ALL_GARDEN_LANTERNS
+    : (gameEngine.state?.levelState.litBraziers as string[] | undefined) ??
+      savedState?.litBraziers ??
+      (defaultLitBraziers as string[]);
   const [selectedItemTypes, setSelectedItemTypes] = useState<string[]>([]);
   const [pathHistory, setPathHistory] = useState<PathHistoryPoint[]>(() => savedState?.pathHistory || [{ ...level.campPos, zone: 1 }]);
   /** The air gauge. The engine's air (`airOf`) changes at once; the gauge follows when the swim is over. */
@@ -213,7 +218,26 @@ export function GameInstance({
   const [tempPlayerPos, setTempPlayerPos] = useState<PathHistoryPoint | null>(null);
   const [envItemState, setEnvItemState] = useState<string>(() => savedState?.envItemState || 'active');
   const [envItemCaughtPos, setEnvItemCaughtPos] = useState(() => savedState?.envItemCaughtPos || { x: 50, y: 50 });
-  const [schoolsOfFish, setSchoolsOfFish] = useState<SchoolFishState[]>([]);
+  /** Fish as drawn: the engine's, on the screen's clock (theirs is the game's). During the demo only its own prop. */
+  const [demoFish, setDemoFish] = useState<SchoolFishState | null>(null);
+  const drawnFishRef = useRef(new WeakMap<SchoolFishState, SchoolFishState>());
+  const swimmingFish = gameEngine.state ? fishSchoolOf(gameEngine.state)?.active : undefined;
+  const schoolsOfFish = useMemo<SchoolFishState[]>(() => {
+    if (isDemonstrating) return demoFish ? [demoFish] : NO_FISH;
+    return (swimmingFish ?? NO_FISH).map(fish => {
+      let drawn = drawnFishRef.current.get(fish);
+      if (!drawn) {
+        const toScreenClock = Date.now() - getClockMs();
+        drawn = {
+          ...fish,
+          spawnTime: (fish.spawnTime ?? 0) + toScreenClock,
+          ...(fish.spookedAt === undefined ? {} : { spookedAt: fish.spookedAt + toScreenClock })
+        };
+        drawnFishRef.current.set(fish, drawn);
+      }
+      return drawn;
+    });
+  }, [isDemonstrating, demoFish, swimmingFish, getClockMs]);
   const [wildLightSources, setWildLightSources] = useState<Point2D[]>([]);
   const [massFlyingTreasures, setMassFlyingTreasures] = useState<FlyingItemState[]>([]);
   const [clickIndicator, setClickIndicator] = useState<ClickIndicatorState | null>(null);
@@ -256,18 +280,14 @@ export function GameInstance({
 
   const [animatingEntities, setAnimatingEntities] = useState<string[]>([]);
   const [buriedEntities, setBuriedEntities] = useState<string[]>(() => savedState?.buriedEntities || []);
+  /** The hero's form as drawn. The engine's (`hero.form`) changes at once; the sprite follows in the cutscene. */
   const [isTransformed, setIsTransformed] = useState(() =>
-    savedState && savedState.isTransformed !== undefined
-      ? Boolean(savedState.isTransformed)
-      : defaultTransformed
+    gameEngine.state ? gameEngine.state.hero.form === 'merman' : defaultTransformed
   );
-  const [hasUnlockedMerman, setHasUnlockedMerman] = useState(() =>
-    Boolean(savedState?.hasUnlockedMerman || savedState?.isTransformed || savedState?.hasDeepTreasure)
-  );
+  const hasUnlockedMerman = Boolean(gameEngine.state?.levelState.hasUnlockedMerman);
+  const hasDeepTreasure = Boolean(gameEngine.state?.levelState.hasDeepTreasure);
   const [isRefillingAir, setIsRefillingAir] = useState(false);
   const [isSwimmingToSurface, setIsSwimmingToSurface] = useState(false);
-  const [hasDeepTreasure, setHasDeepTreasure] = useState(() => Boolean(savedState?.hasDeepTreasure));
-  const hasTransformedOnceRef = useRef(Boolean(savedState?.hasUnlockedMerman || savedState?.isTransformed || savedState?.hasDeepTreasure || defaultTransformed));
   const [inkFogEntities, setInkFogEntities] = useState<Set<string>>(() => new Set(savedState?.inkFogEntities || []));
   const boatAgesRef = useRef(new WeakMap<BoatState, number>());
   const sailingBoats = gameEngine.state ? boatsOf(gameEngine.state)?.active : undefined;
@@ -299,10 +319,7 @@ export function GameInstance({
     targetPos: Point2D;
   } | null>(null);
   const [rustlingKelpId, setRustlingKelpId] = useState<string | null>(null);
-  const kelpCooldownsRef = useRef<Record<string, number>>({});
   const drowningRafRef = useRef<number>(0);
-  const fishUidRef = useRef(1);
-  const fishCleanupTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const [gameTime] = useState(0);
   const [attachedEntityId, setAttachedEntityId] = useState<string | null>(null);
   const [isMagicAnimating, setIsMagicAnimating] = useState(false);
@@ -327,11 +344,10 @@ export function GameInstance({
   const [breakingRockSegment, setBreakingRockSegment] = useState<Record<string, number | null>>({});
   const [openingCrateIds, setOpeningCrateIds] = useState<Record<string, boolean>>({});
   const [bridgingChasmIds, setBridgingChasmIds] = useState<Record<string, boolean>>({});
-  const [shipwreckChestClicks, setShipwreckChestClicks] = useState(0);
+  const shipwreckChestClicks = gameEngine.state ? strongroomClicksOf(gameEngine.state) : 0;
   const [isChestShaking, setIsChestShaking] = useState(false);
   // The garden's living state: the engine moves it on with the clock, the View only draws it.
   const gardenState = garden ? gameEngine.state : null;
-  const ninjaAdaptationMoves = gardenState ? adaptationMovesOf(gardenState) : 0;
   const ninjaHidingSlots = gardenState ? hidingSlotsOf(gardenState) : NO_SLOTS;
   const ninjaCritters = gardenState ? crittersOf(gardenState) : NO_CRITTERS;
   const ninjaHideUntilMap = gardenState ? hideUntilOf(gardenState) : NO_TIMES;
@@ -343,11 +359,10 @@ export function GameInstance({
   // The Moon Gate's finale has its own light.
   const ninjaLightningActive = ninjaPortalCutsceneStage === 'idle' && Boolean(lightning && lightning.activeUntilMs !== null);
   const ninjaLightningIntensity = ninjaLightningActive && lightning ? lightningIntensityAt(lightning, getClockMs()) : 0;
-  const [ninjaFoundIds, setNinjaFoundIds] = useState<string[]>(() => savedState?.ninjaFoundIds || []);
-  const [ninjaPortalPlaced, setNinjaPortalPlaced] = useState<Record<number, string>>(() => savedState?.ninjaPortalPlaced || {});
-  const [ninjaPortalOrientations, setNinjaPortalOrientations] = useState<Record<number, PortalStoneOrientation>>(
-    () => savedState?.ninjaPortalOrientations || {}
-  );
+  const ninjaFoundIds = (gardenState?.levelState.ninjaFoundIds as string[] | undefined) ?? NO_ITEMS;
+  const ninjaPortalPlaced = (gardenState?.levelState.portalPlaced as Record<number, string> | undefined) ?? NO_PLACED;
+  const ninjaPortalOrientations =
+    (gardenState?.levelState.portalOrientations as Record<number, PortalStoneOrientation> | undefined) ?? NO_ORIENTATIONS;
   const [inspectedPortalSection, setInspectedPortalSection] = useState<number | null>(null);
   const [portalSputterIndices, setPortalSputterIndices] = useState<number[]>([]);
   const [ninjaVanishGhosts, setNinjaVanishGhosts] = useState<NinjaVanishGhost[]>([]);
@@ -363,14 +378,15 @@ export function GameInstance({
       return next;
     });
   }, []);
-  const ninjaFoundRef = useRef(ninjaFoundIds); ninjaFoundRef.current = ninjaFoundIds;
-  const ninjaPortalPlacedRef = useRef(ninjaPortalPlaced); ninjaPortalPlacedRef.current = ninjaPortalPlaced;
-  const ninjaPortalOrientationsRef = useRef(ninjaPortalOrientations); ninjaPortalOrientationsRef.current = ninjaPortalOrientations;
   const ninjaSpookNonceRef = useRef(0);
   const resolvedNinjaGardenSettings = useMemo(
     () => resolveNinjaGardenSettings(targetSteps, puzzle?.settings as Record<string, any> | undefined),
     [targetSteps, puzzle?.settings]
   );
+  // "Show Solution" lets the audience see in the dark at once.
+  const ninjaAdaptationMoves = !gardenState
+    ? 0
+    : isDemonstrating ? resolvedNinjaGardenSettings.adaptMoves : adaptationMovesOf(gardenState);
   const ninjaObstacleSegments = useMemo(
     () => (garden ? getNinjaGardenObstacleSegments(GARDEN_SCREENS) : []),
     [garden]
@@ -391,41 +407,28 @@ export function GameInstance({
     [garden, ninjaSweepActive, ninjaSweepOrigin, ninjaObstacleSegments]
   );
   const isTransformedRef = useRef(isTransformed); isTransformedRef.current = isTransformed;
-  const hasUnlockedMermanRef = useRef(hasUnlockedMerman); hasUnlockedMermanRef.current = hasUnlockedMerman;
   const schoolsOfFishRef = useRef(schoolsOfFish); schoolsOfFishRef.current = schoolsOfFish;
   const puzzleEntitiesRef = useRef(puzzle?.puzzleEntities ?? []); puzzleEntitiesRef.current = puzzle?.puzzleEntities ?? [];
   const wildLightSourcesRef = useRef<Point2D[]>([]);
-  const isDemoRef = useRef(isDemonstrating); isDemoRef.current = isDemonstrating;
   const isVicRef = useRef(isVictorious); isVicRef.current = isVictorious;
   const stateRefs = useRef<GameStateSnapshotRef>({
     pathHistory, envItemState, buriedEntities,
     exploredPolygons: [], exploredEntityIds: [], exploredBrazierIds: [],
-    isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities
+    inkFogEntities
   });
 
-  /** Runs before every step and tick; the entries keep their identity, so a quiet tick changes nothing. */
-  function syncViewOwnedFields(state: GameState): GameState {
+  /** All the engine ever hears from the View besides the player's actions: where the walk it animates has got to. */
+  function observeHero(): Action[] {
     const heroPos = pathHistory[pathHistory.length - 1] || { ...level.campPos, zone: 1 };
-    const viewValues: LevelState = {
-      hasUnlockedMerman: hasUnlockedMermanRef.current,
-      hasDeepTreasure,
-      ninjaFoundIds: ninjaFoundRef.current,
-      portalPlaced: ninjaPortalPlacedRef.current,
-      portalOrientations: ninjaPortalOrientationsRef.current
-    };
-    const levelState = { ...state.levelState };
-    for (const key of Object.keys(viewValues)) if (key in levelState) levelState[key] = viewValues[key];
+    const seen: Action[] = [{ type: 'heroAt', x: heroPos.x, y: heroPos.y, zone: heroPos.zone ?? 1 }];
     if (garden) {
-      // Eyes adapt by themselves only while the hero stands still.
-      levelState.heroWalking = isNinjaHeroWalking || isAnimatingLoot;
-      // Nothing stirs while a caught ninja makes an offer.
-      if (ninjaSurrenderOffer) levelState.critterNextHopMs = state.clockMs + garden.critterAutoHopIntervalMs;
+      seen.push({
+        type: 'heroPace',
+        walking: isNinjaHeroWalking || isAnimatingLoot,
+        offerPending: Boolean(ninjaSurrenderOffer)
+      });
     }
-    return {
-      ...state,
-      hero: { x: heroPos.x, y: heroPos.y, zone: heroPos.zone ?? 1, form: isTransformedRef.current ? 'merman' : 'human' },
-      levelState
-    };
+    return seen;
   }
 
   function captureViewSnapshot(pathHistoryOverride?: PathHistoryPoint[]): GameHistoryEntry {
@@ -436,13 +439,7 @@ export function GameInstance({
       exploredPolygons: [...stateRefs.current.exploredPolygons],
       exploredEntityIds: [...stateRefs.current.exploredEntityIds],
       exploredBrazierIds: [...stateRefs.current.exploredBrazierIds],
-      isTransformed: stateRefs.current.isTransformed,
-      hasUnlockedMerman: stateRefs.current.hasUnlockedMerman,
-      hasDeepTreasure: stateRefs.current.hasDeepTreasure,
-      inkFogEntities: new Set(stateRefs.current.inkFogEntities),
-      ninjaFoundIds: [...ninjaFoundRef.current],
-      ninjaPortalPlaced: { ...ninjaPortalPlacedRef.current },
-      ninjaPortalOrientations: { ...ninjaPortalOrientationsRef.current }
+      inkFogEntities: new Set(stateRefs.current.inkFogEntities)
     };
   }
 
@@ -485,8 +482,6 @@ export function GameInstance({
     managedTimeoutsRef.current.clear();
     Object.values(activeDigTimers.current).forEach(clearTimeout);
     activeDigTimers.current = {};
-    Object.values(fishCleanupTimersRef.current).forEach(clearTimeout);
-    fishCleanupTimersRef.current = {};
     if (drowningRafRef.current) {
       cancelAnimationFrame(drowningRafRef.current);
       drowningRafRef.current = 0;
@@ -503,6 +498,7 @@ export function GameInstance({
     setInspectedPortalSection(null);
     setPortalSputterIndices([]);
     setNinjaPortalCutsceneStage('idle');
+    setIsGardenAglow(false);
     setNinjaVanishGhosts([]);
     setNinjaDecoyLogs([]);
     setNinjaSurrenderOffer(null);
@@ -543,10 +539,9 @@ export function GameInstance({
   useEffect(() => {
     stateRefs.current = {
       pathHistory, envItemState, buriedEntities,
-      exploredPolygons, exploredEntityIds, exploredBrazierIds,
-      isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities
+      exploredPolygons, exploredEntityIds, exploredBrazierIds, inkFogEntities
     };
-  }, [pathHistory, envItemState, buriedEntities, exploredPolygons, exploredEntityIds, exploredBrazierIds, isTransformed, hasUnlockedMerman, hasDeepTreasure, inkFogEntities]);
+  }, [pathHistory, envItemState, buriedEntities, exploredPolygons, exploredEntityIds, exploredBrazierIds, inkFogEntities]);
 
   usePuzzleLifecycle({
     level, levelRules, garden, puzzle, targetSteps, numDiggers, savedState, resolvedLevelSettings,
@@ -554,18 +549,17 @@ export function GameInstance({
     isDemonstrating, isAnimatingLoot, buriedEntities, animatingEntities, defeated, isTransformed,
     visibleEntitiesSet, load: gameEngine.load, resetNinjaTransientState,
     lastExploredSampleRef, exploredSampleAnchorsRef, needsExploredSeedFromSaveRef,
-    isTransformedRef, hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef, activeDigTimers,
+    isTransformedRef, activeDigTimers,
     setPuzzle, setGenerationFailed, setGenerationFailureHint, setPathHistory,
     setExploredPolygons, setExploredEntityIds, setExploredBrazierIds, setIsMidMultiWaypoint,
-    setBuriedEntities, setAir, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
+    setBuriedEntities, setAir, setIsTransformed,
     setEnvItemState, setEnvItemCaughtPos, setLightingSettings,
     setDebugMode, setInkFogEntities, setSelectedItemTypes, setIsAnimatingLoot,
     setIsSwimmingToSurface, setIsRefillingAir, setFishReachCue, setTempPlayerPos,
     setAlertEntityId, setAttachedEntityId, setOutOfAirModal, setIsCampChestOpen,
     setWitchCameoPhase, setHeroEnteredShip, setRiverRaftCutsceneStage, setWaterfallRaftSailing,
     setWaterfallRapidsActive, setWaterfallOutcome, setDrowningFloatPos, setFishingCatch,
-    setRustlingKelpId, setShipwreckChestClicks, setIsChestShaking, setAnimatingEntities,
-    setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations
+    setRustlingKelpId, setIsChestShaking, setAnimatingEntities
   });
 
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -583,10 +577,10 @@ export function GameInstance({
     triggerRiverRaftVictory, launchStrongroomChestFinale, launchFlyingReward
   } = useVictoryCinematics({
     puzzle, sea, scheduleTimeout, onVictory, dispatch: gameEngine.dispatch,
-    patchLevelState: gameEngine.patchLevelState, isVicRef, isTransformedRef, hasUnlockedMermanRef,
+    isVicRef, isTransformedRef, setIsGardenAglow,
     setIsVictorious, setShowTrophy, setShowVictoryMsg, setWaterfallRapidsActive,
     setWitchCameoPhase, setIsAnimatingLoot, setCinematicZoom, setIsMagicAnimating,
-    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setMoveDurationMs,
+    setTransformCinematic, setIsTransformed, setMoveDurationMs,
     setTempPlayerPos, setHeroEnteredShip, setNinjaPortalCutsceneStage, setRiverRaftCutsceneStage, setFlyingItem,
     setMassFlyingTreasures
   });
@@ -602,11 +596,10 @@ export function GameInstance({
   } = useSeaEnvironment({
     level, sea, seaHull, seaView, schoolsOfFish, scheduleTimeout, scheduleEffectEnd,
     getEngineState: gameEngine.getState, dispatch: gameEngine.dispatch, isTransformedRef,
-    schoolsOfFishRef, fishUidRef, fishCleanupTimersRef, puzzleEntitiesRef, wildLightSourcesRef,
-    isDemoRef, isVicRef,
+    schoolsOfFishRef, puzzleEntitiesRef, wildLightSourcesRef,
     setHeroBubbleBursts, setWaterSplashes, setAir, setIsTransformed, setIsMagicAnimating,
     setAlertEntityId, setOutOfAirModal, setAttachedEntityId, setIsAnimatingLoot,
-    setPathHistory, setSchoolsOfFish, setWildLightSources
+    setPathHistory, setWildLightSources
   });
 
   const [, repaint] = useReducer((n: number) => n + 1, 0);
@@ -646,62 +639,56 @@ export function GameInstance({
     outOfAirModal, fishingCatch, checkpoint: gameEngine.checkpoint, undo: gameEngine.undo,
     load: gameEngine.load, getState: gameEngine.getState, captureViewSnapshot,
     clearManagedTimeouts, scheduleTimeout, clearAlertIfStill, resetNinjaTransientState,
-    isTransformedRef, hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef,
+    isTransformedRef,
     lastExploredSampleRef, exploredSampleAnchorsRef, needsExploredSeedFromSaveRef,
-    massLootBurstIdRef, demoRef, ninjaFoundRef, ninjaPortalPlacedRef, ninjaPortalOrientationsRef,
+    massLootBurstIdRef, demoRef,
     setClickIndicator, setOutOfAirModal, setIsCampChestOpen, setWitchCameoPhase, setHeroEnteredShip,
     setRiverRaftCutsceneStage, setWaterfallRaftSailing, setWaterfallRapidsActive, setWaterfallOutcome,
     setDrowningFloatPos, setFishingCatch, setRustlingKelpId, setAlertEntityId, setAlertReason,
     setIsInventoryFullAlert, setFishReachCue, setBreakingRockIds, setCrackingRockIds,
     setBreakingRockSegment, setOpeningCrateIds, setBridgingChasmIds, setIsMagicAnimating,
     setPathHistory, setEnvItemState, setBuriedEntities, setExploredPolygons,
-    setExploredEntityIds, setExploredBrazierIds, setAir, setIsTransformed, setHasUnlockedMerman,
-    setHasDeepTreasure, setInkFogEntities, setNinjaFoundIds, setNinjaPortalPlaced,
-    setNinjaPortalOrientations, setSelectedItemTypes, setSelectedEntityId, setSelectedRockSegment,
+    setExploredEntityIds, setExploredBrazierIds, setAir, setIsTransformed,
+    setInkFogEntities, setSelectedItemTypes, setSelectedEntityId, setSelectedRockSegment,
     setFlyingItem, setTempPlayerPos, setIsVictorious, setShowTrophy, setShowVictoryMsg,
     setIsDemonstrating, setIsAnimatingLoot, setAnimatingEntities, setMassFlyingTreasures,
-    setShipwreckChestClicks, setIsChestShaking, setIsSwimmingToSurface, setIsRefillingAir,
-    setSchoolsOfFish, setAttachedEntityId, setHeroBubbleBursts, setMoveDurationMs,
+    setIsChestShaking, setIsSwimmingToSurface, setIsRefillingAir,
+    setAttachedEntityId, setHeroBubbleBursts, setMoveDurationMs,
     setIsMenuOpen
   });
 
   const { handleShowSolution } = useSolutionDemo({
-    level, levelRules, puzzle, sea, seaView, garden, chestConfig, effectiveCampPos,
-    defaultTransformed, maxAir, useIsotropic, screens, worldWidth, worldHeight, yScale,
-    obstaclePolygons, resolvedNinjaGardenSettings, isAnimatingLoot, resetGameState,
-    scheduleTimeout, getShown: gameEngine.getShown, replaceShown: gameEngine.replace,
-    patchLevelState: gameEngine.patchLevelState,
+    level, levelRules, puzzle, sea, seaView, garden, effectiveCampPos,
+    useIsotropic, screens, worldWidth, worldHeight, yScale,
+    obstaclePolygons, isAnimatingLoot, resetGameState, scheduleTimeout,
+    getShown, prepare: gameEngine.prepare, dispatch: gameEngine.dispatch, present: gameEngine.present, settleAir,
     launchStrongroomChestFinale, triggerVictory, triggerRiverRaftVictory,
-    schoolsOfFishRef, hasUnlockedMermanRef, massLootBurstIdRef, demoRef,
-    setWaterfallRapidsActive, setIsDemonstrating, setIsMenuOpen, setPathHistory, setSchoolsOfFish,
-    setFlyingItem, setMassFlyingTreasures, setIsCampChestOpen, setIsTransformed, setAir,
-    setEnvItemState, setEnvItemCaughtPos, setSelectedItemTypes, setNinjaFoundIds,
-    setNinjaPortalPlaced, setNinjaPortalOrientations,
-    setBreakingRockSegment, setHasUnlockedMerman, setHasDeepTreasure, setSelectedEntityId,
-    setSelectedRockSegment, setShipwreckChestClicks, setIsChestShaking
+    isTransformedRef, massLootBurstIdRef, demoRef,
+    setWaterfallRapidsActive, setIsDemonstrating, setIsMenuOpen, setPathHistory, setDemoFish,
+    setFlyingItem, setMassFlyingTreasures, setIsCampChestOpen, setIsTransformed,
+    setEnvItemState, setEnvItemCaughtPos, setSelectedItemTypes,
+    setBreakingRockSegment, setSelectedEntityId, setSelectedRockSegment, setIsChestShaking
   });
 
   const {
-    spookFishById, handleConfirmOutOfAir, handleResolveFishingCatch, handleFlushKelp,
+    showSpookedFish, handleConfirmOutOfAir, handleResolveFishingCatch, handleFlushKelp,
     handleCatchRiverFish, handleCatchSchoolFish, handleBoatTrade, triggerAirPocketBlocked,
     handleStrongroomChestClick, handleSwimToSurface
   } = useSeaActions({
     level, puzzle, sea, seaHull, seaView, maxAir, fishingMode, targetSteps, useIsotropic,
-    worldWidth, worldHeight, effectiveCampPos, defeated, pathHistory, envItemState,
+    worldWidth, worldHeight, effectiveCampPos, pathHistory, envItemState,
     isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, isRefillingAir,
-    alertEntityId, outOfAirModal, fishingCatch, shipwreckChestClicks, mapRef, innerMapRef,
-    schoolsOfFishRef, fishUidRef, fishCleanupTimersRef, kelpCooldownsRef, drowningRafRef,
+    alertEntityId, outOfAirModal, fishingCatch, mapRef, innerMapRef, drowningRafRef,
     stateRefs, isTransformedRef, inventoryRef, getEngineState: gameEngine.getState,
     prepare: gameEngine.prepare, commit: gameEngine.commit, present: gameEngine.present,
     dispatch: gameEngine.dispatch, scheduleTimeout, clearAlertIfStill, triggerInventoryFullAlert,
     resetGameState, saveHistory, navigateTo, walkWaypointsStepByStep, triggerAirLossBubbles,
     triggerWaterSplash, maybeTriggerWaterSplash, settleAir, sendDolphinUp, launchStrongroomChestFinale,
-    setSchoolsOfFish, setClickIndicator, setOutOfAirModal, setSelectedItemTypes,
+    setClickIndicator, setOutOfAirModal, setSelectedItemTypes,
     setSelectedEntityId, setSelectedRockSegment, setAttachedEntityId, setIsAnimatingLoot,
     setDrowningFloatPos, setPathHistory, setAlertEntityId, setIsRefillingAir, setFishingCatch,
     setRustlingKelpId, setAir, setEnvItemCaughtPos, setEnvItemState, setMoveDurationMs,
-    setFishReachCue, setFlyingItem, setShipwreckChestClicks,
-    setIsChestShaking, setIsSwimmingToSurface
+    setFishReachCue, setFlyingItem, setIsChestShaking, setIsSwimmingToSurface
   });
 
   const {
@@ -718,14 +705,12 @@ export function GameInstance({
     ninjaWalkOffs, ninjaSpookedSpotId, ninjaSpookReason, ninjaSweepActive, ninjaLightningActive,
     ninjaLightningIntensity, ninjaPortalCutsceneStage, ninjaBellRippleAt,
     ninjaBellCoolingDown, ninjaDarkStepCue, ninjaEyeStyle,
-    ninjaFoundRef, ninjaPortalPlacedRef, ninjaPortalOrientationsRef,
     ninjaSpookNonceRef, ninjaWalkTargetRef, walkSessionRef, inventoryRef, liveDefeated,
     navigateTo, scheduleTimeout, saveHistory, triggerInventoryFullAlert,
     triggerNinjaGardenPortalVictory, getEngineState: gameEngine.getState, getClockMs,
-    dispatch: gameEngine.dispatch,
+    prepare: gameEngine.prepare, dispatch: gameEngine.dispatch,
     setMoveDurationMs, setPathHistory, setIsMidMultiWaypoint, setIsMultiWaypointWalk,
-    setIsNinjaHeroWalking, setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations,
-    setInspectedPortalSection, setPortalSputterIndices, setNinjaVanishGhosts,
+    setIsNinjaHeroWalking, setInspectedPortalSection, setPortalSputterIndices, setNinjaVanishGhosts,
     setNinjaDecoyLogs, setNinjaSurrenderOffer, setNinjaWalkOffs, setNinjaSpookedSpotId,
     setNinjaSpookReason, setCinematicZoom, setFlyingItem, setSelectedItemTypes
   });
@@ -735,7 +720,7 @@ export function GameInstance({
     handleCampClick, handleOpenCampChest, handleCampItemClick, handleCellClick,
     toggleInventoryType, getCustomEntityMovement, handleLightBrazier
   } = useWorldNavigation({
-    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig, fishingMode,
+    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig,
     screens, screensX, useIsotropic, yScale, effectiveCampPos, walkGeometry, wallSegments,
     polyPoints, extraLightPolygons, exploredPolygonPointsList, caveDarknessMode, activeTorchRadius,
     visibleEntitiesSet, campItems, unlockedZones, defeated, pathHistory, selectedItemTypes,
@@ -743,11 +728,11 @@ export function GameInstance({
     isRefillingAir, alertEntityId, outOfAirModal, fishingCatch, dolphin, dolphinYPos, transformCinematic,
     witchCameoActive, inspectedPortalSection, ninjaBrazierPolys, ninjaSweepPoly,
     ninjaAdaptationMoves, resolvedNinjaGardenSettings, ninjaLightningActive, ninjaSurrenderOffer,
-    inventoryRef, isTransformedRef, schoolsOfFishRef, prepare: gameEngine.prepare, commit: gameEngine.commit,
+    inventoryRef, isTransformedRef, prepare: gameEngine.prepare, commit: gameEngine.commit,
     dispatch: gameEngine.dispatch, navigateTo, walkWaypointsStepByStep, scheduleTimeout,
     clearAlertIfStill, saveHistory, triggerInventoryFullAlert, triggerSqueezeFeedback,
     triggerAirLossBubbles, maybeTriggerWaterSplash, settleAir, sendDolphinUp,
-    triggerAirPocketBlocked, spookFishById,
+    triggerAirPocketBlocked, showSpookedFish,
     setSelectedItemTypes, setSelectedEntityId, setIsCampChestOpen, setAttachedEntityId,
     setMoveDurationMs, setIsAnimatingLoot, setPathHistory, setInspectedPortalSection,
     setClickIndicator, setNinjaDarkStepCue, setAlertEntityId
@@ -759,9 +744,7 @@ export function GameInstance({
     selectedRockSegment, attachedEntityId, isVictorious, isDemonstrating, isAnimatingLoot,
     isCutsceneActive, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch,
     ninjaBrazierPolys, ninjaSweepPoly, ninjaAdaptationMoves, resolvedNinjaGardenSettings,
-    ninjaLightningActive, inventoryRef, isTransformedRef, hasUnlockedMermanRef,
-    hasTransformedOnceRef, wildLightSourcesRef,
-    ninjaPortalPlacedRef, ninjaPortalOrientationsRef, stateRefs,
+    ninjaLightningActive, inventoryRef, isTransformedRef, wildLightSourcesRef, stateRefs,
     prepare: gameEngine.prepare, commit: gameEngine.commit, present: gameEngine.present,
     captureViewSnapshot, getCustomEntityMovement, navigateTo, walkWaypointsStepByStep,
     scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,
@@ -773,8 +756,7 @@ export function GameInstance({
     setAlertReason, setAlertEntityId, setIsAnimatingLoot, setTempPlayerPos, setClickIndicator,
     setInspectedPortalSection, setBuriedEntities, setOpeningCrateIds, setAnimatingEntities,
     setMassFlyingTreasures, setIsMagicAnimating, setMoveDurationMs, setCinematicZoom,
-    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
-    setBreakingRockSegment, setFlyingItem, setCrackingRockIds, setBreakingRockIds,
+    setTransformCinematic, setIsTransformed, setBreakingRockSegment, setFlyingItem, setCrackingRockIds, setBreakingRockIds,
     setBridgingChasmIds, setWaterfallOutcome, setWaterfallRaftSailing, setPathHistory,
     setInkFogEntities
   });

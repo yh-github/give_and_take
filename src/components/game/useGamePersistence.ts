@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import LEVEL_REGISTRY from '../../levels/index.ts';
+import { foundNinjasOf, portalOrientationsOf, portalPlacedOf } from '../../levels/ninja_garden/rules.ts';
 import { adaptationMovesOf } from '../../levels/ninja_garden/time.ts';
 import { airOf } from '../../levels/sea_shared/rules.ts';
 import { DOLPHIN_SURFACE_Y, dolphinDepthAt, dolphinFromSave, dolphinOf, savedDolphinName } from '../../levels/sea_shared/time.ts';
@@ -18,6 +19,7 @@ import {
   restoreGameState,
   serializeGameState,
   type GameState,
+  type HeroState,
   type LevelRules,
   type LevelState,
   type NinjaGardenConfig,
@@ -57,17 +59,24 @@ export const hydrateViewEntry = (entry: SerializedHistoryEntry): GameHistoryEntr
   exploredPolygons: entry.exploredPolygons || [],
   exploredEntityIds: entry.exploredEntityIds || [],
   exploredBrazierIds: entry.exploredBrazierIds || [],
-  isTransformed: Boolean(entry.isTransformed),
-  hasUnlockedMerman: Boolean(entry.hasUnlockedMerman || entry.isTransformed),
-  hasDeepTreasure: Boolean(entry.hasDeepTreasure),
-  inkFogEntities: new Set(entry.inkFogEntities || []),
-  ...(entry.ninjaFoundIds ? { ninjaFoundIds: entry.ninjaFoundIds as string[] } : {}),
-  ...(entry.ninjaPortalPlaced ? { ninjaPortalPlaced: entry.ninjaPortalPlaced as Record<number, string> } : {}),
-  ...(entry.ninjaPortalOrientations ? { ninjaPortalOrientations: entry.ninjaPortalOrientations as Record<number, PortalStoneOrientation> } : {})
+  inkFogEntities: new Set(entry.inkFogEntities || [])
 });
 
 /** What a save (or an undo step in it) says in flat fields about things the engine owns now. */
-type FlatEngineFields = Pick<SerializedHistoryEntry, 'air' | 'litBraziers' | 'ninjaAdaptationMoves' | 'dolphinState' | 'dolphinYPos'> & {
+type FlatEngineFields = Pick<
+  SerializedHistoryEntry,
+  | 'air'
+  | 'litBraziers'
+  | 'ninjaAdaptationMoves'
+  | 'dolphinState'
+  | 'dolphinYPos'
+  | 'isTransformed'
+  | 'hasUnlockedMerman'
+  | 'hasDeepTreasure'
+  | 'ninjaFoundIds'
+  | 'ninjaPortalPlaced'
+  | 'ninjaPortalOrientations'
+> & {
   ninjaHidingSlots?: unknown;
   ninjaCritters?: unknown;
 };
@@ -83,11 +92,21 @@ const withFlatFields = (state: GameState, saved: FlatEngineFields): GameState =>
     adaptationMoves: saved.ninjaAdaptationMoves,
     hidingSlots: saved.ninjaHidingSlots,
     critters: saved.ninjaCritters,
+    ninjaFoundIds: saved.ninjaFoundIds,
+    portalPlaced: saved.ninjaPortalPlaced,
+    portalOrientations: saved.ninjaPortalOrientations,
+    hasDeepTreasure: saved.hasDeepTreasure,
+    hasUnlockedMerman:
+      saved.hasUnlockedMerman === undefined && saved.isTransformed === undefined
+        ? undefined
+        : Boolean(saved.hasUnlockedMerman || saved.isTransformed || saved.hasDeepTreasure),
     dolphin: saved.dolphinState ? dolphinFromSave(saved.dolphinState, saved.dolphinYPos, state.clockMs) : undefined
   };
   const levelState = { ...state.levelState };
   for (const key of Object.keys(flat)) if (key in levelState && flat[key] != null) levelState[key] = flat[key];
-  return { ...state, levelState };
+  const hero: HeroState =
+    saved.isTransformed === undefined ? state.hero : { ...state.hero, form: saved.isTransformed ? 'merman' : 'human' };
+  return { ...state, hero, levelState };
 };
 
 /** A save's engine state and undo stack (a save of any version; older ones are migrated). */
@@ -175,17 +194,11 @@ export interface UseGamePersistenceParams {
   clearAlertIfStill: (alertId: string | number | null) => void;
   resetNinjaTransientState: () => void;
   isTransformedRef: MutableRefObject<boolean>;
-  hasUnlockedMermanRef: MutableRefObject<boolean>;
-  hasTransformedOnceRef: MutableRefObject<boolean>;
-  kelpCooldownsRef: MutableRefObject<Record<string, number>>;
   lastExploredSampleRef: MutableRefObject<Point2D | null>;
   exploredSampleAnchorsRef: MutableRefObject<Point2D[]>;
   needsExploredSeedFromSaveRef: MutableRefObject<boolean>;
   massLootBurstIdRef: MutableRefObject<number>;
   demoRef: MutableRefObject<boolean>;
-  ninjaFoundRef: MutableRefObject<string[]>;
-  ninjaPortalPlacedRef: MutableRefObject<Record<number, string>>;
-  ninjaPortalOrientationsRef: MutableRefObject<Record<number, PortalStoneOrientation>>;
   setClickIndicator: Dispatch<SetStateAction<ClickIndicatorState | null>>;
   setOutOfAirModal: Dispatch<SetStateAction<{ items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null>>;
   setIsCampChestOpen: Dispatch<SetStateAction<boolean>>;
@@ -216,12 +229,7 @@ export interface UseGamePersistenceParams {
   setExploredBrazierIds: Dispatch<SetStateAction<string[]>>;
   setAir: Dispatch<SetStateAction<number>>;
   setIsTransformed: Dispatch<SetStateAction<boolean>>;
-  setHasUnlockedMerman: Dispatch<SetStateAction<boolean>>;
-  setHasDeepTreasure: Dispatch<SetStateAction<boolean>>;
   setInkFogEntities: Dispatch<SetStateAction<Set<string>>>;
-  setNinjaFoundIds: Dispatch<SetStateAction<string[]>>;
-  setNinjaPortalPlaced: Dispatch<SetStateAction<Record<number, string>>>;
-  setNinjaPortalOrientations: Dispatch<SetStateAction<Record<number, PortalStoneOrientation>>>;
   setSelectedItemTypes: Dispatch<SetStateAction<string[]>>;
   setSelectedEntityId: Dispatch<SetStateAction<string | null>>;
   setSelectedRockSegment: Dispatch<SetStateAction<{ entityId: string; segmentIndex: number } | null>>;
@@ -234,11 +242,9 @@ export interface UseGamePersistenceParams {
   setIsAnimatingLoot: Dispatch<SetStateAction<boolean>>;
   setAnimatingEntities: Dispatch<SetStateAction<string[]>>;
   setMassFlyingTreasures: Dispatch<SetStateAction<FlyingItemState[]>>;
-  setShipwreckChestClicks: Dispatch<SetStateAction<number>>;
   setIsChestShaking: Dispatch<SetStateAction<boolean>>;
   setIsSwimmingToSurface: Dispatch<SetStateAction<boolean>>;
   setIsRefillingAir: Dispatch<SetStateAction<boolean>>;
-  setSchoolsOfFish: Dispatch<SetStateAction<SchoolFishState[]>>;
   setAttachedEntityId: Dispatch<SetStateAction<string | null>>;
   setHeroBubbleBursts: Dispatch<SetStateAction<any[]>>;
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
@@ -257,22 +263,21 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     ninjaPortalOrientations, isVictorious, isDemonstrating, isAnimatingLoot, generationFailed,
     outOfAirModal, fishingCatch, checkpoint, undo, load, getState, captureViewSnapshot,
     clearManagedTimeouts, scheduleTimeout, clearAlertIfStill, resetNinjaTransientState,
-    isTransformedRef, hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef,
+    isTransformedRef,
     lastExploredSampleRef, exploredSampleAnchorsRef, needsExploredSeedFromSaveRef,
-    massLootBurstIdRef, demoRef, ninjaFoundRef, ninjaPortalPlacedRef, ninjaPortalOrientationsRef,
+    massLootBurstIdRef, demoRef,
     setClickIndicator, setOutOfAirModal, setIsCampChestOpen, setWitchCameoPhase,
     setHeroEnteredShip, setRiverRaftCutsceneStage, setWaterfallRaftSailing, setWaterfallRapidsActive,
     setWaterfallOutcome, setDrowningFloatPos, setFishingCatch, setRustlingKelpId, setAlertEntityId,
     setAlertReason, setIsInventoryFullAlert, setFishReachCue, setBreakingRockIds, setCrackingRockIds,
     setBreakingRockSegment, setOpeningCrateIds, setBridgingChasmIds, setIsMagicAnimating,
     setPathHistory, setEnvItemState, setBuriedEntities, setExploredPolygons,
-    setExploredEntityIds, setExploredBrazierIds, setAir, setIsTransformed, setHasUnlockedMerman,
-    setHasDeepTreasure, setInkFogEntities, setNinjaFoundIds, setNinjaPortalPlaced,
-    setNinjaPortalOrientations, setSelectedItemTypes, setSelectedEntityId, setSelectedRockSegment,
+    setExploredEntityIds, setExploredBrazierIds, setAir, setIsTransformed,
+    setInkFogEntities, setSelectedItemTypes, setSelectedEntityId, setSelectedRockSegment,
     setFlyingItem, setTempPlayerPos, setIsVictorious, setShowTrophy, setShowVictoryMsg,
     setIsDemonstrating, setIsAnimatingLoot, setAnimatingEntities, setMassFlyingTreasures,
-    setShipwreckChestClicks, setIsChestShaking, setIsSwimmingToSurface, setIsRefillingAir,
-    setSchoolsOfFish, setAttachedEntityId, setHeroBubbleBursts, setMoveDurationMs,
+    setIsChestShaking, setIsSwimmingToSurface, setIsRefillingAir,
+    setAttachedEntityId, setHeroBubbleBursts, setMoveDurationMs,
     setIsMenuOpen
   } = p;
 
@@ -312,10 +317,7 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     const undone = undo();
     if (!undone) return;
     const prevState = undone.extra;
-    const restoredTransformed = prevState.isTransformed ?? defaultTransformed;
-    const restoredUnlocked = Boolean(prevState.hasUnlockedMerman || restoredTransformed);
-    isTransformedRef.current = restoredTransformed;
-    hasUnlockedMermanRef.current = restoredUnlocked;
+    isTransformedRef.current = undone.state.hero.form === 'merman';
     setPathHistory(prevState.pathHistory);
     setEnvItemState(prevState.envItemState);
     setBuriedEntities(prevState.buriedEntities || []);
@@ -326,16 +328,9 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     setExploredEntityIds(prevState.exploredEntityIds || []);
     setExploredBrazierIds(prevState.exploredBrazierIds || []);
     setAir(level.mechanics.hasAir ? airOf(undone.state, level) : maxAir);
-    setIsTransformed(restoredTransformed);
-    setHasUnlockedMerman(restoredUnlocked);
-    setHasDeepTreasure(prevState.hasDeepTreasure || false);
+    setIsTransformed(isTransformedRef.current);
     setInkFogEntities(new Set(prevState.inkFogEntities || []));
-    if (garden) {
-      if (prevState.ninjaFoundIds) setNinjaFoundIds(prevState.ninjaFoundIds);
-      if (prevState.ninjaPortalPlaced) setNinjaPortalPlaced(prevState.ninjaPortalPlaced as Record<number, string>);
-      setNinjaPortalOrientations((prevState.ninjaPortalOrientations || {}) as Record<number, PortalStoneOrientation>);
-      resetNinjaTransientState();
-    }
+    if (garden) resetNinjaTransientState();
     setSelectedItemTypes([]); setSelectedEntityId(null); setSelectedRockSegment(null);
     const prevPos = prevState.pathHistory?.[prevState.pathHistory.length - 1];
     if (!isHeroAtCamp(level, prevPos, effectiveCampPos, yScale)) {
@@ -344,7 +339,6 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     setFlyingItem(null); setTempPlayerPos(null); setIsVictorious(false); setShowTrophy(false); setShowVictoryMsg(false); setAnimatingEntities([]);
     massLootBurstIdRef.current += 1;
     setMassFlyingTreasures([]);
-    setShipwreckChestClicks(0);
     setIsChestShaking(false);
   };
 
@@ -363,9 +357,7 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     setDrowningFloatPos(null);
     setFishingCatch(null);
     setRustlingKelpId(null);
-    kelpCooldownsRef.current = {};
     isTransformedRef.current = defaultTransformed;
-    hasUnlockedMermanRef.current = false;
     load(createGameState(level, puzzle));
     setPathHistory([{ ...effectiveCampPos, zone: 1 }]);
     setBreakingRockIds({});
@@ -388,7 +380,6 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     setShowVictoryMsg(false);
     setIsDemonstrating(false);
     setIsAnimatingLoot(false);
-    setShipwreckChestClicks(0);
     setIsChestShaking(false);
     setIsSwimmingToSurface(false);
     setIsRefillingAir(false);
@@ -400,14 +391,10 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     setFlyingItem(null);
     setTempPlayerPos(null);
     setEnvItemState('active');
-    setSchoolsOfFish([]);
     setAnimatingEntities([]);
     setBuriedEntities([]);
     setMassFlyingTreasures([]);
     setIsTransformed(defaultTransformed);
-    setHasUnlockedMerman(false);
-    setHasDeepTreasure(false);
-    hasTransformedOnceRef.current = defaultTransformed;
     setInkFogEntities(new Set());
     setAttachedEntityId(null);
     setWitchCameoPhase('idle');
@@ -415,12 +402,7 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
     setRiverRaftCutsceneStage('idle');
     setIsMagicAnimating(false);
     setHeroBubbleBursts([]);
-    if (garden) {
-      setNinjaFoundIds([]);
-      setNinjaPortalPlaced({});
-      setNinjaPortalOrientations({});
-      resetNinjaTransientState();
-    }
+    if (garden) resetNinjaTransientState();
   };
 
   const inventoryAlertNonceRef = useRef(0);
@@ -475,17 +457,18 @@ export function useGamePersistence(p: UseGamePersistenceParams) {
       pathHistory,
       buriedEntities,
       litBraziers,
-      ninjaFoundIds: ninjaFoundRef.current,
-      ninjaPortalPlaced: ninjaPortalPlacedRef.current,
-      ninjaPortalOrientations: ninjaPortalOrientationsRef.current,
+      // Flat copies of what the engine owns, for readers of older versions of the format.
+      ninjaFoundIds: engineState ? foundNinjasOf(engineState) : [],
+      ninjaPortalPlaced: engineState ? portalPlacedOf(engineState) : {},
+      ninjaPortalOrientations: engineState ? portalOrientationsOf(engineState) : {},
       ninjaAdaptationMoves: engineState ? adaptationMovesOf(engineState) : 0,
       exploredPolygons,
       exploredEntityIds,
       exploredBrazierIds,
       air: engineState ? airOf(engineState, level) : air,
-      isTransformed,
-      hasUnlockedMerman,
-      hasDeepTreasure,
+      isTransformed: engineState ? engineState.hero.form === 'merman' : isTransformed,
+      hasUnlockedMerman: Boolean(engineState?.levelState.hasUnlockedMerman),
+      hasDeepTreasure: Boolean(engineState?.levelState.hasDeepTreasure),
       envItemState,
       envItemCaughtPos,
       dolphinState: savedDolphinName(dolphin),

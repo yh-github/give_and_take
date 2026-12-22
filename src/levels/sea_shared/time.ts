@@ -22,6 +22,7 @@ import type {
 } from '../../engine/types.ts';
 import { getBoatReqFishForTrinket, getMaxAir } from '../../logic/underwater.ts';
 import type { PuzzleData } from '../../types/index.ts';
+import { INITIAL_FISH_SCHOOL, fishSchoolOf, tickFish, type FishSchoolState } from './fish.ts';
 
 // ─── Dolphin shuttle ────────────────────────────────────────────────────────────
 
@@ -303,6 +304,7 @@ export function findBoat(state: GameState, boatId: unknown): BoatState | null {
 export function initialSeaTimeState(sea: SeaConfig, init: LevelState): LevelState {
   const out: LevelState = {};
   if (sea.hasDolphin) out.dolphin = (init.dolphin as DolphinState | undefined) ?? { ...INITIAL_DOLPHIN };
+  if (sea.fishSchools) out.fish = (init.fish as FishSchoolState | undefined) ?? INITIAL_FISH_SCHOOL;
   if (sea.hasBoats) {
     out.boats =
       (init.boats as BoatScheduleState | undefined) ??
@@ -311,10 +313,10 @@ export function initialSeaTimeState(sea: SeaConfig, init: LevelState): LevelStat
   return out;
 }
 
-/** `resumeSaved` for the sea levels: a new clock and a new boat schedule; the dolphin goes on where it was. */
+/** `resumeSaved` for the sea levels: a new clock, new boats and new fish; the dolphin goes on where it was. */
 export function resumeSavedSea(state: GameState, sea: SeaConfig): GameState {
   const dolphin = dolphinOf(state);
-  const { boats: _boats, ...levelState } = state.levelState;
+  const { boats: _boats, fish: _fish, ...levelState } = state.levelState;
   return {
     ...state,
     clockMs: 0,
@@ -329,9 +331,10 @@ export function resumeSavedSea(state: GameState, sea: SeaConfig): GameState {
   };
 }
 
-/** `resumeUndone` for the sea levels: the boats sail on; the dolphin returns to where it was at that step. */
+/** `resumeUndone` for the sea levels: boats and fish go on; the dolphin returns to where it was at that step. */
 export function resumeUndoneSea(restored: GameState, current: GameState): GameState {
   const dolphin = dolphinOf(restored);
+  const fish = fishSchoolOf(current);
   return {
     ...restored,
     clockMs: current.clockMs,
@@ -339,6 +342,7 @@ export function resumeUndoneSea(restored: GameState, current: GameState): GameSt
     levelState: {
       ...restored.levelState,
       ...(current.levelState.boats ? { boats: current.levelState.boats } : {}),
+      ...(fish ? { fish: { ...fish, chase: null } } : {}),
       ...(dolphin
         ? { dolphin: { ...dolphin, startedAtMs: dolphin.startedAtMs + current.clockMs - restored.clockMs } }
         : {})
@@ -346,12 +350,13 @@ export function resumeUndoneSea(restored: GameState, current: GameState): GameSt
   };
 }
 
-/** `tick` for the sea levels: the dolphin shuttle and the boats move on with the simulated clock. */
+/** `tick` for the sea levels: the dolphin shuttle, the boats and the fish move on with the simulated clock. */
 export function seaTick(state: GameState, _dtMs: number, ctx: ActionContext, sea: SeaConfig): StepResult {
-  if (!sea.hasDolphin && !sea.hasBoats) return { state, events: [], undoable: false };
+  if (!sea.hasDolphin && !sea.hasBoats && !sea.fishSchools) return { state, events: [], undoable: false };
   const s = copyState(state);
   const events: EngineEvent[] = [];
   if (sea.hasDolphin) tickDolphin(s, events, ctx.level);
   if (sea.hasBoats) tickBoats(s, events);
+  if (sea.fishSchools) tickFish(s, sea);
   return { state: s, events, undoable: false };
 }

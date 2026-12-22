@@ -423,6 +423,7 @@ export const SchoolFishSprite = memo(function SchoolFishSprite({
     <div
       ref={spriteRef}
       data-testid={`school-fish-${fish.type}`}
+      data-fish-id={fish.id}
       data-spooked={fish.isSpooked ? 'true' : 'false'}
       onClick={(e) => onClick(e, fish)}
       className="absolute cursor-pointer"

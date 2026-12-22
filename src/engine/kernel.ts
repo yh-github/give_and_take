@@ -16,7 +16,7 @@ import {
 import type { LevelDefinition, PuzzleData, PuzzleEntity } from '../types/index.ts';
 import { chestStore, chestTake, dropItem, goToCamp, pickUpItem } from './camp.ts';
 import { interact, planEntityHit } from './interact.ts';
-import { rejectWith } from './results.ts';
+import { rejectWith, unchanged } from './results.ts';
 import { createRngState } from './rng.ts';
 import type {
   Action,
@@ -25,6 +25,7 @@ import type {
   GameState,
   GameStateInit,
   GoToCampAction,
+  HeroAtAction,
   InteractAction,
   LegalActionsOptions,
   LevelAction,
@@ -83,6 +84,8 @@ export function stepWithLevel(
   options?: StepOptions
 ): StepResult {
   if (!options?.abstract && state.status !== 'playing') return rejectWith(state, 'game_over');
+  // Where the hero stands is a fact, not a move: no level rule can refuse it or charge for it.
+  if (action.type === 'heroAt') return heroAt(state, action as HeroAtAction);
   const rules = options?.rules ?? resolveLevelRules(level);
   const ctx = { level, rules, options };
   if (!options?.abstract) {
@@ -91,6 +94,13 @@ export function stepWithLevel(
   }
   const result = applyAction(state, action, level, rules, options);
   return !options?.abstract && rules.afterAction ? rules.afterAction(state, action, result, ctx) : result;
+}
+
+function heroAt(state: GameState, { x, y, zone }: HeroAtAction): StepResult {
+  if (![x, y, zone].every(Number.isFinite)) return rejectWith(state, 'unsupported');
+  const { hero } = state;
+  if (hero.x === x && hero.y === y && hero.zone === zone) return unchanged(state);
+  return unchanged({ ...state, hero: { ...hero, x, y, zone } });
 }
 
 function applyAction(

@@ -123,9 +123,22 @@ export interface DropItemAction {
   itemId: string;
 }
 
-/** Core actions (§2.1). `moveTo` arrives with Phase 3 and is rejected as `'unsupported'` until then. */
+/**
+ * A walk the View routed and animated has brought the hero to `(x, y)`. Paths are found by the View, so this is how
+ * the engine learns where the hero stands between actions. It costs nothing, triggers nothing and is not an undo
+ * step; what a walk *does* (air, startled critters) belongs to the level's own actions.
+ */
+export interface HeroAtAction {
+  type: 'heroAt';
+  x: number;
+  y: number;
+  zone: number;
+}
+
+/** Core actions (§2.1). `moveTo` is a level action: levels where a walk has consequences define it. */
 export type CoreAction =
   | InteractAction
+  | HeroAtAction
   | { type: 'moveTo'; x: number; y: number }
   | GoToCampAction
   | ChestAction
@@ -153,6 +166,7 @@ export type RejectReason =
   | 'hidden'
   | 'on_cooldown'
   | 'impassable'
+  | 'got_away'
   | 'game_over'
   | 'unknown_entity'
   | 'unsupported';

@@ -9,6 +9,7 @@ import { generateUndergroundPuzzle } from '../src/levels/underground/generator.t
 import { createSavePayload } from '../src/logic/saveState.ts';
 import { MAX_AIR } from '../src/constants.ts';
 import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
+import { useEngineParity } from './helpers/engineParity.js';
 
 afterEach(() => {
   cleanup();
@@ -17,6 +18,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
+useEngineParity();
 
 const step = async (ms, chunk = 100) => {
   for (let t = 0; t < ms; t += chunk) {

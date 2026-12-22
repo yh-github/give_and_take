@@ -11,7 +11,6 @@ import type {
   LightingSettings,
   PathHistoryPoint,
   Point2D,
-  PortalStoneOrientation,
   PuzzleData,
   PuzzleEntity,
   SavePayload,
@@ -49,9 +48,6 @@ export interface UsePuzzleLifecycleParams {
   exploredSampleAnchorsRef: MutableRefObject<Point2D[]>;
   needsExploredSeedFromSaveRef: MutableRefObject<boolean>;
   isTransformedRef: MutableRefObject<boolean>;
-  hasUnlockedMermanRef: MutableRefObject<boolean>;
-  hasTransformedOnceRef: MutableRefObject<boolean>;
-  kelpCooldownsRef: MutableRefObject<Record<string, number>>;
   activeDigTimers: MutableRefObject<Record<string, ReturnType<typeof setTimeout>>>;
   setPuzzle: Dispatch<SetStateAction<PuzzleData | null>>;
   setGenerationFailed: Dispatch<SetStateAction<boolean>>;
@@ -64,8 +60,6 @@ export interface UsePuzzleLifecycleParams {
   setBuriedEntities: Dispatch<SetStateAction<string[]>>;
   setAir: Dispatch<SetStateAction<number>>;
   setIsTransformed: Dispatch<SetStateAction<boolean>>;
-  setHasUnlockedMerman: Dispatch<SetStateAction<boolean>>;
-  setHasDeepTreasure: Dispatch<SetStateAction<boolean>>;
   setEnvItemState: Dispatch<SetStateAction<string>>;
   setEnvItemCaughtPos: Dispatch<SetStateAction<Point2D>>;
   setLightingSettings: Dispatch<SetStateAction<LightingSettings>>;
@@ -90,12 +84,8 @@ export interface UsePuzzleLifecycleParams {
   setDrowningFloatPos: Dispatch<SetStateAction<Point2D | null>>;
   setFishingCatch: Dispatch<SetStateAction<{ fish: SchoolFishState; wasFullBeforeMove: boolean; targetPos: Point2D } | null>>;
   setRustlingKelpId: Dispatch<SetStateAction<string | null>>;
-  setShipwreckChestClicks: Dispatch<SetStateAction<number>>;
   setIsChestShaking: Dispatch<SetStateAction<boolean>>;
   setAnimatingEntities: Dispatch<SetStateAction<string[]>>;
-  setNinjaFoundIds: Dispatch<SetStateAction<string[]>>;
-  setNinjaPortalPlaced: Dispatch<SetStateAction<Record<number, string>>>;
-  setNinjaPortalOrientations: Dispatch<SetStateAction<Record<number, PortalStoneOrientation>>>;
 }
 
 export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
@@ -105,18 +95,17 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
     isDemonstrating, isAnimatingLoot, buriedEntities, animatingEntities, defeated, isTransformed,
     visibleEntitiesSet, load, resetNinjaTransientState, lastExploredSampleRef,
     exploredSampleAnchorsRef, needsExploredSeedFromSaveRef, isTransformedRef,
-    hasUnlockedMermanRef, hasTransformedOnceRef, kelpCooldownsRef, activeDigTimers,
+    activeDigTimers,
     setPuzzle, setGenerationFailed, setGenerationFailureHint, setPathHistory,
     setExploredPolygons, setExploredEntityIds, setExploredBrazierIds, setIsMidMultiWaypoint,
-    setBuriedEntities, setAir, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
+    setBuriedEntities, setAir, setIsTransformed,
     setEnvItemState, setEnvItemCaughtPos, setLightingSettings,
     setDebugMode, setInkFogEntities, setSelectedItemTypes, setIsAnimatingLoot,
     setIsSwimmingToSurface, setIsRefillingAir, setFishReachCue, setTempPlayerPos,
     setAlertEntityId, setAttachedEntityId, setOutOfAirModal, setIsCampChestOpen,
     setWitchCameoPhase, setHeroEnteredShip, setRiverRaftCutsceneStage, setWaterfallRaftSailing,
     setWaterfallRapidsActive, setWaterfallOutcome, setDrowningFloatPos, setFishingCatch,
-    setRustlingKelpId, setShipwreckChestClicks, setIsChestShaking, setAnimatingEntities,
-    setNinjaFoundIds, setNinjaPortalPlaced, setNinjaPortalOrientations
+    setRustlingKelpId, setIsChestShaking, setAnimatingEntities
   } = p;
 
   useEffect(() => {
@@ -145,14 +134,8 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setIsMidMultiWaypoint(false);
       setBuriedEntities(saved.buriedEntities || []);
       setAir(level.mechanics.hasAir ? airOf(restored.state, level) : maxAir);
-      const restoredTransformed = saved.isTransformed !== undefined ? Boolean(saved.isTransformed) : defaultTransformed;
-      const restoredUnlocked = Boolean(saved.hasUnlockedMerman || restoredTransformed || saved.hasDeepTreasure);
-      isTransformedRef.current = restoredTransformed;
-      hasUnlockedMermanRef.current = restoredUnlocked;
-      setIsTransformed(restoredTransformed);
-      setHasUnlockedMerman(restoredUnlocked);
-      setHasDeepTreasure(Boolean(saved.hasDeepTreasure));
-      hasTransformedOnceRef.current = Boolean(restoredUnlocked || defaultTransformed);
+      isTransformedRef.current = restored.state.hero.form === 'merman';
+      setIsTransformed(isTransformedRef.current);
       setEnvItemState(saved.envItemState || 'active');
       setEnvItemCaughtPos(saved.envItemCaughtPos || { x: 50, y: 50 });
       if (saved.lightingSettings) setLightingSettings(saved.lightingSettings);
@@ -177,12 +160,7 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
-      if (garden) {
-        setNinjaFoundIds(saved.ninjaFoundIds || []);
-        setNinjaPortalPlaced(saved.ninjaPortalPlaced || {});
-        setNinjaPortalOrientations(saved.ninjaPortalOrientations || {});
-        resetNinjaTransientState();
-      }
+      if (garden) resetNinjaTransientState();
     };
 
     const applyFreshPuzzle = (generated: PuzzleData) => {
@@ -201,11 +179,7 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setSelectedItemTypes([]);
       setAir(maxAir);
       isTransformedRef.current = defaultTransformed;
-      hasUnlockedMermanRef.current = false;
       setIsTransformed(defaultTransformed);
-      setHasUnlockedMerman(false);
-      setHasDeepTreasure(false);
-      hasTransformedOnceRef.current = defaultTransformed;
       setIsAnimatingLoot(false);
       setIsSwimmingToSurface(false);
       setIsRefillingAir(false);
@@ -224,15 +198,8 @@ export function usePuzzleLifecycle(p: UsePuzzleLifecycleParams) {
       setDrowningFloatPos(null);
       setFishingCatch(null);
       setRustlingKelpId(null);
-      setShipwreckChestClicks(0);
       setIsChestShaking(false);
-      kelpCooldownsRef.current = {};
-      if (garden) {
-        setNinjaFoundIds([]);
-        setNinjaPortalPlaced({});
-        setNinjaPortalOrientations({});
-        resetNinjaTransientState();
-      }
+      if (garden) resetNinjaTransientState();
     };
 
     if (savedState && savedState.puzzle) {

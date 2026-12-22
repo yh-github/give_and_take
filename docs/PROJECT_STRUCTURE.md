@@ -39,7 +39,7 @@ Focused domain type modules re-exported through [index.ts](file:///home/yoavh/co
 
 Modular TypeScript React UI and gameplay components:
 
-- [GameInstance.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameInstance.tsx): Active level session controller managing game state, pathfinding orchestration, entity interactions, timers, and undo history.
+- [GameInstance.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameInstance.tsx): Active level session: wires the engine (`useGameEngine.ts`) to the hooks in `components/game/` that turn clicks into actions and play the results.
 - [WorldViewport.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/WorldViewport.tsx): Renders the scrollable world canvas, camp, roaming entities, visibility mask, and puzzle entities.
 - [GameEntity.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/GameEntity.tsx): Renders individual puzzle entities, trade requirement speech bubbles, digger/clam memory states, and gatekeepers.
 - [Hero.tsx](file:///home/yoavh/code/antigravity/give_and_take/src/components/Hero.tsx): Renders the player avatar, status indicators, and movement transitions.
@@ -52,8 +52,11 @@ Modular TypeScript React UI and gameplay components:
 
 This project uses a modular level system. Each level lives in its own subdirectory and is registered in [src/levels/index.ts](file:///home/yoavh/code/antigravity/give_and_take/src/levels/index.ts) (`LEVEL_REGISTRY`).
 
-Standard level directories (`river_crossing`, `underground`, `underwater`) contain:
-- `index.ts`: The `LevelDefinition` configuration object (ID, names, mechanics flags, and links to components).
+Standard level directories (`home_village`, `underground`, `underwater`) contain:
+- `definition.ts`: The `LevelDefinition` configuration object (ID, names, mechanics flags), without React.
+- `rules.ts`: The level's `LevelRules` for the engine (or a shared module: `cave_shared/`, `sea_shared/`).
+- `settings.ts` and `presets.ts`: Difficulty presets and the menu settings.
+- `index.ts`: Attaches the components to the definition.
 - `data.ts`: Definitions for items, entities (traders, obstacles), and map nodes (plus `mapNodes.json` for `underground`, and `CaveVisibility.tsx` for dynamic SVG darkness masking).
 - `components.tsx`: Custom SVG-based visual components specific to that level's theme.
 - `generator.ts` *(optional)*: Custom level generator override when a level uses specialized quest topology (e.g., `underwater`).
@@ -87,7 +90,10 @@ Standard level directories (`river_crossing`, `underground`, `underwater`) conta
 ---
 
 > [!TIP]
-> To add a new level:
-> 1. Create a `src/levels/new_level/` directory with `data.ts` and `components.tsx`.
-> 2. Define the typed `LevelDefinition` object in `src/levels/new_level/index.ts`.
-> 3. Register it in `src/levels/index.ts`.
+> To add a new level, make it playable without a screen first (the rules are in `AGENTS.md`, "Architecture"):
+> 1. **Content:** `src/levels/new_level/data.ts` (items, map nodes), `presets.ts`, `generator.ts` if it needs its own, and `definition.ts` (the `LevelDefinition` without components). Register it in `src/levels/logicRegistry.ts`.
+> 2. **Rules:** `rules.ts` with a `LevelRules` object, also when it has nothing special yet. Compose a shared module when it fits (`createCaveRules`, `createSeaRules`). Register it in `src/levels/rulesRegistry.ts`. Anything that moves with time goes in `tick`. A mini-game gets its own engine file, like `sweet_alien_planet/bucketShuffleEngine.ts`.
+> 3. **Settings:** `settings.ts`, registered in `src/levels/settingsRegistry.ts`.
+> 4. **Tests:** its presets in `tests/levelCheck/presets.ts`, scenarios for its new rules in `tests/scenarios/catalog/`, then `npm run level-check` for its baseline.
+> 5. **Drawing, last:** `components.tsx` and `renderEntity.tsx`, and `index.ts`, which attaches them to the definition. Register it in `src/levels/index.ts`.
+> 6. **Check:** `npm run typecheck`, `npm test` (`level_contract.test.js` names whatever is missing) and `npx vitest run --project ui` (`ui_engine_parity.full.test.jsx` plays the new level by itself).

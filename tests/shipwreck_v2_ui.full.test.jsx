@@ -15,12 +15,14 @@ import {
 import { createSavePayload } from '../src/logic/saveState.ts';
 import STRINGS from '../src/strings.ts';
 import { ACTION_ANIM_MS } from '../src/constants.ts';
+import { useEngineParity } from './helpers/engineParity.js';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   localStorage.clear();
 });
+useEngineParity();
 
 describe('Ship Wreck v2 Full UI & Win Flow', () => {
   it('renders hull PNG + procedural rooms, relaxed Lanternfish, blocks Air Pocket as Merman, then lets Human win', async () => {
@@ -67,6 +69,10 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     for (const el of loops) {
       expect(el.parentElement.closest('[class*="drop-shadow"]')).toBeNull();
     }
+    // The fish swims in on the clock's first beat.
+    await act(async () => {
+      vi.advanceTimersByTime(60);
+    });
     const lanternFishEls = screen.getAllByTestId('school-fish-blowfish');
     expect(lanternFishEls.length).toBe(1);
     const lanternFishBody = screen.getByTestId('school-fish-body-blowfish');

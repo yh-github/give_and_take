@@ -5,6 +5,7 @@ import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import GameInstance from '../src/components/GameInstance.tsx';
 import STRINGS from '../src/strings.ts';
+import { useEngineParity } from './helpers/engineParity.js';
 
 async function holdToggleLantern(btn, options = {}) {
   const { expectDeferWhileWalking = false } = options;
@@ -32,6 +33,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     vi.useRealTimers();
     localStorage.clear();
   });
+  useEngineParity();
 
   it('plays end-to-end: hold-to-toggle lanterns, zero dashed circle, close halo, physical gong, animated walk, manual sectioned portal, and victory cutscene', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

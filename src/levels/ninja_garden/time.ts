@@ -539,7 +539,9 @@ export function resumeSavedGarden(state: GameState): GameState {
     clockMs: 0,
     levelState: {
       ...state.levelState,
-      ...initialNinjaTimeState(state.puzzle, { litBraziers, adaptationMoves, ninjaFoundIds })
+      ...initialNinjaTimeState(state.puzzle, { litBraziers, adaptationMoves, ninjaFoundIds }),
+      heroWalking: false,
+      offerPending: false
     }
   };
 }
@@ -558,6 +560,8 @@ export function resumeUndoneGarden(restored: GameState, current: GameState): Gam
       sweep: { activeUntilMs: null, cooldownUntilMs: null },
       gong: { rippleUntilMs: null, cooldownUntilMs: null },
       passiveAdaptNextMs: null,
+      heroWalking: false,
+      offerPending: false,
       lightning,
       critterNextHopMs,
       scatterNonce
@@ -624,7 +628,7 @@ export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): 
       ? state.levelState.passiveAdaptNextMs
       : null;
 
-  // `heroWalking`: the View is still animating the walk (the engine's own moves are instant).
+  // `heroWalking` (`heroPace`): the View is still animating the walk (the engine's own moves are instant).
   if (!playing || inLight || adapt >= settings.adaptMoves || state.levelState.heroWalking) {
     if (prevPassiveNext !== null) {
       ensureCopy().levelState.passiveAdaptNextMs = null;
@@ -655,7 +659,7 @@ export function ninjaTick(state: GameState, dtMs: number, _ctx: ActionContext): 
     typeof state.levelState.critterNextHopMs === 'number'
       ? state.levelState.critterNextHopMs
       : NINJA_GARDEN_CONFIG.critterAutoHopIntervalMs;
-  if (playing && critters.length > 0 && clockMs >= critterNextHopMs) {
+  if (playing && !state.levelState.offerPending && critters.length > 0 && clockMs >= critterNextHopMs) {
     let iters = 0;
     while (clockMs >= critterNextHopMs && iters < MAX_TICK_ITERATIONS) {
       scatterNonce += 1;

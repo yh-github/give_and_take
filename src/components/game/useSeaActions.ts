@@ -5,17 +5,14 @@ import {
   ALERT_DURATION_MS,
   DROWNING_RETURN_DELAY_MS
 } from '../../constants.ts';
+import { findEngineEvent, hasEngineEvent } from '../../engine/index.ts';
 import type { Action, GameState, HeroPos, SeaConfig, SeaHullConfig, SeaViewConfig, StepResult } from '../../engine/index.ts';
 import { drowningReturnPos } from '../../levels/sea_shared/air.ts';
 import { SEA_PRESETS } from '../../levels/sea_shared/presets.ts';
-import { STRONGROOM_CHEST_CLICKS, strongroomChestPos } from '../../levels/sea_shared/rules.ts';
+import { strongroomChestPos } from '../../levels/sea_shared/rules.ts';
 import { boatXAt, findBoat } from '../../levels/sea_shared/time.ts';
 import type { ReefKelpHabitat } from '../../levels/underwater/data.ts';
-import { canFitInInventory } from '../../logic/rules.ts';
 import {
-  canDirectGrabFish,
-  createSpookedFishState,
-  findInterceptedFish,
   getDirectGrabRadius,
   getDivingMoveDurationMs,
   getSchoolFishPosition,
@@ -51,7 +48,6 @@ export interface UseSeaActionsParams {
   worldWidth: number;
   worldHeight: number;
   effectiveCampPos: Point2D & { depth?: number };
-  defeated: string[];
   pathHistory: PathHistoryPoint[];
   envItemState: string;
   isVictorious: boolean;
@@ -62,20 +58,15 @@ export interface UseSeaActionsParams {
   alertEntityId: string | number | null;
   outOfAirModal: { items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null;
   fishingCatch: { fish: SchoolFishState; wasFullBeforeMove: boolean; targetPos: Point2D } | null;
-  shipwreckChestClicks: number;
   mapRef: RefObject<HTMLDivElement | null>;
   innerMapRef: RefObject<HTMLDivElement | null>;
-  schoolsOfFishRef: MutableRefObject<SchoolFishState[]>;
-  fishUidRef: MutableRefObject<number>;
-  fishCleanupTimersRef: MutableRefObject<Record<string, ReturnType<typeof setTimeout>>>;
-  kelpCooldownsRef: MutableRefObject<Record<string, number>>;
   drowningRafRef: MutableRefObject<number>;
   stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[] }>;
   isTransformedRef: MutableRefObject<boolean>;
   inventoryRef: { readonly current: string[] };
   getEngineState: () => GameState | null;
   prepare: (action: Action) => StepResult | null;
-  commit: (result: StepResult, action: Action, player?: () => void, options?: { undo?: boolean }) => unknown;
+  commit: (result: StepResult, action: Action, player?: (result: StepResult) => void, options?: { undo?: boolean }) => unknown;
   present: () => void;
   dispatch: (action: Action, player?: () => void, options?: { undo?: boolean; from?: HeroPos }) => StepResult | null;
   scheduleTimeout: (fn: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
@@ -91,7 +82,6 @@ export interface UseSeaActionsParams {
   settleAir: () => void;
   sendDolphinUp: () => void;
   launchStrongroomChestFinale: (chestPos: Point2D, onComplete?: () => void) => void;
-  setSchoolsOfFish: Dispatch<SetStateAction<SchoolFishState[]>>;
   setClickIndicator: Dispatch<SetStateAction<ClickIndicatorState | null>>;
   setOutOfAirModal: Dispatch<SetStateAction<{ items: string[]; dropPos: Point2D; lostAtSea?: boolean } | null>>;
   setSelectedItemTypes: Dispatch<SetStateAction<string[]>>;
@@ -111,7 +101,6 @@ export interface UseSeaActionsParams {
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setFishReachCue: Dispatch<SetStateAction<FishReachCueState | null>>;
   setFlyingItem: Dispatch<SetStateAction<FlyingItemState | null>>;
-  setShipwreckChestClicks: Dispatch<SetStateAction<number>>;
   setIsChestShaking: Dispatch<SetStateAction<boolean>>;
   setIsSwimmingToSurface: Dispatch<SetStateAction<boolean>>;
 }
@@ -133,7 +122,6 @@ export function useSeaActions({
   worldWidth,
   worldHeight,
   effectiveCampPos,
-  defeated,
   pathHistory,
   envItemState,
   isVictorious,
@@ -144,13 +132,8 @@ export function useSeaActions({
   alertEntityId,
   outOfAirModal,
   fishingCatch,
-  shipwreckChestClicks,
   mapRef,
   innerMapRef,
-  schoolsOfFishRef,
-  fishUidRef,
-  fishCleanupTimersRef,
-  kelpCooldownsRef,
   drowningRafRef,
   stateRefs,
   isTransformedRef,
@@ -173,7 +156,6 @@ export function useSeaActions({
   settleAir,
   sendDolphinUp,
   launchStrongroomChestFinale,
-  setSchoolsOfFish,
   setClickIndicator,
   setOutOfAirModal,
   setSelectedItemTypes,
@@ -193,59 +175,21 @@ export function useSeaActions({
   setMoveDurationMs,
   setFishReachCue,
   setFlyingItem,
-  setShipwreckChestClicks,
   setIsChestShaking,
   setIsSwimmingToSurface
 }: UseSeaActionsParams) {
-  const spookFishById = useCallback((fishId: string | number) => {
-    const now = Date.now();
-    let nextSpookedDuration = 4000;
-    let spookBurst: { x: number; y: number; flipX: boolean } | null = null;
-    const nextList = schoolsOfFishRef.current.map(f => {
-      if (f.id !== fishId) return f;
-      const livePos = getSchoolFishPosition(f, now);
-      const spooked = createSpookedFishState(f, now);
-      nextSpookedDuration = ((spooked.speed || 3) * 1000) + 400;
-      const fleeRight = Boolean(spooked.isRight);
-      spookBurst = {
-        x: livePos.x + (fleeRight ? -3 : 3),
-        y: livePos.y,
-        flipX: fleeRight
-      };
-      return spooked;
-    });
-    schoolsOfFishRef.current = nextList;
-    setSchoolsOfFish(nextList);
-
-    if (spookBurst) {
-      const burstInfo: { x: number; y: number; flipX: boolean } = spookBurst;
-      const spookIndicatorId = `spook_${fishId}_${now}`;
-      setClickIndicator({
-        x: burstInfo.x,
-        y: burstInfo.y,
-        isValid: false,
-        kind: 'fish_spook',
-        flipX: burstInfo.flipX,
-        id: spookIndicatorId
-      });
+  /** Puffs of bubbles where the step startled fish. */
+  const showSpookedFish = useCallback((result: StepResult | null) => {
+    for (const ev of result?.events ?? []) {
+      if (ev.type !== 'LevelEvent' || ev.name !== 'fishSpooked') continue;
+      const { fishId, x, y, fleesRight } = ev.data as { fishId: string; x: number; y: number; fleesRight: boolean };
+      const id = `spook_${fishId}_${Date.now()}`;
+      setClickIndicator({ x: x + (fleesRight ? -3 : 3), y, isValid: false, kind: 'fish_spook', flipX: fleesRight, id });
       scheduleTimeout(() => {
-        setClickIndicator(prev => prev?.id === spookIndicatorId ? null : prev);
+        setClickIndicator(prev => prev?.id === id ? null : prev);
       }, 650);
     }
-
-    const key = String(fishId);
-    if (fishCleanupTimersRef.current[key]) {
-      clearTimeout(fishCleanupTimersRef.current[key]);
-    }
-    fishCleanupTimersRef.current[key] = scheduleTimeout(() => {
-      delete fishCleanupTimersRef.current[key];
-      setSchoolsOfFish(prev => {
-        const filtered = prev.filter(f => f.id !== fishId);
-        schoolsOfFishRef.current = filtered;
-        return filtered;
-      });
-    }, nextSpookedDuration);
-  }, [scheduleTimeout, schoolsOfFishRef, fishCleanupTimersRef, setSchoolsOfFish, setClickIndicator]);
+  }, [scheduleTimeout, setClickIndicator]);
 
   const handleConfirmOutOfAir = useCallback((keepItemId: string | null) => {
     if (!outOfAirModal) return;
@@ -400,73 +344,30 @@ export function useSeaActions({
       return;
     }
 
-    const updatedFish = schoolsOfFishRef.current.filter(f => f.id !== active.fish.id);
-    schoolsOfFishRef.current = updatedFish;
-    setSchoolsOfFish(updatedFish);
-
     // The undo step was taken when the hero swam out for the fish.
     dispatch(
-      caught
-        ? { type: 'catchFish', fishType: active.fish.type, ...active.targetPos }
-        : { type: 'moveTo', ...active.targetPos },
+      { type: 'catchFish', fishId: active.fish.id, reeledIn: caught, ...active.targetPos },
       undefined,
       { undo: false }
     );
 
     setIsAnimatingLoot(false);
     settleAir();
-  }, [fishingCatch, settleAir, setFishingCatch, setIsAnimatingLoot, schoolsOfFishRef, setSchoolsOfFish, dispatch]);
+  }, [fishingCatch, settleAir, setFishingCatch, setIsAnimatingLoot, dispatch]);
 
   const handleFlushKelp = useCallback((habitat: ReefKelpHabitat, e: MouseEvent) => {
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) {
       return;
     }
-    const now = Date.now();
-    if (now - (kelpCooldownsRef.current[habitat.id] || 0) < 2500) return;
-    kelpCooldownsRef.current[habitat.id] = now;
+    // The fish that darts out (and how soon the bed can be shaken again) is the engine's.
+    const flushed = dispatch({ type: 'flushKelp', habitatId: habitat.id });
+    if (!flushed || flushed.rejected) return;
 
     setRustlingKelpId(habitat.id);
     scheduleTimeout(() => {
       setRustlingKelpId(prev => (prev === habitat.id ? null : prev));
     }, 600);
-
-    const id = `kelp_fish_${fishUidRef.current++}`;
-    const speed = habitat.fishType === 'fish' ? 12 : habitat.fishType === 'gold_fish' ? 10 : 12;
-    const isRight = habitat.x < 50;
-    const startX = habitat.x;
-    const endX = habitat.fishType === 'blowfish'
-      ? (isRight ? 128 : -28)
-      : (isRight ? 115 : -15);
-    const yPos = Math.max(18, Math.min(habitat.fishType === 'blowfish' ? 95 : 62, habitat.y));
-
-    const flushedFish: SchoolFishState = {
-      id,
-      type: habitat.fishType,
-      y: yPos,
-      depth: 3,
-      isRight,
-      speed,
-      spawnTime: now,
-      startX,
-      endX,
-      isSpooked: false,
-      spookCount: 0
-    };
-
-    setSchoolsOfFish(prev => {
-      const next = [...prev.slice(-11), flushedFish];
-      schoolsOfFishRef.current = next;
-      return next;
-    });
-    fishCleanupTimersRef.current[String(id)] = scheduleTimeout(() => {
-      delete fishCleanupTimersRef.current[String(id)];
-      setSchoolsOfFish(prev => {
-        const next = prev.filter(f => f.id !== id);
-        schoolsOfFishRef.current = next;
-        return next;
-      });
-    }, Math.round(speed * 1000) + 400);
   }, [
     isVictorious,
     isDemonstrating,
@@ -476,12 +377,8 @@ export function useSeaActions({
     outOfAirModal,
     fishingCatch,
     scheduleTimeout,
-    kelpCooldownsRef,
-    fishUidRef,
-    fishCleanupTimersRef,
-    schoolsOfFishRef,
-    setRustlingKelpId,
-    setSchoolsOfFish
+    dispatch,
+    setRustlingKelpId
   ]);
 
   // The gauge filling up after a drowning (an animation: the engine's air is already full).
@@ -527,12 +424,14 @@ export function useSeaActions({
   const handleCatchSchoolFish = (e: MouseEvent, fishObj: SchoolFishState) => {
     e.stopPropagation();
     if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
-    const { fits } = canFitInInventory(inventoryRef.current, [], fishObj.type);
-    if (!fits) {
+    // Whether the fish is within reach (or startled by the hero's rush) is decided at the tap, by the engine.
+    const chaseAction = { type: 'chaseFish', fishId: fishObj.id, ring: fishingMode === 'timing_ring' };
+    const refusal = prepare(chaseAction)?.rejected;
+    if (refusal?.reason === 'inventory_full') {
       triggerInventoryFullAlert('school_fish');
       return;
     }
-    if (isDemonstrating || isAnimatingLoot || isRefillingAir) return;
+    if (refusal || isDemonstrating || isAnimatingLoot || isRefillingAir) return;
     if (!mapRef.current) return;
 
     if (fishingMode === 'timing_ring') {
@@ -544,6 +443,7 @@ export function useSeaActions({
       setMoveDurationMs(swimDuration);
 
       saveHistory(); setIsAnimatingLoot(true);
+      dispatch(chaseAction, undefined, { undo: false });
       const currentZone = pathHistory[pathHistory.length - 1].zone || 1;
       const startPos = pathHistory[pathHistory.length - 1];
       triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
@@ -602,11 +502,13 @@ export function useSeaActions({
 
     const targetPos = { x: targetX, y: targetY };
     const isMerman = isTransformedRef.current;
-    const canGrab = canDirectGrabFish(fishObj, startPos, now, isMerman);
     const showFishGrabHint = targetSteps < SEA_PRESETS.expert.targetSteps;
 
+    saveHistory();
+    const chase = dispatch(chaseAction, undefined, { undo: false });
+    const canGrab = !chase || !hasEngineEvent(chase, 'LevelEvent', ev => ev.name === 'fishSpooked');
     if (!canGrab) {
-      spookFishById(fishObj.id);
+      showSpookedFish(chase);
       if (showFishGrabHint) {
         const cueId = now;
         const rawGrabDist = getDirectGrabRadius(fishObj.type, isMerman, fishObj.endY !== undefined);
@@ -621,62 +523,32 @@ export function useSeaActions({
       }
     }
 
-    saveHistory();
     setIsAnimatingLoot(true);
     triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
     maybeTriggerWaterSplash(startPos, targetPos);
     setPathHistory(prev => [...prev, { x: targetX, y: targetY, depth: fishObj.depth || 3, zone: currentZone }]);
 
     scheduleTimeout(() => {
-      const arrivalNow = Date.now();
-      let caughtFish: SchoolFishState | null = null;
-      if (canGrab) {
-        const live = schoolsOfFishRef.current.find(f => f.id === fishObj.id);
-        caughtFish = live ? findInterceptedFish([live], targetPos, arrivalNow, isMerman) : null;
-      }
-
-      // The undo step was taken when the hero swam out for the fish. A swim without a catch is just a swim.
-      const swimOnly = () => dispatch({ type: 'moveTo', ...targetPos }, undefined, { undo: false });
-
-      if (caughtFish) {
-        const catchFit = canFitInInventory(inventoryRef.current, [], caughtFish.type);
-        if (!catchFit.fits) {
-          swimOnly();
-          setIsAnimatingLoot(false);
-          triggerInventoryFullAlert('school_fish');
-          settleAir();
-          return;
-        }
-
-        const cKey = String(caughtFish.id);
-        if (fishCleanupTimersRef.current[cKey]) {
-          clearTimeout(fishCleanupTimersRef.current[cKey]);
-          delete fishCleanupTimersRef.current[cKey];
-        }
-        const remainingFish = schoolsOfFishRef.current.filter(f => f.id !== caughtFish.id);
-        schoolsOfFishRef.current = remainingFish;
-        setSchoolsOfFish(remainingFish);
-
-        dispatch({ type: 'catchFish', fishType: caughtFish.type, ...targetPos }, undefined, { undo: false });
-
-        const fishDef = level.items.find(i => i.id === caughtFish.type);
-        const fishEmoji = fishDef?.emoji || '🐟';
-        setFlyingItem({ itemId: fishDef?.spriteId || caughtFish.type, spriteSrc: fishDef?.spriteSrc, emoji: fishEmoji, x: targetX, y: targetY, zIndex: 90 });
+      // Caught, or got away while the hero swam: the engine's rule. The undo step was taken when the hero set out.
+      const result = dispatch({ type: 'catchFish', fishId: fishObj.id, ...targetPos }, undefined, { undo: false });
+      const caught = result && findEngineEvent(result, 'ItemsGranted');
+      if (caught) {
+        const fishDef = level.items.find(i => i.id === caught.item);
+        setFlyingItem({ itemId: fishDef?.spriteId || caught.item, spriteSrc: fishDef?.spriteSrc, emoji: fishDef?.emoji || '🐟', x: targetX, y: targetY, zIndex: 90 });
         scheduleTimeout(() => setFlyingItem(null), Math.round(ACTION_ANIM_MS * 0.6));
-      } else {
-        swimOnly();
-        if (canGrab) {
-          const missId = Date.now();
-          setClickIndicator({
-            x: targetX,
-            y: targetY,
-            isValid: false,
-            kind: 'fish_whiff',
-            flipX: isSchoolFishFacingRight(fishObj, arrivalNow),
-            id: missId
-          });
-          scheduleTimeout(() => setClickIndicator(prev => prev?.id === missId ? null : prev), 650);
-        }
+      } else if (result?.rejected?.reason === 'inventory_full') {
+        triggerInventoryFullAlert('school_fish');
+      } else if (canGrab) {
+        const missId = Date.now();
+        setClickIndicator({
+          x: targetX,
+          y: targetY,
+          isValid: false,
+          kind: 'fish_whiff',
+          flipX: isSchoolFishFacingRight(fishObj, missId),
+          id: missId
+        });
+        scheduleTimeout(() => setClickIndicator(prev => prev?.id === missId ? null : prev), 650);
       }
 
       setIsAnimatingLoot(false);
@@ -688,14 +560,13 @@ export function useSeaActions({
     e.stopPropagation();
     if (outOfAirModal || fishingCatch || alertEntityId === 'out_of_air') return;
     const tradeReq = boat.reqItem || 'fish';
-    const { fits } = canFitInInventory(inventoryRef.current, [tradeReq], boat.offeredItem);
-
-    if (inventoryRef.current.includes(tradeReq) && !fits) {
+    const refusal = prepare({ type: 'boatTrade', boatId: boat.id })?.rejected;
+    if (refusal?.reason === 'inventory_full') {
       triggerInventoryFullAlert(boat.id);
       return;
     }
 
-    if (!inventoryRef.current.includes(tradeReq) || !fits || isDemonstrating || isAnimatingLoot || isRefillingAir) {
+    if (refusal || isDemonstrating || isAnimatingLoot || isRefillingAir) {
       setAlertEntityId(boat.id);
       scheduleTimeout(() => clearAlertIfStill(boat.id), ALERT_DURATION_MS);
       return;
@@ -788,62 +659,52 @@ export function useSeaActions({
 
   const handleStrongroomChestClick = async (e: MouseEvent) => {
     e.stopPropagation();
-    const strongroom = sea?.strongroom;
-    if (!strongroom || !puzzle) return;
+    if (!sea?.strongroom || !puzzle) return;
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
-    if (shipwreckChestClicks >= STRONGROOM_CHEST_CLICKS) return;
 
-    if (isTransformedRef.current) {
+    // Who may open it, how often it must be hit and what the swim there costs are the engine's rules.
+    const action: Action = { type: 'openStrongroom' };
+    const decision = prepare(action);
+    if (!decision) return;
+    const refusal = decision.rejected;
+    if (refusal?.reason === 'requires_human') {
       triggerAirPocketBlocked();
       return;
     }
-
-    const chestPos = strongroomChestPos({ puzzle });
-    const curPos = pathHistory[pathHistory.length - 1];
-    const guardianId = strongroom.guardianId;
-
-    if (!defeated.includes(guardianId)) {
-      const spiritEnt = puzzle.puzzleEntities.find(ent => ent.id === guardianId);
-      if (spiritEnt && Math.hypot(curPos.x - chestPos.x, curPos.y - chestPos.y) > 22) {
-        const approachPath = navigateTo(spiritEnt.x, spiritEnt.y, 5, 3, true);
-        if (approachPath && approachPath.length > 0) {
-          const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, false);
-          saveHistory();
-          const completed = await walkWaypointsStepByStep(approachPath, curPos, wasFullBeforeMove);
-          setIsAnimatingLoot(false);
-          if (!completed) return;
-          const landed = approachPath[approachPath.length - 1];
-          dispatch({ type: 'moveTo', x: landed.x, y: landed.y }, undefined, { undo: false });
-          settleAir();
-        }
-      }
+    const isLocked = refusal?.reason === 'requirements_unmet';
+    if (refusal && !isLocked) return;
+    const showGuardian = () => {
+      const guardianId = refusal?.entityId ?? null;
       setAlertEntityId(guardianId);
       scheduleTimeout(() => clearAlertIfStill(guardianId), ALERT_DURATION_MS);
-      return;
-    }
+    };
 
-    if (!seaHull?.isInAirPocket(curPos.x, curPos.y) || Math.hypot(curPos.x - chestPos.x, curPos.y - chestPos.y) > 20) {
-      const walkPath = navigateTo(chestPos.x, chestPos.y, 5, 3, true);
-      if (!walkPath || walkPath.length === 0) return;
-      const wasFullBeforeMove = isHeavyDivingLoad(level, inventoryRef.current, false);
+    const swim = findEngineEvent(decision, 'HeroMoved')?.to;
+    if (swim) {
+      const curPos = pathHistory[pathHistory.length - 1];
+      const swimPath = navigateTo(swim.x, swim.y, swim.zone, 3, true);
+      if (swimPath.length === 0) {
+        if (isLocked) showGuardian();
+        return;
+      }
       saveHistory();
-      const completed = await walkWaypointsStepByStep(walkPath, curPos, wasFullBeforeMove);
+      const completed = await walkWaypointsStepByStep(swimPath, curPos, isHeavyDivingLoad(level, inventoryRef.current, false));
       setIsAnimatingLoot(false);
       if (!completed) return;
-      const landed = walkPath[walkPath.length - 1];
-      dispatch({ type: 'moveTo', x: landed.x, y: landed.y }, undefined, { undo: false });
+    }
+
+    commit(decision, action, (result) => {
+      present();
       settleAir();
-    }
-
-    const nextClicks = Math.min(STRONGROOM_CHEST_CLICKS, shipwreckChestClicks + 1);
-    setShipwreckChestClicks(nextClicks);
-
-    if (nextClicks < STRONGROOM_CHEST_CLICKS) {
-      setIsChestShaking(true);
-      scheduleTimeout(() => setIsChestShaking(false), 380);
-    } else {
-      launchStrongroomChestFinale(chestPos);
-    }
+      if (isLocked) {
+        showGuardian();
+      } else if (hasEngineEvent(result, 'Victory')) {
+        launchStrongroomChestFinale(strongroomChestPos({ puzzle }));
+      } else if (hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'strongroomChestClicked')) {
+        setIsChestShaking(true);
+        scheduleTimeout(() => setIsChestShaking(false), 380);
+      }
+    }, { undo: false });
   };
 
   const handleSwimToSurface = async (e?: MouseEvent) => {
@@ -920,7 +781,7 @@ export function useSeaActions({
   };
 
   return {
-    spookFishById,
+    showSpookedFish,
     handleConfirmOutOfAir,
     handleResolveFishingCatch,
     handleFlushKelp,

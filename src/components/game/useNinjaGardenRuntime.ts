@@ -13,15 +13,14 @@ import {
   type NinjaCritterState,
   type NinjaVanishGhost
 } from '../../levels/ninja_garden/logic.ts';
-import { portalOrientationsOf, portalPlacedOf } from '../../levels/ninja_garden/rules.ts';
+import { foundNinjasOf, portalOrientationsOf, portalPlacedOf } from '../../levels/ninja_garden/rules.ts';
 import { evaluateCatchNow } from '../../levels/ninja_garden/time.ts';
-import { canFitInInventory, isSectionedPortal } from '../../logic/rules.ts';
+import { isSectionedPortal } from '../../logic/rules.ts';
 import type {
   FlyingItemState,
   LevelDefinition,
   PathHistoryPoint,
   Point2D,
-  PortalStoneOrientation,
   PuzzleData,
   PuzzleEntity,
   Waypoint
@@ -73,9 +72,6 @@ export interface UseNinjaGardenRuntimeParams {
   ninjaBellCoolingDown: boolean;
   ninjaDarkStepCue: { x: number; y: number; id: number } | null;
   ninjaEyeStyle: EyeStyleId;
-  ninjaFoundRef: MutableRefObject<string[]>;
-  ninjaPortalPlacedRef: MutableRefObject<Record<number, string>>;
-  ninjaPortalOrientationsRef: MutableRefObject<Record<number, PortalStoneOrientation>>;
   ninjaSpookNonceRef: MutableRefObject<number>;
   ninjaWalkTargetRef: MutableRefObject<{ pt: Point2D; arrivalAt: number; sessionId: number } | null>;
   walkSessionRef: MutableRefObject<number>;
@@ -89,15 +85,14 @@ export interface UseNinjaGardenRuntimeParams {
   getEngineState: () => GameState | null;
   /** The game's clock now (critters, ghosts, walk-offs and eyes are timed on it). */
   getClockMs: () => number;
+  /** Asks the engine without doing it. */
+  prepare: (action: Action) => StepResult | null;
   dispatch: (action: Action, player?: () => void, options?: { undo?: boolean; from?: HeroPos }) => StepResult | null;
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setPathHistory: Dispatch<SetStateAction<PathHistoryPoint[]>>;
   setIsMidMultiWaypoint: Dispatch<SetStateAction<boolean>>;
   setIsMultiWaypointWalk: Dispatch<SetStateAction<boolean>>;
   setIsNinjaHeroWalking: Dispatch<SetStateAction<boolean>>;
-  setNinjaFoundIds: Dispatch<SetStateAction<string[]>>;
-  setNinjaPortalPlaced: Dispatch<SetStateAction<Record<number, string>>>;
-  setNinjaPortalOrientations: Dispatch<SetStateAction<Record<number, PortalStoneOrientation>>>;
   setInspectedPortalSection: Dispatch<SetStateAction<number | null>>;
   setPortalSputterIndices: Dispatch<SetStateAction<number[]>>;
   setNinjaVanishGhosts: Dispatch<SetStateAction<NinjaVanishGhost[]>>;
@@ -165,9 +160,6 @@ export function useNinjaGardenRuntime({
   ninjaBellCoolingDown,
   ninjaDarkStepCue,
   ninjaEyeStyle,
-  ninjaFoundRef,
-  ninjaPortalPlacedRef,
-  ninjaPortalOrientationsRef,
   ninjaSpookNonceRef,
   ninjaWalkTargetRef,
   walkSessionRef,
@@ -180,15 +172,13 @@ export function useNinjaGardenRuntime({
   triggerNinjaGardenPortalVictory,
   getEngineState,
   getClockMs,
+  prepare,
   dispatch,
   setMoveDurationMs,
   setPathHistory,
   setIsMidMultiWaypoint,
   setIsMultiWaypointWalk,
   setIsNinjaHeroWalking,
-  setNinjaFoundIds,
-  setNinjaPortalPlaced,
-  setNinjaPortalOrientations,
   setInspectedPortalSection,
   setPortalSputterIndices,
   setNinjaVanishGhosts,
@@ -317,6 +307,16 @@ export function useNinjaGardenRuntime({
     }
   };
 
+  /** What the engine says now, for handlers that run between renders. */
+  const isFoundNow = (ninjaId: string) => {
+    const state = getEngineState();
+    return Boolean(state && foundNinjasOf(state).includes(ninjaId));
+  };
+  const placedNow = useCallback((): Record<number, string> => {
+    const state = getEngineState();
+    return state ? portalPlacedOf(state) : {};
+  }, [getEngineState]);
+
   const handleMoveToGardenBrazier = (brazier: GardenBrazierSpec, _e: MouseEvent) => {
     if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
     saveHistory();
@@ -341,7 +341,7 @@ export function useNinjaGardenRuntime({
 
   const handleCatchGardenNinja = (ninja: PuzzleEntity, spot: HidingSpotSpec, _e: MouseEvent) => {
     if (!garden || isVictorious || isAnimatingLoot || isDemonstrating || Boolean(ninjaSurrenderOffer)) return;
-    if (ninjaFoundRef.current.includes(ninja.id) || defeated.includes(ninja.id)) return;
+    if (isFoundNow(ninja.id) || defeated.includes(ninja.id)) return;
 
     const lastPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     // Whether the hero can see the ninja is decided at the tap, by the clock the eyes blink on.
@@ -353,7 +353,7 @@ export function useNinjaGardenRuntime({
 
     saveHistory();
     walkNinjaGardenNonBlocking(lastPos, heroApproachPt, spot.zone, () => {
-      if (ninjaFoundRef.current.includes(ninja.id) || liveDefeated().includes(ninja.id)) return;
+      if (isFoundNow(ninja.id) || liveDefeated().includes(ninja.id)) return;
       dispatch(
         { type: 'settleCatchAttempt', entityId: ninja.id, adaptationMoves: nextAdapt, hideMs: catchable ? 0 : adaptHideDeltaMs },
         undefined,
@@ -411,14 +411,8 @@ export function useNinjaGardenRuntime({
     setCinematicZoom(null);
 
     // Found (a ninja who wants nothing hands over its gift at once) is the engine's rule. The undo step was
-    // taken when the hero went for the hiding spot. It runs before the View's own found-list catches up, since
-    // `sync` copies that list into the engine state.
+    // taken when the hero went for the hiding spot.
     dispatch({ type: 'catchNinja', entityId: offer.ninjaId }, undefined, { undo: false });
-    const nextFound = ninjaFoundRef.current.includes(offer.ninjaId)
-      ? ninjaFoundRef.current
-      : [...ninjaFoundRef.current, offer.ninjaId];
-    ninjaFoundRef.current = nextFound;
-    setNinjaFoundIds(nextFound);
 
     if (isDirectGift) {
       const giftItem = caughtEnt?.reward || 'banded_basalt';
@@ -510,12 +504,8 @@ export function useNinjaGardenRuntime({
   ): boolean => {
     const result = dispatch(action, undefined, { undo: false });
     if (!result || result.rejected) return false;
-    const nextPlaced = portalPlacedOf(result.state) as Record<number, string>;
-    const nextOrientations = portalOrientationsOf(result.state) as Record<number, PortalStoneOrientation>;
-    ninjaPortalPlacedRef.current = nextPlaced;
-    ninjaPortalOrientationsRef.current = nextOrientations;
-    setNinjaPortalPlaced(nextPlaced);
-    setNinjaPortalOrientations(nextOrientations);
+    const nextPlaced = portalPlacedOf(result.state);
+    const nextOrientations = portalOrientationsOf(result.state);
     beforeShow?.();
 
     const sections = entity.portalSections || [];
@@ -540,10 +530,6 @@ export function useNinjaGardenRuntime({
     dispatch,
     scheduleTimeout,
     triggerNinjaGardenPortalVictory,
-    ninjaPortalPlacedRef,
-    ninjaPortalOrientationsRef,
-    setNinjaPortalPlaced,
-    setNinjaPortalOrientations,
     setInspectedPortalSection,
     setPortalSputterIndices
   ]);
@@ -556,8 +542,7 @@ export function useNinjaGardenRuntime({
     const sec = sections.find(s => s.index === sectionIndex);
     if (!sec) return;
 
-    const currentPlacedMap = ninjaPortalPlacedRef.current;
-    const currentlyPlaced = currentPlacedMap[sectionIndex];
+    const currentlyPlaced = placedNow()[sectionIndex];
     if (defeated.includes(entity.id)) return;
 
     const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
@@ -581,19 +566,17 @@ export function useNinjaGardenRuntime({
       return;
     }
 
-    // Check inventory fit if swapping out a previously placed item
-    if (currentlyPlaced) {
-      const swapFit = canFitInInventory(inventoryRef.current, [chosenItem], currentlyPlaced);
-      if (!swapFit.fits) {
-        triggerInventoryFullAlert(entity.id);
-        return;
-      }
+    // A stone swapped out of its socket needs room in the backpack.
+    const place: Action = { type: 'placePortalStone', entityId: entity.id, section: sectionIndex, itemId: chosenItem };
+    if (prepare(place)?.rejected?.reason === 'inventory_full') {
+      triggerInventoryFullAlert(entity.id);
+      return;
     }
 
     saveHistory();
     const applyPortalPlace = () => {
       // The undo step was taken when the hero set off for the gate.
-      runPortalAction(entity, { type: 'placePortalStone', entityId: entity.id, section: sectionIndex, itemId: chosenItem }, () => {
+      runPortalAction(entity, place, () => {
         setSelectedItemTypes([]);
         setInspectedPortalSection(sectionIndex);
       });
@@ -623,7 +606,8 @@ export function useNinjaGardenRuntime({
     walkNinjaGardenNonBlocking,
     settleWalkEnd,
     runPortalAction,
-    ninjaPortalPlacedRef,
+    placedNow,
+    prepare,
     inventoryRef,
     triggerInventoryFullAlert,
     setInspectedPortalSection,
@@ -633,36 +617,29 @@ export function useNinjaGardenRuntime({
   const handleRotatePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
     if (!garden || !puzzle || !isSectionedPortal(entity)) return;
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
-    if (!ninjaPortalPlacedRef.current[sectionIndex]) return;
     // Turning a stone is not an undo step.
     runPortalAction(entity, { type: 'rotatePortalStone', entityId: entity.id, section: sectionIndex });
-  }, [garden, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, runPortalAction, ninjaPortalPlacedRef]);
+  }, [garden, puzzle, isVictorious, isDemonstrating, isAnimatingLoot, isCutsceneActive, defeated, runPortalAction]);
 
   const handleRemovePortalSection = useCallback((entity: PuzzleEntity, sectionIndex: number, _e?: MouseEvent) => {
     if (!garden || !puzzle || !isSectionedPortal(entity)) return;
     if (isVictorious || isDemonstrating || isAnimatingLoot || isCutsceneActive || defeated.includes(entity.id)) return;
-    const currentPlacedMap = ninjaPortalPlacedRef.current;
-    const currentlyPlaced = currentPlacedMap[sectionIndex];
-    if (!currentlyPlaced) return;
-
-    const fit = canFitInInventory(inventoryRef.current, [], currentlyPlaced);
-    if (!fit.fits) {
-      triggerInventoryFullAlert(entity.id);
-      return;
-    }
+    const remove: Action = { type: 'removePortalStone', entityId: entity.id, section: sectionIndex };
+    /** Whether the stone can come out; a full backpack says so. */
+    const canRemove = () => {
+      const refusal = prepare(remove)?.rejected;
+      if (refusal?.reason === 'inventory_full') triggerInventoryFullAlert(entity.id);
+      return !refusal;
+    };
+    if (!canRemove()) return;
 
     const curPos = pathHistory[pathHistory.length - 1] || effectiveCampPos;
     const portalApproachPt = { x: entity.x, y: entity.y + 4.8, depth: 3, zone: 1 };
     saveHistory();
     const applyPortalRemove = () => {
-      const liveRemoved = ninjaPortalPlacedRef.current[sectionIndex];
-      if (liveDefeated().includes(entity.id) || !liveRemoved) return;
-      if (!canFitInInventory(inventoryRef.current, [], liveRemoved).fits) {
-        triggerInventoryFullAlert(entity.id);
-        return;
-      }
+      if (!canRemove()) return;
       // The undo step was taken when the hero set off for the gate.
-      runPortalAction(entity, { type: 'removePortalStone', entityId: entity.id, section: sectionIndex }, () => {
+      runPortalAction(entity, remove, () => {
         setInspectedPortalSection(null);
       });
     };
@@ -690,9 +667,7 @@ export function useNinjaGardenRuntime({
     walkNinjaGardenNonBlocking,
     settleWalkEnd,
     runPortalAction,
-    ninjaPortalPlacedRef,
-    inventoryRef,
-    liveDefeated,
+    prepare,
     triggerInventoryFullAlert,
     setInspectedPortalSection
   ]);
@@ -720,7 +695,7 @@ export function useNinjaGardenRuntime({
         setInspectedPortalSection(null);
         return;
       }
-      if (!ninjaPortalPlacedRef.current[inspectedPortalSection]) return;
+      if (!placedNow()[inspectedPortalSection]) return;
       if (e.key === 'r' || e.key === 'R' || e.key === 'ArrowRight') {
         e.preventDefault();
         handleRotatePortalSection(portalEnt, inspectedPortalSection);
@@ -741,7 +716,7 @@ export function useNinjaGardenRuntime({
     isCutsceneActive,
     handleRotatePortalSection,
     handleRemovePortalSection,
-    ninjaPortalPlacedRef,
+    placedNow,
     setInspectedPortalSection
   ]);
 

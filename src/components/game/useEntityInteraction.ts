@@ -36,6 +36,7 @@ import {
   type BrazierLightPolygon
 } from '../../levels/ninja_garden/logic.ts';
 import type { NinjaGardenSettings } from '../../levels/ninja_garden/presets.ts';
+import { portalOrientationsOf, portalPlacedOf } from '../../levels/ninja_garden/rules.ts';
 import { DOLPHIN_ID } from '../../levels/sea_shared/rules.ts';
 import type { EventPlayer } from '../useGameEngine.ts';
 import type { TransformCinematicState } from '../WorldViewport.tsx';
@@ -50,7 +51,6 @@ import type {
   LevelDefinition,
   PathHistoryPoint,
   Point2D,
-  PortalStoneOrientation,
   PuzzleData,
   PuzzleEntity,
   Waypoint
@@ -87,11 +87,7 @@ export interface UseEntityInteractionParams {
   ninjaLightningActive: boolean;
   inventoryRef: { readonly current: string[] };
   isTransformedRef: MutableRefObject<boolean>;
-  hasUnlockedMermanRef: MutableRefObject<boolean>;
-  hasTransformedOnceRef: MutableRefObject<boolean>;
   wildLightSourcesRef: MutableRefObject<Point2D[]>;
-  ninjaPortalPlacedRef: MutableRefObject<Record<number, string>>;
-  ninjaPortalOrientationsRef: MutableRefObject<Record<number, PortalStoneOrientation>>;
   stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[] }>;
   prepare: (action: Action) => StepResult | null;
   commit: (
@@ -165,8 +161,6 @@ export interface UseEntityInteractionParams {
   setCinematicZoom: Dispatch<SetStateAction<{ scale: number; worldX: number; worldY: number; durationMs?: number } | null>>;
   setTransformCinematic: Dispatch<SetStateAction<TransformCinematicState | null>>;
   setIsTransformed: Dispatch<SetStateAction<boolean>>;
-  setHasUnlockedMerman: Dispatch<SetStateAction<boolean>>;
-  setHasDeepTreasure: Dispatch<SetStateAction<boolean>>;
   setBreakingRockSegment: Dispatch<SetStateAction<Record<string, number | null>>>;
   setFlyingItem: Dispatch<SetStateAction<FlyingItemState | null>>;
   setCrackingRockIds: Dispatch<SetStateAction<Record<string, boolean>>>;
@@ -185,9 +179,8 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     selectedRockSegment, attachedEntityId, isVictorious, isDemonstrating, isAnimatingLoot,
     isCutsceneActive, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch,
     ninjaBrazierPolys, ninjaSweepPoly, ninjaAdaptationMoves, resolvedNinjaGardenSettings,
-    ninjaLightningActive, inventoryRef, isTransformedRef, hasUnlockedMermanRef,
-    hasTransformedOnceRef, wildLightSourcesRef,
-    ninjaPortalPlacedRef, ninjaPortalOrientationsRef, stateRefs, prepare, commit, present,
+    ninjaLightningActive, inventoryRef, isTransformedRef, wildLightSourcesRef,
+    stateRefs, prepare, commit, present,
     captureViewSnapshot, getCustomEntityMovement, navigateTo, walkWaypointsStepByStep,
     scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,
     triggerSqueezeFeedback, triggerAirPocketBlocked, triggerAirLossBubbles,
@@ -198,7 +191,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     setAlertReason, setAlertEntityId, setIsAnimatingLoot, setTempPlayerPos, setClickIndicator,
     setInspectedPortalSection, setBuriedEntities, setOpeningCrateIds, setAnimatingEntities,
     setMassFlyingTreasures, setIsMagicAnimating, setMoveDurationMs, setCinematicZoom,
-    setTransformCinematic, setIsTransformed, setHasUnlockedMerman, setHasDeepTreasure,
+    setTransformCinematic, setIsTransformed,
     setBreakingRockSegment, setFlyingItem, setCrackingRockIds, setBreakingRockIds,
     setBridgingChasmIds, setWaterfallOutcome, setWaterfallRaftSailing, setPathHistory,
     setInkFogEntities
@@ -358,16 +351,11 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     if (!heroWalks && hasEngineEvent(result, 'LevelEvent', ev => ev.name === 'portalInspected')) {
       // Ninja Garden: clicking the Moon Gate opens its first open / mismatched socket.
       const sections = entity.portalSections || [];
+      const placed = portalPlacedOf(result.state);
+      const orientations = portalOrientationsOf(result.state);
       const firstTarget =
-        sections.find(s => !ninjaPortalPlacedRef.current[s.index]) ||
-        sections.find(
-          s =>
-            !isPortalSectionMatched(
-              s,
-              ninjaPortalPlacedRef.current[s.index],
-              ninjaPortalOrientationsRef.current[s.index]
-            )
-        );
+        sections.find(s => !placed[s.index]) ||
+        sections.find(s => !isPortalSectionMatched(s, placed[s.index], orientations[s.index]));
       if (firstTarget) {
         setInspectedPortalSection(prev => (prev === firstTarget.index ? null : firstTarget.index));
       }
@@ -685,18 +673,12 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
           startSeaWitchTransformCutscene(true, () => {
             isTransformedRef.current = true;
             setIsTransformed(true);
-            hasUnlockedMermanRef.current = true;
-            setHasUnlockedMerman(true);
-            hasTransformedOnceRef.current = true;
           });
         } else if (transformation?.form === 'human') {
           startSeaWitchTransformCutscene(false, () => {
             isTransformedRef.current = false;
             setIsTransformed(false);
           });
-        }
-        if (hasEngineEvent(res, 'LevelEvent', ev => ev.name === 'deepTreasureFound')) {
-          setHasDeepTreasure(true);
         }
 
         setIsAnimatingLoot(true);

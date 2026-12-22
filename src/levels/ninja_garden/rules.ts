@@ -6,7 +6,7 @@
  * Phase 5 moved hiding/glints/adaptation, critters, lantern toggling, the temple gong, the quick light sweep,
  * dark-step movement, and storm lightning into module state + actions + `tick` (`time.ts`, `config.ts`).
  */
-import { copyState, declareVictory, rejectWith } from '../../engine/results.ts';
+import { copyState, declareVictory, rejectWith, unchanged } from '../../engine/results.ts';
 import type {
   Action,
   ActionHandler,
@@ -78,6 +78,8 @@ const foundIds = (levelState: Record<string, unknown>): string[] =>
 const asRecord = <T>(value: unknown): Record<number, T> =>
   value && typeof value === 'object' ? (value as Record<number, T>) : {};
 
+/** The ninjas the hero has caught. */
+export const foundNinjasOf = (state: GameState): string[] => foundIds(state.levelState);
 export const portalPlacedOf = (state: GameState): PortalPlacement => asRecord<string>(state.levelState.portalPlaced);
 export const portalOrientationsOf = (state: GameState): PortalOrientations =>
   asRecord<PortalStoneOrientation>(state.levelState.portalOrientations);
@@ -238,6 +240,25 @@ const arrive: ActionHandler = (state, action) => {
   settleWalk(state, s, to);
   if (action.rustle) rustleCritters(state, s, events);
   return { state: s, events, undoable: false };
+};
+
+/**
+ * `{ type: 'heroPace', walking, offerPending }`: what keeps the garden's clock-driven life waiting. Eyes adapt by
+ * themselves only while the hero stands still (`walking`: the View is animating a walk), and nothing stirs while a
+ * caught ninja makes an offer.
+ */
+const heroPace: ActionHandler = (state, action) => {
+  const heroWalking = Boolean(action.walking);
+  const offerPending = Boolean(action.offerPending);
+  const wasPending = Boolean(state.levelState.offerPending);
+  if (heroWalking === Boolean(state.levelState.heroWalking) && offerPending === wasPending) return unchanged(state);
+  const s = copyState(state);
+  s.levelState.heroWalking = heroWalking;
+  s.levelState.offerPending = offerPending;
+  if (wasPending && !offerPending) {
+    s.levelState.critterNextHopMs = state.clockMs + NINJA_GARDEN_CONFIG.critterAutoHopIntervalMs;
+  }
+  return unchanged(s);
 };
 
 /** `{ type: 'moveTo', x, y }`: walk across the terraced garden with wall/pond checks and dark-step clamping. */
@@ -605,6 +626,7 @@ export const ninjaGardenRules: LevelRules = {
     attemptCatchNinja,
     settleCatchAttempt,
     arrive,
+    heroPace,
     moveTo,
     toggleBrazier,
     ringGong,

@@ -2,13 +2,11 @@ import { useCallback, useMemo, type Dispatch, type MutableRefObject, type SetSta
 import { ACTION_ANIM_MS, ALERT_DURATION_MS } from '../../constants.ts';
 import { getCampChestItems, isHeroAtCamp, type CampChestConfig } from '../../logic/campChest.ts';
 import { clampCaveWaypointsToLightRadius, inferTargetZone } from '../../logic/navigation.ts';
-import { canFitInInventory } from '../../logic/rules.ts';
 import {
   getDivingMoveDurationMs,
   isDivingLevel,
   isFishItem,
-  isHeavyDivingLoad,
-  shouldSpookFishFromPoint
+  isHeavyDivingLoad
 } from '../../logic/underwater.ts';
 import { checkCollision, isPointInVisibilityPolygon } from '../../logic/visibility.ts';
 import {
@@ -44,7 +42,6 @@ import type {
   Point2D,
   PuzzleData,
   PuzzleEntity,
-  SchoolFishState,
   Waypoint
 } from '../../types/index.ts';
 
@@ -57,7 +54,6 @@ export interface UseWorldNavigationParams {
   seaView: SeaViewConfig | null;
   garden: NinjaGardenConfig | null;
   chestConfig: CampChestConfig;
-  fishingMode: string;
   screens: number;
   screensX: number;
   useIsotropic: boolean;
@@ -98,7 +94,6 @@ export interface UseWorldNavigationParams {
   ninjaSurrenderOffer: unknown;
   inventoryRef: { readonly current: string[] };
   isTransformedRef: MutableRefObject<boolean>;
-  schoolsOfFishRef: MutableRefObject<SchoolFishState[]>;
   prepare: (action: Action) => StepResult | null;
   commit: (result: StepResult, action: Action) => void;
   dispatch: (action: Action, onPlay?: undefined, options?: { undo?: boolean; from?: HeroPos }) => StepResult | null;
@@ -127,7 +122,7 @@ export interface UseWorldNavigationParams {
   settleAir: () => void;
   sendDolphinUp: () => void;
   triggerAirPocketBlocked: () => void;
-  spookFishById: (fishId: string | number) => void;
+  showSpookedFish: (result: StepResult | null) => void;
   setSelectedItemTypes: Dispatch<SetStateAction<string[]>>;
   setSelectedEntityId: Dispatch<SetStateAction<string | null>>;
   setIsCampChestOpen: Dispatch<SetStateAction<boolean>>;
@@ -143,7 +138,7 @@ export interface UseWorldNavigationParams {
 
 export function useWorldNavigation(p: UseWorldNavigationParams) {
   const {
-    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig, fishingMode,
+    level, levelRules, puzzle, sea, seaHull, seaView, garden, chestConfig,
     screens,screensX, useIsotropic, yScale, effectiveCampPos, walkGeometry, wallSegments,
     polyPoints, extraLightPolygons, exploredPolygonPointsList, caveDarknessMode, activeTorchRadius,
     visibleEntitiesSet, campItems, unlockedZones, defeated, pathHistory, selectedItemTypes,
@@ -151,10 +146,10 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
     isRefillingAir, alertEntityId, outOfAirModal, fishingCatch, dolphin, dolphinYPos, transformCinematic,
     witchCameoActive, inspectedPortalSection, ninjaBrazierPolys, ninjaSweepPoly,
     ninjaAdaptationMoves, resolvedNinjaGardenSettings, ninjaLightningActive, ninjaSurrenderOffer,
-    inventoryRef, isTransformedRef, schoolsOfFishRef, prepare, commit, dispatch, navigateTo,
+    inventoryRef, isTransformedRef, prepare, commit, dispatch, navigateTo,
     walkWaypointsStepByStep, scheduleTimeout, clearAlertIfStill, saveHistory,
     triggerInventoryFullAlert, triggerSqueezeFeedback, triggerAirLossBubbles,
-    maybeTriggerWaterSplash, settleAir, sendDolphinUp, triggerAirPocketBlocked, spookFishById,
+    maybeTriggerWaterSplash, settleAir, sendDolphinUp, triggerAirPocketBlocked, showSpookedFish,
     setSelectedItemTypes, setSelectedEntityId, setIsCampChestOpen, setAttachedEntityId,
     setMoveDurationMs, setIsAnimatingLoot, setPathHistory, setInspectedPortalSection,
     setClickIndicator, setNinjaDarkStepCue, setAlertEntityId
@@ -294,8 +289,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
     e.stopPropagation();
     if (isVictorious || isDemonstrating || isAnimatingLoot || isRefillingAir || alertEntityId === 'out_of_air' || outOfAirModal || fishingCatch) return;
 
-    const { fits } = canFitInInventory(inventoryRef.current, [], campItem.id);
-    if (!fits) {
+    if (prepare({ type: 'pickUpItem', uid: campItem.uid })?.rejected?.reason === 'inventory_full') {
       triggerInventoryFullAlert(campItem.uid);
       return;
     }
@@ -564,17 +558,9 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       const lastP = newPath[newPath.length - 1];
       const onFloorArrive = () => {
         setIsAnimatingLoot(false);
-        if (sea?.fishSchools && fishingMode === 'chase') {
-          const arrivalNow = Date.now();
-          const fishToSpook = schoolsOfFishRef.current.filter(f =>
-            shouldSpookFishFromPoint(f, lastP, arrivalNow, isTransformedRef.current)
-          );
-          fishToSpook.forEach(f => spookFishById(f.id));
-        }
-
         // The undo step was taken when the hero set off.
         if (level.mechanics.hasAir) {
-          dispatch({ type: 'moveTo', x: lastP.x, y: lastP.y }, undefined, { undo: false });
+          showSpookedFish(dispatch({ type: 'moveTo', x: lastP.x, y: lastP.y }, undefined, { undo: false }));
           settleAir();
         }
         if (garden) {

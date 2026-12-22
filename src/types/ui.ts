@@ -1,5 +1,4 @@
 import type { CSSProperties, Dispatch, SetStateAction } from 'react';
-import type { PortalStoneOrientation } from './entities.ts';
 import type { Point2D } from './geometry.ts';
 import type { LanguageCode } from './i18n.ts';
 import type { DeepCaveSettings, LevelDefinition } from './level.ts';
@@ -95,13 +94,7 @@ export type GameHistoryEntry = {
   exploredPolygons?: string[];
   exploredEntityIds?: string[];
   exploredBrazierIds?: string[];
-  isTransformed: boolean;
-  hasUnlockedMerman?: boolean;
-  hasDeepTreasure: boolean;
   inkFogEntities: Set<string>;
-  ninjaFoundIds?: string[];
-  ninjaPortalPlaced?: Record<number, string>;
-  ninjaPortalOrientations?: Record<number, PortalStoneOrientation>;
 };
 
 export interface FlyingItemState {

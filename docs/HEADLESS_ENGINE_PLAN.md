@@ -10,7 +10,9 @@
 > decision Option 2 accepted), Phase 5 (Ninja Garden module + time-based `tick`, Sweet Alien Planet mini-game
 > engines), Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification), Phase 7 (Thin View:
 > `GameInstance.tsx` 7,236 → **933 lines**, **0** `level.id` branches outside `src/levels/`) and Phase 8 (test
-> tiering: `npm test` is Node-only) done. **The migration is complete.**
+> tiering: `npm test` is Node-only) done. The last rules left in React (fish, the strongroom chest, the solution demo)
+> moved on 2026-12-22, except the **Waterfall Rapids mini-game**, which waits for the `waterfall_cove` rewrite. The rules
+> that keep it this way are in `AGENTS.md`, "Architecture", with a test for each.
 > The Level Checker is live, with its ratchet, difficulty metrics and sea ladder (§5.2, §5.5). The **Work queue** in §7
 > is done too. What is left is listed there under "Left over".
 > See the **Progress log** at the end for the latest state.
@@ -345,8 +347,24 @@ so the engine never calls `Date.now()`. The View's own garden timers were remove
   hideMs}` (garden: the walk was routed, and the catch decided, at the tap).
 - The save format is unchanged. The flat fields (`air`, `litBraziers`, `dolphinState`, …) are still written, and older saves
   are read from them.
-- **Still timed by the View:** school fish and lanternfish, kelp, the drowning float, walks, cutscenes, and the animations of
-  steps already decided.
+- **Still timed by the View:** the drowning float, walks, cutscenes, and the animations of steps already decided.
+
+**As built after the queue (no rules in React):** replaces `syncViewOwnedFields`, `patchLevelState` and `replace` above.
+- **Nothing is copied into the engine any more.** Before each step and tick the bridge asks the View what it `observe`s and
+  applies the answer as ordinary actions: `heroAt{x, y, zone}` (core: where the walk has got to; free, never refused, not
+  undoable) and `heroPace{walking, offerPending}` (garden). Story flags, found ninjas, Moon Gate sockets and the hero's form
+  are only read from the state. The sprite's form still follows the engine's during the witch's cutscene.
+- **Fish** are `levelState.fish` (`sea_shared/fish.ts`) with a random stream of their own: schools, the trench's lanternfish,
+  kelp beds and their cooldown. `chaseFish{fishId, ring?}` at the tap decides whether the fish is within reach or startled;
+  `catchFish{fishId, x, y, reeledIn?}` on arrival decides the catch (`got_away`). `moveTo` startles fish at the landing
+  spot. `flushKelp{habitatId}`. `catchFish{fishType}` stays as the solver's whole fishing trip. Events: `fishSpooked`,
+  `kelpFlushed`.
+- **Strongroom:** the chest counts its clicks in `openStrongroom`; `strongroomChestClicked` tells the View to shake it.
+- **Show Solution** plays `planWalkthrough(level, puzzle)` (`src/engine/walkthrough.ts`): the certified solution as player
+  actions, with surfacing and chest trips, tried out on the live engine. The demo hook only animates it.
+- **Recorder:** `components/engineRecorder.ts` logs what the View does to the engine, for the parity test (§4).
+- **Left in the View, as input or drawing:** path finding, which garden spots can be clicked, how far a step into the dark
+  goes, sand mounds shown as buried, and the Waterfall Rapids (the exception).
 
 ### 2.4 Level rule modules (replace `level.id ===` branches)
 ```ts
@@ -537,6 +555,9 @@ Each phase ships independently, keeps the game playable, and ends with green `np
 | Property/fuzz | Random legal actions never crash, invariants hold (inventory cap, no negative air, monotonic defeated set, undo round-trips) | `test:full` |
 | Level Checker | Generator constraint & regeneration report | `test:full` (quick), `npm run level-check` (full) |
 | UI | Rendering, event playback, input mapping | `test:full`, `test:e2e` |
+| Architecture | Imports, clocks, randomness and rule calls stay on their side; level ids stay in `src/levels/` (`architecture.test.js`, `level_id_ratchet.test.js`) | `npm test` |
+| Level contract | Every level: registered everywhere, won without the UI, deterministic, survives a save (`level_contract.test.js`) | `npm test` |
+| Parity | Every level won through the UI, then replayed on the engine alone, state by state (`ui_engine_parity.full.test.jsx`) | UI tests |
 
 ---
 
@@ -1378,3 +1399,18 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
   clean. `level-check` on the three changed levels: one attempt per puzzle, no violations. The same holds for every custom
   setting (Home Village's now start at 7 steps, §5.4).
 - **Next:** a design for `waterfall_cove`.
+
+### 2026-12-22: No rules in React, and tests that keep it so
+- **Why:** a review found that "the migration is complete" was not true. Fish were spawned, startled and caught in hooks with
+  `Math.random()` and `Date.now()`; the strongroom chest counted its own clicks; "Show Solution" simulated the whole game by
+  itself; and the View copied state into the engine before every step.
+- **Built:** see "As built after the queue" in §2.3. Not touched: `WaterfallRapidsMiniGame.tsx`.
+- **Guardrails** (§4, `AGENTS.md`): `architecture.test.js`, `level_contract.test.js`, `ui_engine_parity.full.test.jsx`, the
+  parity check in six existing UI suites, and a pre-push hook with `typecheck` and `npm test`.
+- **What plays differently:** fish come from the puzzle's seed and pause with the game clock. The first ones appear 50 ms
+  after the level opens.
+- **Parity covers** every level with Show Solution, and seven by clicking. Ninja Garden is won by hand in its own suite. Under
+  the Sea has no whole game by clicks: fish, kelp and boats are tested one by one.
+- **Checks:** `npm test` 554 passed, 5.6 s. UI tests 186/186, slow logic tests 82/82, `generator_fuzz` 3/3. `typecheck`,
+  `test:e2e` and `level-check` clean; the baselines did not change.
+- **Next:** a design for `waterfall_cove`. Its rapids then get an engine file, and the last exception goes.

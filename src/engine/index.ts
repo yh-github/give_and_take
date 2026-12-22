@@ -7,6 +7,7 @@ export { createGameState, getLevelDefinition } from './state.ts';
 export { step, tick } from './step.ts';
 export { legalActions } from './legalActions.ts';
 export { replaySolution, solutionToActions, type ReplayOptions, type ReplayResult } from './replay.ts';
+export { LANTERNFISH, planWalkthrough } from './walkthrough.ts';
 export {
   applyEngineEvent,
   changesItemsOrProgress,

@@ -11,17 +11,19 @@
  *   one (`present`) at the moments the animation shows them (a reward lands in the backpack when the flying
  *   item arrives); once every item/progress event is shown the shown state is the engine state again.
  *
- * Fields the View still owns (hero position and form, a few story flags) are copied into the engine state by
- * `sync` before every step and tick. Undo entries carry a snapshot of the View's own state (`captureView`) next to
- * the `GameState`.
+ * Nothing is ever written into the engine state from here. What only the View knows (where an animated walk has
+ * brought the hero) is reported with ordinary actions (`observe`) before every step and tick, so a recording of the
+ * actions is all it takes to replay a game. Undo entries carry a snapshot of the View's own state (`captureView`)
+ * next to the `GameState`.
  *
  * There is one clock, the engine's `clockMs`: `useGameClock` advances it with `tick`, and everything that moves by
  * itself (boats, the dolphin, the garden's critters, storm and eyes) is read from the state.
  */
 import { useCallback, useRef, useState } from 'react';
 import { applyEngineEvent, changesItemsOrProgress, getLevelRules, popUndo, pushUndo, step, tick } from '../engine/index.ts';
-import type { Action, EngineEvent, GameState, HeroPos, LevelState, StepResult, UndoEntry } from '../engine/index.ts';
+import type { Action, EngineEvent, GameState, HeroPos, HeroState, LevelState, StepResult, UndoEntry } from '../engine/index.ts';
 import type { LevelDefinition } from '../types/index.ts';
+import { recordEngine } from './engineRecorder.ts';
 
 /** Plays a committed step: animations plus `present`ing its events. */
 export type EventPlayer = (result: StepResult, action: Action) => void;
@@ -48,7 +50,7 @@ export interface GameEngineHandle<View> {
   history: ReadonlyArray<UndoEntry<View>>;
   /** The shown state right now (synchronous; for handlers that run between renders). */
   getShown(): GameState | null;
-  /** The engine state with the View-owned fields synced in (for saves and rules). */
+  /** The engine state, with what the View observed reported to it (for saves and rules). */
   getState(): GameState | null;
   /** Starts from `state` (a new puzzle, a loaded save, a restart) with the given undo stack. */
   load(state: GameState | null, history?: ReadonlyArray<UndoEntry<View>>): void;
@@ -60,8 +62,8 @@ export interface GameEngineHandle<View> {
   /**
    * Commits a prepared result: it becomes the engine state (pushing an undo entry when it is undoable). With a
    * `player`, the shown state follows as the player `present`s the events; without one it follows at once.
-   * When the clock has moved on since `prepare` (the hero walked there), the action is evaluated again on the
-   * current state from where the hero set out, so nothing that happened meanwhile is lost.
+   * When the engine state has moved on since `prepare` (the hero walked there), the action is evaluated again on
+   * the current state from where the hero set out, so nothing that happened meanwhile is lost.
    */
   commit(result: StepResult, action: Action, player?: EventPlayer, options?: CommitOptions<View>): void;
   /** `prepare` + `commit`. */
@@ -70,19 +72,12 @@ export interface GameEngineHandle<View> {
   tick(dtMs: number): StepResult | null;
   /** The engine's clock now. */
   getClockMs(): number;
-  /** Sets module state for a cutscene or the solution demo, without a step (every lantern lit, eyes adapted). */
-  patchLevelState(patch: LevelState): void;
   /** Shows the not-yet-shown events of the last commit that match `which` (all of them by default). */
   present(which?: (event: EngineEvent) => boolean): void;
   /** Pushes an undo entry for the current state (an action whose outcome the View settles later). */
   checkpoint(view?: View): void;
   /** Pops the last undo entry and returns to its state (`null` when there is nothing to undo). */
   undo(): UndoEntry<View> | null;
-  /**
-   * Shows the items and progress of `state` without a step or an undo entry (the clock and module state go on).
-   * Only the solution demo uses this: it plays the certified solution as a scripted show.
-   */
-  replace(state: GameState): void;
 }
 
 interface Pending {
@@ -128,29 +123,36 @@ export interface GameEngineOptions<View> {
   level: LevelDefinition;
   /** The state to start from (a saved game or a known puzzle), if any. */
   initial?: () => { state: GameState | null; history?: ReadonlyArray<UndoEntry<View>> };
-  /** Copies the fields the View still owns into an engine state. */
-  sync: (state: GameState) => GameState;
+  /**
+   * What the View knows and the engine cannot (where the walk it animated has brought the hero), as actions. Asked
+   * before every step and tick; an action that tells the engine nothing new changes nothing.
+   */
+  observe: () => Action[];
   /** Snapshot of the View-owned state for an undo entry. */
   captureView: () => View;
 }
 
-export function useGameEngine<View>({ level, initial, sync, captureView }: GameEngineOptions<View>): GameEngineHandle<View> {
+export function useGameEngine<View>({ level, initial, observe, captureView }: GameEngineOptions<View>): GameEngineHandle<View> {
   const levelRef = useRef(level);
   levelRef.current = level;
-  const syncRef = useRef(sync);
-  syncRef.current = sync;
+  const observeRef = useRef(observe);
+  observeRef.current = observe;
   const captureViewRef = useRef(captureView);
   captureViewRef.current = captureView;
 
-  const [boot] = useState(() => initial?.() ?? { state: null, history: [] });
+  const [boot] = useState(() => {
+    const start = initial?.() ?? { state: null, history: [] };
+    recordEngine({ kind: 'load', state: start.state });
+    return start;
+  });
   const [shown, setShown] = useState<GameState | null>(boot.state);
   const [history, setHistory] = useState<ReadonlyArray<UndoEntry<View>>>(boot.history ?? []);
   const engineRef = useRef<GameState | null>(boot.state);
   const shownRef = useRef<GameState | null>(boot.state);
   const historyRef = useRef<ReadonlyArray<UndoEntry<View>>>(boot.history ?? []);
   const pendingRef = useRef<Pending | null>(null);
-  /** The state each prepared result was decided on. */
-  const basesRef = useRef(new WeakMap<StepResult, GameState>());
+  /** The engine state each prepared result was decided on, and where the hero stood for it. */
+  const basesRef = useRef(new WeakMap<StepResult, { engine: GameState; hero: HeroState }>());
 
   const show = useCallback((state: GameState | null) => {
     const next = withStableArrays(shownRef.current, state);
@@ -167,12 +169,25 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
     if (shownRef.current !== engineRef.current) show(engineRef.current);
   }, [show]);
 
-  const getState = useCallback(() => (engineRef.current ? syncRef.current(engineRef.current) : null), []);
+  /** The engine state after the View's reports. */
+  const getState = useCallback((): GameState | null => {
+    if (!engineRef.current) return null;
+    let state: GameState = engineRef.current;
+    for (const action of observeRef.current()) {
+      const next: GameState = step(state, action, levelRef.current).state;
+      if (next === state) continue;
+      recordEngine({ kind: 'step', action, hero: state.hero, after: next });
+      state = next;
+    }
+    engineRef.current = state;
+    return state;
+  }, []);
   const getShown = useCallback(() => shownRef.current, []);
 
   const load = useCallback(
     (state: GameState | null, stack: ReadonlyArray<UndoEntry<View>> = []) => {
       engineRef.current = state;
+      recordEngine({ kind: 'load', state });
       settle();
       show(state);
       setStack(stack);
@@ -183,20 +198,21 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
   const getClockMs = useCallback(() => engineRef.current?.clockMs ?? 0, []);
 
   const prepare = useCallback((action: Action, options: PrepareOptions = {}): StepResult | null => {
-    if (!engineRef.current) return null;
-    const synced = syncRef.current(engineRef.current);
+    const engine = getState();
+    if (!engine) return null;
     const { from } = options;
-    const base = from ? { ...synced, hero: { ...synced.hero, x: from.x, y: from.y, zone: from.zone } } : synced;
+    const base = from ? { ...engine, hero: { ...engine.hero, x: from.x, y: from.y, zone: from.zone } } : engine;
     const result = step(base, action, levelRef.current);
-    basesRef.current.set(result, base);
+    basesRef.current.set(result, { engine, hero: base.hero });
     return result;
-  }, []);
+  }, [getState]);
 
   const tickBy = useCallback(
     (dtMs: number): StepResult | null => {
-      if (!engineRef.current) return null;
-      const base = syncRef.current(engineRef.current);
+      const base = getState();
+      if (!base) return null;
       const result = tick(base, dtMs, levelRef.current);
+      recordEngine({ kind: 'tick', dtMs, after: result.state });
       engineRef.current = result.state;
       const changed = changedLevelState(base.levelState, result.state.levelState);
       if (shownRef.current && Object.keys(changed).length > 0) {
@@ -205,25 +221,17 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
       }
       return result;
     },
-    [show]
-  );
-
-  const patchLevelState = useCallback(
-    (patch: LevelState) => {
-      if (!engineRef.current) return;
-      engineRef.current = { ...engineRef.current, levelState: { ...engineRef.current.levelState, ...patch } };
-      if (shownRef.current) show({ ...shownRef.current, levelState: { ...shownRef.current.levelState, ...patch } });
-    },
-    [show]
+    [getState, show]
   );
 
   const checkpoint = useCallback(
     (view?: View) => {
-      const state = engineRef.current;
+      const state = getState();
       if (!state) return;
-      setStack(pushUndo(historyRef.current, { state: syncRef.current(state), extra: view ?? captureViewRef.current() }));
+      recordEngine({ kind: 'checkpoint' });
+      setStack(pushUndo(historyRef.current, { state, extra: view ?? captureViewRef.current() }));
     },
-    [setStack]
+    [getState, setStack]
   );
 
   const present = useCallback(
@@ -246,11 +254,13 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
     (prepared: StepResult, action: Action, player?: EventPlayer, options: CommitOptions<View> = {}) => {
       settle();
       const base = basesRef.current.get(prepared);
+      const engine = getState();
       const result =
-        base && engineRef.current && engineRef.current.clockMs !== base.clockMs
-          ? step({ ...syncRef.current(engineRef.current), hero: base.hero }, action, levelRef.current)
+        base && engine && engine !== base.engine
+          ? step({ ...engine, hero: { ...engine.hero, x: base.hero.x, y: base.hero.y, zone: base.hero.zone } }, action, levelRef.current)
           : prepared;
       if (options.undo ?? result.undoable) checkpoint(options.view);
+      if (base) recordEngine({ kind: 'step', action, hero: base.hero, after: result.state });
       engineRef.current = result.state;
       const events = result.events.filter(changesItemsOrProgress);
       if (!player || events.length === 0) {
@@ -260,7 +270,7 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
       }
       player?.(result, action);
     },
-    [settle, checkpoint]
+    [settle, getState, checkpoint]
   );
 
   const dispatch = useCallback(
@@ -277,20 +287,13 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
     if (!popped) return null;
     const restored = popped.entry.state;
     const resume = getLevelRules(levelRef.current.id).resumeUndone;
-    engineRef.current = resume && engineRef.current ? resume(restored, engineRef.current) : restored;
+    const after = resume && engineRef.current ? resume(restored, engineRef.current) : restored;
+    engineRef.current = after;
+    recordEngine({ kind: 'undo', after });
     settle();
     setStack(popped.stack);
     return popped.entry;
   }, [settle, setStack]);
-
-  const replace = useCallback(
-    (state: GameState) => {
-      const { clockMs, rng, levelState } = engineRef.current ?? state;
-      engineRef.current = { ...state, clockMs, rng, levelState };
-      settle();
-    },
-    [settle]
-  );
 
   return {
     state: shown,
@@ -303,10 +306,8 @@ export function useGameEngine<View>({ level, initial, sync, captureView }: GameE
     dispatch,
     tick: tickBy,
     getClockMs,
-    patchLevelState,
     present,
     checkpoint,
-    undo,
-    replace
+    undo
   };
 }

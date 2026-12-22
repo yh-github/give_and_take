@@ -1,8 +1,7 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import { ACTION_ANIM_MS } from '../../constants.ts';
-import type { Action, LevelState, SeaConfig } from '../../engine/index.ts';
+import type { Action, SeaConfig } from '../../engine/index.ts';
 import type { RiverRaftBuildStage } from '../../levels/home_village/components.tsx';
-import { GARDEN_BRAZIERS } from '../../levels/ninja_garden/data.ts';
 import type { RapidsResult } from '../../levels/waterfall_cove/WaterfallRapidsMiniGame.tsx';
 import { buildFlyingRewardBurst } from '../../logic/rules.ts';
 import type { TransformCinematicState } from '../WorldViewport.tsx';
@@ -14,10 +13,9 @@ export interface UseVictoryCinematicsParams {
   scheduleTimeout: (fn: () => void, delayMs: number) => void;
   onVictory: ((outcome?: string) => void) | null | undefined;
   dispatch: (action: Action) => unknown;
-  patchLevelState: (patch: LevelState) => void;
   isVicRef: MutableRefObject<boolean>;
   isTransformedRef: MutableRefObject<boolean>;
-  hasUnlockedMermanRef: MutableRefObject<boolean>;
+  setIsGardenAglow: Dispatch<SetStateAction<boolean>>;
   setIsVictorious: Dispatch<SetStateAction<boolean>>;
   setShowTrophy: Dispatch<SetStateAction<boolean>>;
   setShowVictoryMsg: Dispatch<SetStateAction<boolean>>;
@@ -28,7 +26,6 @@ export interface UseVictoryCinematicsParams {
   setIsMagicAnimating: Dispatch<SetStateAction<boolean>>;
   setTransformCinematic: Dispatch<SetStateAction<TransformCinematicState | null>>;
   setIsTransformed: Dispatch<SetStateAction<boolean>>;
-  setHasUnlockedMerman: Dispatch<SetStateAction<boolean>>;
   setMoveDurationMs: Dispatch<SetStateAction<number>>;
   setTempPlayerPos: Dispatch<SetStateAction<PathHistoryPoint | null>>;
   setHeroEnteredShip: Dispatch<SetStateAction<boolean>>;
@@ -48,10 +45,9 @@ export function useVictoryCinematics({
   scheduleTimeout,
   onVictory,
   dispatch,
-  patchLevelState,
   isVicRef,
   isTransformedRef,
-  hasUnlockedMermanRef,
+  setIsGardenAglow,
   setIsVictorious,
   setShowTrophy,
   setShowVictoryMsg,
@@ -62,7 +58,6 @@ export function useVictoryCinematics({
   setIsMagicAnimating,
   setTransformCinematic,
   setIsTransformed,
-  setHasUnlockedMerman,
   setMoveDurationMs,
   setTempPlayerPos,
   setHeroEnteredShip,
@@ -140,8 +135,6 @@ export function useVictoryCinematics({
         scheduleTimeout(() => {
           isTransformedRef.current = true;
           setIsTransformed(true);
-          hasUnlockedMermanRef.current = true;
-          setHasUnlockedMerman(true);
         }, 3700);
       }
 
@@ -176,14 +169,12 @@ export function useVictoryCinematics({
     scheduleTimeout,
     triggerVictory,
     isTransformedRef,
-    hasUnlockedMermanRef,
     setWitchCameoPhase,
     setIsAnimatingLoot,
     setCinematicZoom,
     setIsMagicAnimating,
     setTransformCinematic,
     setIsTransformed,
-    setHasUnlockedMerman,
     setMoveDurationMs,
     setTempPlayerPos,
     setHeroEnteredShip
@@ -203,7 +194,7 @@ export function useVictoryCinematics({
 
     scheduleTimeout(() => {
       setNinjaPortalCutsceneStage('illuminating');
-      patchLevelState({ litBraziers: GARDEN_BRAZIERS.map(b => b.id) });
+      setIsGardenAglow(true);
     }, 1050);
 
     scheduleTimeout(() => {
@@ -234,7 +225,7 @@ export function useVictoryCinematics({
     scheduleTimeout,
     triggerVictory,
     setIsAnimatingLoot,
-    patchLevelState,
+    setIsGardenAglow,
     setNinjaPortalCutsceneStage,
     setMoveDurationMs,
     setTempPlayerPos,

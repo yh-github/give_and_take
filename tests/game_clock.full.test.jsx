@@ -23,7 +23,7 @@ const mountEngine = init => {
     return useGameEngine({
       level: underwater,
       initial: () => ({ state: createGameState(underwater, uwPuzzle, init) }),
-      sync: state => ({ ...state, levelState: { ...state.levelState } }),
+      observe: () => [],
       captureView: () => ({})
     });
   });
@@ -33,8 +33,9 @@ const mountEngine = init => {
 describe('useGameEngine on the clock', () => {
   it('re-renders only when a tick changes something that can be shown', () => {
     const { engine, renders } = mountEngine();
+    act(() => { engine().tick(50); }); // the fish come in
     const before = renders();
-    act(() => { for (let i = 0; i < 7; i++) engine().tick(50); });
+    act(() => { for (let i = 0; i < 6; i++) engine().tick(50); });
     expect(renders()).toBe(before);
     expect(engine().getClockMs()).toBe(350);
     act(() => { engine().tick(50); });

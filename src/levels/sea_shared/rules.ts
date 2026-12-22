@@ -5,7 +5,8 @@
  * schools and kelp (`catchFish`), sand mounds (core crates), and the Giant Octopus approach.
  *
  * Module state (`levelState`): `air`, `outOfAir` (the drowning modal), `hasUnlockedMerman`, `hasDeepTreasure`,
- * and the time-based `dolphin` / `boats` (`sea_shared/time.ts`, advanced by `tick`).
+ * the strongroom's `strongroomClicks`, and the time-based `dolphin` / `boats` (`sea_shared/time.ts`) and `fish`
+ * (`sea_shared/fish.ts`), advanced by `tick`.
  */
 import { MAX_UNIQUE_ITEMS, SURFACING_REVERTS_MERMAN } from '../../constants.ts';
 import { copyState, declareVictory, nextUid, rejectWith, unchanged } from '../../engine/results.ts';
@@ -42,6 +43,7 @@ import type { CampItemState, LevelDefinition, Point2D, PuzzleEntity } from '../.
 import { SHIPWRECK_V2_CHEST_POS } from '../shipwreck_v2/geometry.ts';
 import { MAROONED_SPIRIT_ID, SEA_CONFIGS, type SeaVariant } from './config.ts';
 import { arrivesOnLastBreath, chargeAir, drowningReturnPos, type AirChargeResult, type OutOfAirPending } from './air.ts';
+import { SCHOOL_FISH_ID, chaseFish, endChase, flushKelp, startleFishNear, withoutFish } from './fish.ts';
 import {
   boatXAt,
   boatsOf,
@@ -97,7 +99,7 @@ function isKrakenMermanGoal(
 }
 
 /** Entity ids used in events for things that are not puzzle entities. */
-export const SCHOOL_FISH_ID = 'school_fish';
+export { SCHOOL_FISH_ID };
 export const BOAT_ID = 'boat';
 
 // ─── Air state ──────────────────────────────────────────────────────────────────
@@ -280,12 +282,41 @@ function chargeLevelAction(before: GameState, result: StepResult, level: LevelDe
 }
 
 /**
- * `{ type: 'catchFish', fishType, x?, y? }`: the hero swims to a school fish (or one flushed from a kelp bed) at
- * `(x, y)` and catches it. Air is paid for the load *after* the catch (the fish is already in hand).
+ * `{ type: 'catchFish', fishId, x, y, reeledIn? }`: the swim started by `chaseFish` ends at `(x, y)`. The fish is
+ * caught when it was within reach at the tap and is still there (or when it was `reeledIn` in the timing-ring
+ * mini-game); otherwise it was just a swim. Air is paid for the load *after* the catch (the fish is already in hand).
+ */
+function catchChasedFish(state: GameState, action: Record<string, unknown>, ctx: ActionContext, variant: SeaVariant): StepResult {
+  const at = { x: Number(action.x), y: Number(action.y) };
+  const ended = endChase(state, action.fishId, at, action.reeledIn === true);
+  if (!ended || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return rejectWith(state, 'unknown_entity', SCHOOL_FISH_ID);
+  const { caught, school } = ended;
+  const s = copyState(state);
+  s.hero = { ...s.hero, ...at };
+  s.levelState.fish = school;
+  const events: EngineEvent[] = [{ type: 'HeroMoved', to: { ...at, zone: s.hero.zone } }];
+  const result: StepResult = { state: s, events, undoable: true };
+  if (!caught) {
+    result.rejected = { reason: 'got_away', entityId: SCHOOL_FISH_ID };
+  } else if (!canFitInInventory(state.inventory, [], caught.type).fits) {
+    result.rejected = { reason: 'inventory_full', entityId: SCHOOL_FISH_ID };
+  } else {
+    s.levelState.fish = { ...school, active: withoutFish(school, caught.id) };
+    s.inventory.push(caught.type);
+    events.push({ type: 'ItemsGranted', entityId: SCHOOL_FISH_ID, item: caught.type, count: 1 });
+  }
+  return chargeLevelAction(state, result, ctx.level, variant, at);
+}
+
+/**
+ * `{ type: 'catchFish', fishType, x?, y? }`, without a `fishId`: the solver's and the replays' macro for "wait for a
+ * fish of this type to pass and catch it" (they do not plan around the clock). The View always names the fish.
  */
 function createCatchSeaFish(variant: SeaVariant): ActionHandler {
   return (state, action, ctx) => {
+    if (!ctx.options?.abstract && action.fishId !== undefined) return catchChasedFish(state, action, ctx, variant);
     const fishType = typeof action.fishType === 'string' ? action.fishType : 'fish';
+    if (!isFishItem(fishType)) return rejectWith(state, 'unknown_entity', SCHOOL_FISH_ID);
     if (!canFitInInventory(state.inventory, [], fishType, ctx.options?.maxUnique).fits) {
       return rejectWith(state, 'inventory_full', SCHOOL_FISH_ID);
     }
@@ -378,7 +409,7 @@ function createBoatTrade(variant: SeaVariant): ActionHandler {
 
 /**
  * `{ type: 'moveTo', x, y, zone? }`: swim to a spot in the water (a map click). Costs air for the load carried
- * (or refills at the surface / in an air pocket).
+ * (or refills at the surface / in an air pocket), and landing next to a fish scares it off.
  */
 function createSeaMoveTo(variant: SeaVariant): ActionHandler {
   return (state, action, ctx) => {
@@ -391,8 +422,9 @@ function createSeaMoveTo(variant: SeaVariant): ActionHandler {
     const s = copyState(state);
     const zone = typeof action.zone === 'number' ? action.zone : state.hero.zone;
     s.hero = { ...s.hero, x, y, zone };
-    const result: StepResult = { state: s, events: [{ type: 'HeroMoved', to: { x, y, zone } }], undoable: true };
-    return chargeLevelAction(state, result, ctx.level, variant, { x, y });
+    const events: EngineEvent[] = [{ type: 'HeroMoved', to: { x, y, zone } }];
+    startleFishNear(s, { x, y }, events);
+    return chargeLevelAction(state, { state: s, events, undoable: true }, ctx.level, variant, { x, y });
   };
 }
 
@@ -492,6 +524,9 @@ function createResolveOutOfAir(variant: SeaVariant, requirePending: boolean): Ac
 /** Clicks it takes to burst the strongroom chest open. */
 export const STRONGROOM_CHEST_CLICKS = 3;
 
+/** How often the strongroom chest has been hit so far. */
+export const strongroomClicksOf = (state: GameState): number => Number(state.levelState.strongroomClicks) || 0;
+
 /** Where the strongroom chest stands on this puzzle. */
 export function strongroomChestPos(state: Pick<GameState, 'puzzle'>): Point2D {
   return state.puzzle.geometry?.chestPos || SHIPWRECK_V2_CHEST_POS;
@@ -505,7 +540,7 @@ export function strongroomChestPos(state: Pick<GameState, 'puzzle'>): Point2D {
 function createOpenStrongroom(variant: SeaVariant, guardianId: string): ActionHandler {
   return (state, _action, ctx) => {
     if (isMerman(state)) return rejectWith(state, 'requires_human');
-    const clicks = Number(state.levelState.strongroomClicks) || 0;
+    const clicks = strongroomClicksOf(state);
     if (clicks >= STRONGROOM_CHEST_CLICKS) return rejectWith(state, 'already_done');
     const chest = strongroomChestPos(state);
     const hero = state.hero;
@@ -576,6 +611,8 @@ function createSeaRules(variant: SeaVariant): LevelRules {
       moveTo: createSeaMoveTo(variant),
       swimToSurface: createSwimToSurface(variant),
       ...(sea.hasDolphin ? { sendDolphinUp } : {}),
+      ...(sea.fishSchools ? { chaseFish } : {}),
+      ...(sea.fishSchools === 'reef' ? { flushKelp } : {}),
       ...(sea.hasBoats ? { boatTrade: createBoatTrade(variant) } : {}),
       ...(sea.strongroom ? { openStrongroom: createOpenStrongroom(variant, sea.strongroom.guardianId) } : {})
     },
@@ -790,7 +827,7 @@ function createSeaRules(variant: SeaVariant): LevelRules {
       }
 
       if (sea.strongroom && state.defeated.includes(sea.strongroom.guardianId) && !isMerman(state)) {
-        if ((Number(state.levelState.strongroomClicks) || 0) < STRONGROOM_CHEST_CLICKS) {
+        if (strongroomClicksOf(state) < STRONGROOM_CHEST_CLICKS) {
           actions.push({ type: 'openStrongroom' });
         }
       }

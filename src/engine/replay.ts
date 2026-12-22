@@ -81,8 +81,24 @@ function describeAction(action: Action): string {
     .join(' ');
 }
 
-const isDrowning = (r: StepResult) => Boolean(r.state.levelState.outOfAir);
+export const isDrowning = (r: StepResult) => Boolean(r.state.levelState.outOfAir);
 const airOf = (s: GameState) => (typeof s.levelState.air === 'number' ? (s.levelState.air as number) : Number.NaN);
+
+/**
+ * `action`, after a `swimToSurface` refill when the hero would otherwise run out of air. `surfaced` is that refill's
+ * result (`null` when none was needed or possible).
+ */
+export function stepWithRefill(
+  state: GameState,
+  action: Action,
+  level: LevelDefinition
+): { result: StepResult; surfaced: StepResult | null } {
+  const result = stepWithLevel(state, action, level);
+  if (!isDrowning(result) && result.rejected?.reason !== 'not_enough_air') return { result, surfaced: null };
+  const surfaced = stepWithLevel(state, { type: 'swimToSurface' }, level);
+  if (surfaced.rejected || surfaced.state === state) return { result, surfaced: null };
+  return { result: stepWithLevel(surfaced.state, action, level), surfaced };
+}
 
 /**
  * Replays `puzzle.solution` through the real engine `step()`.
@@ -107,14 +123,13 @@ export function replaySolution(
       return { won: true, state, actionsExecuted: i, refills, minAir, failure: null };
     }
     const action = actions[i];
-    let result = stepWithLevel(state, action, level);
-    if (diving && allowSurfacing && (isDrowning(result) || result.rejected?.reason === 'not_enough_air')) {
-      const surfaced = stepWithLevel(state, { type: 'swimToSurface' }, level);
-      if (!surfaced.rejected && surfaced.state !== state) {
-        refills++;
-        state = surfaced.state;
-        result = stepWithLevel(state, action, level);
-      }
+    const { result, surfaced } =
+      diving && allowSurfacing
+        ? stepWithRefill(state, action, level)
+        : { result: stepWithLevel(state, action, level), surfaced: null };
+    if (surfaced) {
+      refills++;
+      state = surfaced.state;
     }
     if (diving && isDrowning(result)) {
       return {

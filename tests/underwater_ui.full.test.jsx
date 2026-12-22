@@ -16,6 +16,7 @@ import {
 } from '../src/levels/underwater/components.tsx';
 import { generateUnderwaterPuzzle } from '../src/levels/underwater/generator.ts';
 import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
+import { useEngineParity } from './helpers/engineParity.js';
 import {
   HUMAN_TRINKET_IDS,
   canDirectGrabFish,
@@ -56,6 +57,7 @@ describe('Underwater GameInstance UI Integration', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
+  useEngineParity();
 
   describe('GameInstance Underwater Integration', () => {
     it('charges 1 + itemCount air per move and slows Hero movement duration when heavy (4+ items)', async () => {
@@ -459,7 +461,7 @@ describe('Underwater GameInstance UI Integration', () => {
       });
       const shallowFishSprite = screen
         .getAllByTestId('school-fish-fish')
-        .find(el => parseFloat(el.style.top) < 28);
+        .find(el => el.dataset.fishId.startsWith('kelp_fish_'));
       expect(shallowFishSprite).toBeDefined();
 
       await act(async () => {
@@ -559,7 +561,7 @@ describe('Underwater GameInstance UI Integration', () => {
       expect(screen.queryByText('1/4')).toBeNull();
       const shallowFishSprite = screen
         .getAllByTestId('school-fish-fish')
-        .find(el => parseFloat(el.style.top) < 28);
+        .find(el => el.dataset.fishId.startsWith('kelp_fish_'));
       expect(shallowFishSprite).toBeDefined();
       expect(shallowFishSprite.dataset.spooked).toBe('true');
     });

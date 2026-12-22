@@ -7,6 +7,7 @@ import GameInstance from '../src/components/GameInstance.tsx';
 import { createSavePayload } from '../src/logic/saveState.ts';
 import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 import STRINGS from '../src/strings.ts';
+import { useEngineParity } from './helpers/engineParity.js';
 
 afterEach(() => {
   cleanup();
@@ -14,6 +15,7 @@ afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
 });
+useEngineParity();
 
 describe('Camp Chest Single Source of Truth', () => {
   describe('Cross-level UI integration', () => {
