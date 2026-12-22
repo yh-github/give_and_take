@@ -84,7 +84,7 @@ describe('measureDifficulty', () => {
   it('measures generated puzzles with fish, boats, a transformation and a Moon Gate', () => {
     const sea = getLevelDefinition('underwater');
     expect(measureDifficulty(generateLevelPuzzle(sea, 6, 2, 'difficulty'), sea))
-      .toMatchObject({ decisionPoints: 8, traps: 1, undecided: 0 });
+      .toMatchObject({ decisionPoints: 6, traps: 1, undecided: 0 });
     const garden = getLevelDefinition('ninja_garden');
     const metrics = measureDifficulty(generateLevelPuzzle(garden, 5, 2, 'difficulty'), garden);
     expect(metrics.traps).toBeGreaterThan(0);

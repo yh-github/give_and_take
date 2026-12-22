@@ -94,8 +94,10 @@ describe('Extended Multi-Seed Generator Fuzz Suite', () => {
         ).length;
 
       expect(countDiggers(easy)).toBe(0);
-      expect(countDiggers(medium)).toBe(2);
-      expect(countDiggers(hard)).toBe(3);
+      // A wreck has one clam for every two steps of the setting (`wreckClamCount`).
+      const onWreck = levelId === 'shipwreck';
+      expect(countDiggers(medium)).toBe(onWreck ? 1 : 2);
+      expect(countDiggers(hard)).toBe(onWreck ? 2 : 3);
     }
   }, 15000);
 });

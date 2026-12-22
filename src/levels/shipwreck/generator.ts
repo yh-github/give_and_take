@@ -13,6 +13,8 @@ import type {
   PuzzleEntity,
   PuzzleEntityArray
 } from '../../types/index.ts';
+import { pickShape, wreckClamCount } from '../sea_shared/tiers.ts';
+import { shipwreckTierOf, type ShipwreckItemRole } from './tiers.ts';
 
 const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string }> = {
   kelp: { id: 'sea_kelp', emoji: '🌿', name: 'Glowing Kelp' },
@@ -49,8 +51,8 @@ const DECOY_INPUT_POOL = ['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'shell
  * - Flooded wreck decks & reef house free salvage presets, Giant Clams (click-to-close), Crabs, and Octopuses.
  * - Merman gathers 2–3 treasures for the Sea Witch on the seabed to become Human (`16` air),
  *   plus the key/gear needed to unlock the Captain's Treasure Chest inside the dry bow Air Pocket.
- * - Higher `targetSteps` and `numDiggers` add deeper multi-hop chains, a 2-item chest lock, and extra
- *   misdirection Giant Clams & sea creatures that are not required for the solution.
+ * - `targetSteps` selects a tier (`tiers.ts`), and the seed one of its puzzle shapes. `numDiggers` sets the number of
+ *   Giant Clams (`wreckClamCount`), each of which adds a trader that the solution does not need.
  */
 export function generateShipwreckPuzzle(
   level: LevelDefinition,
@@ -79,8 +81,9 @@ export function generateShipwreckPuzzle(
   const goalNode = level.mapNodes.find((n) => n.isGoalNode) || { x: 81, y: 23, zone: 5, requiresHuman: true };
 
   const difficultySteps = Math.max(3, Number(targetSteps) || 5);
-  const misdirectionLevel = Math.max(0, Math.min(3, Number.isFinite(Number(numDiggers)) ? Number(numDiggers) : 1));
-  const useTwoLockChest = difficultySteps >= 7;
+  const clamCount = wreckClamCount(numDiggers);
+  const tier = shipwreckTierOf(difficultySteps);
+  const shape = pickShape(tier.shapes, seed);
   const enforceFreeItemSeparation = shouldEnforceAntiSilliness(level, targetSteps);
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
@@ -88,7 +91,7 @@ export function generateShipwreckPuzzle(
     recordAttempt();
 
     const puzzleEntities: PuzzleEntityArray = [];
-    const startItems: string[] = [];
+    const startItems: string[] = tier.startsWithShell ? ['shell'] : [];
 
     // 1. Free salvage presets inside seabed & flooded holds
     presetNodes.forEach((node, idx) => {
@@ -109,17 +112,15 @@ export function generateShipwreckPuzzle(
       });
     });
 
-    // 2. Build candidate Giant Clams (exact count = numDiggers) & Crab/Octopus traders
-    const rawDiggers = numDiggers === undefined || numDiggers === null ? 1 : Number(numDiggers);
-    const clampedClams = Math.max(0, Math.min(3, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 1));
+    // 2. Build candidate Giant Clams & Crab/Octopus traders
     const shuffledClamNodes = shuffle(clamNodes, rng);
     const shuffledCreatureNodes = shuffle(creatureNodes, rng);
     const creatureRoster: EntityTemplate[] = shuffle([crabTpl, octopusTpl, crabTpl, octopusTpl], rng);
 
-    const activeClamNodes = shuffledClamNodes.slice(0, clampedClams);
+    const activeClamNodes = shuffledClamNodes.slice(0, clamCount);
     const remainingNodesForCreatures = [
       ...shuffledCreatureNodes,
-      ...shuffledClamNodes.slice(clampedClams)
+      ...shuffledClamNodes.slice(clamCount)
     ];
 
     const clamTraders: PuzzleEntity[] = activeClamNodes.map((node, idx) => ({
@@ -151,8 +152,7 @@ export function generateShipwreckPuzzle(
       };
     });
 
-    // Ensure all `clampedClams` Giant Clams are included in the puzzle (either in core chain or active decoys)
-    const chestReqs = useTwoLockChest ? ['anchor_key', 'compass'] : ['anchor_key'];
+    const chestReqs: string[] = tier.chestWants.map((role) => (role === 'key' ? 'anchor_key' : role));
     const availableWitchTreasures = shuffle(
       WITCH_TREASURE_POOL.filter((id) => !chestReqs.includes(id)),
       rng
@@ -175,161 +175,45 @@ export function generateShipwreckPuzzle(
       rng
     );
     const coreIds = new Set(coreTraders.map((t) => t.id));
-    const extraDecoyPool = [
+    const allTraders = [
+      ...coreTraders,
       ...clamTraders.filter((t) => !coreIds.has(t.id)),
       ...creatureTraders.filter((t) => !coreIds.has(t.id))
     ];
 
-    let requiredCount: number;
-    let witchReqs: string[];
+    const itemOf: Record<ShipwreckItemRole, string> = {
+      kelp: 'sea_kelp',
+      starfish: 'starfish',
+      doubloon: 'doubloon',
+      spyglass: 'spyglass',
+      shell: 'shell',
+      relic1: mid1,
+      relic2: mid2,
+      firstRelic: mid2 === 'shell' ? mid2 : mid1,
+      lastRelic: mid2 === 'shell' ? mid1 : mid2,
+      treasure1: t1,
+      treasure2: t2,
+      treasure3: t3,
+      key: 'anchor_key',
+      compass: 'compass'
+    };
+    const activeTraders: PuzzleEntity[] = shape.trades.map((trade, i) => {
+      const trader = allTraders[i];
+      trader.requires = trade.wants.map((role) => itemOf[role]);
+      trader.reqType = trade.wants.length > 1 ? 'AND' : 'OR';
+      trader.reward = itemOf[trade.gives];
+      if (trade.count) trader.rewardCount = trade.count;
+      return trader;
+    });
+    const witchReqs = shape.witchWants.map((role) => itemOf[role]);
 
-    if (difficultySteps <= 4) {
-      // Easy (4-5 steps): 2 Witch treasures + 1 chest key trade
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = t1;
-
-      coreTraders[1].requires = ['starfish'];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = t2;
-
-      coreTraders[2].requires = ['doubloon'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = 'anchor_key';
-
-      witchReqs = [t1, t2];
-      requiredCount = 3;
-    } else if (difficultySteps === 5) {
-      // 2-hop Witch treasure + 1-hop Witch treasure + 1 chest key trade
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = t1;
-
-      coreTraders[2].requires = ['starfish'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = t2;
-
-      coreTraders[3].requires = ['doubloon'];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = 'anchor_key';
-
-      witchReqs = [t1, t2];
-      requiredCount = 4;
-    } else if (difficultySteps === 6) {
-      // Normal: 3 Witch treasures (1 two-hop + 2 one-hop) + chest key trade
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = t1;
-
-      coreTraders[2].requires = ['starfish'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = t2;
-
-      coreTraders[3].requires = ['doubloon'];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = t3;
-
-      coreTraders[4].requires = ['spyglass'];
-      coreTraders[4].reqType = 'OR';
-      coreTraders[4].reward = 'anchor_key';
-
-      witchReqs = [t1, t2, t3];
-      requiredCount = 5;
-    } else if (difficultySteps === 7) {
-      // Hard: 2 Witch treasures (2 two-hop chains) + 2 chest lock items (anchor_key + compass)
-      coreTraders[0].requires = ['sea_kelp'];
-      coreTraders[0].reqType = 'OR';
-      coreTraders[0].reward = mid1;
-
-      coreTraders[1].requires = [mid1];
-      coreTraders[1].reqType = 'OR';
-      coreTraders[1].reward = t1;
-
-      coreTraders[2].requires = ['starfish'];
-      coreTraders[2].reqType = 'OR';
-      coreTraders[2].reward = mid2;
-
-      coreTraders[3].requires = [mid2];
-      coreTraders[3].reqType = 'OR';
-      coreTraders[3].reward = t2;
-
-      coreTraders[4].requires = ['doubloon'];
-      coreTraders[4].reqType = 'OR';
-      coreTraders[4].reward = 'anchor_key';
-
-      coreTraders[5].requires = ['spyglass'];
-      coreTraders[5].reqType = 'OR';
-      coreTraders[5].reward = 'compass';
-
-      witchReqs = [t1, t2];
-      requiredCount = 6;
-    } else {
-      // Expert (8+ steps): 3 Witch treasures + 2 chest lock items (4 presets + 1 starting relic = 5 branches)
-      startItems.push('shell');
-      const allCore = [...coreTraders, ...extraDecoyPool];
-      allCore[0].requires = ['sea_kelp'];
-      allCore[0].reqType = 'OR';
-      allCore[0].reward = mid1;
-
-      allCore[1].requires = [mid1];
-      allCore[1].reqType = 'OR';
-      allCore[1].reward = mid2;
-
-      allCore[2].requires = [mid2];
-      allCore[2].reqType = 'OR';
-      allCore[2].reward = t1;
-
-      allCore[3].requires = ['starfish'];
-      allCore[3].reqType = 'OR';
-      allCore[3].reward = t2;
-
-      allCore[4].requires = ['shell'];
-      allCore[4].reqType = 'OR';
-      allCore[4].reward = t3;
-
-      allCore[5].requires = ['doubloon'];
-      allCore[5].reqType = 'OR';
-      allCore[5].reward = 'anchor_key';
-
-      allCore[6].requires = ['spyglass'];
-      allCore[6].reqType = 'OR';
-      allCore[6].reward = 'compass';
-
-      witchReqs = [t1, t2, t3];
-      requiredCount = 7;
-
-      coreTraders.splice(0, coreTraders.length, ...allCore.slice(0, 7));
-      extraDecoyPool.splice(0, extraDecoyPool.length, ...allCore.slice(7));
-    }
-
-    const activeTraders: PuzzleEntity[] = coreTraders.slice(0, requiredCount);
-    const unusedCoreDecoys = coreTraders.slice(requiredCount);
-    // Prioritize Giant Clams among extra misdirections!
-    const orderedDecoys = [
-      ...unusedCoreDecoys.filter((t) => t.id.startsWith('clam')),
-      ...extraDecoyPool.filter((t) => t.id.startsWith('clam')),
-      ...unusedCoreDecoys.filter((t) => !t.id.startsWith('clam')),
-      ...extraDecoyPool.filter((t) => !t.id.startsWith('clam'))
-    ];
-
-    // Scale number of misdirection traders with both difficultySteps and numDiggers, ensuring all clampedClams appear
-    const unusedClamsCount = orderedDecoys.filter((t) => t.id.startsWith('clam')).length;
-    const targetExtraDecoys = Math.max(
-      unusedClamsCount,
-      difficultySteps >= 8 || misdirectionLevel >= 3
-        ? orderedDecoys.length
-        : Math.min(
-            orderedDecoys.length,
-            Math.max(1, (difficultySteps >= 7 ? 3 : difficultySteps >= 5 ? 2 : 1) + misdirectionLevel)
-          )
+    // Extra traders lead nowhere. Giant Clams come first, so that every clam takes part in the puzzle.
+    const spareTraders = allTraders.slice(shape.trades.length);
+    const isClam = (t: PuzzleEntity) => t.id.startsWith('clam');
+    const orderedDecoys = [...spareTraders.filter(isClam), ...spareTraders.filter((t) => !isClam(t))];
+    const targetExtraDecoys = Math.min(
+      orderedDecoys.length,
+      clamCount >= 3 ? Infinity : tier.decoys + clamCount
     );
 
     const decoyInputs = shuffle([...DECOY_INPUT_POOL], rng);

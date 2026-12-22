@@ -21,6 +21,8 @@ import type {
   PuzzleEntity,
   PuzzleEntityArray
 } from '../../types/index.ts';
+import { pickShape } from '../sea_shared/tiers.ts';
+import { underwaterTierOf, type UnderwaterItemRole, type UnderwaterTrade } from './tiers.ts';
 
 const SAND_MOUND_ITEMS: ReadonlyArray<{ id: string; emoji: string; name: string }> = [
   { id: 'doubloon', emoji: '🪙', name: 'Gold Doubloon' },
@@ -296,10 +298,8 @@ export function generateUnderwaterPuzzle(
   );
   const goalPos = level.mapNodes.find((n) => n.isGoalNode) || { x: 72, y: 90, zone: 3 };
 
-  const difficultySteps = Number(targetSteps) || 5;
-  const isEasy = difficultySteps <= 4;
-  const isHard = difficultySteps === 7;
-  const isExpert = difficultySteps >= 8;
+  const tier = underwaterTierOf(targetSteps);
+  const trades = pickShape(tier.shapes, seed);
 
   const tier1Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'fish');
   const tier2Trinkets = HUMAN_TRINKET_IDS.filter((id) => HUMAN_TRINKET_BOAT_TIERS[id] === 'gold_fish');
@@ -342,34 +342,36 @@ export function generateUnderwaterPuzzle(
     // Deepest Mermaid relic is strictly chosen from unmistakable shiny ocean treasures
     const mermaidRelic = shuffle(GLEAMING_SEA_TREASURES, rng)[0];
     const remainingRelics = shuffle(seabedRelicPool.filter((id) => id !== mermaidRelic), rng);
-    const relicA = remainingRelics[0];
-    const relicB = remainingRelics[1];
-    const relicC = remainingRelics[2];
-    const junkRelic = remainingRelics[3];
-    const extraDecoyReq = remainingRelics[4];
+    const itemOf: Record<UnderwaterItemRole, string> = {
+      fishTrinket: t1[0],
+      fishTrinket2: t1[1],
+      goldTrinket: t2[0],
+      goldTrinket2: t2[1] || t2[0],
+      lanternTrinket: t3[0],
+      fish: 'fish',
+      gold_fish: 'gold_fish',
+      blowfish: 'blowfish',
+      starfish: 'starfish',
+      doubloon: 'doubloon',
+      mermaidRelic,
+      relicA: remainingRelics[0],
+      relicB: remainingRelics[1],
+      relicC: remainingRelics[2],
+      junkRelic: remainingRelics[3],
+      unobtainable: remainingRelics[4]
+    };
+    const { junkRelic } = itemOf;
 
     const shallowPair = shuffle([[t1[0]], [t2[0]]], rng);
-    const mermaidReqsBySlot: string[][] = isEasy
-      ? shuffle([[t1[0]], [t1[1]], [t2[0]]], rng)
-      : isHard
-        ? [shallowPair[0], shallowPair[1], [mermaidRelic]]
-        : isExpert
-          ? [shallowPair[0], shallowPair[1], [t3[0], mermaidRelic]]
-          : shuffle([[t1[0]], [t2[0]], [t3[0]]], rng);
+    const { trinkets, deepest } = tier.mermaids;
+    const mermaidReqsBySlot: string[][] = deepest
+      ? [...shallowPair, deepest.map((role) => itemOf[role])]
+      : shuffle(trinkets.map((role) => [itemOf[role]]), rng);
 
-    // Optional surface-boat trinkets used by seabed traders scale by difficulty
-    const normalSeabedTrinket = t2[0];
-    const easySeabedTrinket = t1[0];
-    const expertSeabedTrinket = t2[1] || t2[0];
-
+    // The boats bring what the mermaids want, and the trinkets that seabed traders take
     const boatOfferedItems = Array.from(
-      new Set([
-        ...mermaidReqsBySlot.flat().filter((id) => HUMAN_TRINKET_IDS.includes(id)),
-        ...(isEasy ? [easySeabedTrinket] : []),
-        ...(!isEasy && !isHard && !isExpert ? [normalSeabedTrinket] : []),
-        ...(isExpert ? [expertSeabedTrinket] : [])
-      ])
-    );
+      new Set([...mermaidReqsBySlot.flat(), ...trades.flatMap((t) => t.wants.map((role) => itemOf[role]))])
+    ).filter((id) => HUMAN_TRINKET_IDS.includes(id));
     const boatTradeMap: Record<string, string> = {};
     HUMAN_TRINKET_IDS.forEach((trinketId) => {
       boatTradeMap[trinketId] = HUMAN_TRINKET_BOAT_TIERS[trinketId];
@@ -419,7 +421,7 @@ export function generateUnderwaterPuzzle(
     const clampedDiggers = Math.max(0, Math.min(6, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 2));
     const totalZone3Traders = Math.min(
       allZone3TraderNodes.length,
-      Math.max(clampedDiggers + 1, isExpert ? 9 : isHard ? 7 : 5)
+      Math.max(clampedDiggers + 1, tier.traders)
     );
 
     // Shuffle across rocky canyon cliff-wall ledges and seafloor slots with spacing guard & per-seed jitter
@@ -512,12 +514,11 @@ export function generateUnderwaterPuzzle(
 
     const shuffledClams = shuffle(clamTraders, rng);
     const shuffledCrabs = shuffle(crabTraders, rng);
-    const trapCount = isExpert || isHard ? 2 : 1;
-    const visibleAct1Crab = (isHard || isExpert) && shuffledCrabs.length > 0 ? shuffledCrabs.shift()! : null;
+    const visibleAct1Crab = tier.firstTradeIsVisible && shuffledCrabs.length > 0 ? shuffledCrabs.shift()! : null;
 
     // Reserve trap slots from Clams first (closed mystery lures), falling back to Crabs if few Clams exist
     const trapPool: PuzzleEntity[] = [];
-    for (let t = 0; t < trapCount; t++) {
+    for (let t = 0; t < tier.traps.length; t++) {
       if (shuffledClams.length >= 2 || (shuffledClams.length >= 1 && !visibleAct1Crab)) {
         trapPool.push(shuffledClams.pop()!);
       } else if (shuffledClams.length >= 1) {
@@ -534,178 +535,15 @@ export function generateUnderwaterPuzzle(
     const deepTraders: PuzzleEntity[] = [...realPool, ...trapPool];
     const krakenReqs: string[] = Array(8).fill('doubloon');
 
-    if (isEasy) {
-      // Easy: generous 13 visible coins across direct trades + 2 hidden sand coins (7 core steps)
-      realPool[0].requires = ['fish'];
-      realPool[0].reqType = 'OR';
-      realPool[0].reward = 'doubloon';
-      realPool[0].rewardCount = 4;
-
-      realPool[1].requires = [easySeabedTrinket];
-      realPool[1].reqType = 'OR';
-      realPool[1].reward = 'doubloon';
-      realPool[1].rewardCount = 4;
-
-      realPool[2].requires = ['gold_fish'];
-      realPool[2].reqType = 'OR';
-      realPool[2].reward = 'doubloon';
-      realPool[2].rewardCount = 3;
-
-      realPool[3].requires = ['fish'];
-      realPool[3].reqType = 'OR';
-      realPool[3].reward = 'doubloon';
-      realPool[3].rewardCount = 2;
-
-      const tail = trapPool[0] || realPool[4];
-      if (tail) {
-        tail.requires = ['gold_fish'];
-        tail.reqType = 'OR';
-        tail.reward = junkRelic;
-        tail.rewardCount = 1;
-      }
-      for (let i = 4; i < realPool.length; i++) {
-        realPool[i].requires = [extraDecoyReq];
-        realPool[i].reqType = 'OR';
-        realPool[i].reward = junkRelic;
-        realPool[i].rewardCount = 1;
-      }
-    } else if (isHard) {
-      // Hard (7 Act-2 traders): coin-investment chain (3 -> relicA -> 6 = 8x) + competing relic trap + coin-burn trap
-      realPool[0].requires = ['gold_fish'];
-      realPool[0].reqType = 'OR';
-      realPool[0].reward = mermaidRelic;
-      realPool[0].rewardCount = 1;
-
-      realPool[1].requires = ['blowfish'];
-      realPool[1].reqType = 'OR';
-      realPool[1].reward = 'doubloon';
-      realPool[1].rewardCount = 3;
-
-      realPool[2].requires = ['doubloon'];
-      realPool[2].reqType = 'OR';
-      realPool[2].reward = relicA;
-      realPool[2].rewardCount = 1;
-
-      realPool[3].requires = [relicA];
-      realPool[3].reqType = 'OR';
-      realPool[3].reward = 'doubloon';
-      realPool[3].rewardCount = 6;
-
-      realPool[4].requires = ['gold_fish'];
-      realPool[4].reqType = 'OR';
-      realPool[4].reward = relicB;
-      realPool[4].rewardCount = 1;
-
-      if (trapPool[0]) {
-        trapPool[0].requires = [relicA];
-        trapPool[0].reqType = 'OR';
-        trapPool[0].reward = junkRelic;
-        trapPool[0].rewardCount = 1;
-      }
-      if (trapPool[1]) {
-        trapPool[1].requires = [relicB, 'doubloon'];
-        trapPool[1].reqType = 'AND';
-        trapPool[1].reward = 'doubloon';
-        trapPool[1].rewardCount = 1;
-        trapPool[1].isFalseProfit = true;
-      }
-    } else if (isExpert) {
-      // Expert (9 Act-2 traders across cliff walls & seafloor):
-      // - Optimal 8-coin route: blowfish -> 3x; (blowfish+coin) -> relicA -> 4x; (goldfish+coin) -> relicB -> 3x => 3-1-1+4+3 = 8x!
-      // - Greedy-bundle trap (trapPool[0]): [relicA, relicB] -> 6x coins (leaves 1+6 = 7x, one short!)
-      // - False-profit side trap (realPool[6] + trapPool[1]): (goldfish+fish) -> relicC, (relicC+coin) -> 1x coin (net 0)
-      realPool[0].requires = [expertSeabedTrinket];
-      realPool[0].reqType = 'OR';
-      realPool[0].reward = mermaidRelic;
-      realPool[0].rewardCount = 1;
-
-      realPool[1].requires = ['blowfish'];
-      realPool[1].reqType = 'OR';
-      realPool[1].reward = 'doubloon';
-      realPool[1].rewardCount = 3;
-
-      realPool[2].requires = ['blowfish', 'doubloon'];
-      realPool[2].reqType = 'AND';
-      realPool[2].reward = relicA;
-      realPool[2].rewardCount = 1;
-
-      realPool[3].requires = ['gold_fish', 'doubloon'];
-      realPool[3].reqType = 'AND';
-      realPool[3].reward = relicB;
-      realPool[3].rewardCount = 1;
-
-      realPool[4].requires = [relicA];
-      realPool[4].reqType = 'OR';
-      realPool[4].reward = 'doubloon';
-      realPool[4].rewardCount = 4;
-
-      realPool[5].requires = [relicB];
-      realPool[5].reqType = 'OR';
-      realPool[5].reward = 'doubloon';
-      realPool[5].rewardCount = 3;
-
-      if (realPool[6]) {
-        realPool[6].requires = ['gold_fish', 'fish'];
-        realPool[6].reqType = 'AND';
-        realPool[6].reward = relicC;
-        realPool[6].rewardCount = 1;
-      }
-      if (trapPool[0]) {
-        trapPool[0].requires = [relicA, relicB];
-        trapPool[0].reqType = 'AND';
-        trapPool[0].reward = 'doubloon';
-        trapPool[0].rewardCount = 6;
-      }
-      if (trapPool[1]) {
-        trapPool[1].requires = [relicC, 'doubloon'];
-        trapPool[1].reqType = 'AND';
-        trapPool[1].reward = 'doubloon';
-        trapPool[1].rewardCount = 1;
-        trapPool[1].isFalseProfit = true;
-      }
-      for (let i = 7; i < realPool.length; i++) {
-        realPool[i].requires = [extraDecoyReq];
-        realPool[i].reqType = 'OR';
-        realPool[i].reward = junkRelic;
-        realPool[i].rewardCount = 1;
-      }
-    } else {
-      // Normal: 8 visible coins via 2-step relic chain + competing-offer decoy Clam
-      realPool[0].requires = [relicA];
-      realPool[0].reqType = 'OR';
-      realPool[0].reward = 'doubloon';
-      realPool[0].rewardCount = 4;
-
-      realPool[1].requires = ['gold_fish'];
-      realPool[1].reqType = 'OR';
-      realPool[1].reward = relicA;
-      realPool[1].rewardCount = 1;
-
-      realPool[2].requires = [normalSeabedTrinket];
-      realPool[2].reqType = 'OR';
-      realPool[2].reward = 'doubloon';
-      realPool[2].rewardCount = 2;
-
-      realPool[3].requires = ['gold_fish'];
-      realPool[3].reqType = 'OR';
-      realPool[3].reward = 'doubloon';
-      realPool[3].rewardCount = 2;
-
-      const competeTrader = trapPool[0] || realPool[4];
-      if (competeTrader) {
-        competeTrader.requires = [relicA];
-        competeTrader.reqType = 'OR';
-        competeTrader.reward = junkRelic;
-        competeTrader.rewardCount = 1;
-      }
-      for (let i = 4; i < realPool.length; i++) {
-        if (realPool[i] === competeTrader) continue;
-        realPool[i].requires = ['starfish'];
-        realPool[i].reqType = 'OR';
-        realPool[i].reward = extraDecoyReq;
-        realPool[i].rewardCount = 1;
-      }
-    }
+    const assign = (trader: PuzzleEntity, trade: UnderwaterTrade) => {
+      trader.requires = trade.wants.map((role) => itemOf[role]);
+      trader.reqType = trade.wants.length > 1 ? 'AND' : 'OR';
+      trader.reward = itemOf[trade.gives];
+      trader.rewardCount = trade.count ?? 1;
+      if (trade.isFalseProfit) trader.isFalseProfit = true;
+    };
+    realPool.forEach((trader, i) => assign(trader, trades[i] ?? tier.filler));
+    trapPool.forEach((trader, i) => assign(trader, tier.traps[i]));
 
     const giantOctopus: PuzzleEntity = {
       ...krakenTpl,

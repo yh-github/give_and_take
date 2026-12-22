@@ -14,7 +14,9 @@ import type {
   PuzzleEntityArray
 } from '../../types/index.ts';
 import { SHIPWRECK_V2_TREASURE_POOL } from './data.ts';
+import { pickShape, wreckClamCount } from '../sea_shared/tiers.ts';
 import { generateShipwreckV2Layout } from './rooms.ts';
+import { shipwreckV2TierOf, type ShipwreckV2ItemRole, type ShipwreckV2Trade } from './tiers.ts';
 
 const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string }> = {
   kelp: { id: 'sea_kelp', emoji: '🌿', name: 'Glowing Kelp' },
@@ -25,6 +27,7 @@ const PRESET_ITEM_MAP: Record<string, { id: string; emoji: string; name: string 
 
 /**
  * Procedural Generator for Ship Wreck v2:
+ * - `targetSteps` selects a tier (`tiers.ts`), and the seed one of its puzzle shapes.
  * - Scales useful floating presets down by difficulty (3 on Easy -> 1 on Hard -> 0 on Expert).
  * - Sea Witch demands 2 non-unique items from the shared nautical treasure pool, whose items
  *   also serve as barter inputs/outputs inside the ship.
@@ -52,11 +55,14 @@ export function generateShipwreckV2Puzzle(
   };
 
   const difficultySteps = Math.max(3, Number(targetSteps) || 5);
-  const rawDiggers = numDiggers === undefined || numDiggers === null ? 1 : Number(numDiggers);
-  const clampedClams = Math.max(0, Math.min(3, Number.isFinite(rawDiggers) ? Math.round(rawDiggers) : 1));
+  const clamCount = wreckClamCount(numDiggers);
+  // As asked for, not as built: the menu shows these, and recognizes the preset by them.
+  const settings = { targetSteps: difficultySteps, numDiggers: Number(numDiggers ?? 1) };
   const isEasy = difficultySteps <= 4;
   const isHard = difficultySteps === 7;
   const isExpert = difficultySteps >= 8;
+  const tier = shipwreckV2TierOf(difficultySteps);
+  const shape = pickShape(tier.shapes, effectiveSeed);
 
   const maxAttempts = Math.min(GENERATOR_MAX_ATTEMPTS, 200);
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -69,11 +75,8 @@ export function generateShipwreckV2Puzzle(
     const allSlots = [...interiorPrimary, ...interiorSecondary];
     if (allSlots.length < 9) continue;
 
-    // Scale useful free-floating presets down by difficulty:
-    // Easy: 3 useful | Normal: 2 useful | Hard: 1 useful + 1 decoy | Expert: 0 useful + 1 decoy
-    const usefulPresetCount = isEasy ? 3 : difficultySteps <= 6 ? 2 : isHard ? 1 : 0;
-    const decoyPresetCount = difficultySteps >= 6 ? 1 : 0;
-    const totalPresetCount = usefulPresetCount + decoyPresetCount;
+    const usefulPresetCount = tier.salvage.useful;
+    const totalPresetCount = usefulPresetCount + tier.salvage.spare;
 
     const upperSec = shuffle(interiorSecondary.filter((s) => s.row === 0), rng);
     const lowerSec = shuffle(interiorSecondary.filter((s) => s.row === 1), rng);
@@ -144,7 +147,7 @@ export function generateShipwreckV2Puzzle(
     const orderedSalvageKeys = [...nonTreasureKeys, ...otherSalvageKeys];
 
     const puzzleEntities: PuzzleEntityArray = [];
-    const startItems: string[] = [];
+    const startItems: string[] = [...tier.startItems];
     const usefulPresetItemIds: string[] = [];
     const decoyPresetItemIds: string[] = [];
 
@@ -183,100 +186,39 @@ export function generateShipwreckV2Puzzle(
       rng
     );
     const treasurePool = [...availableTreasures, ...fallbackTreasures];
-    const w1 = treasurePool[0]; // Witch req 1
-    const w2 = treasurePool[1]; // Witch req 2
-    const b = treasurePool[2];  // Multi-copy bundle currency
-    const s1 = treasurePool[3]; // Spirit secondary item
-    const midCandidateA = treasurePool[4] || 'tide_orb';
-    const midCandidateB = treasurePool[5] || 'sea_crown';
-    const decoyUnusedReward = 'tide_orb';
+    const itemOf: Record<ShipwreckV2ItemRole, string> = {
+      salvage1: usefulPresetItemIds[0] || 'sea_kelp',
+      salvage2: usefulPresetItemIds[1] || 'starfish',
+      salvage3: usefulPresetItemIds[2] || 'spyglass',
+      spareSalvage: decoyPresetItemIds[0] || 'starfish',
+      sea_kelp: 'sea_kelp',
+      shell: 'shell',
+      witch1: treasurePool[0],
+      witch2: treasurePool[1],
+      bundle: treasurePool[2],
+      spirit: treasurePool[3],
+      relic1: treasurePool[4] || 'tide_orb',
+      relic2: treasurePool[5] || 'sea_crown',
+      useless: 'tide_orb'
+    };
 
-    const p0 = usefulPresetItemIds[0] || 'sea_kelp';
-    const p1 = usefulPresetItemIds[1] || 'starfish';
-    const p2 = usefulPresetItemIds[2] || 'spyglass';
-    const decoyPresetItem = decoyPresetItemIds[0] || 'starfish';
-
-    const witchReqs: string[] = [w1, w2];
-    let spiritReqs: string[];
-
-    interface TraderSpec {
+    interface TraderSpec extends Pick<ShipwreckV2Trade, 'preferBundleClam' | 'preferNear'> {
       requires: string[];
       reward: string;
       rewardCount?: number;
-      preferBundleClam?: boolean;
-      preferNear?: boolean;
     }
+    const dealOf = ({ wants, gives, count, ...place }: ShipwreckV2Trade): TraderSpec => ({
+      requires: wants.map((role) => itemOf[role]),
+      reward: itemOf[gives],
+      rewardCount: count,
+      ...place
+    });
+    const coreSpecs = shape.trades.map(dealOf);
+    const trapSpecs = (shape.traps ?? []).map(dealOf);
+    const witchReqs = [itemOf.witch1, itemOf.witch2];
+    const spiritReqs = shape.spiritWants.map((role) => itemOf[role]);
 
-    const coreSpecs: TraderSpec[] = [];
-    const trapSpecs: TraderSpec[] = [];
-
-    if (isEasy) {
-      coreSpecs.push(
-        { requires: [p0], reward: w1 },
-        { requires: [p1], reward: w2 },
-        { requires: [p2], reward: s1 }
-      );
-      spiritReqs = [s1];
-    } else if (difficultySteps === 5) {
-      startItems.push('shell');
-      coreSpecs.push(
-        { requires: [p0], reward: midCandidateA },
-        { requires: [midCandidateA], reward: w1 },
-        { requires: [p1], reward: w2 },
-        { requires: ['shell'], reward: b, rewardCount: 2, preferBundleClam: true }
-      );
-      spiritReqs = [b, b];
-    } else if (difficultySteps === 6) {
-      startItems.push('shell');
-      coreSpecs.push(
-        { requires: [p0], reward: midCandidateA, rewardCount: 2, preferBundleClam: true },
-        { requires: [midCandidateA], reward: w1 },
-        { requires: [midCandidateA], reward: s1 },
-        { requires: [p1], reward: w2 },
-        { requires: ['shell'], reward: b, rewardCount: 2, preferBundleClam: true }
-      );
-      spiritReqs = [b, b, s1];
-    } else if (isHard) {
-      // 1 useful floating preset (p0) + 1 starting item ('shell') + bundle clams + greedy traps
-      startItems.push('shell');
-      coreSpecs.push(
-        { requires: [p0], reward: midCandidateA, rewardCount: 2, preferBundleClam: true },
-        { requires: [midCandidateA], reward: w1 },
-        { requires: [midCandidateA], reward: s1 },
-        { requires: ['shell'], reward: b, rewardCount: 3, preferBundleClam: true },
-        { requires: [b], reward: w2 }
-      );
-      spiritReqs = [b, b, s1];
-
-      // Greedy shortcuts that burn 'shell' or p0 and soft-lock the 3x/2x bundles
-      trapSpecs.push(
-        { requires: ['shell'], reward: w2, preferNear: true },
-        { requires: [p0], reward: s1, preferNear: true },
-        { requires: [decoyPresetItem], reward: decoyUnusedReward }
-      );
-    } else {
-      // Expert (8+): 0 useful floating presets! Dual-use Witch item (w1 -> 3x b) + multi-item clams + greedy traps
-      startItems.push('sea_kelp', 'shell');
-      coreSpecs.push(
-        { requires: ['sea_kelp'], reward: midCandidateA, rewardCount: 2, preferBundleClam: true },
-        { requires: [midCandidateA], reward: w1 },
-        { requires: [w1], reward: b, rewardCount: 3, preferBundleClam: true },
-        { requires: [b], reward: w2 },
-        { requires: [midCandidateA], reward: s1 },
-        { requires: ['shell'], reward: midCandidateB },
-        { requires: [midCandidateB], reward: w1 }
-      );
-      spiritReqs = [b, b, s1];
-
-      // Competing greedy traps positioned near entrance/shallows to punish blind clicking
-      trapSpecs.push(
-        { requires: ['sea_kelp'], reward: w2, preferNear: true },
-        { requires: ['shell'], reward: s1, preferNear: true },
-        { requires: [decoyPresetItem], reward: decoyUnusedReward }
-      );
-    }
-
-    const extraDecoyTarget = isEasy ? (clampedClams > 0 ? 2 : 1) : Math.max(trapSpecs.length, clampedClams >= 3 ? 3 : 2);
+    const extraDecoyTarget = isEasy ? (clamCount > 0 ? 2 : 1) : Math.max(trapSpecs.length, clamCount >= 3 ? 3 : 2);
     const totalNeededTraders = coreSpecs.length + extraDecoyTarget;
     if (orderedSlotsForAssignment.length < totalNeededTraders) continue;
 
@@ -293,7 +235,7 @@ export function generateShipwreckV2Puzzle(
     const fillerInputs = shuffle(['sea_kelp', 'starfish', 'doubloon', 'spyglass', 'shell'], rng);
     while (trapSpecs.length < extraDecoyTarget) {
       const req = fillerInputs[trapSpecs.length % fillerInputs.length];
-      trapSpecs.push({ requires: [req], reward: decoyUnusedReward === req ? 'sea_crown' : decoyUnusedReward });
+      trapSpecs.push({ requires: [req], reward: itemOf.useless === req ? 'sea_crown' : itemOf.useless });
     }
 
     const trapSlots: typeof remainingSlots = [];
@@ -316,7 +258,7 @@ export function generateShipwreckV2Puzzle(
     const bundleOrder = allAssignedSpecs
       .map((sp, idx) => ({ idx, priority: sp.preferBundleClam ? 0 : idx < coreSpecs.length ? 1 : 2 }))
       .sort((a, b) => (a.priority !== b.priority ? a.priority - b.priority : rng() - 0.5));
-    const clamIndices = new Set(bundleOrder.slice(0, clampedClams).map((o) => o.idx));
+    const clamIndices = new Set(bundleOrder.slice(0, clamCount).map((o) => o.idx));
 
     const creatureRoster: EntityTemplate[] = shuffle([crabTpl, octopusTpl, crabTpl, octopusTpl], rng);
     const activeTraders: PuzzleEntity[] = allAssignedSpecs.map((spec, idx) => {
@@ -375,7 +317,7 @@ export function generateShipwreckV2Puzzle(
     const sanitizedEntities = sanitizePuzzleEntities(puzzleEntities, level.items);
     // Short chains fit in 3 slots, which leaves 1 for a carried lanternfish. The bundle chains of 6+ steps need all 4
     // (the Anchor Chest handles swaps), unless Expert's decoy preset happens to be a spare kelp.
-    const leavesLanternSlot = difficultySteps <= 5 || (isExpert && decoyPresetItem === 'sea_kelp');
+    const leavesLanternSlot = difficultySteps <= 5 || (isExpert && itemOf.spareSalvage === 'sea_kelp');
     const solved = solvePuzzle(
       startItems,
       sanitizedEntities,
@@ -403,7 +345,7 @@ export function generateShipwreckV2Puzzle(
         steps: solved.steps,
         geometry: layout.geometry,
         seed: String(effectiveSeed),
-        settings: { targetSteps: difficultySteps, numDiggers: clampedClams },
+        settings,
         difficulty: diff
       };
     }
@@ -416,7 +358,7 @@ export function generateShipwreckV2Puzzle(
       steps: solved.steps,
       geometry: layout.geometry,
       seed: String(effectiveSeed),
-      settings: { targetSteps: difficultySteps, numDiggers: clampedClams }
+      settings
     };
   }
 

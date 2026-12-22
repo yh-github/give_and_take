@@ -2,7 +2,7 @@
 import { deepCaveSettings } from './deep_cave/settings.ts';
 import { homeVillageSettings } from './home_village/settings.ts';
 import { ninjaGardenSettings } from './ninja_garden/settings.ts';
-import { seaSettings } from './sea_shared/settings.ts';
+import { underwaterSettings, wreckSettings } from './sea_shared/settings.ts';
 import type { LevelSettingsSpec } from './settingsSpec.ts';
 import { undergroundSettings } from './underground/settings.ts';
 import { waterfallCoveSettings } from './waterfall_cove/settings.ts';
@@ -12,9 +12,9 @@ const LEVEL_SETTINGS: Readonly<Record<string, LevelSettingsSpec>> = {
   waterfall_cove: waterfallCoveSettings,
   underground: undergroundSettings,
   deep_cave: deepCaveSettings,
-  underwater: seaSettings,
-  shipwreck: seaSettings,
-  shipwreck_v2: seaSettings,
+  underwater: underwaterSettings,
+  shipwreck: wreckSettings,
+  shipwreck_v2: wreckSettings,
   ninja_garden: ninjaGardenSettings
 };
 

@@ -66,6 +66,7 @@ const en = {
   advancedSettings: 'Advanced Settings',
   knobs: {
     targetSteps: 'Target Steps:',
+    puzzleTier: 'Puzzle:',
     rows: 'Cave Depth (Rows):',
     cols: 'Cave Width (Columns):',
     branchingFactor: 'Branching Channels:',
@@ -248,6 +249,7 @@ const he: typeof en = {
   advancedSettings: 'הגדרות מתקדמות',
   knobs: {
     targetSteps: 'צעדי פתרון רצויים:',
+    puzzleTier: 'חידה:',
     rows: 'עומק המערה (שורות):',
     cols: 'רוחב המערה (עמודות):',
     branchingFactor: 'מספר הסתעפויות:',

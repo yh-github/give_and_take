@@ -18,6 +18,8 @@ export interface KnobItem {
   key: string;
   label: string;
   value: number;
+  /** Shown instead of the number. */
+  valueLabel?: string;
   min: number;
   max: number;
   step: number;
@@ -142,7 +144,7 @@ export function AdvancedSettingsAccordion({
             <label key={knob.key} className="flex flex-col gap-1 text-xs font-bold min-w-0">
               <span className="flex items-center justify-between gap-2 text-stone-300 min-w-0">
                 <span className="truncate" title={knob.label}>{knob.label}</span>
-                <span className="text-amber-400 font-mono shrink-0">{knob.value}</span>
+                <span className="text-amber-400 font-mono shrink-0">{knob.valueLabel ?? knob.value}</span>
               </span>
               <input
                 type="range"
@@ -151,6 +153,7 @@ export function AdvancedSettingsAccordion({
                 step={knob.step}
                 data-testid={knob.testId}
                 value={knob.value}
+                aria-valuetext={knob.valueLabel}
                 onChange={(e) => knob.onChange(e.target.value)}
                 className="menu-range w-full min-w-0 cursor-pointer"
               />
@@ -291,16 +294,30 @@ export function LevelDifficultyEditor({
         isOpen={Boolean(openAdvanced[testIds.toggle])}
         onToggle={() => setOpenAdvanced((prev) => ({ ...prev, [testIds.toggle]: !prev[testIds.toggle] }))}
         toggleTestId={testIds.toggle}
-        knobs={editor.knobs.map(({ key, min, max, step }) => ({
-          key,
-          label: getKnobLabel(key),
-          value: values[key],
-          min,
-          max,
-          step,
-          testId: `${testIds.knob}-${key}`,
-          onChange: (rawValue) => onChange({ ...settings, ...editor.applyKnob(settings, key, Number(rawValue)) })
-        }))}
+        knobs={editor.knobs.map(({ key, min, max, step, choice }) => {
+          const apply = (value: number) => onChange({ ...settings, ...editor.applyKnob(settings, key, value) });
+          const testId = `${testIds.knob}-${key}`;
+          if (choice) {
+            // The slider moves between the options by position.
+            const index = Math.max(0, choice.options.findIndex((o) => o.value === values[key]));
+            const { presetId } = choice.options[index];
+            return {
+              key,
+              label: getKnobLabel(choice.labelKey),
+              value: index,
+              valueLabel: dict.presets?.[presetId] || presetId,
+              min: 0,
+              max: choice.options.length - 1,
+              step: 1,
+              testId,
+              onChange: (rawValue) => apply(choice.options[Number(rawValue)].value)
+            };
+          }
+          return {
+            key, label: getKnobLabel(key), value: values[key], min, max, step, testId,
+            onChange: (rawValue) => apply(Number(rawValue))
+          };
+        })}
       >
         {editor.hasNinjaEyeStyle && (
           <NinjaEyeStyleControl

@@ -702,8 +702,18 @@ describe('Underwater GameInstance UI Integration', () => {
       await act(async () => {
         fireEvent.click(screen.getByTestId('toggle-sea-advanced-settings'));
       });
-      expect(screen.getByTestId('sea-knob-targetSteps')).toBeDefined();
       expect(screen.getByTestId('sea-knob-numDiggers')).toBeDefined();
+
+      // Under the Sea's steps knob picks one of the four puzzles by name
+      const puzzleKnob = screen.getByTestId('sea-knob-targetSteps');
+      expect([puzzleKnob.min, puzzleKnob.max]).toEqual(['0', '3']);
+      for (const [index, preset] of ['easy', 'normal', 'hard', 'expert'].entries()) {
+        await act(async () => {
+          fireEvent.change(puzzleKnob, { target: { value: String(index) } });
+        });
+        expect(puzzleKnob.value).toBe(String(index));
+        expect(puzzleKnob.getAttribute('aria-valuetext')).toBe(STRINGS.en.presets[preset]);
+      }
 
       await act(async () => {
         fireEvent.click(screen.getByTestId('sea-preset-hard'));
