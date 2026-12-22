@@ -149,25 +149,6 @@ export const RiverBackground = ({ geometry }: { geometry?: ProceduralGeometry | 
         ))}
       </g>
 
-      {/* Village Irrigation Creek feeding Orchard & Pasture from Eastern Bend */}
-      <path
-        d={`M 88 ${marketTopY - 8} Q 80 ${marketTopY + 18}, 78 ${fieldsTopY + 14} T 84 ${fieldsTopY + 46}`}
-        fill="none"
-        stroke="#0284c7"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        opacity="0.72"
-      />
-      <path
-        d={`M 88 ${marketTopY - 8} Q 80 ${marketTopY + 18}, 78 ${fieldsTopY + 14} T 84 ${fieldsTopY + 46}`}
-        fill="none"
-        stroke="#bae6fd"
-        strokeWidth="0.9"
-        strokeDasharray="4 7"
-        opacity="0.7"
-        className="animate-river-flow"
-      />
-
       {/* b) Home Village Market Plaza & Cobblestones */}
       <ellipse cx="47" cy={marketTopY + (fieldsTopY - marketTopY) * 0.5} rx="35" ry="26" fill="#d6d3d1" opacity="0.48" />
       <ellipse cx="47" cy={marketTopY + (fieldsTopY - marketTopY) * 0.5} rx="29" ry="21" fill="#e7e5e4" opacity="0.34" />

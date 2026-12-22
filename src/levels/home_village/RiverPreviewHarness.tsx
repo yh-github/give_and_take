@@ -1,103 +1,85 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RiverWater, type RiverRock } from '../../components/river/RiverWater.tsx';
+import { buildRiverCourse, riverPointAt, type RiverPoint } from '../../logic/riverCourse.ts';
 
 interface Point {
   x: number;
   y: number;
 }
 
-interface CubicSeg {
-  p0: Point;
-  p1: Point;
-  p2: Point;
-  p3: Point;
-}
-
-interface Sample {
-  x: number;
-  y: number;
-  tx: number;
-  ty: number;
-  nx: number;
-  ny: number;
-  t: number;
-}
-
 const WORLD_W = 1600;
 const WORLD_H = 1200;
 
-// River flows NW (Mountain Cascade) -> SE (under Troll Bridge) -> E/SE (past Raft Dock toward Eastern Rapids)
-const RIVER_SPLINE: readonly CubicSeg[] = [
-  { p0: { x: 250, y: 150 }, p1: { x: 310, y: 270 }, p2: { x: 430, y: 310 }, p3: { x: 560, y: 390 } },
-  { p0: { x: 560, y: 390 }, p1: { x: 680, y: 465 }, p2: { x: 770, y: 515 }, p3: { x: 870, y: 575 } },
-  { p0: { x: 870, y: 575 }, p1: { x: 1010, y: 655 }, p2: { x: 1180, y: 675 }, p3: { x: 1330, y: 720 } },
-  { p0: { x: 1330, y: 720 }, p1: { x: 1450, y: 755 }, p2: { x: 1545, y: 805 }, p3: { x: 1640, y: 865 } }
+// Test course: a cascade, wide lazy bends, a squeeze under the Troll Bridge, a pool at the Raft Dock, then
+// rapids. Stands in for the real island map; swap the points and everything below follows.
+const RIVER_POINTS: readonly RiverPoint[] = [
+  { x: 236, y: 132, width: 58 },
+  { x: 285, y: 235, width: 88 },
+  { x: 400, y: 268, width: 118 },
+  { x: 500, y: 330, width: 112 },
+  { x: 575, y: 425, width: 98 },
+  { x: 690, y: 452, width: 104 },
+  { x: 785, y: 510, width: 84 },
+  { x: 868, y: 580, width: 66 },
+  { x: 950, y: 668, width: 86 },
+  { x: 1070, y: 728, width: 130 },
+  { x: 1195, y: 728, width: 142 },
+  { x: 1305, y: 672, width: 100 },
+  { x: 1405, y: 672, width: 78 },
+  { x: 1480, y: 755, width: 82 },
+  { x: 1550, y: 850, width: 92 },
+  { x: 1680, y: 900, width: 96 }
 ];
 
-const GORGE_BOULDERS = [
-  { t: 0.14, offsetFrac: -0.28, r: 16, seed: 1.2 },
-  { t: 0.24, offsetFrac: 0.34, r: 13, seed: 2.7 },
-  { t: 0.35, offsetFrac: -0.22, r: 14, seed: 4.1 },
-  { t: 0.56, offsetFrac: 0.26, r: 15, seed: 5.5 },
-  { t: 0.72, offsetFrac: -0.30, r: 17, seed: 6.9 },
-  { t: 0.87, offsetFrac: 0.22, r: 14, seed: 8.3 }
-] as const;
+const RIVER = buildRiverCourse(RIVER_POINTS, {
+  rapids: [
+    { s: 0, reach: 95, strength: 1 },
+    { s: 900, reach: 60, strength: 0.6 },
+    { s: 1480, reach: 130, strength: 0.75 }
+  ]
+});
 
-function evalCubic(seg: CubicSeg, u: number): Point {
-  const m = 1 - u;
-  const m2 = m * m;
-  const u2 = u * u;
-  return {
-    x: m2 * m * seg.p0.x + 3 * m2 * u * seg.p1.x + 3 * m * u2 * seg.p2.x + u2 * u * seg.p3.x,
-    y: m2 * m * seg.p0.y + 3 * m2 * u * seg.p1.y + 3 * m * u2 * seg.p2.y + u2 * u * seg.p3.y
-  };
-}
+const ROCKS: readonly RiverRock[] = [
+  { s: 250, across: 0.3, r: 15 },
+  { s: 430, across: -0.35, r: 19 },
+  { s: 468, across: -0.05, r: 11 },
+  { s: 640, across: 0.25, r: 14 },
+  { s: 985, across: -0.3, r: 15 },
+  { s: 1130, across: 0.45, r: 20 },
+  { s: 1410, across: 0.3, r: 13 },
+  { s: 1500, across: -0.35, r: 15 },
+  { s: 1590, across: 0.2, r: 12 }
+].map(({ s, across, r }) => ({ ...riverPointAt(RIVER, s, across), r }));
 
-function evalTangent(seg: CubicSeg, u: number): Point {
-  const m = 1 - u;
-  const dx =
-    3 * m * m * (seg.p1.x - seg.p0.x) +
-    6 * m * u * (seg.p2.x - seg.p1.x) +
-    3 * u * u * (seg.p3.x - seg.p2.x);
-  const dy =
-    3 * m * m * (seg.p1.y - seg.p0.y) +
-    6 * m * u * (seg.p2.y - seg.p1.y) +
-    3 * u * u * (seg.p3.y - seg.p2.y);
-  const len = Math.hypot(dx, dy) || 1;
-  return { x: dx / len, y: dy / len };
-}
+/** Everything on the left-hand (north-east) side of the river is woodland. */
+const NORTH_WOODS_PATH = `M 220 0 L ${WORLD_W} 0 L ${WORLD_W} 900 ${[...RIVER.samples]
+  .reverse()
+  .map((p) => `L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+  .join(' ')} Z`;
 
-function sampleSpline(): Sample[] {
-  const perSeg = 32;
-  const total = RIVER_SPLINE.length * perSeg;
-  const out: Sample[] = [];
-  RIVER_SPLINE.forEach((seg, sIdx) => {
-    const start = sIdx === 0 ? 0 : 1;
-    for (let i = start; i <= perSeg; i++) {
-      const u = i / perSeg;
-      const p = evalCubic(seg, u);
-      const tan = evalTangent(seg, u);
-      out.push({
-        x: p.x,
-        y: p.y,
-        tx: tan.x,
-        ty: tan.y,
-        nx: -tan.y,
-        ny: tan.x,
-        t: (sIdx * perSeg + i) / total
-      });
-    }
-  });
-  return out;
-}
+const RiverRocks: React.FC = () => (
+  <svg viewBox={`0 0 ${WORLD_W} ${WORLD_H}`} className="absolute inset-0 w-full h-full pointer-events-none">
+    {ROCKS.map(({ x, y, r }, i) => (
+      <g key={i} transform={`translate(${x} ${y}) scale(${(i % 2 ? -r : r) / 10} ${r / 10})`} strokeLinejoin="round">
+        <path d="M -10 3 L -9 -4 L -4 -10 L 4 -11 L 9 -5 L 10 3 L 5 7 L -5 7 Z" fill="#5c6058" stroke="#1c1f1c" strokeWidth="1.5" />
+        <path d="M -9 -4 L -4 -10 L 4 -11 L 9 -5 L 3 -2 L -4 -1 Z" fill="#8f9384" />
+        <path d="M -4 -1 L 3 -2 L 4 6.4 L -4.5 6.4 Z" fill="#70746a" />
+        <path d="M -8 -5 L -4 -10 L 1 -10.6 L -1 -7 L -5 -5 Z" fill="#6d8a37" />
+      </g>
+    ))}
+  </svg>
+);
 
-function tracePts(ctx: CanvasRenderingContext2D, pts: Point[]) {
-  if (pts.length === 0) return;
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-}
+const Jetty: React.FC<{ x: number; y: number; w: number; h: number }> = ({ x, y, w, h }) => (
+  <g stroke="#451a03">
+    <rect x={x} y={y} width={w} height={h} rx="3" fill="#92400e" strokeWidth="3" />
+    {Array.from({ length: Math.floor(h / 9) - 1 }, (_, i) => (
+      <line key={i} x1={x} x2={x + w} y1={y + (i + 1) * 9} y2={y + (i + 1) * 9} strokeWidth="1.5" />
+    ))}
+  </g>
+);
 
-const RiverIslandCanvas: React.FC = () => {
+const HarborCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -105,20 +87,6 @@ const RiverIslandCanvas: React.FC = () => {
     if (!canvas || typeof window === 'undefined') return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-
-    const samples = sampleSpline();
-    const bridgeIdx = samples.reduce(
-      (best, p, idx) => (Math.hypot(p.x - 865, p.y - 570) < Math.hypot(samples[best].x - 865, samples[best].y - 570) ? idx : best),
-      0
-    );
-
-    const halfWidthAt = (p: Sample) => {
-      // Narrow steep gorge under bridge (t ~ 0.5), slightly wider at upper plunge & dock eddy (t ~ 0.68)
-      const bridgePinch = Math.exp(-Math.pow((p.t - 0.5) / 0.14, 2)) * 12;
-      const dockEddy = Math.exp(-Math.pow((p.t - 0.72) / 0.1, 2)) * 14;
-      const canyonNarrow = p.t > 0.8 ? (p.t - 0.8) * 35 : 0;
-      return 52 - bridgePinch + dockEddy - canyonNarrow + Math.sin(p.t * 24) * 3;
-    };
 
     let rafId = 0;
     let lastMs = 0;
@@ -166,146 +134,6 @@ const RiverIslandCanvas: React.FC = () => {
         ctx.stroke();
       }
       ctx.restore();
-
-      // 2. Steep-Banked NW -> SE River Gorge
-      const centerPts = samples.map((p) => ({ x: p.x, y: p.y }));
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-
-      // Outer cliff rim shadow & dark stone walls
-      tracePts(ctx, centerPts);
-      ctx.strokeStyle = '#1c1917';
-      ctx.lineWidth = 148;
-      ctx.stroke();
-
-      tracePts(ctx, centerPts);
-      ctx.strokeStyle = '#44403c';
-      ctx.lineWidth = 132;
-      ctx.stroke();
-
-      tracePts(ctx, centerPts);
-      ctx.strokeStyle = '#57534e';
-      ctx.lineWidth = 114;
-      ctx.stroke();
-
-      // Wet dark-slate waterline shadow
-      tracePts(ctx, centerPts);
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 96;
-      ctx.stroke();
-
-      // Water channel
-      const waterGrad = ctx.createLinearGradient(250, 150, 1600, 865);
-      waterGrad.addColorStop(0, '#38bdf8');
-      waterGrad.addColorStop(0.32, '#0284c7');
-      waterGrad.addColorStop(0.68, '#0369a1');
-      waterGrad.addColorStop(1, '#0284c7');
-      tracePts(ctx, centerPts);
-      ctx.strokeStyle = waterGrad;
-      ctx.lineWidth = 86;
-      ctx.stroke();
-
-      // Deep central trough
-      tracePts(ctx, centerPts);
-      ctx.strokeStyle = 'rgba(12, 74, 110, 0.56)';
-      ctx.lineWidth = 44;
-      ctx.stroke();
-
-      // Animated current streamlines
-      const lanes = [-0.55, -0.22, 0.12, 0.48];
-      lanes.forEach((frac, lIdx) => {
-        const pts = samples.map((p) => {
-          const hw = halfWidthAt(p);
-          const wobble = Math.sin(p.t * 20 - tSec * 3.6 + lIdx * 1.6) * 4;
-          const off = frac * hw + wobble;
-          return { x: p.x + p.nx * off, y: p.y + p.ny * off };
-        });
-        tracePts(ctx, pts);
-        ctx.save();
-        ctx.strokeStyle = lIdx % 2 === 0 ? 'rgba(186, 230, 253, 0.55)' : 'rgba(224, 242, 254, 0.36)';
-        ctx.lineWidth = lIdx % 2 === 0 ? 4.5 : 3;
-        ctx.setLineDash([42, 68]);
-        ctx.lineDashOffset = -tSec * (115 + lIdx * 24);
-        ctx.stroke();
-        ctx.restore();
-      });
-
-      // Bridge arch shadow & downstream churn
-      const bp = samples[bridgeIdx];
-      if (bp) {
-        ctx.save();
-        ctx.translate(bp.x, bp.y);
-        ctx.rotate(Math.atan2(bp.ty, bp.tx));
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 56, 38, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        const churn = 0.5 + 0.5 * Math.sin(tSec * 4.5);
-        ctx.strokeStyle = `rgba(224, 242, 254, ${0.45 + churn * 0.25})`;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(46, 0, 18 + churn * 6, -0.8, 0.8);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // River boulders + foam collars & V-wakes
-      for (const b of GORGE_BOULDERS) {
-        const idx = Math.min(samples.length - 1, Math.max(0, Math.round(b.t * (samples.length - 1))));
-        const sp = samples[idx];
-        const hw = halfWidthAt(sp);
-        const rx = sp.x + sp.nx * (b.offsetFrac * hw);
-        const ry = sp.y + sp.ny * (b.offsetFrac * hw);
-        const pulse = 0.5 + 0.5 * Math.sin(tSec * 4.4 + b.seed);
-
-        // V-wake
-        ctx.strokeStyle = `rgba(224, 242, 254, ${0.4 + pulse * 0.22})`;
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.moveTo(rx + sp.nx * b.r * 0.7, ry + sp.ny * b.r * 0.7);
-        ctx.lineTo(rx + sp.tx * b.r * 3.4 + sp.nx * b.r * 1.4, ry + sp.ty * b.r * 3.4 + sp.ny * b.r * 1.4);
-        ctx.moveTo(rx - sp.nx * b.r * 0.7, ry - sp.ny * b.r * 0.7);
-        ctx.lineTo(rx + sp.tx * b.r * 3.4 - sp.nx * b.r * 1.4, ry + sp.ty * b.r * 3.4 - sp.ny * b.r * 1.4);
-        ctx.stroke();
-
-        // Foam collar
-        ctx.strokeStyle = 'rgba(240, 249, 255, 0.82)';
-        ctx.lineWidth = 3.8;
-        ctx.beginPath();
-        ctx.arc(rx - sp.tx * 2, ry - sp.ty * 2, b.r * (1.14 + pulse * 0.14), 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Boulder
-        ctx.fillStyle = '#57534e';
-        ctx.strokeStyle = '#1c1917';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.ellipse(rx, ry, b.r, b.r * 0.78, b.seed, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = '#a8a29e';
-        ctx.beginPath();
-        ctx.ellipse(rx - b.r * 0.24, ry - b.r * 0.2, b.r * 0.42, b.r * 0.25, b.seed, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // NW Highland Cascade (Small Waterfall #1) plunge mist & streaks
-      const mist = 0.5 + 0.5 * Math.sin(tSec * 3.4);
-      const cascX = 248;
-      const cascY = 148;
-      const mistGrad = ctx.createRadialGradient(cascX, cascY, 8, cascX, cascY, 68 + mist * 14);
-      mistGrad.addColorStop(0, 'rgba(240, 249, 255, 0.92)');
-      mistGrad.addColorStop(0.5, 'rgba(186, 230, 253, 0.48)');
-      mistGrad.addColorStop(1, 'rgba(186, 230, 253, 0)');
-      ctx.fillStyle = mistGrad;
-      ctx.beginPath();
-      ctx.arc(cascX, cascY, 78 + mist * 14, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.restore();
     };
 
     draw(performance.now());
@@ -328,6 +156,9 @@ export const RiverPreviewHarness: React.FC = () => {
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
   const [showLabels, setShowLabels] = useState(true);
   const [trimmedMode, setTrimmedMode] = useState(false);
+  const [flowSpeed, setFlowSpeed] = useState(1);
+  // Stepped, so zooming does not rebuild the water on every wheel tick
+  const waterResolution = Math.max(1, Math.ceil(zoom * (window.devicePixelRatio || 1) * 2) / 2);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
 
   const focusPreset = (targetZoom: number, worldX: number, worldY: number) => {
@@ -364,7 +195,7 @@ export const RiverPreviewHarness: React.FC = () => {
       {/* Interactive 2D World Stage */}
       <div className="w-full h-full flex items-center justify-center cursor-grab active:cursor-grabbing">
         <div
-          className="relative shadow-2xl border-2 border-stone-700/80 overflow-hidden rounded-xl"
+          className="relative shrink-0 shadow-2xl ring-2 ring-stone-700/80 overflow-hidden rounded-xl"
           style={{
             width: `${WORLD_W}px`,
             height: `${WORLD_H}px`,
@@ -394,7 +225,7 @@ export const RiverPreviewHarness: React.FC = () => {
             <rect width={WORLD_W} height={WORLD_H} fill="url(#pv-village-hill)" />
 
             {/* North Woods Plateau (NE of NW->SE Gorge) */}
-            <path d="M 220 0 L 1600 0 L 1600 840 Q 1240 680 870 575 Q 520 370 250 150 Z" fill="url(#pv-north-woods)" />
+            <path d={NORTH_WOODS_PATH} fill="url(#pv-north-woods)" />
 
             {/* SW Sandy Harbor Shore */}
             <path d="M 0 790 Q 210 830 330 945 Q 410 1050 470 1200 L 0 1200 Z" fill="#fde68a" opacity="0.88" />
@@ -419,18 +250,31 @@ export const RiverPreviewHarness: React.FC = () => {
               <path d="M 865 570 Q 945 480 1050 420 Q 1240 430 1320 670" />
             </g>
 
-            {/* Wooden Fishing Pier on South Bank near Bridge */}
-            <rect x="655" y="505" width="44" height="24" rx="4" fill="#78350f" stroke="#451a03" strokeWidth="3" />
-
-            {/* Raft Dock Slipway on NE Bank downstream of Bridge */}
-            <rect x="1150" y="615" width="66" height="44" rx="5" fill="#78350f" stroke="#451a03" strokeWidth="3" />
-
             {/* SW Cargo Jetty */}
             <rect x="130" y="965" width="120" height="32" rx="4" transform="rotate(28 190 980)" fill="#78350f" stroke="#451a03" strokeWidth="3" />
           </svg>
 
-          {/* Animated Canvas River & Harbor Water */}
-          <RiverIslandCanvas />
+          <HarborCanvas />
+          <RiverWater
+            course={RIVER}
+            worldWidth={WORLD_W}
+            worldHeight={WORLD_H}
+            rocks={ROCKS}
+            speed={flowSpeed}
+            resolution={waterResolution}
+          />
+          <RiverRocks />
+          <svg viewBox={`0 0 ${WORLD_W} ${WORLD_H}`} className="absolute inset-0 w-full h-full pointer-events-none">
+            <Jetty x={655} y={476} w={42} h={54} />
+            <Jetty x={1150} y={622} w={62} h={74} />
+          </svg>
+          <div
+            className="absolute pointer-events-none rounded-full"
+            style={{
+              left: '180px', top: '78px', width: '115px', height: '100px',
+              background: 'radial-gradient(closest-side, rgba(240,249,255,0.9), rgba(224,242,254,0.45) 55%, transparent)'
+            }}
+          />
 
           {/* 2.5D Hand-Painted Sprites */}
           <img
@@ -586,6 +430,19 @@ export const RiverPreviewHarness: React.FC = () => {
           >
             {trimmedMode ? '1–2★ Trimmed' : '3–4★ Full 2D'}
           </button>
+          <label className="flex items-center gap-1.5 px-1.5">
+            Flow
+            <input
+              type="range"
+              min="0"
+              max="2"
+              step="0.1"
+              value={flowSpeed}
+              onChange={(e) => setFlowSpeed(Number(e.target.value))}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="w-24 cursor-pointer"
+            />
+          </label>
           <span className="px-1.5 text-stone-400">{Math.round(zoom * 100)}%</span>
         </div>
       </div>
