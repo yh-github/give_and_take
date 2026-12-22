@@ -21,11 +21,28 @@ describe('Global non-silliness constraint for free items', () => {
     expect(shouldEnforceAntiSilliness(singleScreenMock, 7, { presetId: 'normal' })).toBe(false);
 
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.ninja_garden, 4, { presetId: 'easy' })).toBe(false);
+    expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.underground, 5, { preset: 'easy' })).toBe(false);
+    expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.deep_cave, 5, { id: 'easy' })).toBe(false);
+    expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.underground, 7, { preset: 'normal' })).toBe(true);
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.underwater, 4)).toBe(false);
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.underwater, 6)).toBe(true);
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.shipwreck, 5)).toBe(true);
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.ninja_garden, 5, { presetId: 'normal' })).toBe(true);
     expect(shouldEnforceAntiSilliness(LEVEL_REGISTRY.ninja_garden, 9, { presetId: 'expert' })).toBe(true);
+  });
+
+  it('counts creatures in the same cave chamber, but not rocks or creatures behind a gate', () => {
+    const cave = { mechanics: { screens: 2.5, isCaveType: true } };
+    const openMap = { mechanics: { screens: 2.5 } };
+    const mushroom = { id: 'mushroom', zone: 2, x: 30, y: 30, requires: [], reward: 'mushroom' };
+    const pickaxe = { id: 'pickaxe', zone: 2, x: 30, y: 30, requires: [], reward: 'pickaxe' };
+    const goblin = zone => ({ id: 'goblin', zone, x: 33, y: 31, requires: ['mushroom'], reward: 'gem' });
+    const rock = { id: 'rock', zone: 2, x: 33, y: 31, requires: ['pickaxe'], gateType: 'rock', isGatekeeper: true };
+
+    expect(findSillyFreeItemPairs([mushroom, goblin(2)], cave)).toHaveLength(1);
+    expect(findSillyFreeItemPairs([mushroom, goblin(4)], cave)).toEqual([]);
+    expect(findSillyFreeItemPairs([mushroom, goblin(4)], openMap)).toHaveLength(1);
+    expect(findSillyFreeItemPairs([pickaxe, rock], cave)).toEqual([]);
   });
 
   it('prevents Ninja Garden free pickups from spawning beside traders, hiding spots, or Moon-Gate across Normal/Hard/Expert', () => {

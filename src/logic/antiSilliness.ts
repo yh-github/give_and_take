@@ -1,4 +1,5 @@
 import { recordRepair } from './generationDiagnostics.ts';
+import { isSegmentedRock } from './rules.ts';
 import { shuffle } from './rng.ts';
 import type { RNG } from './rng.ts';
 import type { LevelDefinition, Point2D, PuzzleEntity } from '../types/index.ts';
@@ -44,7 +45,8 @@ export const FREE_ITEM_SEPARATION_EXEMPTIONS: readonly ConstraintExemption[] = [
   {
     reason: 'Easy difficulty',
     applies: (_level, { targetSteps, settings }) => {
-      const presetId = lowerCaseSetting(settings, 'presetId');
+      // Levels name the preset differently: `presetId` (ninja), `preset` / `id` (caves).
+      const presetId = ['presetId', 'preset', 'id'].map(key => lowerCaseSetting(settings, key)).find(Boolean) ?? '';
       if (presetId === 'easy' || lowerCaseSetting(settings, 'difficulty') === 'easy') return true;
       return (
         !NON_EASY_PRESET_IDS.has(presetId) &&
@@ -112,6 +114,24 @@ export function entityConsumesItem(ent: PuzzleEntity, itemId: string): boolean {
   return false;
 }
 
+/** A rock or ore vein: it needs a pickaxe, but it will not get up and take the one lying next to it. */
+const isInanimateConsumer = (ent: PuzzleEntity): boolean =>
+  ent.gateType === 'rock' || ent.containerType === 'ore_vein' || isSegmentedRock(ent);
+
+/**
+ * Whether `consumer` could simply help itself to `pickup` if it lay close enough. Rocks cannot, and in the
+ * caves neither can a creature in another zone, because a closed gate stands in between.
+ */
+export function couldTakeFreeItem(
+  pickup: PuzzleEntity,
+  consumer: PuzzleEntity,
+  level: Pick<LevelDefinition, 'mechanics'>
+): boolean {
+  if (!pickup.reward || consumer.id === pickup.id || !entityConsumesItem(consumer, pickup.reward)) return false;
+  if (isInanimateConsumer(consumer)) return false;
+  return !level.mechanics?.isCaveType || consumer.zone === pickup.zone;
+}
+
 /**
  * Detects any free collectible entity placed too close to a consumer that needs its reward.
  */
@@ -132,7 +152,7 @@ export function findSillyFreeItemPairs(
     const itemId = pickup.reward;
 
     for (const consumer of entities) {
-      if (consumer.id === pickup.id || !entityConsumesItem(consumer, itemId)) continue;
+      if (!couldTakeFreeItem(pickup, consumer, level)) continue;
 
       let dist = computeScaledEntityDistance(pickup, consumer, level);
       const extras = extraMap?.get(consumer.id);

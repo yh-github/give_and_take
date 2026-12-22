@@ -1,4 +1,5 @@
-import { getCorridorBounds } from '../../logic/geometry.ts';
+import { getMinFreeItemSeparation, couldTakeFreeItem } from '../../logic/antiSilliness.ts';
+import { getCorridorBounds, minDistToPolyline } from '../../logic/geometry.ts';
 import { isPointInPolygon } from '../../logic/pathfinding.ts';
 import { createRNG, shuffle, type RNG, type SeedInput } from '../../logic/rng.ts';
 import { pickValidReplacementReq, sanitizePuzzleEntities } from '../../logic/rules.ts';
@@ -29,6 +30,7 @@ import type {
   EntityTemplate,
   LevelDefinition,
   MapNode,
+  Point2D,
   PuzzleData,
   PuzzleDifficultyReport,
   PuzzleEntity
@@ -256,29 +258,98 @@ function meetsUndergroundDifficulty(
   return true;
 }
 
-function jitterCaveSpot(
-  node: MapNode,
-  rng: RNG,
-  occupied: ReadonlyArray<{ x: number; y: number }>,
-  gatekeepers: ReadonlyArray<PuzzleEntity>,
-  obstaclePolygons: ReadonlyArray<readonly { x: number; y: number }[]>
-): { x: number; y: number } {
-  const isRight = node.x >= 50;
-  for (let tries = 0; tries < 10; tries++) {
-    const dx = (rng() - 0.5) * 11;
-    const dy = (rng() - 0.5) * 4.2;
-    const candX = Math.round((node.x + dx) * 10) / 10;
-    const candY = Math.round((node.y + dy) * 10) / 10;
-    const bounds = getCorridorBounds(candY, CAVE_WALL_VERTICES, isRight);
-    if (candX < bounds.xLeft + 4.4 || candX > bounds.xRight - 4.4) continue;
-    if (candY < 4.5 || candY > 89.5) continue;
-    if (Math.hypot(candX - 50, (candY - 2) * 2.5) < 9.5) continue;
-    if (obstaclePolygons.some(poly => isPointInPolygon({ x: candX, y: candY * 2.5 }, poly))) continue;
-    if (gatekeepers.some(gk => Math.abs(candY - gk.y) < 3.1 && ((candX < 50) === (gk.x < 50) || gk.y >= 70))) continue;
-    if (occupied.some(o => Math.hypot(candX - o.x, (candY - o.y) * 2.5) < 8.5)) continue;
-    return { x: candX, y: candY };
+/** Map rows of each zone, between its gates. */
+const ZONE_ROWS: Record<number, readonly [number, number]> = {
+  1: [4.5, 23],
+  2: [22, 46],
+  3: [23, 46],
+  4: [46, 68],
+  5: [46, 68],
+  6: [68, 83],
+  7: [83, 88]
+};
+const LEFT_WING_ZONES: ReadonlySet<number> = new Set([2, 4]);
+const RIGHT_WING_ZONES: ReadonlySet<number> = new Set([3, 5]);
+/** The zones the hero crosses before each zone, nearest first. An item moved there is found earlier, never later. */
+const EARLIER_ZONES: Record<number, readonly number[]> = { 2: [1], 3: [1], 4: [2, 1], 5: [3, 1] };
+
+const Y_SCALE = 2.5;
+const MIN_WALL_DISTANCE = 4.4;
+const MIN_ITEM_SPACING = 8.5;
+
+const toWorld = (p: Point2D): Point2D => ({ x: p.x, y: p.y * Y_SCALE });
+
+const WORLD_WALLS: ReadonlyArray<{ points: Point2D[]; closed: boolean }> = [
+  { points: (CAVE_WALL_VERTICES.leftWall ?? []).map(toWorld), closed: false },
+  { points: (CAVE_WALL_VERTICES.rightWall ?? []).map(toWorld), closed: false },
+  { points: (CAVE_WALL_VERTICES.centralPillar ?? []).map(toWorld), closed: true }
+];
+
+const worldDistance = (a: Point2D, b: Point2D): number => Math.hypot(a.x - b.x, (a.y - b.y) * Y_SCALE);
+
+interface CaveSpotContext {
+  occupied: readonly Point2D[];
+  gatekeepers: readonly PuzzleEntity[];
+  obstaclePolygons: ReadonlyArray<readonly Point2D[]>;
+}
+
+/** Whether an item fits here: inside the corridor, clear of the walls, the camp, the gates and everything else. */
+function isOpenCaveSpot(spot: Point2D, isRight: boolean, ctx: CaveSpotContext): boolean {
+  const { x, y } = spot;
+  if (y < 4.5 || y > 89.5) return false;
+  const bounds = getCorridorBounds(y, CAVE_WALL_VERTICES, isRight);
+  if (x < bounds.xLeft + MIN_WALL_DISTANCE || x > bounds.xRight - MIN_WALL_DISTANCE) return false;
+  if (worldDistance(spot, { x: 50, y: 2 }) < 9.5) return false;
+  if (ctx.gatekeepers.some(gk => Math.abs(y - gk.y) < 3.1 && ((x < 50) === (gk.x < 50) || gk.y >= 70))) return false;
+  if (ctx.occupied.some(o => worldDistance(spot, o) < MIN_ITEM_SPACING)) return false;
+  const world = toWorld(spot);
+  if (ctx.obstaclePolygons.some(poly => isPointInPolygon(world, poly))) return false;
+  return WORLD_WALLS.every(w => minDistToPolyline(world, w.points, w.closed) >= MIN_WALL_DISTANCE);
+}
+
+/** Every open spot of a zone, on a grid. */
+function listOpenZoneSpots(zone: number, ctx: CaveSpotContext): Point2D[] {
+  const rows = ZONE_ROWS[zone];
+  if (!rows) return [];
+  const spots: Point2D[] = [];
+  for (let y = rows[0]; y <= rows[1]; y += 0.8) {
+    for (let x = 16; x <= 84; x += 2) {
+      const isRight = x >= 50;
+      if (isRight ? LEFT_WING_ZONES.has(zone) : RIGHT_WING_ZONES.has(zone)) continue;
+      const spot = { x, y: Math.round(y * 10) / 10 };
+      if (isOpenCaveSpot(spot, isRight, ctx)) spots.push(spot);
+    }
   }
-  return { x: node.x, y: node.y };
+  return spots;
+}
+
+/**
+ * Finds a place for a crate or mushroom: near its map node if possible, else anywhere open in its zone, else in
+ * a zone the hero crosses earlier. `keepAwayFrom(zone)` lists the creatures in a zone that want the item.
+ * Returns null when nothing fits.
+ */
+function placeCaveItem(
+  node: Point2D & { zone: number },
+  rng: RNG,
+  keepAwayFrom: (zone: number) => readonly Point2D[],
+  ctx: CaveSpotContext
+): (Point2D & { zone: number }) | null {
+  const minSeparation = getMinFreeItemSeparation({ mechanics: {} });
+  const isUnwatched = (spot: Point2D, zone: number) =>
+    keepAwayFrom(zone).every(c => worldDistance(spot, c) >= minSeparation);
+
+  for (let tries = 0; tries < 10; tries++) {
+    const spot = {
+      x: Math.round((node.x + (rng() - 0.5) * 11) * 10) / 10,
+      y: Math.round((node.y + (rng() - 0.5) * 4.2) * 10) / 10
+    };
+    if (isOpenCaveSpot(spot, node.x >= 50, ctx) && isUnwatched(spot, node.zone)) return { ...spot, zone: node.zone };
+  }
+  for (const zone of [node.zone, ...(EARLIER_ZONES[node.zone] ?? [])]) {
+    const spots = listOpenZoneSpots(zone, ctx).filter(spot => isUnwatched(spot, zone));
+    if (spots.length > 0) return { ...spots[Math.floor(rng() * spots.length)], zone };
+  }
+  return null;
 }
 
 function buildPostExitBottomRocks(): PuzzleEntity[] {
@@ -623,7 +694,8 @@ export function generateUndergroundPuzzle(
     const totalPickaxeSinks = optimalRockHits + peekReserve + oreVeinCount;
     const neededPickaxes = Math.max(2, totalPickaxeSinks - freePickaxes);
     const nActions = targetSteps - 1;
-    const tAvail = Math.max(2, nActions - rockGemCount - oreVeinCount);
+    // A deep trader also needs an upper-mine trader to feed it, so 4 steps only leave room for two pickaxe trades
+    const tAvail = targetSteps === 4 ? 2 : Math.max(2, nActions - rockGemCount - oreVeinCount);
 
     // Every mandatory Wing/Gem must net enough pickaxes so BFS cannot skip it (4 for wings when peekReserve=1, 3 otherwise):
     const mandatoryZones: Array<{ zone: number; fb: number[]; needsOre: boolean; needsWing: boolean }> = [
@@ -637,7 +709,8 @@ export function generateUndergroundPuzzle(
     }
 
     const gemHostPlans = [
-      { gateId: gA2Id, consumerZ: 6, consumerFb: [6, zA2, 7] },
+      // On short puzzles a gem in the second rock would fill the backpack before the mushrooms can be picked up
+      { gateId: targetSteps <= 5 ? gA3Id : gA2Id, consumerZ: 6, consumerFb: [6, zA2, 7] },
       { gateId: gB1Id, consumerZ: 7, consumerFb: [7, 8, 6] }
     ];
     const oreOutputs: Array<{ item: string; consumerZ: number; consumerFb: number[] }> = [];
@@ -822,7 +895,9 @@ export function generateUndergroundPuzzle(
       const hopsHere = hopsByTi[ti];
       const spreadHopZones = tp.needsOre
         ? [{ z: zA2, fb: [zA2, 6, zB1, zA1] }, { z: 6, fb: [6, zA2, 7, zB1] }, { z: 7, fb: [7, 6, zA2] }]
-        : [{ z: zA1, fb: [zA1, zB1, 1] }, { z: zB1, fb: [zB1, zA1, 1] }];
+        : targetSteps <= 5
+          ? [{ z: zA1, fb: [zA1, 1] }] // short puzzles have no pickaxes to spare for opening wing B
+          : [{ z: zA1, fb: [zA1, zB1, 1] }, { z: zB1, fb: [zB1, zA1, 1] }];
       for (let h = 0; h < hopsHere; h++) {
         const mid = allocChainItem();
         if (!mid) break;
@@ -943,7 +1018,13 @@ export function generateUndergroundPuzzle(
 
     const extraMushroomNodes: MapNode[] = [];
     if (mushStackReq >= 2) {
-      extraMushroomNodes.push({ x: wingB === 'left' ? 28 : 74, y: 34, zone: zB1, isPreset: 'mushroom' });
+      // Short puzzles have no pickaxes to spare for wing B, so both mushrooms must lie on the way through wing A
+      // (the left wing already has one in zone 4)
+      const side = targetSteps <= 5 ? wingA : wingB;
+      extraMushroomNodes.push({ x: side === 'left' ? 28 : 74, y: 34, zone: side === 'left' ? 2 : 3, isPreset: 'mushroom' });
+      if (targetSteps <= 5 && wingA === 'right') {
+        extraMushroomNodes.push({ x: 75, y: 54, zone: 5, isPreset: 'mushroom' });
+      }
     }
     if (mushStackReq >= 3) {
       extraMushroomNodes.push({ x: wingA === 'left' ? 30 : 72, y: 31, zone: zA1, isPreset: 'mushroom' });
@@ -1166,25 +1247,19 @@ export function generateUndergroundPuzzle(
       }
     }
 
-    // Randomize crate and mushroom positions safely inside corridor bounds without overlapping traders or gatekeepers
-    const occupiedSpots: Array<{ x: number; y: number }> = [
-      ...coreActors.map(e => ({ x: e.x, y: e.y })),
-      ...decoyTraders.map(e => ({ x: e.x, y: e.y })),
-      ...redHerrings.map(e => ({ x: e.x, y: e.y }))
-    ];
-    for (const ent of [...presets, ...extraExplorerCrates, ...emptyCrates]) {
-      if (ent.containerType === 'crate' || ent.isPreset === 'mushroom') {
-        const nextPt = jitterCaveSpot(
-          { x: ent.x, y: ent.y, zone: ent.zone },
-          rng,
-          occupiedSpots,
-          gatekeepers,
-          obstaclePolygons
-        );
-        ent.x = nextPt.x;
-        ent.y = nextPt.y;
-        occupiedSpots.push(nextPt);
-      }
+    // Place crates and mushrooms, those somebody wants first: they have the fewest spots to choose from
+    const creatures = [...coreActors, ...decoyTraders, ...redHerrings];
+    const looseItems = [...presets, ...extraExplorerCrates, ...emptyCrates];
+    const isMovable = (e: PuzzleEntity) => Boolean(e.reward) || e.isPreset === 'empty_crate';
+    const occupied: Point2D[] = [...creatures, ...looseItems.filter(e => !isMovable(e))].map(({ x, y }) => ({ x, y }));
+    const consumersOf = (item: PuzzleEntity, zone: number) =>
+      creatures.filter(c => couldTakeFreeItem({ ...item, zone }, c, levelStub));
+    const isWanted = (item: PuzzleEntity) => consumersOf(item, item.zone).length > 0;
+    const movable = looseItems.filter(isMovable);
+    for (const ent of [...movable.filter(isWanted), ...movable.filter(e => !isWanted(e))]) {
+      const spot = placeCaveItem(ent, rng, zone => consumersOf(ent, zone), { occupied, gatekeepers, obstaclePolygons });
+      if (spot) Object.assign(ent, spot);
+      occupied.push({ x: ent.x, y: ent.y });
     }
 
     const allEntities = sanitizePuzzleEntities(

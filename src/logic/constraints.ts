@@ -192,7 +192,7 @@ function findUnreachableEntities({ puzzle, level }: ConstraintContext): PuzzleEn
 export const LEVEL_CONSTRAINTS: readonly LevelConstraint[] = [
   {
     id: 'free_item_separation',
-    description: 'No free item lies next to someone who wants it',
+    description: 'No free item lies next to a creature that wants it (rocks do not count; in caves, gates protect it)',
     exemptions: FREE_ITEM_SEPARATION_EXEMPTIONS,
     check: ({ puzzle, level }) => {
       const byId = new Map(puzzle.puzzleEntities.map(e => [e.id, e]));

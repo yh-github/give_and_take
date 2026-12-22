@@ -11,8 +11,8 @@
 > engines), Phase 6 (engine-backed solver, `legalActions`, `replaySolution` certification), Phase 7 (Thin View:
 > `GameInstance.tsx` 7,236 → **933 lines**, **0** `level.id` branches outside `src/levels/`) and Phase 8 (test
 > tiering: `npm test` is Node-only) done. **The migration is complete.**
-> Level Checker v1 is live (`npm run level-check`, §5.2). Next are Level Checker v2 (§5.5), the open findings (§5.4,
-> some need a decision from the user) and the sea difficulty ladder (§6.3, needs a decision from the user).
+> Level Checker v1 and its ratchet (v3) are live (§5.2, §5.5). All open decisions were made on 2026-12-22; the
+> remaining work, in order, is the **Work queue** in §7.
 > See the **Progress log** at the end for the latest state.
 
 **To start a session:** `Read docs/HEADLESS_ENGINE_PLAN.md and do the next phase.`
@@ -25,8 +25,7 @@
 1. **Read this whole document**, then the **Progress log** (end of file) to see where the last session stopped.
 2. **Pick the work**: the first phase in §3 with unchecked boxes, unless the log says a phase is in progress.
    Phases run in order; never start a phase before the previous one meets its exit criteria.
-   §5.5 (Level Checker roadmap) and §6.3 (sea difficulty ladder) are separate tracks: do them only when the
-   user asks for them by name. §6.3 needs the user's decision first.
+   All phases in §3 are done: take the next item of the work queue in §7.
 3. **Check the setup** against §0.3. If this session's model or effort is below the recommendation for the
    phase, tell the user in one line before starting, and continue only if they confirm.
 4. **State a short plan** for this session (which boxes, which files), then do it.
@@ -544,8 +543,10 @@ Each phase ships independently, keeps the game playable, and ends with green `np
   exemptions with reasons; map-data contradictions (the same coordinates on ≥ 2 seeds and ≥ 10%, rule 4 above);
   violations left in shipped puzzles.
 - **Code:** `tests/levelCheck/` (`presets.ts`, `sweep.ts`, `report.ts`), run by `tests/level_check.full.test.js`.
-- `npm run test:full` **asserts** that `underwater` and `shipwreck` satisfy every constraint with no rejected solve
-  (12 seeds), and that no level outside the caves ships a broken puzzle (4 seeds).
+- `npm run test:full` compares every preset with a committed **baseline** (`tests/levelCheck/baseline/<level>.json`,
+  code in `ratchet.ts`; 12 seeds, 3 for the caves). It fails if regenerations, rejected solves or violations grow, and
+  also if they shrink, so that the baseline follows. After an improvement, run
+  `LEVEL_CHECK_UPDATE_BASELINE=1 npx vitest run tests/level_check` and check the diff. Broken puzzles always fail.
 
 ### 5.3 Results so far
 First design bug fixed: **Ship Wreck's salvage presets sit on fixed nodes** (doubloon at (47,73), spyglass
@@ -574,25 +575,23 @@ relocation (`relocateMoundsAwayFromConsumers`).
       should be built in, not searched for.
 - [ ] **Under the Sea Hard and Expert: the coin trap is defused** (found by v1, every seed). The trap is meant to be
       "relic + doubloon → 1 doubloon" (net zero), but `sanitizePuzzleEntities` forbids asking for the item you give
-      and strips the doubloon, so players get "relic → 1 doubloon". **Decide:** allow this trade, or design another
-      trap. Expert was play-tested in its current form, so fixing it changes the balance.
-- [ ] **Underground: overlapping items** (found by v1, 7 of 24 puzzles): a mushroom as close as 2.8 units to a crate or
-      trader, against the generator's own 8.5. `jitterCaveSpot` falls back to the fixed node when its 10 tries fail,
-      and the extra mushroom nodes at (74,34) and (72,31) lie next to trader slots at (72,36) and (75,28).
+      and strips the doubloon, so players get "relic → 1 doubloon". **Decided 2026-12-22: fix the trap.**
+- [x] **Underground: overlapping items**: fixed 2026-12-22. Crates and mushrooms are placed by `placeCaveItem`, which
+      searches the whole zone instead of falling back to an occupied map node.
 - [ ] **Home Village Easy: two fixed spots are tight** (found by v1, every seed): 6.6 units between the mushroom and a
       tree at (24,17)/(22,15), and between a trader and a tree at (60,20)/(62,18). Minor and visual only.
-- [ ] **waterfall_cove**: every preset yields **2 steps** (knob 4–9; the dwarf's lantern then walks the hero into the
-      cavern), 48–96 solver calls per puzzle, and 2–5/24 regenerations. The knob has no effect on puzzle length, so
-      `step_band` fails on every seed; check whether that's intended. All regenerations come from one pair of fixed
-      spots: the shell at (60,86) and the trader slot at (45,85).
-- [ ] **Caves vs. the anti-silliness rule**: **every** underground puzzle and 1/3 of deep_cave puzzles ship
-      with a free pickaxe/mushroom next to its consumer. `generateLevelPuzzle` deliberately skips retries for
-      caves ("pickaxe crates near rock gatekeepers"). The rule contradicts the cave design: **decide**
-      whether caves are exempt (make it explicit) or the rule is enforced constructively.
-- [ ] **Exemption inconsistency**: Easy is exempt from anti-silliness when settings carry `presetId` /
-      `difficulty` (ninja) or `targetSteps <= 4` (sea); Underground settings use `id`, so Underground Easy
-      is *not* exempt.
-- [ ] **Underground** `generateLevelPuzzle(underground, 4, 1, seed)` returns `null` for every seed tried.
+- **waterfall_cove: documented only, do not fix.** The level will be rewritten (decided 2026-12-22). The rewrite should
+      avoid these problems: every preset yields **2 steps** (knob 4–9), because the dwarf's lantern walks the hero
+      straight into the cavern, so the knob has no effect and `step_band` fails on every seed; 48–96 solver calls per
+      puzzle; and 2–5/24 regenerations, all from one pair of fixed spots (the shell at (60,86) and the trader slot at
+      (45,85)).
+- [x] **Caves vs. the anti-silliness rule**: decided and fixed 2026-12-22. A free item must not lie near a *creature*
+      that wants it. Rocks do not count, and neither does a creature in another cave zone, because a closed gate stands
+      in between (`couldTakeFreeItem`). Underground satisfies this by construction, without retries; Deep Cave already
+      did. **Rule for all levels: fix bad placements by construction, never by retrying.**
+- [x] **Exemption inconsistency**: fixed 2026-12-22. The Easy exemption also reads the caves' `preset` / `id`.
+- [x] **Underground returned `null`** for Custom settings of 4 steps, and of 3 or 5 steps with a pickaxe surplus below 2:
+      fixed 2026-12-22 (see the Progress log).
 - [ ] **ninja_garden expert**: 6 solver rejections per 24 puzzles.
 
 ### 5.5 Roadmap
@@ -609,8 +608,8 @@ relocation (`relocateMoundsAwayFromConsumers`).
   - [ ] Difficulty metrics from search: decision points, dead ends / trap branches, branching factor, items in flight.
   - [ ] **Ladder assertions**: per level, presets must be strictly ordered on the agreed metrics (§6).
 - **v3: ratchet in CI**
-  - [ ] Commit a baseline JSON; `test:full` fails if regenerations, rejections or violations increase for any
-        level × preset. Lower the baseline as levels are fixed, toward all zeros.
+  - [x] Commit a baseline JSON; `test:full` fails if regenerations, rejections or violations increase for any
+        level × preset. Lower the baseline as levels are fixed, toward all zeros. (Done before v2, see §5.2.)
 
 ---
 
@@ -646,7 +645,7 @@ Expert both get 3 clams** and Hard's "4 diggers" is not honoured.
 | Hard | 8 | 2 treasures (two 2-hop chains) | key + compass | 3 (asked 4) |
 | **Expert** | 9 | 3 treasures (one 3-hop, starting shell) | key + compass | 3 (asked 6) |
 
-### 6.3 Proposal (needs a decision)
+### 6.3 Proposal (accepted by the user on 2026-12-22)
 1. **Declarative tier specs**: express each tier as a feature set in one table per level
    (`SEA_TIER_FEATURES`), derived from Expert by removing features. Generators read the spec instead of
    `isHard`/`difficultySteps === 7` branches. Expert stays byte-identical.
@@ -659,6 +658,24 @@ Expert both get 3 clams** and Hard's "4 diggers" is not honoured.
 5. **Air feasibility**: **decided (Option 2)** — enforced in `generateLevelPuzzle` via `replaySolution(level, puzzle,
    { allowSurfacing: true })` (Under the Sea Expert intentionally allows 1 surfacing trip; Easy/Normal/Hard and
    both Ship Wrecks win literally). See §3 Phase 4 for trade-offs.
+
+---
+
+## 7. Work queue (all decided, do in this order)
+
+The ratchet came first so that every later generator change is measured against it.
+
+1. [x] Level Checker ratchet (§5.5 v3).
+2. [x] Underground: free items, overlaps, missing puzzles, Easy exemption (§5.4).
+3. [ ] Under the Sea: working coin trap, and the residual retries (§5.4). Before the ladder, because it changes Expert,
+       which the ladder is anchored on.
+4. [ ] Ship Wreck v2, Ninja Garden Expert and Home Village Easy: build the constraint in instead of retrying (§5.4).
+5. [ ] Level Checker v2 difficulty metrics (§5.5). The ladder is asserted on them.
+6. [ ] Sea difficulty ladder and its assertions (§6.3).
+7. [ ] One clock: drive the View from the engine's `tick`. Boats, the dolphin and the Ninja Garden effects still run on
+       the View's own timers, and air is View state synced into the engine (the deviations noted in §2.3).
+8. [ ] Move the remaining `levelId === '…'` checks outside `src/levels/` into the level modules (settings, menus,
+       campaign, `rules.ts`, `visibility.ts`, `replay.ts`, `saveState.ts`, `campChest.ts`) and extend the ratchet test.
 
 ---
 
@@ -1135,3 +1152,24 @@ Newest entry last. Each session adds: date, phase, what was done, measurements, 
 - **Flaky test:** the first test in `underground_ui.full.test.jsx` needs about 3 s alone but about 10 s in the full run,
   so it sometimes hit the 10 s limit (on the previous commit too). Its limit is now 20 s.
 - **Next:** Level Checker v2 (difficulty metrics; its ladder assertions wait for §6.3), or the open findings in §5.4.
+
+### 2026-12-22: Decisions, Level Checker ratchet, Underground built without retries (work queue 1–2)
+- **Decisions** recorded in §5.4, §6.3 and the new work queue (§7).
+- **Ratchet:** `tests/levelCheck/ratchet.ts` and one baseline file per level. The caves are swept in
+  `tests/level_check_caves.full.test.js`, so they run in parallel with the other levels.
+- **Free items in Underground:** `placeCaveItem` puts each crate and mushroom near its map node, else anywhere open in its
+  zone, else in a zone the hero crosses earlier, always at least 34 units from a creature in the same zone that wants it.
+- **Why short Underground puzzles failed** (5 steps or fewer):
+  - The trader that feeds a deeper trader could land in the other wing, which costs 2 pickaxes nobody had planned for.
+    Every right-wing layout was unsolvable, so Easy always sent the player through the left wing.
+  - At 4 steps the plan came out 2 steps too long.
+  - One of the two mushrooms lay behind a gate the player could not open yet.
+  - A gem in the second rock filled the backpack (4 kinds) before the mushrooms could be picked up. It is now in the third.
+- **Measurements:** 222 Underground puzzles over 9 settings (steps 3–11): all built at the first attempt, 0 rejected solves,
+  0 violations. Generation time per puzzle is unchanged. Before, Easy threw candidates away on about half the seeds.
+- **Players will notice:** Easy now uses both wings. Underground puzzles differ from before for the same seed; saves store
+  the whole puzzle, so they are unaffected. Deep Cave's generator is unchanged.
+- **Checks:** `npm test` 409 passed, 5.7 s. `typecheck` and `test:e2e` clean. Full suite: 622 of 624 passed with the two
+  projects running side by side (7 workers on 8 cores); the other two (`generator_fuzz`, `ninja_garden_ui`) timed out under
+  that load and pass on their own in 5.3 s and 1.9 s.
+- **Next:** work queue 3 (Under the Sea coin trap).

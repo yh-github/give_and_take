@@ -558,8 +558,7 @@ function generateCertifiedPuzzle(
     let bestSilly = getSillyCount(bestCustom);
     if (bestSilly === 0) return certifyPuzzle(level, bestCustom);
 
-    // Cave levels (underground, deep_cave) structurally place pickaxe crates near rock gatekeepers
-    // and are expensive to regenerate, so rely on the in-place swap repair without full retries.
+    // Cave generators place free items away from their consumers by construction, and are expensive to rerun.
     const maxRetries = level.mechanics?.isCaveType ? 0 : 12;
     for (let retry = 1; retry <= maxRetries; retry++) {
       recordWrapperRetry();
