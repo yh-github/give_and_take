@@ -12,22 +12,23 @@ import {
 import type { Point2D } from '../../../types/index.ts';
 import { buildIsland, cellOf, standingHeight, walkMap, type BlockReason, type Island } from './buildIsland.ts';
 import { layOutSprites, paintAtlas, type Atlas, type SceneSprite } from './islandSprites.tsx';
-import { HORIZON, PLACES, SKETCH_BOTTOM, SKETCH_SCALE, SKETCH_TOP, SKETCH_WIDTH, type PlaceId } from './plan.ts';
+import { HORIZON, PLACES, SCALE_X, SCALE_Y, SKETCH_BOTTOM, SKETCH_TOP, SKETCH_WIDTH, type PlaceId } from './plan.ts';
 
 const BOUNDS: WorldBounds = {
-  minX: 0, minY: -480, maxX: SKETCH_WIDTH * SKETCH_SCALE, maxY: (SKETCH_BOTTOM - SKETCH_TOP) * SKETCH_SCALE
+  minX: 0, minY: -760, maxX: SKETCH_WIDTH * SCALE_X, maxY: (SKETCH_BOTTOM - SKETCH_TOP) * SCALE_Y
 };
-const SNOW_LINE = 215 * SKETCH_SCALE;
-const WALK_SPEED = 430;
+const SNOW_LINE = 215 * SCALE_Y;
+const WALK_SPEED = 480;
 const HERO_SIZE = 84;
 /** Sharpness steps, in canvas pixels per screen pixel. Drops when frames take too long. */
 const SHARPNESS = [2, 1.5, 1.25, 1, 0.75, 0.55];
 
-const REASONS: Record<BlockReason | 'troll' | 'far', string> = {
+const REASONS: Record<BlockReason | 'troll' | 'far' | 'hollow', string> = {
   sea: "I can't swim in that surf.",
   river: 'The current would carry me off.',
   steep: 'Too steep to climb.',
   thicket: 'Those brambles are wilder than I am.',
+  hollow: 'There is a hollow behind the water!',
   thing: 'Something is in the way.',
   troll: "There's a troll on the bridge. A big one.",
   far: "I can't get there from here."
@@ -136,7 +137,7 @@ export const IslandPreview: React.FC = () => {
     const { island, atlas, sprites } = scene;
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, powerPreference: 'high-performance' });
     const renderer: TerrainRenderer | null = gl && createTerrainRenderer(gl, {
-      ...island, sprites, atlas: atlas.canvas, horizon: (HORIZON - SKETCH_TOP) * SKETCH_SCALE, snowLine: SNOW_LINE
+      ...island, sprites, atlas: atlas.canvas, horizon: (HORIZON - SKETCH_TOP) * SCALE_Y, snowLine: SNOW_LINE
     });
     if (!renderer) {
       if (!gl?.isContextLost()) setUnsupported(true);
@@ -210,6 +211,8 @@ export const IslandPreview: React.FC = () => {
         if (gap <= left) {
           Object.assign(hero, next);
           hero.path.shift();
+          const { hollow } = island.places;
+          if (!hero.path.length && Math.hypot(hero.x - hollow.x, hero.y - hollow.y) < 70) setSays(REASONS.hollow);
         } else {
           hero.x += ((next.x - hero.x) / gap) * left;
           hero.y += ((next.y - hero.y) / gap) * left;
@@ -467,7 +470,7 @@ export const IslandPreview: React.FC = () => {
         );
       })}
 
-      {scene && labels && (Object.keys(PLACES) as PlaceId[]).map((id) => (
+      {scene && labels && (Object.keys(PLACES) as PlaceId[]).filter((id) => id !== 'hollow').map((id) => (
         <div key={id} ref={register(`label-${id}`)} className={figure} style={{ zIndex: 40, opacity: 'var(--label)' }}>
           <div className="absolute bottom-[34px] left-0 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 rounded-md bg-amber-50/90 border border-stone-700 text-stone-900 text-xs font-bold shadow">{PLACES[id].name}</div>
         </div>

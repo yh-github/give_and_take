@@ -1,9 +1,10 @@
 /** Draws a {@link RiverCourse} with WebGL2, under any camera. `RiverWater` and the island map share it. */
 import type { RiverCourse } from '../../logic/riverCourse.ts';
+import type { RiverNetwork } from '../../logic/riverNetwork.ts';
 import type { NoiseTexture } from './noiseTexture.ts';
 import { compileProgram } from './compileProgram.ts';
 import {
-  BANK_REACH, MAX_ROCKS, RIBBON_COLUMNS, RIVER_FRAGMENT_SHADER, RIVER_VERTEX_SHADER
+  BANK_REACH, MAX_ROCKS, RIBBON_COLUMNS, RIVER_FRAGMENT_SHADER, RIVER_NETWORK_FRAGMENT_SHADER, RIVER_VERTEX_SHADER
 } from './riverShader.ts';
 
 export interface RiverRock {
@@ -16,8 +17,11 @@ export interface RiverRock {
 export type ClipTransform = readonly [sx: number, sy: number, tx: number, ty: number];
 
 export interface RiverRenderer {
-  /** Draws into the current framebuffer. The ribbon sorts out its own folds, so the caller clears depth first. */
-  draw(toClip: ClipTransform, time: number): void;
+  /**
+   * Draws into the current framebuffer. The ribbon sorts out its own folds, so the caller clears depth first.
+   * `part` leaves out the water or the banks.
+   */
+  draw(toClip: ClipTransform, time: number, part?: 'all' | 'banks' | 'water'): void;
   dispose(): void;
 }
 
@@ -44,7 +48,7 @@ function buildRibbon({ samples }: RiverCourse) {
       .map((f) => ({ s: f.s - f.descent, near: 1 - Math.abs(flatS - f.s + f.descent) / LIP_REACH }))
       .filter((l) => l.near > 0);
     for (let c = 0; c < RIBBON_COLUMNS; c++) {
-      const d = ((c / (RIBBON_COLUMNS - 1)) * 2 - 1) * (p.halfWidth + BANK_REACH);
+      const d = ((c / (RIBBON_COLUMNS - 1)) * 2 - 1) * (p.halfWidth + Math.min(BANK_REACH, 24 + p.halfWidth * 1.6));
       const along = lips.reduce((sum, l) => sum + (l.near * lipShape(d, p.halfWidth, l.s)) / lips.length, 0);
       vertices.set([
         p.x + p.nx * d + p.tx * along, p.y + p.ny * d + p.ty * along,
@@ -67,19 +71,60 @@ function buildRibbon({ samples }: RiverCourse) {
   return { vertices, indices: new Uint32Array(indices) };
 }
 
+export interface NetworkTextures {
+  attach(program: WebGLProgram, course: RiverCourse): void;
+  dispose(): void;
+}
+
+/** Texture units of the network. */
+const [WATER_UNIT, PLACE_UNIT] = [5, 6];
+
+/** Puts a {@link RiverNetwork} on the GPU. `main` is the arm whose level the others are measured against. */
+export function createNetworkTextures(gl: WebGL2RenderingContext, net: RiverNetwork, main: RiverCourse): NetworkTextures {
+  const { cols, rows, cell } = net;
+  const load = (unit: number, layers: readonly Float32Array[]) => {
+    const data = new Float32Array(cols * rows * 4);
+    layers.forEach((layer, n) => { for (let i = 0; i < layer.length; i++) data[i * 4 + n] = layer[i]; });
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, cols, rows, 0, gl.RGBA, gl.FLOAT, data);
+    for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+    for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
+    return texture;
+  };
+  const textures = [load(WATER_UNIT, [net.shore, net.flowX, net.flowY, net.half]), load(PLACE_UNIT, [net.sea, net.rapid, net.lean])];
+  return {
+    attach(program, course) {
+      const at = (name: string) => gl.getUniformLocation(program, name);
+      gl.uniform1i(at('uWater'), WATER_UNIT);
+      gl.uniform1i(at('uPlace'), PLACE_UNIT);
+      gl.uniform4f(at('uField'), net.x - cell / 2, net.y - cell / 2, cols * cell, rows * cell);
+      gl.uniform1f(at('uLength'), course.length);
+      // Ledges passed so far shift the pattern of the banks; arms that touch have to agree on it
+      const { samples } = course;
+      const meets = (p: { x: number; y: number }) => main.samples.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a));
+      const [first, last] = [samples[0], samples[samples.length - 1]];
+      const [head, foot] = [meets(first), meets(last)];
+      const leaves = Math.hypot(head.x - first.x, head.y - first.y) < head.halfWidth;
+      gl.uniform1f(at('uDatum'), leaves ? head.descent - first.descent : foot.descent - last.descent);
+    },
+    dispose: () => textures.forEach((t) => gl.deleteTexture(t))
+  };
+}
+
 /** Returns null if the shader cannot be built (or the context is lost). */
 export function createRiverRenderer(
   gl: WebGL2RenderingContext,
   course: RiverCourse,
   noise: NoiseTexture,
-  { rocks = [], fadeIn = 0, fadeOut = 0 }: {
+  { rocks = [], network }: {
     rocks?: readonly RiverRock[];
-    /** World units over which the river appears and disappears at its ends, to blend into other water. */
-    fadeIn?: number;
-    fadeOut?: number;
+    /** The water this river is an arm of. */
+    network?: NetworkTextures;
   } = {}
 ): RiverRenderer | null {
-  const program = compileProgram(gl, RIVER_VERTEX_SHADER, RIVER_FRAGMENT_SHADER, 'River');
+  const program = compileProgram(gl, RIVER_VERTEX_SHADER, network ? RIVER_NETWORK_FRAGMENT_SHADER : RIVER_FRAGMENT_SHADER, 'River');
   if (!program) return null;
 
   const { vertices, indices } = buildRibbon(course);
@@ -106,20 +151,22 @@ export function createRiverRenderer(
   const shownRocks = rocks.slice(0, MAX_ROCKS);
   gl.uniform1f(uniform('uPace'), BASE_PACE);
   gl.uniform1f(uniform('uMeanHalf'), course.meanHalfWidth);
-  gl.uniform3f(uniform('uEnds'), fadeIn, fadeOut, course.length);
+  network?.attach(program, course);
   gl.uniform1i(uniform('uRockCount'), shownRocks.length);
   if (shownRocks.length > 0) {
     gl.uniform3fv(uniform('uRocks'), shownRocks.flatMap((k) => [k.x, k.y, k.r]));
   }
   const uTime = uniform('uTime');
   const uToClip = uniform('uToClip');
+  const uPart = uniform('uPart');
 
   return {
-    draw(toClip, time) {
+    draw(toClip, time, part = 'all') {
       gl.useProgram(program);
       gl.bindVertexArray(vao);
       gl.uniform4f(uToClip, ...toClip);
       gl.uniform1f(uTime, time);
+      gl.uniform1i(uPart, part === 'all' ? 0 : part === 'banks' ? 1 : 2);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_INT, 0);
       gl.bindVertexArray(null);
     },

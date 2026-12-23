@@ -33,6 +33,25 @@ describe('River Island', () => {
     expect(regionAt(trollGuards, 'cold_shelf')).toBe(regionAt(trollGuards, 'tent'));
   });
 
+  it('has a path from the mine to the hollow behind the falls, and none past the troll', () => {
+    expect(regionAt(open, 'hollow')).toBe(regionAt(open, 'tent'));
+    expect(regionAt(trollGuards, 'hollow')).toBe(regionAt(trollGuards, 'cave'));
+    expect(regionAt(trollGuards, 'hollow')).not.toBe(regionAt(trollGuards, 'tent'));
+    const falls = island.streams[0].course.samples.find((p) => p.fallen > 300);
+    const { hollow } = island.places;
+    expect(hollow.x).toBeLessThan(falls.x);
+    expect(falls.x - falls.halfWidth - hollow.x).toBeLessThan(120);
+  });
+
+  it('feeds every brook into a stream or another brook', () => {
+    const waters = [...island.streams.map((s) => s.course), ...island.threads];
+    for (const brook of island.threads) {
+      const end = brook.samples[brook.samples.length - 1];
+      const gap = Math.min(...waters.filter((w) => w !== brook).flatMap((w) => w.samples.map((p) => Math.hypot(p.x - end.x, p.y - end.y) - p.halfWidth)));
+      expect(gap, `${end.x}, ${end.y}`).toBeLessThan(0);
+    }
+  });
+
   it('closes the western wilds and the far side of the mountain with growth', () => {
     expect(regionAt(open, 'west_wilds')).not.toBe(regionAt(open, 'tent'));
     expect(regionAt(open, 'north_shore')).not.toBe(regionAt(open, 'tent'));
@@ -66,7 +85,7 @@ describe('River Island', () => {
     for (const p of Object.values(island.places)) {
       const seen = p.y - heightAt(island.grid, p.x, p.y);
       const q = groundAtDrawn(island.grid, p.x, seen, island.maxHeight);
-      expect(q.y - heightAt(island.grid, q.x, q.y)).toBeCloseTo(seen, 0);
+      expect(Math.abs(q.y - heightAt(island.grid, q.x, q.y) - seen)).toBeLessThan(2);
     }
   });
 

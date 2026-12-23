@@ -152,7 +152,7 @@ void main() {
   float column = noise(vec2(across * 0.030, h * 0.0045));
   float strata = noise(vec2(across * 0.075 + 40.0, h * 0.016 + column * 3.0));
   float steep = slope + (n2 - 0.5) * 0.45 + (column - 0.5) * 0.35;
-  float high = smoothstep(420.0, 980.0, h + (n1 - 0.5) * 260.0);
+  float high = smoothstep(uSnowLine * 0.49, uSnowLine * 1.14, h + (n1 - 0.5) * 260.0);
   float face = lit * 0.75 + strata * 0.45 + (column - 0.5) * 0.35;
   vec3 stone = mix(vec3(0.42, 0.37, 0.30), vec3(0.38, 0.41, 0.49), high);
   stone = mix(stone, mix(vec3(0.52, 0.46, 0.35), vec3(0.50, 0.53, 0.59), high), edge(0.44, face));
@@ -164,7 +164,7 @@ void main() {
   stone = mix(stone, white, edge(uSnowLine + 190.0, cold + strata * 260.0 - slope * 60.0) * 0.92);
   col = mix(col, stone, rock);
   float rim = 1.0 - smoothstep(0.0, max(fwidth(steep) * 1.6, 0.02), abs(steep - 0.98));
-  rim *= 1.0 - 0.8 * smoothstep(2.5, 7.0, uPixel);
+  rim *= (1.0 - 0.8 * smoothstep(2.5, 7.0, uPixel)) * (1.0 - 0.85 * snow);
   col = mix(col, vec3(0.13, 0.13, 0.10), rim * 0.55 * smoothstep(0.35, 0.8, slope));
 
   // Beach, then roads over everything
@@ -187,7 +187,7 @@ void main() {
   col = mix(col, vec3(0.13, 0.13, 0.11), (1.0 - smoothstep(0.02, 0.16, facing)) * 0.8);
   col = mix(vec3(0.16, 0.17, 0.14), col, edge(max(3.0, uPixel * 1.2), inland));
   // Distance haze
-  col = mix(col, vec3(0.70, 0.83, 0.88), (1.0 - smoothstep(700.0, 3000.0, p.y)) * 0.22);
+  col = mix(col, vec3(0.70, 0.83, 0.88), (1.0 - smoothstep(1100.0, 5000.0, p.y)) * 0.22);
   float alpha = edge(0.0, inland);
   outColor = vec4(col * alpha, alpha);
 }`;

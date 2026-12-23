@@ -4,11 +4,12 @@
  */
 import type { HeightGrid } from '../../logic/terrain.ts';
 import type { RiverCourse } from '../../logic/riverCourse.ts';
+import type { RiverNetwork } from '../../logic/riverNetwork.ts';
 import type { ViewSize, WorldCamera } from '../../logic/worldCamera.ts';
 import { createGroundTiles, texelOf, tileSpan } from './groundTiles.ts';
 import { compileProgram } from '../river/compileProgram.ts';
 import { createNoiseTexture } from '../river/noiseTexture.ts';
-import { createRiverRenderer, type ClipTransform, type RiverRock } from '../river/riverRenderer.ts';
+import { createNetworkTextures, createRiverRenderer, type ClipTransform, type RiverRock } from '../river/riverRenderer.ts';
 import {
   SEA_FRAGMENT_SHADER, SEA_VERTEX_SHADER, SPRITE_FRAGMENT_SHADER, SPRITE_VERTEX_SHADER,
   TERRAIN_FRAGMENT_SHADER, TERRAIN_VERTEX_SHADER, TILE_FRAGMENT_SHADER, TILE_VERTEX_SHADER
@@ -34,7 +35,9 @@ export interface TerrainScene {
   wood: Float32Array;
   pasture: Float32Array;
   bare: Float32Array;
-  streams: readonly { course: RiverCourse; rocks: readonly RiverRock[]; plan: { fadeIn: number; fadeOut: number } }[];
+  streams: readonly { course: RiverCourse; rocks: readonly RiverRock[] }[];
+  network: RiverNetwork;
+  threads: readonly RiverCourse[];
   sprites: readonly PlacedSprite[];
   atlas: HTMLCanvasElement;
   /** Drawn y above which there is sky. */
@@ -171,8 +174,10 @@ export function createTerrainRenderer(gl: WebGL2RenderingContext, scene: Terrain
   attribute(sprite, 'aSource', 4, 8, 4, 1);
   gl.bindVertexArray(null);
 
-  const rivers = scene.streams.map(({ course, rocks, plan }) =>
-    createRiverRenderer(gl, course, noise, { rocks, fadeIn: plan.fadeIn, fadeOut: plan.fadeOut }));
+  const network = createNetworkTextures(gl, scene.network, scene.streams[0].course);
+  const rocks = scene.streams.flatMap((s) => s.rocks);
+  const rivers = scene.streams.map(({ course }) => createRiverRenderer(gl, course, noise, { rocks, network }));
+  const threads = scene.threads.map((course) => createRiverRenderer(gl, course, noise, { network }));
 
   // --- Settings that never change, and handles to those that do ---
   const handles = (program: WebGLProgram) => {
@@ -247,10 +252,16 @@ export function createTerrainRenderer(gl: WebGL2RenderingContext, scene: Terrain
       });
 
       gl.enable(gl.DEPTH_TEST);
-      for (const river of rivers) {
+      // Banks of the brooks, the rivers, then the brooks' water, so that nothing is fenced off from what it feeds
+      const lay = (list: typeof rivers, part: 'all' | 'banks' | 'water') => {
+        // Arms agree on what they share, so whichever is drawn first will do
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        river?.draw(toClip, time);
-      }
+        for (const river of list) river?.draw(toClip, time, part);
+      };
+      const nearEnough = pixel < 5;
+      if (nearEnough) lay(threads, 'banks');
+      lay(rivers, 'all');
+      if (nearEnough) lay(threads, 'water');
 
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(sprite);
@@ -260,7 +271,8 @@ export function createTerrainRenderer(gl: WebGL2RenderingContext, scene: Terrain
       gl.bindVertexArray(null);
     },
     dispose() {
-      rivers.forEach((river) => river?.dispose());
+      [...rivers, ...threads].forEach((river) => river?.dispose());
+      network.dispose();
       tiles.dispose();
       noise.dispose();
       textures.forEach((t) => gl.deleteTexture(t));

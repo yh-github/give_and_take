@@ -29,7 +29,8 @@ void main() {
   gl_Position = vec4(aPos * uToClip.xy + uToClip.zw, depth, 1.0);
 }`;
 
-export const RIVER_FRAGMENT_SHADER = `#version 300 es
+const fragmentShader = (define: string) => `#version 300 es
+${define}
 precision highp float;
 precision highp int;
 in vec2 vPos;
@@ -40,7 +41,7 @@ in vec2 vNear;
 uniform float uTime;
 uniform float uPace;
 uniform float uMeanHalf;
-uniform vec3 uEnds;      // length of the fade at the source, at the mouth, and of the whole river
+uniform int uPart;       // 0 everything, 1 banks only, 2 water only
 uniform vec3 uRocks[${MAX_ROCKS}];
 uniform int uRockCount;
 out vec4 outColor;
@@ -62,6 +63,31 @@ vec3 fields(vec2 p, float seed) {
   float foam = noise(q * vec2(0.055, 0.12) + 83.0) * 0.62 + noise(q * vec2(0.14, 0.27) + 131.0) * 0.38;
   return vec3(swell, glint, foam);
 }
+
+#ifdef NETWORK
+uniform sampler2D uWater; // distance to the bank, current xy, half-width
+uniform sampler2D uPlace; // distance out to sea, rapid, lean of the deep channel
+uniform vec4 uField;      // left, top, width, height of both
+uniform float uDatum;     // height fallen before this arm begins
+uniform float uLength;    // of this arm
+// The same three fields, drawn out along any current by sampling up and down the stream
+vec3 currents(vec2 p, vec2 dir, float seed) {
+  p.y += seed * 37.0;
+  vec2 across = vec2(-dir.y, dir.x);
+  p += across * (noise(p * 0.03) - 0.5) * 12.0;
+  float swell = 0.0, glint = 0.0, foam = 0.0;
+  for (int k = -2; k <= 2; k++) {
+    float at = float(k);
+    glint += noise((p + dir * at * 10.0) * 0.115 + 47.0);
+    if (k > -2 && k < 2) {
+      swell += noise((p + dir * at * 26.0) * 0.042 + 11.0);
+      foam += noise((p + dir * at * 7.0) * 0.115 + 83.0);
+    }
+  }
+  float drops = noise(p * 0.26 + 131.0);
+  return (vec3(swell / 3.0, glint / 5.0, foam / 3.0 * 0.62 + drops * 0.38) - 0.5) * vec3(1.6, 1.9, 1.3) + 0.5;
+}
+#endif
 
 const vec3 FOAM = vec3(0.95, 0.985, 0.97);
 
@@ -91,7 +117,16 @@ vec3 fallingWater(float lateral, float fallen, float height, float shore) {
 
 void main() {
   // The river as if it were flat: patterns that belong to the ground carry on unbroken across a drop
+#ifdef NETWORK
+  vec2 ground = vPos - vec2(0.0, vFall.w + uDatum);
+  vec2 uv = (vPos - uField.xy) / uField.zw;
+  vec4 body = texture(uWater, uv);
+  vec4 place = texture(uPlace, uv);
+  // 0 on brooks too narrow for the grid, until they are well inside the water they feed
+  float shared = smoothstep(9.0, 15.0, body.w) * mix(smoothstep(-2.0, 10.0, body.x), 1.0, smoothstep(9.0, 15.0, vFlow.y));
+#else
   vec2 ground = vPos - vec2(0.0, vFall.w);
+#endif
   float lip = vNear.x;
   float plunge = vNear.y;
   float d = vFlow.x;
@@ -104,19 +139,45 @@ void main() {
 
   // Fixed wobble in the bank line, so it never runs parallel to the centre
   float ragged = (noise(ground * 0.035) - 0.5) * 13.0 + (noise(ground * 0.11 + 9.0) - 0.5) * 5.0;
+#ifdef NETWORK
+  float size = mix(halfW, body.w, shared);
+  float big = smoothstep(2.0, 40.0, size);
+  float shore = max(halfW - abs(d), mix(-999.0, body.x, step(0.01, shared))) + ragged * big;
+#else
+  float big = 1.0;
   float shore = halfW - abs(d) + ragged;   // > 0 in the water
+#endif
+  if (uPart == 1 && shore > 0.0 || uPart == 2 && shore <= 0.0) discard;
 
   // The camera looks from the south: a bank on the far side shows its rock face, a near one only its lip
   float facing = clamp(-side * right.y, 0.0, 1.0);
+#ifdef NETWORK
+  vec2 texel = vec2(1.6) / vec2(textureSize(uWater, 0));
+  vec2 inward = vec2(texture(uWater, uv + vec2(texel.x, 0.0)).x - texture(uWater, uv - vec2(texel.x, 0.0)).x,
+                     texture(uWater, uv + vec2(0.0, texel.y)).x - texture(uWater, uv - vec2(0.0, texel.y)).x);
+  facing = mix(facing, clamp(inward.y / max(length(inward), 0.01), 0.0, 1.0), shared);
+#endif
   float face = mix(7.0, 34.0, smoothstep(0.0, 0.8, facing)) + (noise(ground * vec2(0.05, 0.02) + 5.0) - 0.5) * 9.0;
+  face *= big;
 
   vec3 col;
   float alpha = 1.0;
 
   if (shore > 0.0 && vFall.x > 0.5) {
+#ifdef NETWORK
+    col = fallingWater(d * 0.8, vFall.y, vFall.z, shore);
+#else
     col = fallingWater(d / halfW * uMeanHalf, vFall.y, vFall.z, shore);
+#endif
   } else if (shore > 0.0) {
+#ifdef NETWORK
+    float v = clamp(1.0 - shore / max(size, 1.0), 0.0, 1.0);
+    float lean = mix(bend * d / halfW, place.z, shared);
+    rapid = mix(rapid, place.y, shared);
+    vec2 current = mix(along, body.yz, shared);
+#else
     float v = clamp(d / halfW, -1.15, 1.15);
+#endif
 
     // Rocks: bend the flow around them (ideal flow past a cylinder), and collect their foam
     float lateral = v * uMeanHalf;
@@ -128,6 +189,11 @@ void main() {
       float a = dot(rel, along);
       float b = dot(rel, right);
       float dist = max(length(rel), r * 0.8);
+#ifdef NETWORK
+      if (dist > r * 9.0) continue;
+      vec2 n = rel / max(length(rel), 0.01);
+      current += (current - 2.0 * dot(current, n) * n) * (r * r) / (dist * dist);
+#endif
       lateral -= b * (r * r) / (dist * dist) * (uMeanHalf / halfW);
       float collar = 1.0 - smoothstep(r * 1.0, r * mix(1.25, 1.6, step(a, 0.0)), dist);
       float tail = smoothstep(-r * 0.3, r * 0.6, a) * exp(-max(a, 0.0) / (r * 3.6));
@@ -141,21 +207,44 @@ void main() {
     // Water by the banks lags behind the middle. That shear would wind up for ever, so run it in two
     // short overlapping cycles and cross-fade; each is invisible at the moment it resets.
     float lag = uPace * 0.55 * v * v;
+#ifdef NETWORK
+    float pace = length(current);
+    vec2 dir = pace > 0.01 ? current / pace : along;
+    // Kept within what the eye accepts: slack water still creeps, narrows do not blur
+    float swift = clamp(pace * (1.15 - 0.5 * v * v) * (1.0 + 0.4 * rapid), 0.12, 1.7);
+    float cycle = 0.95;
+#else
     float cycle = 2.4;
+#endif
+#ifdef NETWORK
+    float beat = uTime / cycle + noise(vPos * 0.0045);
+#else
     float beat = uTime / cycle + noise(vPos * 0.009) * 2.0;
+#endif
     float p0 = fract(beat);
     float p1 = fract(beat + 0.5);
     float w1 = abs(2.0 * p0 - 1.0);
     float w0 = 1.0 - w1;
+#ifdef NETWORK
+    vec2 run = dir * swift * uPace * cycle;
+    vec3 f0 = currents(ground - run * (p0 - 0.5), dir, mod(floor(beat), 64.0));
+    vec3 f1 = currents(ground - run * (p1 - 0.5), dir, mod(floor(beat + 0.5), 64.0) + 0.5);
+#else
     float base = vFlow.z - uPace * uTime;
     vec3 f0 = fields(vec2(base + lag * (p0 - 0.5) * cycle, lateral), mod(floor(beat), 64.0));
     vec3 f1 = fields(vec2(base + lag * (p1 - 0.5) * cycle, lateral), mod(floor(beat + 0.5), 64.0) + 0.5);
+#endif
     // Averaging two noises flattens them; restore the contrast so the surface does not pulse
     vec3 f = (f0 * w0 + f1 * w1 - 0.5) / sqrt(w0 * w0 + w1 * w1) + 0.5;
 
     // Depth: deepest toward the outside of a bend, shallow on the inside
+#ifdef NETWORK
+    float depth = (1.0 - (v * v + lean) * 0.85) * smoothstep(0.0, size * 0.6, shore);
+    depth = max(depth, 0.5 * smoothstep(-40.0, 60.0, place.x) * shared);
+#else
     float deepLine = v + bend * 0.5;
     float depth = (1.0 - deepLine * deepLine * 0.85) * smoothstep(0.0, halfW * 0.6, shore);
+#endif
     depth += (f.x - 0.5) * 0.34;
 
     col = vec3(0.47, 0.80, 0.76);
@@ -176,8 +265,13 @@ void main() {
 
     // Foam appears where something causes it: banks, rocks, rapids and squeezed water
     float lap = 4.0 + 2.0 * sin(uTime * 1.3 + noise(vPos * 0.03) * 12.0);
+    lap *= max(big, 0.12);
     float bank = 1.0 - smoothstep(lap * 0.5, lap * 2.4, shore);
+#ifdef NETWORK
+    float squeeze = smoothstep(1.5, 2.6, pace) * shared;
+#else
     float squeeze = smoothstep(1.15, 1.7, uMeanHalf / halfW);
+#endif
     float cause = max(max(bank * 0.62, rockFoam), max(rapid * 0.72, squeeze * 0.4));
     cause = max(cause, max(plunge * 0.92, lip * 0.42));
     cause = max(cause, 0.17);
@@ -190,10 +284,20 @@ void main() {
     col = mix(col, FOAM, spray * 0.7);
 
     // Ink line where water meets bank, like the outlines on the painted sprites
-    col = mix(vec3(0.10, 0.15, 0.17), col, edge(2.2, shore));
+    col = mix(vec3(0.10, 0.15, 0.17), col, edge(mix(0.5, 2.2, big), shore));
+#ifdef NETWORK
+    // River water loses itself in the sea
+    alpha = 1.0 - smoothstep(10.0, 150.0, place.x + (f.x - 0.5) * 90.0) * shared;
+    // Snowmelt is thin and clear
+    col = mix(mix(col, vec3(0.62, 0.84, 0.89), 0.6), col, smoothstep(3.0, 16.0, size));
+#endif
   } else {
     float up = -shore / face;   // 0 at the water, 1 at the lip
+#ifdef NETWORK
+    float s = ground.x + ground.y * 0.7;
+#else
     float s = vFlow.w;
+#endif
     // Blocky rock: each column of stone has its own shade and its own ledges
     float column = noise(vec2(s * 0.045, side * 7.0));
     float ledge = noise(vec2(s * 0.05 + 30.0, up * 3.2 + column * 4.0));
@@ -209,14 +313,21 @@ void main() {
     float moss = noise(vPos * 0.075 + 60.0) * 0.6 + up * 0.75;
     stone = mix(stone, vec3(0.27, 0.40, 0.16), edge(0.93, moss));
     stone = mix(stone, vec3(0.40, 0.55, 0.20), edge(1.08, moss));
-    col = mix(vec3(0.10, 0.12, 0.09), stone, edge(2.4, shore + face));
+    col = mix(vec3(0.10, 0.12, 0.09), stone, edge(mix(0.6, 2.4, big), shore + face));
     alpha = edge(0.0, shore + face);
   }
 
-  float gone = uEnds.z - vFlow.w;
-  if (uEnds.x > 0.0) alpha *= smoothstep(0.0, uEnds.x, vFlow.w);
-  if (uEnds.y > 0.0) alpha *= smoothstep(0.0, uEnds.y, gone);
 
+#ifdef NETWORK
+  // At the mouth the arm runs out before the shared water does
+  float left = min(halfW + ${BANK_REACH}.0 - abs(d), uLength - vFlow.w);
+  alpha *= mix(1.0, smoothstep(0.0, 55.0, left), shared * smoothstep(-70.0, 0.0, place.x));
+#endif
   if (alpha < 0.01) discard;
   outColor = vec4(col * alpha, alpha);
 }`;
+
+/** A river on its own. */
+export const RIVER_FRAGMENT_SHADER = fragmentShader('');
+/** An arm of a `RiverNetwork`: banks and current come from the network, so that arms meet without a seam. */
+export const RIVER_NETWORK_FRAGMENT_SHADER = fragmentShader('#define NETWORK');

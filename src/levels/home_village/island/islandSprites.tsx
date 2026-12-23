@@ -278,6 +278,30 @@ const painters: Record<string, { w: number; h: number; paint: (g: Ctx) => void }
       poly(g, [[40, 170], [58, 130], [66, 164], [50, 196]], '#7d9a48', 3);
     }
   },
+  hollow: {
+    w: 256, h: 256, paint: (g) => {
+      poly(g, [[60, 244], [52, 150], [84, 74], [140, 40], [196, 70], [220, 150], [214, 244]], '#3d3a33', 0);
+      poly(g, [[80, 244], [76, 156], [102, 96], [144, 70], [182, 98], [198, 160], [194, 244]], '#0e1012', 5);
+      // The edge of the falls hangs over the right half
+      g.beginPath();
+      ([[60, 250], [52, 150], [84, 74], [140, 40], [196, 70], [220, 150], [214, 250]] as const).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.clip();
+      const sheet = g.createLinearGradient(118, 0, 220, 0);
+      sheet.addColorStop(0, 'rgba(190,230,232,0)');
+      sheet.addColorStop(0.4, 'rgba(130,206,216,0.8)');
+      sheet.addColorStop(0.75, 'rgba(225,245,245,0.95)');
+      sheet.addColorStop(1, 'rgba(225,245,245,0.6)');
+      g.fillStyle = sheet;
+      g.fillRect(112, 40, 110, 204);
+      for (let k = 0; k < 14; k++) {
+        const x = 134 + lattice(k, 1, 61) * 78;
+        const top = 34 + lattice(k, 2, 61) * 90;
+        const w = 3 + lattice(k, 3, 61) * 8;
+        poly(g, [[x, top], [x + w, top + 12], [x + w * 0.7, top + 70 + lattice(k, 4, 61) * 60], [x - 1, top + 50]], k % 3 ? 'rgba(244,252,252,0.9)' : 'rgba(70,152,178,0.6)', 0);
+      }
+      for (let k = 0; k < 7; k++) oval(g, 128 + k * 14, 244 - lattice(k, 5, 61) * 14, 13, 12, 'rgba(244,252,252,0.92)');
+    }
+  },
   jetty: {
     w: 256, h: 256, paint: (g) => {
       for (const [x, y] of [[36, 150], [96, 176], [156, 202], [208, 226], [66, 120], [186, 172]] as const) poly(g, [[x, y - 14], [x + 10, y - 14], [x + 10, y + 22], [x, y + 22]], '#4a2f1a', 3);
@@ -447,7 +471,7 @@ export async function paintAtlas(island: Island): Promise<Atlas> {
 const VARIANTS: Record<TreeKind, number> = { pine: 3, oak: 3, snow_pine: 2, bramble: 1 };
 
 /** How far above the bottom of its picture a thing touches the ground, as a share of its height. */
-const footOf = (kind: TreeKind | PropKind) => (kind === 'raft' || kind === 'jetty' ? 0.35 : kind === 'cave_gate' ? 0.05 : 0.09);
+const footOf = (kind: TreeKind | PropKind) => (kind === 'raft' || kind === 'jetty' ? 0.35 : kind === 'cave_gate' || kind === 'hollow' ? 0.05 : 0.09);
 
 export interface SceneSprite extends PlacedSprite {
   name: string;
@@ -462,7 +486,7 @@ export function layOutSprites(island: Island, atlas: Atlas): SceneSprite[] {
   ));
   const troll = island.decks.find((d) => d.plan.id === 'troll')!;
   const mid = troll.points[Math.floor(troll.points.length / 2)];
-  const span = 400;
+  const span = 540;
   flat.push({
     name: 'troll_bridge', left: mid.x - span / 2, top: mid.y - mid.h - span * 0.47, width: span, height: span,
     source: atlas.source('troll_bridge'), flip: true, ground: -1

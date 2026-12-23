@@ -1,18 +1,20 @@
 /** Turns the island plan into ground, rivers, trees and a map of where one can walk. No drawing, no clock. */
 import { groundAtDrawn, heightAt, labelRegions, sampleGrid, type HeightGrid } from '../../../logic/terrain.ts';
 import { buildRiverCourse, riverPointAt, type RiverCourse } from '../../../logic/riverCourse.ts';
+import { buildRiverNetwork, type RiverNetwork } from '../../../logic/riverNetwork.ts';
 import { distToSegment, isPointInPolygon } from '../../../logic/geometry.ts';
 import type { Point2D } from '../../../types/index.ts';
 import {
-  BEACHES, BRIDGES, CLEARINGS, COAST, HARBOUR, HILLS, PASTURES, PEAK, PLACES, PROPS, RIDGES, ROADS, SHELVES,
-  SKETCH_BOTTOM, SKETCH_SCALE as S, SKETCH_TOP, SKETCH_WIDTH, STREAMS, WOODS,
+  BEACHES, BRIDGES, CLEARINGS, COAST, FOOTPATHS, HARBOUR, HILLS, PASTURES, PEAK, PLACES, PROPS, RIDGES, ROADS, SCREEN_PINES, SHELVES,
+  SKETCH_BOTTOM, SCALE_X as SX, SCALE_Y as SY, SKETCH_TOP, SKETCH_WIDTH, STREAMS, THREADS, WOODS,
   type BridgePlan, type PlaceId, type PropKind, type SketchPoint, type StreamPlan
 } from './plan.ts';
 
-export const CELL = 16;
+export const CELL = 20;
 /** Steeper than this (rise over run) cannot be climbed off a trail. */
-export const MAX_CLIMB = 0.95;
+export const MAX_CLIMB = 1.05;
 const ROAD_HALF = 26;
+const PATH_HALF = 17;
 const FAR = 1e6;
 
 export type BlockReason = 'sea' | 'river' | 'steep' | 'thicket' | 'thing';
@@ -64,6 +66,10 @@ export interface Island {
   cost: Float32Array;
   blocked: (BlockReason | null)[];
   streams: Stream[];
+  /** All the streams as one water. */
+  network: RiverNetwork;
+  /** Brooks at the head of the streams, for the eye only. */
+  threads: RiverCourse[];
   decks: Deck[];
   trees: Standing<TreeKind>[];
   props: Standing<PropKind>[];
@@ -93,7 +99,7 @@ function noise(x: number, y: number, seed = 0): number {
 }
 
 /** Drawn world position of a sketch point. */
-export const toWorld = ([x, y]: SketchPoint): Point2D => ({ x: x * S, y: (y - SKETCH_TOP) * S });
+export const toWorld = ([x, y]: SketchPoint): Point2D => ({ x: x * SX, y: (y - SKETCH_TOP) * SY });
 
 // --- The land before anyone built or dug anything, in sketch units ---
 
@@ -125,14 +131,14 @@ function coastField(cols: number, rows: number): Float32Array {
   // Measured on a coarse grid and interpolated; the raggedness comes from the noise
   const step = 3;
   const [cc, rr] = [Math.ceil(cols / step) + 2, Math.ceil(rows / step) + 2];
-  const polygon = COAST.map(([x, y]) => ({ x, y }));
+  const polygon = COAST.map(toWorld);
   const coarse: HeightGrid = { cell: CELL * step, cols: cc, rows: rr, heights: new Float32Array(cc * rr) };
   for (let r = 0; r < rr; r++) {
     for (let c = 0; c < cc; c++) {
-      const p = { x: (c * CELL * step) / S, y: (r * CELL * step) / S + SKETCH_TOP };
+      const p = { x: c * CELL * step, y: r * CELL * step };
       let d = Infinity;
       for (let i = 0; i < polygon.length; i++) d = Math.min(d, distToSegment(p, polygon[i], polygon[(i + 1) % polygon.length]));
-      coarse.heights[r * cc + c] = d * S * (isPointInPolygon(p, polygon) ? 1 : -1);
+      coarse.heights[r * cc + c] = d * (isPointInPolygon(p, polygon) ? 1 : -1);
     }
   }
   const out = new Float32Array(cols * rows);
@@ -141,7 +147,7 @@ function coastField(cols: number, rows: number): Float32Array {
       const [x, y] = [c * CELL, r * CELL];
       const d = heightAt(coarse, x, y);
       const ragged = (noise(x / 150, y / 150, 3) - 0.5) * 70 + (noise(x / 52, y / 52, 4) - 0.5) * 30;
-      const calm = smooth(HARBOUR.low, HARBOUR.high, Math.hypot(x / S - HARBOUR.at[0], y / S + SKETCH_TOP - HARBOUR.at[1]));
+      const calm = smooth(HARBOUR.low, HARBOUR.high, Math.hypot(x / SX - HARBOUR.at[0], y / SY + SKETCH_TOP - HARBOUR.at[1]));
       out[r * cols + c] = d + ragged * calm;
     }
   }
@@ -151,14 +157,14 @@ function coastField(cols: number, rows: number): Float32Array {
 interface Stroke { x: number; y: number; h: number; half: number }
 
 export function buildIsland(): Island {
-  const cols = Math.floor((SKETCH_WIDTH * S) / CELL) + 2;
-  const rows = Math.floor(((SKETCH_BOTTOM - SKETCH_TOP) * S) / CELL) + 2;
+  const cols = Math.floor((SKETCH_WIDTH * SX) / CELL) + 2;
+  const rows = Math.floor(((SKETCH_BOTTOM - SKETCH_TOP) * SY) / CELL) + 2;
   const size = cols * rows;
   const grid: HeightGrid = { cell: CELL, cols, rows, heights: new Float32Array(size) };
   const { heights } = grid;
   const coast = coastField(cols, rows);
   const sand = new Float32Array(size);
-  const maxHeight = (PEAK.h + PEAK.spire + 60) * S;
+  const maxHeight = (PEAK.h + PEAK.spire + 60) * SY;
 
   // 1. Mountain, spurs, hills, shore
   const ridges = RIDGES.map((ridge) => ({ ...ridge, ground: ridge.line.map(broadGround) }));
@@ -167,7 +173,7 @@ export function buildIsland(): Island {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
       const d = coast[i];
-      const p = { x: (c * CELL) / S, y: (r * CELL) / S + SKETCH_TOP };
+      const p = { x: (c * CELL) / SX, y: (r * CELL) / SY + SKETCH_TOP };
       if (d < -40) {
         heights[i] = -40;
         continue;
@@ -198,8 +204,8 @@ export function buildIsland(): Island {
       let beach = 0;
       for (const b of BEACHES) beach = Math.max(beach, 1 - smooth(b.r * 0.6, b.r, Math.hypot(p.x - b.at[0], p.y - b.at[1])));
       sand[i] = beach * (1 - smooth(90, 190, d));
-      const cliff = d < 0 ? d : smooth(0, 36, d) * h * S + d * 0.1;
-      heights[i] = Math.min(h * S, mix(cliff, d * 0.34, beach), d < 0 ? 0 : d * 1.9 + 130);
+      const cliff = d < 0 ? d : smooth(0, 40, d) * h * SY + d * 0.1;
+      heights[i] = Math.min(h * SY, mix(cliff, d * 0.34, beach), d < 0 ? 0 : d * 1.9 + 130);
     }
   }
 
@@ -207,7 +213,7 @@ export function buildIsland(): Island {
   const stamp = (strokes: readonly Stroke[], blendOf: (rise: number) => number, distance: Float32Array | null, sink = 0) => {
     const near = new Float32Array(size).fill(FAR);
     const level = new Float32Array(size);
-    const reach = 330;
+    const reach = 420;
     for (const { x, y, h, half } of strokes) {
       const R = half + reach;
       const [c0, c1] = [Math.max(0, Math.ceil((x - R) / CELL)), Math.min(cols - 1, Math.floor((x + R) / CELL))];
@@ -234,7 +240,7 @@ export function buildIsland(): Island {
   // 2. Shelves and roads
   for (const { at, h, r, blend } of SHELVES) {
     const p = toWorld([at[0], at[1] + h]);
-    stamp([{ ...p, h: h * S, half: r * S }], () => blend * S, null);
+    stamp([{ ...p, h: h * SY, half: r * SX }], () => blend * SX, null);
   }
   const roadEdge = new Float32Array(size).fill(FAR);
   const pick = (at: SketchPoint) => {
@@ -253,11 +259,16 @@ export function buildIsland(): Island {
     stamp(strokes, (rise) => 40 + rise * 0.6, roadEdge);
   }
 
+  for (const { line, h } of FOOTPATHS) {
+    const course = buildRiverCourse(line.map(([x, y]) => ({ ...toWorld([x, y + h]), width: 1 })), { spacing: CELL });
+    stamp(course.samples.map((p) => ({ x: p.x, y: p.y, h: h * SY, half: PATH_HALF })), (rise) => 14 + rise * 0.3, roadEdge);
+  }
+
   // 3. Running water
   const water = new Float32Array(size).fill(FAR);
   const streams = STREAMS.map((plan): Stream => {
     const course = buildRiverCourse(
-      plan.points.map(({ at, width, drop }) => ({ ...toWorld(at), width, ...(drop ? { drop: drop * S } : {}) })),
+      plan.points.map(({ at, width, drop }) => ({ ...toWorld(at), width, ...(drop ? { drop: drop * SY } : {}) })),
       { rapids: rapidsOf(plan) }
     );
     return { plan, course, levels: waterLevels(plan, course), rocks: rocksOf(plan, course) };
@@ -265,8 +276,30 @@ export function buildIsland(): Island {
   stamp(
     streams.flatMap(({ course, levels }) =>
       course.samples.map((p, i) => ({ x: p.x, y: p.y + levels[i], h: levels[i], half: p.halfWidth + 16 }))),
-    (rise) => 34 + rise * 0.55, water, 8
+    (rise) => 34 + rise * 0.5, water, 8
   );
+  const network = buildRiverNetwork(streams.map((s) => s.course), {
+    sea: (x, y) => -sampleGrid(grid, coast, x, y)
+  });
+  const threads: RiverCourse[] = [];
+  THREADS.forEach(({ line, width }, k) => {
+    // A brook never runs straight
+    const bends = line.flatMap((at, i) => {
+      const next = line[i + 1];
+      if (!next) return [at];
+      const [dx, dy] = [next[0] - at[0], next[1] - at[1]];
+      const side = (i + k) % 2 ? 1 : -1;
+      const swing = (t: number, by: number): SketchPoint => [at[0] + dx * t - dy * by, at[1] + dy * t + dx * by];
+      return [at, swing(0.3, side * (0.1 + lattice(i, k, 41) * 0.14)), swing(0.68, -side * (0.08 + lattice(i, k, 42) * 0.14))];
+    });
+    // and ends in the middle of the nearest water: a stream, or a brook listed before it
+    const points = bends.map(toWorld);
+    const end = points[points.length - 1];
+    const away = (p: Point2D) => Math.hypot(p.x - end.x, p.y - end.y);
+    const { x, y } = [...streams.map((s) => s.course), ...threads].flatMap((c) => c.samples).reduce((a, b) => (away(b) < away(a) ? b : a));
+    points[points.length - 1] = { x, y };
+    threads.push(buildRiverCourse(points.map((p, i) => ({ ...p, width: mix(2.5, width, i / (points.length - 1)) }))));
+  });
   for (let i = 0; i < size; i++) water[i] += 16;
 
   // 4. What grows where
@@ -277,8 +310,8 @@ export function buildIsland(): Island {
     for (let c = 0; c < cols; c++) {
       const i = r * cols + c;
       if (coast[i] < 24) continue;
-      const h = heights[i] / S;
-      const seen: SketchPoint = [(c * CELL) / S, (r * CELL) / S + SKETCH_TOP - h];
+      const h = heights[i] / SY;
+      const seen: SketchPoint = [(c * CELL) / SX, (r * CELL) / SY + SKETCH_TOP - h];
       const rough = (noise(seen[0] / 22, seen[1] / 22, 11) - 0.5) * 36;
       const inside = (at: SketchPoint, radius: number) => smooth(-8, 8, radius - Math.hypot(seen[0] - at[0], seen[1] - at[1]) + rough);
       for (const p of PASTURES) pasture[i] = Math.max(pasture[i], inside(p.at, p.r));
@@ -289,7 +322,7 @@ export function buildIsland(): Island {
         w = Math.max(w, v);
         if (p.thicket && v > 0.5) thicket[i] = 1;
       }
-      const flank = smooth(10, 30, h - plainAt((r * CELL) / S + SKETCH_TOP)) * (1 - smooth(150, 225, h));
+      const flank = smooth(10, 30, h - plainAt((r * CELL) / SY + SKETCH_TOP)) * (1 - smooth(150, 225, h));
       w = Math.max(w * (1 - pasture[i] * 0.9), flank * (1 - pasture[i]) * smooth(0.3, 0.52, noise(seen[0] / 34, seen[1] / 34, 12) + 0.12));
       wood[i] = w * (1 - bare[i]) * (1 - sand[i]) * smooth(14, 44, roadEdge[i]) * smooth(26, 50, water[i]) * smooth(24, 60, coast[i]);
       if (wood[i] < 0.3) thicket[i] = 0;
@@ -304,7 +337,7 @@ export function buildIsland(): Island {
     const seen = buildRiverCourse(plan.line.map((at) => ({ ...toWorld(at), width: 1 })), { spacing: 8 }).samples;
     const points = seen.map((p, i) => {
       const t = i / (seen.length - 1);
-      const h = mix(ends[0].h, ends[1].h, t) + Math.sin(Math.PI * t) * plan.arch * S;
+      const h = mix(ends[0].h, ends[1].h, t) + Math.sin(Math.PI * t) * plan.arch * SY;
       return { x: p.x, y: p.y + h, h };
     });
     for (const p of points) {
@@ -327,6 +360,9 @@ export function buildIsland(): Island {
     return { kind: p.kind, ...at, h: afloat ? 0 : heightAt(grid, at.x, at.y), size: p.size, flip: Boolean(p.flip), solid: p.solid ?? 0 };
   });
   const trees = plantTrees(grid, { wood, thicket, pasture, road, maxHeight, props });
+  SCREEN_PINES.map(pick).forEach((p, i) => {
+    trees.push({ kind: 'pine', ...p, h: heightAt(grid, p.x, p.y), size: 140 + lattice(i, 0, 27) * 40, flip: i % 2 === 1 });
+  });
 
   // 7. Where one can walk
   const cost = new Float32Array(size);
@@ -357,13 +393,13 @@ export function buildIsland(): Island {
   }
 
   const places = Object.fromEntries(Object.entries(PLACES).map(([id, { at }]) => [id, pick(at)])) as Record<PlaceId, Point2D>;
-  return { grid, maxHeight, coast, road, water, sand, wood, pasture, bare, deck, gateCells, cost, blocked, streams, decks, trees, props, places };
+  return { grid, maxHeight, coast, road, water, sand, wood, pasture, bare, deck, gateCells, cost, blocked, streams, network, threads, decks, trees, props, places };
 }
 
 function rapidsOf(plan: StreamPlan) {
   return plan.id === 'main'
-    ? [{ s: 260, reach: 160, strength: 0.6 }, { s: 900, reach: 130, strength: 0.55 }, { s: 2500, reach: 120, strength: 0.5 }]
-    : plan.id === 'west' ? [{ s: 300, reach: 300, strength: 0.45 }, { s: 1300, reach: 160, strength: 0.4 }] : [];
+    ? [{ s: 900, reach: 260, strength: 0.6 }, { s: 2150, reach: 180, strength: 0.5 }, { s: 5300, reach: 150, strength: 0.5 }]
+    : plan.id === 'west' ? [{ s: 700, reach: 450, strength: 0.45 }, { s: 2400, reach: 260, strength: 0.4 }] : [];
 }
 
 function waterLevels(plan: StreamPlan, { samples }: RiverCourse): Float32Array {
@@ -375,11 +411,11 @@ function waterLevels(plan: StreamPlan, { samples }: RiverCourse): Float32Array {
     for (let i = from; i < samples.length; i++) {
       if (Math.hypot(samples[i].x - p.x, samples[i].y - p.y) < Math.hypot(samples[best].x - p.x, samples[best].y - p.y)) best = i;
     }
-    known.push({ i: best, h: h * S });
+    known.push({ i: best, h: h * SY });
     from = best;
     if (!drop) continue;
     // Lip, the two ends of the falling face, landing
-    known.push({ i: best + 1, h: h * S }, { i: best + 2, h: (h - drop) * S }, { i: best + 3, h: (h - drop) * S });
+    known.push({ i: best + 1, h: h * SY }, { i: best + 2, h: (h - drop) * SY }, { i: best + 3, h: (h - drop) * SY });
     from = best + 3;
   }
   const levels = new Float32Array(samples.length);
@@ -393,7 +429,7 @@ function waterLevels(plan: StreamPlan, { samples }: RiverCourse): Float32Array {
 
 function rocksOf(plan: StreamPlan, course: RiverCourse) {
   if (plan.id !== 'main') return [];
-  return [0.09, 0.42, 0.52, 0.575, 0.82].map((at, i) => ({
+  return [0.2, 0.48, 0.66, 0.79].map((at, i) => ({
     ...riverPointAt(course, course.length * at, i % 2 ? -0.4 : 0.42), r: 13 + (i % 3) * 4
   }));
 }
@@ -419,7 +455,7 @@ function plantTrees(
       if (h <= 0) continue;
       // Hidden behind a rise: the ground in front reaches above its foot
       if (groundAtDrawn(grid, x, y - h - 24, maxHeight).y > y + 32) continue;
-      const high = h / S;
+      const high = h / SY;
       const pick = lattice(k, j, 24);
       const kind: TreeKind = high + pick * 24 > 185 ? 'snow_pine'
         : thicket[cell] && pick < 0.3 ? 'bramble'
