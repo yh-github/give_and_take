@@ -71,7 +71,7 @@ Never an invisible wall. Every limit is something one can see, and the hero says
 
 ### Still open
 - What the feys, lumberjacks and fishermen want, and the trades that lead to an axe, rope and the troll's toll.
-- How the raft ride plays.
+- How the raft ride plays: proposal in `RIVER_ISLAND_LEVEL_PLAN.md`, with the steps to a playable level.
 - `home_village` in the game is still the old two-zone level until this map replaces it.
 
 ---
