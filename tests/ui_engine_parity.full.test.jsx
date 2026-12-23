@@ -146,6 +146,12 @@ describe('UI/engine parity', () => {
         await click(backpackButton(action.itemId));
       } else if (action.type === 'chestTake') {
         await click(screen.getByTestId(`chest-chest-item-${action.itemId}`));
+      } else if (action.type === 'skipMix') {
+        await click(screen.getByTestId('shuffle-skip'));
+      } else if (action.type === 'pickScoop') {
+        await click(screen.getByTestId(`shuffle-bucket-${action.bucketId}`));
+      } else if (action.type === 'leaveShuffle') {
+        await click(screen.getByTestId('shuffle-leave'));
       } else {
         throw new Error(`teach this test to click ${label}, or list the level in CLICKED_ELSEWHERE`);
       }

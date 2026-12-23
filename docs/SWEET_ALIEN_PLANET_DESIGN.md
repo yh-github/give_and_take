@@ -1,13 +1,28 @@
 # Sweet Alien Planet — Design Notes
 
-> **Status:** First pass (static single-screen prototype, not yet part of the main campaign)
+> **Status:** Candy Meadow prototype (one playable screen with static art, for playtesting; not yet part of the main campaign)
 > **Level ID:** `sweet_alien_planet`
 > **Tentative Story Connection:** The Moon-Gate Portal from **Ninja Stone Garden** (`ninja_garden`) may eventually lead here.
 
 ## World Theme
 A wacky, friendly **candy land** planet inhabited by sweet, welcoming aliens.
 - Background art is currently TBD — the first pass uses a playful procedural SVG backdrop (pastel candy sky, cotton-candy clouds, frosted hills, licorice/lollipop accents, and a sweet berry-tinted alien pond for `water_alien`).
-- Trade items are all sweets and treats: **cherries**, **strawberries**, **candies**, **chocolates**, **ice cream**, **pastries**, **cookies**, and **sprinkle donuts**.
+- Items are ice cream ingredients (**strawberry**, **vanilla**, **chocolate**, **mint**) and the cones built from them.
+
+## Candy Meadow: How It Plays
+1. Pick an ingredient from an open patch. Patches regrow.
+2. Pay the Ice Cream Girl with it. She shows her buckets, closes them and mixes them. The paid flavor is always in one; the others hold flavors whose patches are open.
+3. Open up to **three** buckets, one at a time, and stop whenever you like. Each scoop goes on top of the chosen cone and cannot be moved.
+4. Give an alien a three-scoop cone that keeps its rules. It stops guarding its patch, which opens a new flavor.
+5. The next alien's order always needs that new flavor. The Spirits Alien is last, and is the exit.
+
+- Cones take backpack slots like any item (the item id lists the scoops, `cone:strawberry+mint`). The Splitter eats anything.
+- There are no dead ends: nothing runs out, and any mistake can be thrown away.
+- Undo during or after a shuffle gives the ingredient back, but the next shuffle has new buckets.
+- Difficulty (`presets.ts`): number of buckets, swaps and their speed, and rules per order. Easy marks the paid bucket while it moves.
+- Rules: `rules.ts` and `scoopShuffleEngine.ts`; puzzles: `generator.ts` (built together with their solution, no solver search); drawing: `ScoopShuffleGame.tsx`, `renderEntity.tsx`.
+
+**After the playtest:** Berry Lake and a second meadow screen, two linked Spirits Aliens at the exit, and animation of the aliens.
 
 ## Creatures & Future Behavior Notes
 Sprites live in `public/sprites/alien_planet/` (trimmed from `/home/yoavh/Pictures/aliens/ora/output_sprites`).
@@ -30,5 +45,4 @@ In the first pass, all aliens are **stationary and unanimated**, rendered genero
   - `common_alien` near the center-left.
   - `splitter` in the lower-right meadow.
   - `water_alien` resting in the sweet alien pond in the lower-left.
-- A friendly short trading chain using the sweet items (ending at `spirits_alien` as the welcoming goal/exit).
 - Accessible directly from the **Single Level** menu (`SingleLevelMenu`). Not wired into `campaign.ts`.

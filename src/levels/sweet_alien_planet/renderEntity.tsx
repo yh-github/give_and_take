@@ -1,9 +1,53 @@
 import React from 'react';
-import { SweetAlienSprite } from './components.tsx';
+import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
+import { IngredientPatch, SweetAlienSprite } from './components.tsx';
+import { CONE_SLOTS, coneFitsOrder, scoopsOf, type IceCreamOrder } from './cones.ts';
+import { IceCreamConstraintBubble } from './IceCreamOrderCard.tsx';
+import { guardOf, type SweetAlienRole } from './rules.ts';
 import type { EntitySpriteRenderContext } from '../sea_shared/renderEntityShared.tsx';
 
+/** An alien's order with a verdict on every finished cone in the backpack; what the Girl and the Splitter do. */
+export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRenderContext) {
+  const role = ent.role as SweetAlienRole | undefined;
+  if (role === 'girl') {
+    return <span data-testid="girl-bubble">🍓 ➔ 🪣 ➔ 🍦</span>;
+  }
+  if (role === 'trash') {
+    return <span data-testid="trash-bubble">🗑️ 😋</span>;
+  }
+  const order = ent.order as IceCreamOrder | undefined;
+  if (!order) return null;
+  const finished = [...new Set(inventory)].filter(id => scoopsOf(id)?.length === CONE_SLOTS);
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <IceCreamConstraintBubble
+        constraints={order.rules}
+        targetSlots={order.slots}
+        compact={false}
+        className="!border-0 !shadow-none !p-0 !gap-3"
+      />
+      {finished.length > 0 && (
+        <div className="flex items-center gap-2 border-t-2 border-stone-200 pt-1">
+          {finished.map(id => {
+            const fits = coneFitsOrder(id, order);
+            return (
+              <span key={id} data-testid="cone-verdict" data-fits={fits} className="flex items-center text-4xl">
+                <SpriteIcon id={id} spriteSrc={level.items.find(i => i.id === id)?.spriteSrc} emoji="🍦" />
+                <span className={`text-base font-black ${fits ? 'text-emerald-600' : 'text-rose-500'}`}>{fits ? '✓' : '✗'}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function renderSweetAlienEntity(ctx: EntitySpriteRenderContext) {
-  const { ent, rewardItem, isGoal, isDefeated } = ctx;
+  const { ent, rewardItem, isGoal, isDefeated, defeated } = ctx;
+  if ((ent.role as SweetAlienRole | undefined) === 'patch') {
+    return <IngredientPatch emoji={rewardItem?.emoji ?? '❓'} isGuarded={guardOf(ent, defeated) !== null} />;
+  }
   return (
     <SweetAlienSprite
       entityId={ent.id}

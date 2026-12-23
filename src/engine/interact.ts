@@ -33,6 +33,12 @@ import type {
   StepResult
 } from './types.ts';
 
+/** `entity` with what it accepts right now (`LevelRules.tradeTerms`). */
+export function withTradeTerms(state: GameState, entity: PuzzleEntity, rules: LevelRules): PuzzleEntity {
+  const terms = rules.tradeTerms?.(state, entity);
+  return terms ? { ...entity, ...terms } : entity;
+}
+
 /** A gatekeeper used from the side it already opens. */
 export function isReverseAccess(state: GameState, entity: PuzzleEntity): boolean {
   return Boolean(entity.isGatekeeper && entity.unlocksZones && entity.unlocksZones.some(z => state.unlockedZones.includes(z)));
@@ -156,8 +162,9 @@ export function interact(
   const { puzzle } = state;
   const isAbstract = Boolean(options?.abstract);
   const maxUnique = options?.maxUnique;
-  const entity = options?.entityById?.get(action.entityId) ?? puzzle.puzzleEntities.find(e => e.id === action.entityId);
-  if (!entity) return rejectWith(state, 'unknown_entity');
+  const listed = options?.entityById?.get(action.entityId) ?? puzzle.puzzleEntities.find(e => e.id === action.entityId);
+  if (!listed) return rejectWith(state, 'unknown_entity');
+  const entity = withTradeTerms(state, listed, rules);
   const selection = action.offer ? (isAbstract ? action.offer : [...action.offer]) : [];
   if (selection.some(id => !state.inventory.includes(id))) return rejectWith(state, 'not_in_inventory', entity.id);
 

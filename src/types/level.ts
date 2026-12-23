@@ -240,6 +240,10 @@ export interface LevelDefinition {
   CampIcon?: any;
   renderEntitySprite?: (ctx: any) => any;
   renderEntityOverlay?: (ctx: any) => any;
+  /** What the entity's speech bubble says, instead of the icons of its `requires` (`null`: those). */
+  renderEntityBubble?: (ctx: any) => any;
+  /** Drawn over the map (not over the backpack) with the engine's state: a mini-game played inside the level. */
+  LevelOverlayComponent?: any;
   [key: string]: unknown;
 }
 

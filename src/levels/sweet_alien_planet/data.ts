@@ -5,24 +5,14 @@ import type {
   ObstacleSegment,
   Point2D
 } from '../../types/index.ts';
+import { allCones, INGREDIENTS } from './cones.ts';
+import type { FlavorId } from './iceCreamLogic.ts';
 
 export const SWEET_ALIEN_SCREENS = 1;
 export const SWEET_ALIEN_CAMP_POS: Point2D = { x: 50, y: 88 };
 
-/**
- * Sweet treats traded across Sweet Alien Planet.
- */
-export const items: ItemDefinition[] = [
-  { id: 'cherries', name: 'Cherries', emoji: '🍒' },
-  { id: 'strawberry', name: 'Strawberry', emoji: '🍓' },
-  { id: 'candy', name: 'Candy', emoji: '🍬' },
-  { id: 'lollipop', name: 'Lollipop', emoji: '🍭' },
-  { id: 'chocolate', name: 'Chocolate', emoji: '🍫' },
-  { id: 'ice_cream', name: 'Ice Cream', emoji: '🍦' },
-  { id: 'cupcake', name: 'Pastry', emoji: '🧁' },
-  { id: 'cookie', name: 'Cookie', emoji: '🍪' },
-  { id: 'donut', name: 'Donut', emoji: '🍩' }
-];
+/** Ingredients, and every cone that can be built from them. */
+export const items: ItemDefinition[] = [...INGREDIENTS, ...allCones()];
 
 export interface AlienSpriteConfig {
   id: string;
@@ -82,62 +72,57 @@ export const ALIEN_SPRITE_CONFIGS: Record<string, AlienSpriteConfig> = {
     heightPx: 115,
     alt: 'Splitter Alien',
     description:
-      'A gelatinous alien that can split off smaller versions of itself to go scout and fetch items.'
+      'A gelatinous alien that can split off smaller versions of itself to go scout and fetch items. Eats anything, so it is also the trash can.'
   }
 };
 
+const alien = (id: string, name: string, emoji: string): EntityTemplate => ({
+  id,
+  name,
+  emoji,
+  spriteSrc: ALIEN_SPRITE_CONFIGS[id].spriteSrc
+});
+
 export const entities: EntityTemplate[] = [
-  {
-    id: 'ice_cream_girl',
-    name: 'Ice Cream Girl',
-    emoji: '🍦',
-    spriteSrc: ALIEN_SPRITE_CONFIGS.ice_cream_girl.spriteSrc,
-    allowedReqs: ['cherries', 'strawberry', 'chocolate', 'cookie']
-  },
-  {
-    id: 'common_alien',
-    name: 'Common Alien',
-    emoji: '👽',
-    spriteSrc: ALIEN_SPRITE_CONFIGS.common_alien.spriteSrc,
-    allowedReqs: ['candy', 'lollipop', 'donut', 'cupcake']
-  },
-  {
-    id: 'water_alien',
-    name: 'Water Alien',
-    emoji: '💧',
-    spriteSrc: ALIEN_SPRITE_CONFIGS.water_alien.spriteSrc,
-    allowedReqs: ['strawberry', 'cherries', 'ice_cream', 'candy']
-  },
-  {
-    id: 'splitter',
-    name: 'Splitter Alien',
-    emoji: '🫠',
-    spriteSrc: ALIEN_SPRITE_CONFIGS.splitter.spriteSrc,
-    allowedReqs: ['cookie', 'chocolate', 'cupcake', 'lollipop']
-  },
-  {
-    id: 'spirits_alien',
-    name: 'Spirits Alien',
-    emoji: '🐉',
-    spriteSrc: ALIEN_SPRITE_CONFIGS.spirits_alien.spriteSrc,
-    allowedReqs: ['ice_cream', 'cupcake', 'donut', 'chocolate']
-  }
+  alien('ice_cream_girl', 'Ice Cream Girl', '🍦'),
+  alien('common_alien', 'Common Alien', '👽'),
+  alien('water_alien', 'Water Alien', '💧'),
+  alien('splitter', 'Splitter Alien', '🫠'),
+  alien('spirits_alien', 'Spirits Alien', '🐉')
 ];
 
-/**
- * Single-screen layout giving each alien plenty of room so the artwork shines.
- * - `ice_cream_girl`: upper-left candy meadow
- * - `common_alien`: center-left hill
- * - `water_alien`: lower-left sweet berry pond
- * - `splitter`: lower-right frosting hill
- * - `spirits_alien`: tall totem-pole guardian on the right
- */
+export interface MeadowLayout {
+  girl: MapNode;
+  trash: MapNode;
+  freeFlavors: readonly FlavorId[];
+  freePatches: readonly Point2D[];
+  guardedFlavors: readonly FlavorId[];
+  /** The aliens in the order they are fed, each with the patch it guards. The last one is the exit. */
+  customers: ReadonlyArray<{ id: string; at: Point2D; patchAt?: Point2D }>;
+}
+
+/** Candy Meadow: one screen with room around every alien. */
+export const MEADOW: MeadowLayout = {
+  girl: { x: 19, y: 33, zone: 1 },
+  trash: { x: 63, y: 77, zone: 1 },
+  freeFlavors: ['strawberry', 'vanilla'],
+  freePatches: [{ x: 36, y: 54 }, { x: 80, y: 84 }],
+  guardedFlavors: ['chocolate', 'mint'],
+  customers: [
+    { id: 'common_alien', at: { x: 46, y: 34 }, patchAt: { x: 62, y: 47 } },
+    { id: 'water_alien', at: { x: 23, y: 71 }, patchAt: { x: 26, y: 89 } },
+    { id: 'spirits_alien', at: { x: 84, y: 43 } }
+  ]
+};
+
 export const mapNodes: MapNode[] = [
-  { x: 18, y: 31, zone: 1 },
-  { x: 48, y: 33, zone: 1 },
-  { x: 22, y: 69, zone: 1 },
-  { x: 60, y: 69, zone: 1 },
-  { x: 82, y: 41, zone: 1, isGoal: true }
+  MEADOW.girl,
+  MEADOW.trash,
+  ...MEADOW.freePatches.map(p => ({ ...p, zone: 1 })),
+  ...MEADOW.customers.flatMap(({ at, patchAt }, i) => [
+    { ...at, zone: 1, ...(i === MEADOW.customers.length - 1 ? { isGoal: true } : {}) },
+    ...(patchAt ? [{ ...patchAt, zone: 1 }] : [])
+  ])
 ];
 
 export function getSweetAlienObstaclePolygons(): Point2D[][] {

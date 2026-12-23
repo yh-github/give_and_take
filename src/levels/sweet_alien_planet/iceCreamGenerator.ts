@@ -212,7 +212,8 @@ function getReferencedFlavors(constraints: readonly ConeConstraint[]): Set<Flavo
   return out;
 }
 
-function pickConstraintsForCone(
+/** Rules that `cone` keeps, `desiredCount` of them (one names `mustIncludeFlavor`). */
+export function pickConstraintsForCone(
   cone: ConeState,
   targetSlots: number,
   availableFlavors: readonly FlavorId[],

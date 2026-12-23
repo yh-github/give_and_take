@@ -26,7 +26,7 @@ const LEVEL_IDS = fs
   .sort();
 
 /** Levels edited with the generic menu settings, on purpose. */
-const WITHOUT_SETTINGS = ['sweet_alien_planet'];
+const WITHOUT_SETTINGS = [];
 
 /** Engine actions no component sends, each with its reason. */
 const NOT_SENT_BY_THE_UI = {

@@ -763,6 +763,8 @@ export function GameInstance({
 
   return (
     <GameWorldShell
+      engineState={gameEngine.state}
+      dispatchAction={gameEngine.dispatch}
       level={level}
       levelRules={levelRules}
       sea={sea}

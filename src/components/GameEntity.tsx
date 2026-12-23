@@ -406,6 +406,7 @@ export const GameEntity = memo(function GameEntity({
     onPortalSectionClick, onPortalSectionRotate, onPortalSectionRemove, onPortalCloseInspect
   };
   const customEntitySprite = level.renderEntitySprite?.(spriteCtx);
+  const customBubble = isSelected ? level.renderEntityBubble?.(spriteCtx) : null;
 
   return (
     <div data-testid={`entity-${ent.id}`} onClick={(e) => handleInteract(ent, e)} className={wrapperClasses} style={entityStyle}>
@@ -421,8 +422,8 @@ export const GameEntity = memo(function GameEntity({
             className={`pointer-events-auto absolute ${tooltipY} ${segTooltipLeftPct !== null ? '' : tooltipAlign} ${isGiantOctopus ? 'z-[170]' : 'z-[100]'}`}
             style={segTooltipLeftPct !== null ? { left: `${segTooltipLeftPct}%`, transform: 'translateX(-50%)' } : undefined}
           >
-            <div dir="ltr" className={`relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold animate-bounce gap-1 ${Object.keys(groupedReqs).length >= 4 ? 'flex-wrap justify-center max-w-[78cqw]' : 'whitespace-nowrap'}`}>
-              {ent.id === 'final_gate' ? (
+            <div dir="ltr" className={`relative bg-white border-2 border-stone-800 rounded-2xl px-3 py-1.5 flex items-center shadow-xl text-lg font-bold ${customBubble ? '' : 'animate-bounce'} gap-1 ${Object.keys(groupedReqs).length >= 4 ? 'flex-wrap justify-center max-w-[78cqw]' : 'whitespace-nowrap'}`}>
+              {customBubble ? customBubble : ent.id === 'final_gate' ? (
                 <>
                   <SpriteIcon id="key" emoji="🔑" className="emoji-shadow" />
                   <span className="text-sm font-black text-amber-600 shadow-none ml-1">x3</span>

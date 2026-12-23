@@ -110,6 +110,12 @@ const RECURRING_MIN_SHARE = 0.1;
 export const isMapDataContradiction = (group: CoordinateGroup, seeds: number): boolean =>
   group.seeds >= RECURRING_MIN_SEEDS && group.seeds / seeds >= RECURRING_MIN_SHARE;
 
+/**
+ * Levels the difficulty metrics say nothing about. They search the trades for dead ends, and on Sweet Alien Planet
+ * nothing runs out and the scoops come from a mini-game: the difficulty is in the shuffle and the orders (`presets.ts`).
+ */
+const WITHOUT_DIFFICULTY_METRICS: ReadonlySet<string> = new Set(['sweet_alien_planet']);
+
 /** `difficultySeeds`: how many of the seeds to measure difficulty on (slow: up to 2 s per puzzle in the caves). */
 export function sweepPreset(levelId: string, call: PresetCall, seeds: number, difficultySeeds = 0): SweepRow {
   const base = LEVEL_REGISTRY[levelId];
@@ -159,7 +165,7 @@ export function sweepPreset(levelId: string, call: PresetCall, seeds: number, di
     }
     row.puzzles.push(puzzle);
     row.steps.push(puzzle.steps ?? puzzle.solution.length);
-    if (k < difficultySeeds) row.difficulty.push(measureDifficulty(puzzle, base));
+    if (k < difficultySeeds && !WITHOUT_DIFFICULTY_METRICS.has(levelId)) row.difficulty.push(measureDifficulty(puzzle, base));
 
     const final = checkConstraints(puzzle, base, request);
     const first = firstPass ? checkConstraints(firstPass, base, request) : final;

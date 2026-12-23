@@ -19,10 +19,11 @@ import type {
 
 export const AUTOSAVE_STORAGE_KEY = 'give_and_take_autosave';
 /**
+ * 4: Sweet Alien Planet became the ice cream level (its older saves cannot be loaded: `minSaveVersion`).
  * 3: the engine state moved into `game` / `history` (docs/HEADLESS_ENGINE_PLAN.md Phase 2).
  * 2: Under the Sea's air and merman rules changed (older Under the Sea saves cannot be loaded: `minSaveVersion`).
  */
-export const SAVE_STATE_VERSION = 3;
+export const SAVE_STATE_VERSION = 4;
 
 /** The engine's part of a v1/v2 save (or of one of its undo entries), which lived in flat fields. */
 interface LegacyEngineFields {

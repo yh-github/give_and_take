@@ -4,6 +4,7 @@ import { homeVillageSettings } from './home_village/settings.ts';
 import { ninjaGardenSettings } from './ninja_garden/settings.ts';
 import { underwaterSettings, wreckSettings } from './sea_shared/settings.ts';
 import type { LevelSettingsSpec } from './settingsSpec.ts';
+import { sweetAlienPlanetSettings } from './sweet_alien_planet/settings.ts';
 import { undergroundSettings } from './underground/settings.ts';
 import { waterfallCoveSettings } from './waterfall_cove/settings.ts';
 
@@ -15,13 +16,14 @@ const LEVEL_SETTINGS: Readonly<Record<string, LevelSettingsSpec>> = {
   underwater: underwaterSettings,
   shipwreck: wreckSettings,
   shipwreck_v2: wreckSettings,
-  ninja_garden: ninjaGardenSettings
+  ninja_garden: ninjaGardenSettings,
+  sweet_alien_planet: sweetAlienPlanetSettings
 };
 
 const finiteOr = (value: unknown, fallback: number) => (Number.isFinite(Number(value)) ? Number(value) : fallback);
 const genericValues = () => ({ steps: 5, diggers: 0, deepCaveSettings: null });
 
-/** Levels without settings of their own (Sweet Alien Planet): any step count, edited with the river's controls. */
+/** Levels without settings of their own: any step count, edited with the river's controls. */
 const GENERIC_SETTINGS: LevelSettingsSpec = {
   defaults: genericValues,
   fromPreset: genericValues,

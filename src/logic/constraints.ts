@@ -295,7 +295,7 @@ export const LEVEL_CONSTRAINTS: readonly LevelConstraint[] = [
         'the steps setting selects a difficulty tier, not a length (§6)',
         'underwater', 'shipwreck', 'shipwreck_v2'
       ),
-      exemptLevels('the trade chain has a fixed length', 'sweet_alien_planet')
+      exemptLevels('the steps setting selects a difficulty tier; every puzzle feeds three aliens', 'sweet_alien_planet')
     ],
     check: ({ puzzle, level, request }) => {
       const target = Number(request.targetSteps);

@@ -50,6 +50,11 @@ export interface TranslationDictionary {
   inventoryFullTip: string;
   inventoryFullTipBoat: string;
   inventoryFullTipAnchor: string;
+  inventoryFullTipTrash: string;
+  scoopMix: string;
+  scoopSkip: string;
+  scoopDone: string;
+  scoopNewCone: string;
   outOfAirTitle: string;
   outOfAirChooseKeep: string;
   outOfAirFishLostHint: string;

@@ -10,7 +10,7 @@ import {
   serializeGameState,
   step
 } from '../src/engine/index.ts';
-import { createSavePayload, migrateSavePayload } from '../src/logic/saveState.ts';
+import { createSavePayload, migrateSavePayload, SAVE_STATE_VERSION } from '../src/logic/saveState.ts';
 import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 
 const river = getLevelDefinition('home_village');
@@ -186,10 +186,10 @@ describe('save / load', () => {
     expect(state.inventory).toEqual(['apple']);
     expect(state.campItems[0].uid).toBe(1765000000000.25);
 
-    // A current save is returned as is; createSavePayload writes v3.
+    // A current save is returned as is; createSavePayload writes the newest version.
     expect(migrateSavePayload(v3)).toBe(v3);
     const fresh = createSavePayload({ levelId: 'home_village', targetSteps: 4, numDiggers: 0, puzzle: riverPuzzle, game: v3.game, history: v3.history });
-    expect(fresh.version).toBe(3);
+    expect(fresh.version).toBe(SAVE_STATE_VERSION);
     expect(fresh.game).toEqual(v3.game);
     expect(fresh.history).toEqual(v3.history);
   });

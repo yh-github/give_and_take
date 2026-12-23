@@ -15,7 +15,8 @@ import {
   clearAutoSave,
   exportStateToString,
   importStateFromString,
-  AUTOSAVE_STORAGE_KEY
+  AUTOSAVE_STORAGE_KEY,
+  SAVE_STATE_VERSION
 } from '../src/logic/saveState.js';
 
 describe('Save & Auto-Save System', () => {
@@ -47,7 +48,7 @@ describe('Save & Auto-Save System', () => {
         pathHistory: [{ x: 50, y: 14, zone: 1 }]
       });
 
-      expect(payload.version).toBe(3);
+      expect(payload.version).toBe(SAVE_STATE_VERSION);
       expect(payload.levelId).toBe('underground');
       expect(payload.game.inventory).toEqual(['pickaxe', 'mushroom']);
       expect(payload.game.unlockedZones).toEqual([1, 2]);
@@ -70,7 +71,7 @@ describe('Save & Auto-Save System', () => {
         hasUnlockedMerman: true,
         isTransformed: false
       });
-      expect(v3Payload.version).toBe(3);
+      expect(v3Payload.version).toBe(SAVE_STATE_VERSION);
       expect(v3Payload.hasUnlockedMerman).toBe(true);
       expect(validateSaveState(v3Payload, LEVEL_REGISTRY).valid).toBe(true);
       // A v2 Under the Sea save (same air and merman rules) still loads.
@@ -328,7 +329,7 @@ describe('Save & Auto-Save System', () => {
       expect(screen.getByTestId('backpack-move-all-apple')).toBeDefined();
 
       const resaved = getAutoSave(LEVEL_REGISTRY);
-      expect(resaved.version).toBe(3);
+      expect(resaved.version).toBe(SAVE_STATE_VERSION);
       expect(resaved.inventory).toBeUndefined();
       expect(resaved.game.inventory).toEqual(['apple', 'apple', 'bread']);
       expect(resaved.game.campItems.map(ci => ci.id)).toEqual(['gold']);

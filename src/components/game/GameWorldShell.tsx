@@ -6,7 +6,9 @@ import WaterfallRapidsMiniGame, { type RapidsResult } from '../../levels/waterfa
 import type { RiverRaftBuildStage } from '../../levels/home_village/components.tsx';
 import type { CaveDarknessMode } from '../../levels/cave_shared/presets.ts';
 import type { EyeStyleId, NinjaGardenOverlayProps } from '../../levels/ninja_garden/components.tsx';
-import type { LevelRules, NinjaGardenConfig, SeaConfig, SeaHullConfig, SeaViewConfig } from '../../engine/index.ts';
+import type {
+  Action, GameState, LevelRules, NinjaGardenConfig, SeaConfig, SeaHullConfig, SeaViewConfig
+} from '../../engine/index.ts';
 import type { CampChestConfig } from '../../logic/campChest.ts';
 import type { WalkEase } from '../../logic/walkPace.ts';
 import {
@@ -236,6 +238,9 @@ export interface GameWorldShellProps {
   toggleInventoryType: (itemId: string) => void;
   handleUndo: () => void;
   triggerInventoryFullAlert: (targetId: string | number) => void;
+  /** The shown engine state and the way to act on it, for a level's own overlay (`LevelOverlayComponent`). */
+  engineState: GameState | null;
+  dispatchAction: (action: Action) => unknown;
 }
 
 export function GameWorldShell(p: GameWorldShellProps) {
@@ -275,7 +280,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
     handlePortalSectionClick, handleRotatePortalSection, handleRemovePortalSection,
     handleClosePortalInspect, handleCellClick, handleWaterfallRapidsComplete,
     handleResolveFishingCatch, handleConfirmOutOfAir, toggleInventoryType, handleUndo,
-    triggerInventoryFullAlert
+    triggerInventoryFullAlert, engineState, dispatchAction
   } = p;
 
   if (generationFailed) {
@@ -760,6 +765,15 @@ export function GameWorldShell(p: GameWorldShellProps) {
               lostAtSea={Boolean(outOfAirModal.lostAtSea)}
               onConfirmKeep={handleConfirmOutOfAir}
               onRestartLevel={handleReplay}
+            />
+          )}
+
+          {level.LevelOverlayComponent && engineState && !isLevelEditor && (
+            <level.LevelOverlayComponent
+              state={engineState}
+              dispatch={dispatchAction}
+              dict={dict}
+              isDemonstrating={isDemonstrating}
             />
           )}
 

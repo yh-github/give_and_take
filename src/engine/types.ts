@@ -336,6 +336,13 @@ export interface LevelRules {
   collectsTreasureHoard?: boolean;
   /** The entity's requirement bubble can always be read without walking there. */
   allowsFreeInspect?(state: GameState, entity: PuzzleEntity): boolean;
+  /**
+   * What `entity` accepts right now, when that is not a fixed list in the puzzle (an order that several cones fill, a
+   * trash can that takes anything). Everything after that is the ordinary trade. `null`: the entity's own `requires`.
+   * An entity without `requires` in the puzzle cannot be read by the generic checks, so name something even when
+   * nothing in the backpack will do.
+   */
+  tradeTerms?(state: GameState, entity: PuzzleEntity): Pick<PuzzleEntity, 'requires' | 'reqType'> | null;
   /** Extra inputs for `evaluateEntityTrade` (sea witch: transformed / merman unlocked / deep treasure). */
   tradeState?(state: GameState): Partial<TradeEvaluationState>;
   /**
@@ -552,6 +559,8 @@ export interface EntityViewConfig {
   hideGenericExitBadge?: boolean;
   /** Per-entity Tailwind vertical offset applied to the guarded reward sprite. */
   guardedRewardOffsetIds?: Readonly<Record<string, string>>;
+  /** Where to get rid of things when the backpack is full, on levels without a camp chest. */
+  fullBagTip?: { icon: string; dictKey: 'inventoryFullTipTrash' };
 }
 
 /** Cave geometry and light (§2.4 `cave_shared`). */

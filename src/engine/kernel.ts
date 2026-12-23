@@ -15,7 +15,7 @@ import {
 } from '../logic/rules.ts';
 import type { LevelDefinition, PuzzleData, PuzzleEntity } from '../types/index.ts';
 import { chestStore, chestTake, dropItem, goToCamp, pickUpItem } from './camp.ts';
-import { interact, planEntityHit } from './interact.ts';
+import { interact, planEntityHit, withTradeTerms } from './interact.ts';
 import { rejectWith, unchanged } from './results.ts';
 import { createRngState } from './rng.ts';
 import type {
@@ -173,7 +173,7 @@ export function legalActionsWithLevel(
   const hasRoom = invSet.size < effectiveMax;
 
   for (let i = 0; i < entities.length; i++) {
-    const entity = entities[i];
+    const entity = withTradeTerms(state, entities[i], rules);
     if (isSectionedPortal(entity)) continue;
     if (rules.canInteract?.(state, entity, level, stepOpts)) continue;
     if (
@@ -303,5 +303,8 @@ export function legalActionsWithLevel(
     }
   }
 
-  return actions;
+  // Terms that change with the state may come with a last word of their own (`beforeTrade`).
+  return rules.tradeTerms && rules.beforeTrade
+    ? actions.filter(a => a.type !== 'interact' || !stepWithLevel(state, a, level, stepOpts).rejected)
+    : actions;
 }

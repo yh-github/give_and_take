@@ -1,11 +1,31 @@
 import React from 'react';
-import { ALIEN_SPRITE_CONFIGS } from './data.ts';
+import { ALIEN_SPRITE_CONFIGS, MEADOW } from './data.ts';
+
+const POND = MEADOW.customers.find(c => c.id === 'water_alien')!.at;
 
 export function CampIcon() {
   return (
     <span className="inline-flex items-center justify-center text-2xl leading-none select-none">
       🧁
     </span>
+  );
+}
+
+/** A patch where an ingredient grows; dimmed and locked while an alien guards it. */
+export function IngredientPatch({ emoji, isGuarded }: { emoji: string; isGuarded: boolean }) {
+  return (
+    <div data-testid="ingredient-patch" data-guarded={isGuarded} className="relative w-[78px] h-[58px] select-none">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 bottom-0 h-[30px] rounded-[50%] border-2 border-emerald-700/40 bg-gradient-to-b from-lime-200 to-emerald-400"
+      />
+      <div className={`absolute inset-0 leading-none ${isGuarded ? 'grayscale opacity-60' : ''}`}>
+        <span className="absolute left-[4px] bottom-[10px] text-[24px]">{emoji}</span>
+        <span className="absolute right-[4px] bottom-[10px] text-[24px]">{emoji}</span>
+        <span className="absolute left-1/2 -translate-x-1/2 bottom-[16px] text-[32px]">{emoji}</span>
+      </div>
+      {isGuarded && <span className="absolute -right-1 -top-1 text-[20px] leading-none">🔒</span>}
+    </div>
   );
 }
 
@@ -18,7 +38,8 @@ export interface SweetAlienSpriteProps {
 
 /**
  * Renders the alien sprites generously sized so the hand-drawn artwork shines.
- * Only `water_alien` gently bobs up and down in the water; the other aliens stay static.
+ * Only `water_alien` gently bobs up and down in the water; the other aliens stay static until they are fed, and sway
+ * happily from then on.
  */
 export function SweetAlienSprite({
   entityId,
@@ -61,7 +82,7 @@ export function SweetAlienSprite({
         alt={cfg.alt}
         draggable={false}
         decoding="async"
-        className={`w-full h-full object-contain drop-shadow-[0_6px_12px_rgba(76,29,149,0.22)] select-none pointer-events-none ${isWaterAlien ? 'animate-bob' : ''}`}
+        className={`w-full h-full object-contain drop-shadow-[0_6px_12px_rgba(76,29,149,0.22)] select-none pointer-events-none ${isWaterAlien ? 'animate-bob' : isDefeated ? 'animate-sway' : ''}`}
       />
     </div>
   );
@@ -81,13 +102,13 @@ export function SweetAlienPlanetBackground() {
           'linear-gradient(155deg, #fbcfe8 0%, #f5d0fe 42%, #ddd6fe 78%, #c4b5fd 100%)'
       }}
     >
-      {/* Overhead sweet berry-aqua pond centered under water_alien (x=22%, y=69%) */}
+      {/* Overhead sweet berry-aqua pond centered under water_alien */}
       <div
         aria-hidden="true"
         className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
         style={{
-          left: '22%',
-          top: '69%',
+          left: `${POND.x}%`,
+          top: `${POND.y}%`,
           width: '210px',
           height: '132px',
           background:

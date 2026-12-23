@@ -126,7 +126,8 @@ describe('Generation diagnostics', () => {
     for (const levelId of ['home_village', 'waterfall_cove', 'underwater', 'shipwreck', 'shipwreck_v2', 'ninja_garden', 'sweet_alien_planet']) {
       const { generation } = generateLevelPuzzle(LEVEL_REGISTRY[levelId], 5, 1, 'diagnostics-test').diagnostics;
       expect(generation.attempts, levelId).toBeGreaterThan(0);
-      expect(generation.solverCalls, levelId).toBeGreaterThan(0);
+      // Sweet Alien Planet builds its solution with the puzzle: nothing runs out there, so there is nothing to search.
+      if (levelId !== 'sweet_alien_planet') expect(generation.solverCalls, levelId).toBeGreaterThan(0);
     }
   });
 });

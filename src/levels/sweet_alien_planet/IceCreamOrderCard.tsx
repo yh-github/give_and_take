@@ -211,6 +211,8 @@ export interface IceCreamConstraintBubbleProps {
   targetSlots?: number;
   className?: string;
   onClick?: () => void;
+  /** Small icons (default), or the sizes of the order card. */
+  compact?: boolean;
 }
 
 /**
@@ -220,7 +222,8 @@ export function IceCreamConstraintBubble({
   constraints,
   targetSlots = 3,
   className = '',
-  onClick
+  onClick,
+  compact = true
 }: IceCreamConstraintBubbleProps) {
   return (
     <div
@@ -229,7 +232,7 @@ export function IceCreamConstraintBubble({
       className={`inline-flex items-center gap-1.5 bg-white/95 border-2 border-purple-900 rounded-2xl px-2.5 py-1.5 shadow-lg ${onClick ? 'cursor-pointer hover:scale-105 transition-transform' : ''} ${className}`}
     >
       {constraints.map((c, idx) => (
-        <ConstraintGlyph key={idx} constraint={c} targetSlots={targetSlots} compact />
+        <ConstraintGlyph key={idx} constraint={c} targetSlots={targetSlots} compact={compact} />
       ))}
     </div>
   );
