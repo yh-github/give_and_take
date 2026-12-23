@@ -1,10 +1,10 @@
 /**
  * River Island as one large map to walk and zoom around in, at `?preview=island`. A tryout of the map, the camera
- * and the drawing: it has no puzzle, no engine state and no saves. See `docs/RIVER_ISLAND_WORLD_BIBLE.md`.
+ * and the drawing, and of the raft ride: there is no puzzle yet and nothing is saved. `&start=pool` (or another camp)
+ * begins there. See `docs/RIVER_ISLAND_WORLD_BIBLE.md`.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createTerrainRenderer, type TerrainRenderer } from '../../../components/terrain/terrainRenderer.ts';
-import { riverPointAt } from '../../../logic/riverCourse.ts';
 import { findGridPath, groundAtDrawn, nearestLabelled } from '../../../logic/terrain.ts';
 import {
   clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt, type ViewSize, type WorldBounds, type WorldCamera
@@ -12,13 +12,17 @@ import {
 import type { Point2D } from '../../../types/index.ts';
 import { buildIsland, cellOf, standingHeight, walkMap, type BlockReason, type Island } from './buildIsland.ts';
 import { layOutSprites, paintAtlas, type Atlas, type SceneSprite } from './islandSprites.tsx';
-import { HORIZON, PLACES, SCALE_X, SCALE_Y, SKETCH_BOTTOM, SKETCH_TOP, SKETCH_WIDTH, type PlaceId } from './plan.ts';
+import { HORIZON, PLACES, SCALE_X, SCALE_Y, SKETCH_BOTTOM, SKETCH_TOP, SKETCH_WIDTH, CAMPS, type CampId, type PlaceId } from './plan.ts';
+import { onRiver } from './raftCourse.ts';
+import { floating, isCamp, RaftBar, RaftFigures, RaftTies, rideSpot, useRaftRide, type RaftTarget } from './RaftLayer.tsx';
 
 const BOUNDS: WorldBounds = {
   minX: 0, minY: -760, maxX: SKETCH_WIDTH * SCALE_X, maxY: (SKETCH_BOTTOM - SKETCH_TOP) * SCALE_Y
 };
 const SNOW_LINE = 215 * SCALE_Y;
 const WALK_SPEED = 480;
+/** Near enough to see faces, far enough to see a whole camp, also on a phone. */
+const playZoom = () => (window.innerWidth < 700 ? 0.48 : 0.8);
 const HERO_SIZE = 84;
 /** Half the box the hero is drawn in. */
 const BODY_HALF = 40;
@@ -43,15 +47,16 @@ const FOLK: readonly { id: string; img?: string; emoji?: string; place: PlaceId;
   { id: 'baker', img: 'village_baker.png', place: 'harbour', dx: 55, dy: -165 },
   { id: 'farmer', img: 'village_farmer.png', place: 'pastures', dx: 60, dy: 10 },
   { id: 'fairy', emoji: '🧚‍♀️', place: 'fey_woods', dx: 0, dy: 0 },
-  { id: 'prospector', emoji: '👷', place: 'cave', dx: -110, dy: 40 },
-  { id: 'nomad', emoji: '👳‍♂️', place: 'cold_shelf', dx: 90, dy: 30 }
+  { id: 'prospector', emoji: '👷', place: 'cave', dx: -110, dy: 40 }
 ];
 
 interface Hero extends Point2D {
   h: number;
   path: Point2D[];
-  /** Distance down the river while on the raft, or null on foot. */
-  raftAt: number | null;
+  /** On the raft, or in the water after losing it. */
+  afloat: boolean;
+  /** What to do on arrival. */
+  wants: RaftTarget | null;
 }
 
 /** Everything the frame loop reads and writes without going through React. */
@@ -63,8 +68,6 @@ interface Live {
   glide: WorldCamera | null;
   sharpness: number;
 }
-
-const mainStream = (island: Island) => island.streams.find((s) => s.plan.id === 'main')!;
 
 function useIslandScene() {
   const [scene, setScene] = useState<{ island: Island; atlas: Atlas; sprites: SceneSprite[]; buildMs: number } | null>(null);
@@ -105,7 +108,7 @@ export const IslandPreview: React.FC = () => {
   const figureRefs = useRef(new Map<string, HTMLElement>());
   const statsRef = useRef<HTMLSpanElement | null>(null);
   const live = useRef<Live>({
-    camera: { x: 0, y: 0, zoom: 0.8 }, view: { width: 1, height: 1 }, hero: { x: 0, y: 0, h: 0, path: [], raftAt: null },
+    camera: { x: 0, y: 0, zoom: 0.8 }, view: { width: 1, height: 1 }, hero: { x: 0, y: 0, h: 0, path: [], afloat: false, wants: null },
     follow: true, glide: null, sharpness: 0
   });
   const pointers = useRef(new Map<number, Point2D>());
@@ -114,7 +117,8 @@ export const IslandPreview: React.FC = () => {
   const [labels, setLabels] = useState(true);
   const [tools, setTools] = useState(() => window.innerWidth > 700);
   const [says, setSays] = useState<string | null>(null);
-  const [rafting, setRafting] = useState(false);
+  const raft = useRaftRide(scene?.island ?? null, setSays);
+  const rafting = raft.shown.phase === 'riding' || raft.shown.phase === 'crashed';
   const [cover, setCover] = useState<SceneSprite[]>([]);
   const [unsupported, setUnsupported] = useState(false);
   const [contextGeneration, setContextGeneration] = useState(0);
@@ -128,10 +132,12 @@ export const IslandPreview: React.FC = () => {
 
   useEffect(() => {
     if (!scene) return;
-    const { tent } = scene.island.places;
-    live.current.hero = { ...tent, h: standingHeight(scene.island, tent), path: [], raftAt: null };
-    live.current.camera = { x: tent.x, y: tent.y, zoom: 0.8 };
-  }, [scene]);
+    const start = new URLSearchParams(window.location.search).get('start');
+    const tent = isCamp(start) ? standAt(scene.island, start) : scene.island.places.tent;
+    if (isCamp(start)) raft.startAt(start);
+    live.current.hero = { x: tent.x, y: tent.y, h: standingHeight(scene.island, tent), path: [], afloat: false, wants: null };
+    live.current.camera = { x: tent.x, y: tent.y - live.current.hero.h, zoom: playZoom() };
+  }, [scene, raft.startAt]);
 
   // --- Frame loop ---
   useEffect(() => {
@@ -167,7 +173,9 @@ export const IslandPreview: React.FC = () => {
     const observer = new ResizeObserver(() => { steps = resize(); });
     observer.observe(root);
 
-    const river = mainStream(island);
+    const things = raft.things.map((t) => ({ ...t, at: { ...t.at, h: standingHeight(island, t.at) } }));
+    const goods = (raft.course?.goods ?? []).map((g) => ({ id: g.id, at: onRiver(island, g.s, g.across) }));
+    const lead = { x: 0, y: 0 };
     let raf = 0;
     let last = 0;
     let shown = '';
@@ -190,22 +198,20 @@ export const IslandPreview: React.FC = () => {
 
     const moveHero = (dt: number) => {
       const { hero } = state;
-      if (hero.raftAt !== null) {
-        const { samples, length } = river.course;
-        const i = Math.max(1, samples.findIndex((p) => p.s >= hero.raftAt!));
-        const { halfWidth, onFall } = samples[i];
-        const speed = onFall ? 620 : 260 * Math.min(1.9, Math.max(0.75, river.course.meanHalfWidth / halfWidth));
-        hero.raftAt += speed * dt;
-        if (hero.raftAt >= length - 60) {
-          hero.raftAt = null;
-          const quay = island.places.harbour;
-          Object.assign(hero, quay, { h: standingHeight(island, quay), path: [] });
-          setRafting(false);
-          setSays('So that is how you leave this island.');
-          return;
-        }
-        const p = riverPointAt(river.course, hero.raftAt);
-        Object.assign(hero, { x: p.x, y: p.y + river.levels[i], h: river.levels[i] });
+      raft.frame(dt);
+      const spot = rideSpot(island, raft);
+      const reach = 260 / state.camera.zoom;
+      for (const k of ['x', 'y'] as const) lead[k] += ((spot ? spot.ahead[k] * reach : 0) - lead[k]) * Math.min(1, dt * 1.5);
+      if (spot) {
+        Object.assign(hero, spot.at, { afloat: true });
+        if (raft.state.current.phase === 'riding') steerAt(holding.current);
+        return;
+      }
+      if (hero.afloat) {
+        // Out of the water: on the bank by the wreck, or at the end of the ride
+        const { phase, raft: { camp } } = raft.state.current;
+        const bank = phase === 'done' ? island.places.harbour : standAt(island, camp as CampId);
+        Object.assign(hero, { x: bank.x, y: bank.y, h: standingHeight(island, bank), path: [], afloat: false, wants: null });
         return;
       }
       let left = WALK_SPEED * dt;
@@ -215,6 +221,10 @@ export const IslandPreview: React.FC = () => {
         if (gap <= left) {
           Object.assign(hero, next);
           hero.path.shift();
+          if (!hero.path.length && hero.wants) {
+            raft.use(hero.wants);
+            hero.wants = null;
+          }
           const { hollow } = island.places;
           if (!hero.path.length && Math.hypot(hero.x - hollow.x, hero.y - hollow.y) < 110) setSays(REASONS.hollow);
         } else {
@@ -244,7 +254,7 @@ export const IslandPreview: React.FC = () => {
       } else if (state.follow) {
         const { camera } = state;
         state.camera = clampCamera({
-          x: camera.x + (hero.x - camera.x) * ease, y: camera.y + (hero.y - hero.h - camera.y) * ease, zoom: camera.zoom
+          x: camera.x + (hero.x + lead.x - camera.x) * ease, y: camera.y + (hero.y - hero.h + lead.y - camera.y) * ease, zoom: camera.zoom
         }, state.view, BOUNDS);
       } else {
         state.camera = clampCamera(state.camera, state.view, BOUNDS);
@@ -257,13 +267,20 @@ export const IslandPreview: React.FC = () => {
       root.style.setProperty('--label', String(Math.max(0, Math.min(1, (0.62 - zoom) * 6))));
       place(heroRef.current, hero, size);
       const { falls } = island;
-      const behind = hero.raftAt === null && hero.x > falls.left - 60 && hero.x < falls.right + 60 && Math.abs(hero.y - hero.h - falls.bottom) < 70;
+      const behind = !hero.afloat && hero.x > falls.left - 60 && hero.x < falls.right + 60 && Math.abs(hero.y - hero.h - falls.bottom) < 70;
       veil(bodyRef.current, behind ? ((falls.left - hero.x) * zoom) / size + BODY_HALF : null);
       for (const f of folk) place(figureRefs.current.get(f.id), f, size);
+      for (const t of things) place(figureRefs.current.get(`${t.camp}-${t.thing}`), t.at, size);
+      for (const g of goods) place(figureRefs.current.get(g.id), g.at, size);
+      for (const { id, at, left } of floating(island, raft)) {
+        const el = figureRefs.current.get(`spilled-${id}`);
+        place(el, at, Math.max(0.8, size));
+        if (el) el.style.opacity = String(Math.min(1, left * 3));
+      }
       for (const [id, p] of Object.entries(island.places)) place(figureRefs.current.get(`label-${id}`), { ...p, h: standingHeight(island, p) }, 1);
 
       const half = (HERO_SIZE * 0.3 * size) / zoom;
-      const front = hero.raftAt === null ? spritesInFront(sprites, hero, half, half * 3) : bridgesOver(sprites, hero);
+      const front = hero.afloat ? bridgesOver(sprites, hero) : spritesInFront(sprites, hero, half, half * 3);
       const key = front.map((s) => `${s.left}|${s.top}`).join();
       if (key !== shown) {
         shown = key;
@@ -305,7 +322,7 @@ export const IslandPreview: React.FC = () => {
       canvas.removeEventListener('webglcontextrestored', onRestored);
       renderer?.dispose();
     };
-  }, [scene, folk, contextGeneration]);
+  }, [scene, folk, contextGeneration, raft.course, raft.things, raft.frame, raft.use]);
 
   // --- Controls ---
   useEffect(() => {
@@ -329,11 +346,50 @@ export const IslandPreview: React.FC = () => {
     return () => clearTimeout(timer);
   }, [says]);
 
-  const walkTo = (sx: number, sy: number) => {
+  /** The raft goes towards the finger. */
+  const holding = useRef<Point2D | null>(null);
+  const steerAt = (p: Point2D | null) => {
+    const { camera, view, hero } = live.current;
+    const dx = p ? p.x - ((hero.x - camera.x) * camera.zoom + view.width / 2) : 0;
+    const dy = p ? p.y - ((hero.y - hero.h - camera.y) * camera.zoom + view.height / 2) : 0;
+    const far = Math.hypot(dx, dy);
+    if (p) raft.act({ type: 'steer', x: far < 20 ? 0 : dx / far, y: far < 20 ? 0 : dy / far });
+  };
+
+  /** Something of the raft ride under the click, drawn at `at`. */
+  const hit = (sx: number, sy: number, at: Point2D & { h: number }, up: number) => {
+    const { camera, view } = live.current;
+    const x = (at.x - camera.x) * camera.zoom + view.width / 2;
+    const y = (at.y - at.h - camera.y) * camera.zoom + view.height / 2;
+    return Math.hypot(sx - x, sy - (y - up * creatureScale(camera.zoom))) < 46;
+  };
+  const walkToThing = (target: RaftTarget) => {
+    const seen = { x: target.at.x, y: target.at.y - standingHeight(scene!.island, target.at) };
+    const { camera, view, hero } = live.current;
+    walkTo((seen.x - camera.x) * camera.zoom + view.width / 2, (seen.y - camera.y) * camera.zoom + view.height / 2, target);
+    if (!hero.path.length && hero.wants) {
+      hero.wants = null;
+      raft.use(target);
+    }
+  };
+  const click = (sx: number, sy: number) => {
+    if (!scene) return;
+    if (raft.state.current.phase === 'crashed') {
+      const thing = floating(scene.island, raft).find((f) => hit(sx, sy, f.at, 0));
+      if (thing) raft.act({ type: 'grab', id: thing.id });
+      return;
+    }
+    const { camp } = raft.state.current.raft;
+    const target = raft.things.find((t) => (t.thing !== 'raft' || t.camp === camp) && hit(sx, sy, { ...t.at, h: standingHeight(scene.island, t.at) }, 26));
+    if (target) walkToThing(target);
+    else walkTo(sx, sy);
+  };
+
+  const walkTo = (sx: number, sy: number, wants: RaftTarget | null = null) => {
     if (!scene || !walk) return;
     const { island } = scene;
     const { hero, camera, view } = live.current;
-    if (hero.raftAt !== null) return;
+    if (hero.afloat) return;
     const { cols } = island.grid;
     const seen = screenToWorld(camera, sx, sy, view);
     const { falls, places } = island;
@@ -356,6 +412,7 @@ export const IslandPreview: React.FC = () => {
       return { x: part.reduce((a, p) => a + p.x, 0) / part.length, y: part.reduce((a, p) => a + p.y, 0) / part.length };
     });
     hero.path = path.slice(1);
+    hero.wants = wants;
     live.current.follow = true;
     live.current.glide = null;
     if (reachable) setSays(null);
@@ -375,6 +432,7 @@ export const IslandPreview: React.FC = () => {
     if (pointers.current.size === 0) gesture.current.moved = 0;
     pointers.current.set(e.pointerId, local(e));
     gesture.current.pinch = 0;
+    holding.current = local(e);
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const before = pointers.current.get(e.pointerId);
@@ -382,6 +440,8 @@ export const IslandPreview: React.FC = () => {
     const now = local(e);
     const state = live.current;
     pointers.current.set(e.pointerId, now);
+    holding.current = now;
+    if (live.current.hero.afloat) return;
     gesture.current.moved += Math.hypot(now.x - before.x, now.y - before.y);
     if (gesture.current.moved < 8) return;
     state.follow = false;
@@ -403,10 +463,17 @@ export const IslandPreview: React.FC = () => {
   };
   const onPointerUp = (e: React.PointerEvent) => {
     if (!pointers.current.delete(e.pointerId)) return;
+    if (pointers.current.size === 0) {
+      holding.current = null;
+      if (raft.state.current.phase === 'riding') {
+        raft.act({ type: 'steer', x: 0, y: 0 });
+        return;
+      }
+    }
     gesture.current.pinch = 0;
     if (e.type === 'pointerup' && pointers.current.size === 0 && gesture.current.moved < 8) {
       const p = local(e);
-      walkTo(p.x, p.y);
+      click(p.x, p.y);
     }
   };
 
@@ -420,19 +487,22 @@ export const IslandPreview: React.FC = () => {
       state.glide = { x: p.x, y: p.y - standingHeight(scene.island, p), zoom: 0.8 };
     }
   };
-  const ride = () => {
+  const startAt = (camp: CampId) => {
+    if (!scene) return;
     const state = live.current;
-    if (!scene || state.hero.raftAt !== null) return;
-    const { course, levels } = mainStream(scene.island);
-    const shelf = scene.island.places.cold_shelf;
-    const at = course.samples.reduce((best, p, i) =>
-      (Math.hypot(p.x - shelf.x, p.y + levels[i] - shelf.y) < Math.hypot(course.samples[best].x - shelf.x, course.samples[best].y + levels[best] - shelf.y) ? i : best), 0);
-    state.hero.raftAt = course.samples[at].s;
-    state.hero.path = [];
+    const at = standAt(scene.island, camp);
+    raft.startAt(camp);
+    state.hero = { x: at.x, y: at.y, h: standingHeight(scene.island, at), path: [], afloat: false, wants: null };
     state.follow = true;
     state.glide = null;
-    state.camera = { ...state.camera, zoom: Math.max(0.6, state.camera.zoom) };
-    setRafting(true);
+    state.camera = { x: at.x, y: at.y - state.hero.h, zoom: playZoom() };
+  };
+  const launch = () => {
+    if (!scene) return;
+    const { camp } = raft.state.current.raft;
+    const at = raft.things.find((t) => t.camp === camp && t.thing === 'raft')?.at;
+    if (at) walkToThing({ camp: camp as CampId, thing: 'launch', at });
+    live.current.camera = { ...live.current.camera, zoom: Math.max(playZoom(), Math.min(1, live.current.camera.zoom)) };
   };
 
   const register = (id: string) => (el: HTMLElement | null) => {
@@ -462,14 +532,17 @@ export const IslandPreview: React.FC = () => {
         </div>
       ))}
 
+      {scene && <RaftFigures raft={raft} register={register} className={figure} picture={(name) => scene.atlas.url(name)} />}
+
       {/* The hero; scenery in front is drawn over again, see-through */}
       <div ref={heroRef} data-testid="island-hero" className={figure} style={{ zIndex: 20 }}>
         <div ref={bodyRef} className="absolute -left-[40px] -top-[76px] w-[80px] h-[90px]">
-          <div className="absolute left-[14px] top-[68px] w-[52px] h-[16px] rounded-[50%] bg-black/35" />
+          {!rafting && <div className="absolute left-[14px] top-[68px] w-[52px] h-[16px] rounded-[50%] bg-black/35" />}
           {!rafting && <div className="absolute left-[10px] top-[12px] w-[60px] h-[60px] rounded-full bg-blue-600 border-[3px] border-white flex items-center justify-center text-[38px] shadow-lg">🤠</div>}
         </div>
-        {rafting && scene && <img src={scene.atlas.url('raft')} alt="" className="absolute max-w-none w-[130px] h-[130px] -left-[65px] -top-[88px]" />}
-        {rafting && <div className="absolute -left-[30px] -top-[64px] w-[60px] h-[60px] rounded-full bg-blue-600 border-[3px] border-white flex items-center justify-center text-[38px] shadow-lg">🤠</div>}
+        {raft.shown.phase === 'riding' && scene && <img src={scene.atlas.url('raft')} alt="" className="absolute max-w-none w-[130px] h-[130px] -left-[65px] -top-[88px]" />}
+        {rafting && <div className="absolute -left-[30px] -top-[64px] w-[60px] h-[60px] rounded-full bg-blue-600 border-[3px] border-white flex items-center justify-center text-[38px] shadow-lg" style={raft.shown.phase === 'crashed' ? { clipPath: 'inset(0 0 38% 0)' } : undefined}>🤠</div>}
+        {rafting && <RaftTies raft={raft} />}
         {says && (
           <div className="absolute bottom-[78px] left-0 -translate-x-1/2 w-max max-w-[260px] px-3 py-1.5 rounded-2xl bg-white border-2 border-stone-800 text-stone-900 text-base font-bold shadow-xl">{says}</div>
         )}
@@ -499,16 +572,26 @@ export const IslandPreview: React.FC = () => {
           <button key={id} type="button" className={button} onClick={() => lookAt(id)}>{PLACES[id].name}</button>
         ))}
         <button type="button" className={button} onClick={() => setTrollOpen((v) => !v)}>Troll: {trollOpen ? 'lets you pass' : 'blocks the bridge'}</button>
-        <button type="button" className={button} onClick={ride} disabled={rafting}>Ride the raft</button>
+        {(Object.keys(CAMPS) as CampId[]).map((id) => (
+          <button key={id} type="button" className={`${button} !bg-amber-900`} onClick={() => startAt(id)}>Start: {CAMPS[id].name}</button>
+        ))}
         <button type="button" className={button} onClick={() => setLabels((v) => !v)}>Names: {labels ? 'on' : 'off'}</button>
         </>}
         <span ref={statsRef} data-testid="island-stats" className="px-2 py-1 rounded-lg bg-black/60 tabular-nums" />
       </div>
+      {scene && <RaftBar raft={raft} onLaunch={launch} onStart={startAt} />}
       {!scene && <div className="absolute inset-0 z-50 flex items-center justify-center text-stone-100 text-lg font-bold">Raising the island…</div>}
       {unsupported && <div className="absolute inset-0 z-50 flex items-center justify-center bg-stone-900 text-stone-100 text-lg font-bold">This map needs WebGL2.</div>}
     </div>
   );
 };
+
+/** Beside the raft at a camp. */
+function standAt(island: Island, camp: CampId): Point2D {
+  const { raft, trader } = CAMPS[camp];
+  const at = [raft[0] + (trader[0] - raft[0]) * 0.12, raft[1] + (trader[1] - raft[1]) * 0.12];
+  return groundAtDrawn(island.grid, at[0] * SCALE_X, (at[1] - SKETCH_TOP) * SCALE_Y, island.maxHeight);
+}
 
 /** Lets a figure show through falling water: whole up to `edge` (in its own pixels), then only between the streaks. */
 function veil(el: HTMLElement | null, edge: number | null) {

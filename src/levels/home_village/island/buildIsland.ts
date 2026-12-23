@@ -554,11 +554,23 @@ function waterLevels(points: readonly LevelPoint[], { samples }: RiverCourse): F
   return levels;
 }
 
+/** Rocks along the lip of each ledge on the raft's way, all but where the water is smooth. */
+function ledgeRocks(plan: StreamPlan, course: RiverCourse) {
+  const drops = plan.points.filter((p) => p.drop);
+  const lips = course.samples.filter((p) => p.onFall && p.fallen === 0);
+  return lips.flatMap((lip, i) => {
+    const { gap } = drops[i];
+    if (gap === undefined || gap === null) return [];
+    const side = -Math.sign(gap);
+    return [0.86, 0.5, 0.12].map((across, k) => ({ ...riverPointAt(course, lip.s - 10 - (k % 2) * 12, side * across), r: 19 + (k % 2) * 5 }));
+  });
+}
+
 function rocksOf(plan: StreamPlan, course: RiverCourse) {
   if (plan.id !== 'main') return [];
   return [0.16, 0.44, 0.68, 0.81].map((at, i) => ({
     ...riverPointAt(course, course.length * at, i % 2 ? -0.4 : 0.42), r: 13 + (i % 3) * 4
-  }));
+  })).concat(ledgeRocks(plan, course));
 }
 
 function plantTrees(

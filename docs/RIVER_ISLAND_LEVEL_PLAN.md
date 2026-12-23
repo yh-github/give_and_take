@@ -1,13 +1,26 @@
 # River Island: from map to playable level
 
-Status: plan, December 2026. Nothing here is built yet. The map itself is described in
-`RIVER_ISLAND_WORLD_BIBLE.md`; walk it at `?preview=island`.
+Status, December 2026: step 1 (the raft ride) can be played at `?preview=island&start=yard` (or `pool`, `village`, `bend`,
+`delta`). The rest is a plan. The map itself is described in `RIVER_ISLAND_WORLD_BIBLE.md`.
 
-## 1. The level in one paragraph
+## 1. One island, several small levels
 
-Wake at the tent with nothing. Trade in the lowland villages for an axe and rope. Climb to the cold woods, the only place
-where trees may be cut, and build a raft. Ride it over the falls and down the river, repairing it with what you
-carry and what you can trade for on the banks, and leave through the harbour. The troll and the mine are another way out.
+The island is one map, but not one long level. **The great falls are the seam.** Everyone crashes there and is washed
+ashore with nothing but the axe, so what comes after starts the same way for everybody, however the first part went.
+
+| Level | Starts | Goal |
+| :--- | :--- | :--- |
+| **Build the raft** | At the tent, with nothing | Axe and rope in the lowland, timber in the cold woods, launch. Ends going over the falls |
+| **Down the river** | At the pool, with the axe | Mend the raft, get past the ledges, out to sea |
+| Later: **The mine** | At the Troll Bridge | Pay the troll; into the mine, or behind the falls |
+
+- Each is generated, solved, saved, given a difficulty and tested **on its own**, at the length of today's levels. Nothing a
+  player carries over can change the next one, so none has to be tested through another.
+- People have new wishes in each level. The map is shared, and so is what one has learned about it.
+- This is also how the campaign works today (`home_village`, then `waterfall_cove`), so no new structure is needed.
+- Any part can be opened directly: from the level menu, and in the preview with `&start=`.
+- Whether to grow into one large connected game stays open. Seams like this one can be removed later; splitting a mega-level
+  afterwards would be much harder.
 
 The mountain stays open. The troll guards only the mine.
 
@@ -17,31 +30,26 @@ The mountain stays open. The troll guards only the mine.
 badly never loses the game, it sends you ashore to trade. Someone who never steers at all can still finish.
 
 ### How it plays
-- The raft drifts with the current. Hold the left or right side of the screen (or the arrow keys) to steer. Nothing else.
-- Every ledge has one smooth, dark tongue of water; the rest is foam and rocks. Through the tongue: no harm.
-  Anywhere else: a hard landing.
-- The raft has **lashings**, shown as ropes on the raft itself, not as a meter. A plain raft has 2; each extra rope tied
-  on before launch adds 1, up to 4. A hard landing snaps one.
-- **The great falls always snap one**, however well you steer, and the hero says so before launching. This makes the
-  preparation matter and teaches the rule once, in a place where it is expected.
-- At 0 the raft breaks up and washes ashore at the nearest landing, on the bank it was closer to.
-- **Repair: 1 wood + 1 rope** gives a plain raft again (Easy: wood only). It starts *below* the ledge that broke it, so no
-  ledge is ever repeated, and the number of wrecks can never exceed the number of drops.
-- A wreck **never takes items from the backpack**. Losing items to a slip of the thumb could make the puzzle
-  unsolvable, and feels unfair.
+- The raft drifts with the current and goes towards the finger (or the arrow keys). Nothing else.
+- Rocks fill the lip of every ledge but for one stretch of smooth water. Through it: no harm. Anywhere else: a **crash**.
+- **A spare rope tied to the raft takes one blow** and snaps. At most 2 fit.
+- The first ledge, above the falls, only shakes the raft: it shows how it works.
+- **The great falls are a crash for everyone.** There is no way around, and no rope helps.
+- **In a crash everything goes into the water except the axe**, which hangs on the belt. Things float away one by one, rope first,
+  logs last. The hero swims after what one taps, one thing at a time, so one saves the best and loses some.
+  What floats and what sinks is not a question the player needs to think about: it all drifts off.
+- Of the raft itself only a log can be saved. Its rope has snapped, so **every crash costs at least one rope**.
+- One is washed ashore below the ledge, so no ledge is ever done twice.
+- **Mending takes 1 wood + 1 rope.**
 
-| Raft at launch | After the falls | Then |
-| :--- | :--- | :--- |
-| 2 lashings (plain) | 1 | Any hard landing is a wreck |
-| 3 | 2 | One mistake is forgiven |
-| 4 | 3 | Two mistakes are forgiven |
+It should hurt, and never block. The puzzle is made solvable for someone who **crashes at every ledge and saves nothing**.
 
 ### Why it is still the trading game
 - **The backpack has 4 slots.** Axe, wood and rope fill three. Taking spares down the river means leaving trade goods behind:
   that is the real decision, and it is made before the ride.
 - **The fey rule gives the ride its tension.** Above the falls wood is free to anyone with an axe. Below them no tree may
   be cut, so wood has to be carried down, found or traded for.
-- **A wreck is not a separate screen.** The hero stands on the bank of the same island, next to the same people:
+- **A crash does not lead to a separate screen.** The hero stands on the bank of the same island, next to the same people:
 
 | Landing | Wood | Rope |
 | :--- | :--- | :--- |
@@ -56,12 +64,10 @@ Not every second needs a test. Between drops there are things to look at and to 
 steer into (an ordinary item or a spare log, never one the puzzle needs), people waving from the bridges, and the glimpse
 of something behind the falls.
 
-### The map needs a change for this
-Measured in the preview today: the ride takes 40 s. The great falls come after 2.7 s, before anyone has learned to
-steer, and only two small ledges follow, at 18 s and 22 s, leaving nothing for the last 18 s. So:
-- Launch higher, above the ledge that already exists just upstream of the raft yard. It becomes the harmless lesson.
-- Move the two ledges apart and add one in the lower river, before the delta: about one event every 7-10 s.
-- Three arms in the delta: the choice of arm can be the last bit of steering, easy or with a reward.
+### The river was changed for this
+The ride began below the first ledge, 3 s before the falls, and had nothing in its last 18 s. Now it starts above that ledge,
+the ledges are wider, and there is a new one before the harbour. From the pool to the sea takes 33 s when steered well.
+Goods float in the calm stretches.
 
 ### Alternatives considered
 - **Cutscene with a skip button:** cheapest, and the fallback if the prototype is no fun.
@@ -69,8 +75,8 @@ steer, and only two small ledges follow, at 18 s and 22 s, leaving nothing for t
 - **Real arcade game with lives:** punishes people who came for puzzles.
 
 ### Being kind
-Steering is slow and wide on Easy. After the first completed ride a **skip** is offered: the raft rides itself and takes a
-hard landing at every ledge, so skipping costs repairs and is never the better choice. "Show Solution" uses the same.
+The smooth water is wider on Easy. After the first completed ride a **skip** is offered: the raft rides itself and crashes
+at every ledge, so skipping costs repairs and is never the better choice. "Show Solution" uses the same.
 
 ## 3. The trading puzzle
 
@@ -101,13 +107,14 @@ hard landing at every ledge, so skipping costs repairs and is never the better c
   going back for a forgotten rope. Check this in play before adding any fast travel.
 
 ### Never stuck
-- Driftwood washes up again and again, and rope can always be had for something that grows back (apples, fish).
-- The solver assumes the worst: every ledge taken badly. If that can be won, any better ride can too.
-- Tests check that from *every* landing, with *any* backpack, a repair can be reached.
+- Wood is always to be had: free in the cold woods, as driftwood by the river. Rope can always be had for something
+  that grows back (flowers, apples).
+- The solver assumes the worst: a crash at every ledge, with everything but the axe lost. Anything better can only help.
+- `tests/raft_ride.test.js` rides this way from start to end; the generated levels need the same test from every camp.
 
 ## 4. How it fits the engine
 
-- **`raftRideEngine.ts`** owns the ride: position, steering, lashings, ledges, landings. Plain state, advanced by `tick`,
+- **`raftRideEngine.ts`** (built) owns the ride: position, steering, ledges, crashes, what floats away, mending. Plain state, advanced by `tick`,
   randomness from the state. React only draws it. `bucketShuffleEngine.ts` is the pattern.
 - **Level rules** (`rules.ts`): `launchRaft`, `steerRaft`, `repairRaft`; ride state in `levelState`, so a save in mid-river works.
   In the solver's abstract mode a ride is a single action that ends at the next landing.
@@ -124,21 +131,18 @@ hard landing at every ledge, so skipping costs repairs and is never the better c
 
 Each one ends with something to play on the phone.
 
-1. **Ride prototype** in the preview: map changes, steering, lashings, wreck, repair from a pretend backpack. Engine file and tests
-   from the start, so nothing is thrown away. **Then decide:** is it fun? If not, cutscene with skip; the rest of the plan stands.
-2. **A tiny real level:** `river_island` registered, with one fixed puzzle: axe, rope, timber, raft, sea. Real backpack, bubbles, saves and
-   undo on the island. Proves the view.
-3. **The ride in the level:** wrecks, landings, repairs by trading, solver in worst-case mode.
+1. **Ride prototype** in the preview. *Done; is it fun?* If not: a cutscene with skip, and the rest of the plan stands.
+2. **A tiny real level**, "Down the river": one fixed puzzle from the pool to the sea. Real backpack, bubbles, saves and undo on the
+   island. Proves the view. It goes first because it is the shorter one and has the ride in it.
+3. **The ride in the level:** crashes, repairs by trading, solver in worst-case mode.
 4. **Generated puzzles:** roles, chains, decoys, four difficulties, the never-stuck tests, Level Checker baseline.
 5. **The other endings:** troll, mine, the way behind the falls.
 6. **Life and polish:** people moving about, sounds, the raft visibly coming apart, texts in Hebrew and English.
 7. **Switch over:** the campaign starts here, old progress in `home_village` and `waterfall_cove` is carried over, and both old levels and
    `WaterfallRapidsMiniGame.tsx` are removed.
 
-## 6. To decide
+## 6. Decided
 
-Defaults are in the text above; each can still change.
-
-1. Should the falls always cost a lashing? (Plan: yes.)
-2. Should a wreck keep the backpack safe? (Plan: yes.)
-3. Should the deep cave open directly for whoever finds the way behind the falls? (Plan: yes, that is the reward.)
+- The falls always break the raft.
+- A crash throws everything but the axe into the water. The level must be solvable all the same.
+- The way behind the falls opens the deep cave directly.

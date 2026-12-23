@@ -86,6 +86,11 @@ export interface StreamPoint {
   width: number;
   /** Sketch units the water falls here; this point is the lip. */
   drop?: number;
+  /**
+   * For ledges on the raft's way: where the water is smooth, -1 left bank .. 1 right bank (looking downstream).
+   * Rocks fill the rest of the lip. Null: no way around, the raft breaks.
+   */
+  gap?: number | null;
 }
 
 export interface StreamPlan {
@@ -107,9 +112,9 @@ export const STREAMS: readonly StreamPlan[] = [
       { at: [757, 950], width: 58 },
       { at: [774, 985], h: 234, width: 84, drop: 14, rapid: 0.6 },
       { at: [806, 1055], h: 198, width: 112 },
-      { at: [826, 1120], h: 178, width: 140, drop: 6 },
+      { at: [826, 1120], h: 178, width: 190, drop: 6, gap: -0.35 },
       { at: [860, 1170], h: 160, width: 180 },
-      { at: [872, 1210], h: 148, width: 236, drop: 74 },
+      { at: [872, 1210], h: 148, width: 236, drop: 74, gap: null },
       { at: [872, 1306], h: 74, width: 240 },
       { at: [850, 1342], h: 72, width: 210 },
       { at: [806, 1373], h: 70, width: 200 },
@@ -117,14 +122,15 @@ export const STREAMS: readonly StreamPlan[] = [
       { at: [705, 1405], h: 66, width: 180, rapid: 0.4 },
       { at: [648, 1430], h: 62, width: 190 },
       { at: [630, 1472], h: 57, width: 236 },
-      { at: [636, 1518], h: 51, width: 200, drop: 5 },
+      { at: [636, 1518], h: 51, width: 270, drop: 5, gap: 0.38 },
       { at: [618, 1562], h: 44, width: 190, rapid: 0.5 },
-      { at: [614, 1604], h: 39, width: 210, drop: 5 },
+      { at: [614, 1604], h: 39, width: 270, drop: 5, gap: -0.38 },
       { at: [650, 1642], h: 31, width: 240 },
       { at: [720, 1652], h: 26, width: 250 },
       { at: [800, 1634], h: 19, width: 215 },
       { at: [862, 1656], h: 12, width: 205 },
-      { at: [892, 1700], h: 6, width: 215 },
+      { at: [889, 1694], h: 10, width: 270, drop: 5, gap: 0.38 },
+      { at: [893, 1722], h: 4, width: 240 },
       { at: [890, 1750], h: 2, width: 260 },
       { at: [884, 1815], h: 0, width: 360 }
     ]
@@ -171,6 +177,23 @@ export const STREAMS: readonly StreamPlan[] = [
 
 /** The pool under the falls, wide and shallow because we look at it from the side. `rx` and `ry` are in world units. */
 export const POOL = { at: [902, 1303] as SketchPoint, h: 74, rx: 450, ry: 225 };
+
+/** How far above the first ledge the raft sets off, in world units. */
+export const LESSON_LAUNCH = 560;
+
+/**
+ * Where a raft can be built or mended: the raft yard, then one place below each ledge, in the order of the river.
+ * All on the side of the villages, never on the mine's side of the troll, and each small enough to see on a phone.
+ */
+export const CAMPS = {
+  yard: { name: 'Raft yard', raft: [844, 1083], wood: [884, 1080], flower: [860, 1066], trader: [880, 1096] },
+  pool: { name: 'The pool', raft: [905, 1345], wood: [936, 1350], flower: [912, 1385], trader: [874, 1378] },
+  village: { name: 'Village bridge', raft: [668, 1535], wood: [690, 1515], flower: [706, 1532], trader: [698, 1556] },
+  bend: { name: 'River bend', raft: [668, 1607], wood: [700, 1596], flower: [700, 1603], trader: [704, 1577] },
+  delta: { name: 'The delta', raft: [925, 1712], wood: [955, 1735], flower: [962, 1688], trader: [940, 1672] }
+} as const satisfies Record<string, { name: string } & Record<'raft' | 'wood' | 'flower' | 'trader', SketchPoint>>;
+
+export type CampId = keyof typeof CAMPS;
 
 export interface BridgePlan {
   id: 'troll' | 'village' | 'harbour';
@@ -289,7 +312,7 @@ export const PROPS: readonly { kind: PropKind; at: SketchPoint; size: number; so
   ...([[1070, 1600], [1100, 1560], [1080, 1545], [1190, 1590]] as const).map((at) => ({ kind: 'apple_tree' as const, at, size: 135, solid: 18 })),
   // Start, raft yard
   { kind: 'tent', at: [530, 2022], size: 105, solid: 40 },
-  { kind: 'raft', at: [832, 1090], size: 75 }, { kind: 'logs', at: [890, 1062], size: 80, solid: 30 },
+  { kind: 'logs', at: [890, 1062], size: 80, solid: 30 },
   ...([[650, 1352], [636, 1366], [926, 1090], [1010, 1330], [955, 1165], [675, 1500], [835, 1590], [780, 1440]] as const)
     .map((at, i) => ({ kind: 'boulder' as const, at, size: 46 + (i % 3) * 14, solid: 22, flip: i % 2 === 0 }))
 ];

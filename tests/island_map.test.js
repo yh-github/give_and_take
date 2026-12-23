@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { buildIsland, cellOf, channelsUnder, walkMap } from '../src/levels/home_village/island/buildIsland.ts';
 import { findGridPath, groundAtDrawn, heightAt, nearestLabelled } from '../src/logic/terrain.ts';
 import { levelFor, tilesInView, tileSpan } from '../src/components/terrain/groundTiles.ts';
+import { campThings, rideCourseOf } from '../src/levels/home_village/island/raftCourse.ts';
+import { createRide, sampleAt, stepRide, tickRide } from '../src/levels/home_village/island/raftRideEngine.ts';
 import { clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt } from '../src/logic/worldCamera.ts';
 
 const island = buildIsland();
@@ -161,6 +163,50 @@ describe('River Island', () => {
     const path = findGridPath(open.cost, island.grid.cols, at('tent'), at('cold_shelf'));
     expect(path.length).toBeGreaterThan(100);
     expect(path.every((i) => open.cost[i] > 0)).toBe(true);
+  });
+});
+
+describe('the raft ride on the island', () => {
+  const course = rideCourseOf(island);
+
+  /** Rides from a camp; the pilot points at the smooth water ahead, or never steers. Ties take the blows. */
+  const ride = (camp, steers) => {
+    let state = stepRide({ ...createRide(camp, { built: true }) }, { type: 'launch', camp }, course).state;
+    const events = [];
+    let ms = 0;
+    for (; state.phase === 'riding' && ms < 120000; ms += 16) {
+      const next = course.ledges.find((l) => l.s + l.height > state.s);
+      const off = steers && next && next.s - state.s < 700 ? (next.gap ?? 0) - state.across : 0;
+      const { nx, ny } = sampleAt(course, state.s);
+      const way = Math.abs(off) < 0.05 ? 0 : Math.sign(off);
+      state = stepRide(state, { type: 'steer', x: nx * way, y: ny * way }, course).state;
+      const r = tickRide(state, 16, course);
+      state = r.state;
+      events.push(...r.events.map((e) => ({ ...e, ms })));
+    }
+    return { state, events, ms };
+  };
+
+  it('has a harmless ledge first, then the falls, then a camp below every ledge', () => {
+    expect(course.ledges.map((l) => [l.lesson, l.gap === null, l.camp])).toEqual([
+      [true, false, 'yard'], [false, true, 'pool'], [false, false, 'village'], [false, false, 'bend'], [false, false, 'delta']
+    ]);
+    for (const [i, l] of course.ledges.entries()) if (i > 0) expect(course.launches[l.camp]).toBeGreaterThan(l.s + l.height);
+  });
+
+  it('puts everything at the camps where one can walk, on the tent side of the troll', () => {
+    const home = regionAt(trollGuards, 'tent');
+    for (const { camp, thing, at } of campThings(island)) expect(trollGuards.regions[cellOf(island, at)], `${camp} ${thing}`).toBe(home);
+  });
+
+  it('can be steered cleanly from the pool to the sea, and crashes at each ledge if left alone', () => {
+    const good = ride('pool', true);
+    expect(good.state.phase, JSON.stringify(good.events)).toBe('done');
+    expect(good.state.crashes).toBe(0);
+    for (const [from, to] of [['yard', 'pool'], ['pool', 'village'], ['village', 'bend'], ['bend', 'delta']]) {
+      expect(ride(from, false).state.raft.camp).toBe(to);
+    }
+    expect(ride('delta', false).state.phase).toBe('done');
   });
 });
 
