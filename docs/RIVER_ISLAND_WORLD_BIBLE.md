@@ -7,78 +7,80 @@ This document is the canonical geographical, ecological, and visual reference fo
 ## 1. Narrative Premise: The "DIY Wish"
 
 - **The Setup:** The hero makes a classic wish (*Love*, *Riches*, or *a Castle*). Instead of granting it with magic, the Wish Granter takes a literal, DIY approach: pointing out *where* to find what the hero desires and telling them to go earn it themselves.
-- **The Trusty Tent:** The hero starts on the humble outskirts of Home Village in a **patchwork tent**—contrasting sharply with the warm, thatched cottages of the villagers (`hero_cottage.png`). That same trusty tent packs up and travels with the hero across the entire campaign (`CampIcon`).
+- **The Trusty Tent:** The hero starts on the south cape of the island in a **patchwork tent**—contrasting sharply with the warm, thatched cottages of the villagers (`hero_cottage.png`). That same trusty tent packs up and travels with the hero across the entire campaign (`CampIcon`).
 
 ---
 
-## 2. Island Hydrology & Elevation Profile
+## 2. The Island (December 2026 plan)
 
-River Island is a small (~2–3 km) mountainous island with a **granite/volcanic peak in the northwest**, sloping south into **terraced village hills and a reef-ringed Trading Harbor**, and dropping sharply on the **east coast into steep coastal cliffs**.
+The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_village/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**.
+
+It is one of the first levels and still starts from nothing, but it no longer has to be an easy tutorial. It may add mechanics where they make it better.
 
 ```text
-  NW: HIGH MOUNTAIN PEAK (~400m) ── Snowmelt / Spring
-       │
-       ▼  [Small Waterfall #1: Highland Cascade]
-  NORTH WOODS PLATEAU (~200m) ── Home Village [Zone 2]
-       │
-       ▼  (River carves NW → SE into bedrock)
-  STEEP-BANKED RIVER GORGE (~170m) ── Spanned SW ↔ NE by the Troll Bridge
-       │                               • Fishing ledge on South Bank
-       │                               • Timber Raft Dock in calmer SE eddy
-       │
-  ═════╧═══════════════════════════════════════════════════════════════
-       ▲  (Climb uphill from Market/Harbor to reach the Bridge!)
-  HOME VILLAGE HILLS & MARKET (~140m → 20m) ── Home Village [Zone 1]
-       │
-       ▼
-  SW TRADING HARBOR & CARGO JETTY (0m) ── Reef-ringed merchant cove
-                                          (Unsafe outer reefs prevent sea exit)
-
-  ─── OFF-MAP EAST / SOUTHEAST (Downstream from Raft Dock) ───────────
-       │
-       ▼  [Eastern Rapids Canyon (~165m → 65m)]
-          • Small Waterfall #2 (Upper Chute Drop)
-          • Small Waterfall #3 (Lower Chute Drop)
-          • Calm bank pockets (berries, trout)
-       │
-       ▼  [THE BIG WATERFALL (~65m → 0m)]
-  WATERFALL COVE (Sea Level, 0m)
-       ├── Hidden Cavern behind the falling curtain → Underground → Deep Cave
-       └── Gravel sandbar & sea outlet → Open Sea (Underwater / Shipwreck / Mist Island)
+                 PEAK (snow, unclimbable)
+          west stream      main stream
+               |               |      COLD WOODS & RAFT YARD (timber may be cut here)
+               |               |      ^ mountain trail, from the pastures
+  WESTERN      |  DWARVEN    FALLS (secret way into the caves behind the water)
+  WILDS        |   MINE       pool
+ (overgrown)    \   |  TROLL BRIDGE       PASTURES
+                 \  +-----/
+     LUMBERJACK   river ---- village bridge ---- east road
+      VILLAGE       \
+                    delta, harbour bridge
+     TREE FEYS'       HARBOUR: FISHERMEN & PORT
+       WOODS          |
+     YOUR TENT        open sea
 ```
+
+### Places
+- **Your tent:** south cape. The start.
+- **Tree feys' woods:** between the tent and the harbour. **The feys allow no tree on the lowland to be cut.**
+- **Lumberjack village:** west of the village bridge, next to its old clear-cut of stumps.
+- **Fishermen & port:** around the harbour, on both sides of the delta.
+- **Pastures:** the eastern hills, with the farm. The mountain trail starts here.
+- **Troll Bridge:** just below the pool. The only way to the mine.
+- **Dwarven mine:** in full view, carved gate, runes and braziers. On a ledge between the two streams.
+- **The falls:** the river's one great drop. **The secret entrance behind the water skips the first cave level.**
+- **Cold woods & raft yard:** the shelf where it turns cold, beyond the feys' reach.
+- **Western wilds, north shore:** closed for now; room for later levels.
+
+### The way off the island
+Climb to the cold woods, cut timber, build the raft there (a tree cannot be carried far), ride the river down **over the falls**, under the bridges and out through the harbour. The fall gives the player another chance to notice the secret entrance.
+
+Other ways on: the villages, a hike into forest and mountains (levels to be decided), or the caves.
+
+### What stops the hero
+Never an invisible wall. Every limit is something one can see, and the hero says what it is when asked to go there:
+
+| Blocker | Where |
+| :--- | :--- |
+| Running water | Both streams and the river; crossed only at bridges |
+| Steep rock | The mountain, sea cliffs, gorge walls |
+| Wild growth | Western wilds, and both ways around the mountain |
+| A troll | The Troll Bridge |
+
+`tests/island_map.test.js` checks that these really close: with the troll in place the mine cannot be reached, and nobody can walk around the mountain.
+
+### Still open
+- What the feys, lumberjacks and fishermen want, and the trades that lead to an axe, rope and the troll's toll.
+- How the raft ride plays, and how one stops at the secret entrance.
+- Whether `waterfall_cove` remains a level of its own, now that the falls are on this map.
+- `home_village` in the game is still the old two-zone level until this map replaces it.
 
 ---
 
-## 3. Zone-by-Zone Geography & Inhabitant Ecology
+## 3. Large Maps: Drawing and Camera
 
-Who you meet reflects *where* on the island you are—ordinary folk in the harbor and market, woodsfolk and wildlife in the plateau forest, and fantastical or reclusive characters in the misty crags and caverns.
+**The cost follows the screen, not the island.** The canvas is as large as the screen, never the map.
 
-### A. NW Mountain Peak & Highland Cascade *(~400m → 200m)*
-- **Topography:** Dark granite crags, snowmelt tarn, and **Small Waterfall #1** plunging down into the upper forest basin. Only the misty base of this cascade appears at the top-left edge of `home_village`.
-- **Inhabitants:** *Hermit Wizard*, *Dwarf Prospector* (mining quartz/ore veins), *Nomad* (arriving via the high mountain pass).
-
-### B. North Woods Plateau *(~200m — `home_village` Zone 2)*
-- **Topography:** Pine-shaded highland bench with mossy boulders, clearings, and wild mushrooms. Along its southern rim, the river cuts a deep **NW → SE** gorge.
-- **Inhabitants:** *Woodcutter*, *Bear* (foraging/fishing near upper eddies), *Forest Fairy* (sunlit mossy glade), *Wandering Knight*.
-- **Raft Dock:** Tucked into a calmer rocky eddy on the NE bank **downstream (SE) of the Troll Bridge**, right before the canyon steepens into rapids.
-
-### C. The Troll Gorge *(~170m — Mechanical Divide)*
-- **Topography:** A **steep-banked, fast-rushing stone gorge** flowing **NW → SE**. Narrow enough to be spanned cliff-to-cliff in a single stone arch (`bridge_troll_guarding.png`, whose roadway crosses **SW ↔ NE**).
-- **Visibility in `home_village`:** The river is primarily visible here as the dramatic **NW → SE gorge** dividing Zone 1 from Zone 2 (plus the NW cascade tip and the SE rapids bend past the Raft Dock)—avoiding any artificial river strip down the side of the Market.
-- **Inhabitants:** *Bridge Troll* (tucked inside the dark arch), plus *Pier Fisherman* on a wooden riverside ledge on a calmer south-bank shelf.
-
-### D. Home Village Hills, Market & Trading Harbor *(~140m → 0m — `home_village` Zone 1)*
-- **Climbing North = Climbing Uphill:**
-  1. **Upper Ridge Switchback (~140m):** Stone-stepped hillside trail climbing from the Market up to the Troll Bridge abutment.
-  2. **Market Plaza Terrace (~90m):** Cobblestone crossroads with modular stalls (`market_stall_red.png`, `market_cart_blue.png`), farm wagon, *Baker*, *Toolmaker*, *Village Hound*, and villagers' thatched cottages (`hero_cottage.png`).
-  3. **Orchard & Terraced Meadows (~50m):** Sunlit southern slopes with apple/orange trees, wildflowers, farm animals, and the *Farmer*.
-  4. **Your Trusty Tent (~45m):** Pitched in a modest grassy turnout on the outskirts of town.
-  5. **SW Trading Harbor & Cargo Jetty (0m):** A weathered timber jetty in a rocky cove where passing merchant skiffs offload outside trade goods—hemmed in by **jagged outer reefs and rough surf**, explaining why you cannot simply sail away from town and must build a raft upriver instead.
-- **Difficulty Scaling (Future 2D Map):** On **3–4★**, side roads open horizontally to the Harbor Jetty, Orchard slopes, and outer woodland loops. On **1–2★**, natural blockers (e.g., cargo spill/rockslide or fallen pine) trim the outer spurs into a tighter guided route without changing the island's shape.
-
-### E. Eastern Rapids Canyon & Waterfall Cove *(`waterfall_cove`)*
-- **Rapids (`WaterfallRapidsMiniGame`):** Steep pine-walled canyon carrying the raft through **Small Waterfalls #2 & #3** (chute drops) and calm bank eddies.
-- **The Big Waterfall & Cove (0m):** The river leaps off the eastern coastal cliff into a turquoise sea-level lagoon inhabited by *River Otters, Mossy Turtles, Cliff Beavers, Mist Sprites, Cove Angler*, and *Dwarf Scouts* guarding the hidden cavern behind the falls.
+- **Ground** (`src/logic/terrain.ts`): a height grid seen at an angle: ground point (x, y) at height h is drawn at (x, y - h). Drawing, clicking and walking all use the same grid.
+- **Ground tiles** (`src/components/terrain/groundTiles.ts`): the ground never changes, so it is painted once into 512-pixel tiles per zoom level, at most two per frame. Painting it live cost 12-31 ms a frame on an Intel UHD laptop; laying out tiles costs about 2.
+- **Live every frame:** sea, river, cloud shadows, and all scenery sprites in one draw call.
+- **Creatures** are DOM elements above the canvas, moved from the frame loop and not through React. Scenery in front of the hero is drawn again over them, see-through.
+- **Zoom** (`src/logic/worldCamera.ts`): out to the whole map, in to 2x. Creatures shrink more slowly than the land (`creatureScale`), so they stay readable. Sea and underground levels keep the older zoom (`src/logic/zoom.ts`), which only zooms in.
+- **Slow devices** get fewer pixels, not fewer frames: sharpness steps down when frames take too long.
 
 ---
 
@@ -87,6 +89,6 @@ Who you meet reflects *where* on the island you are—ordinary folk in the harbo
 To move beyond flat SVG strokes and match the warm-inked 2.5D storybook style of `bridge_troll_guarding.png`, `hero_cottage.png`, and `market_stall_red.png`:
 
 1. **True 2D Isotropic Coordinates (`useIsotropicCoords: true`):** Prevents aspect-ratio stretching across viewports and enables smooth 2D camera panning.
-2. **One river, one shape (`src/logic/riverCourse.ts`):** The river is a centre line from source to sea with a width at each point, plus rapids. A point with a `drop` is the lip of a ledge or waterfall: the water lands that many units straight down the screen, and later points continue from the landing. Falls are only visible where the river heads down the screen, so avoid them on stretches running sideways or up. `buildRiverCourse` turns that into geometry, and `riverPointAt` places rocks and props on it. Levels should draw their own part of the same course. The points in `RiverPreviewHarness` are a test course until the island map exists.
-3. **Shader water (`src/components/river/RiverWater.tsx`):** A small WebGL2 shader, no library. Water runs faster where the river narrows and slower by the banks, parts around rocks, is deep outside bends and shallow inside, and foams only where something causes it. Falls back to still water without WebGL2. See it at `?preview=river`. `home_village` itself still uses the older `RiverGorgeCanvas` until the map arrives.
+2. **One river, one shape (`src/logic/riverCourse.ts`):** The river is a centre line from source to sea with a width at each point, plus rapids. A point with a `drop` is the lip of a ledge or waterfall: the water lands that many units straight down the screen, and later points continue from the landing. Falls are only visible where the river heads down the screen, so avoid them on stretches running sideways or up. `buildRiverCourse` turns that into geometry, and `riverPointAt` places rocks and props on it. Levels should draw their own part of the same course. The island's rivers are `STREAMS` in the island plan; the points in `RiverPreviewHarness` are a test course.
+3. **Shader water (`src/components/river/RiverWater.tsx`):** A small WebGL2 shader, no library. `riverRenderer.ts` draws it under any camera, for `RiverWater` and the island alike. Water runs faster where the river narrows and slower by the banks, parts around rocks, is deep outside bends and shallow inside, and foams only where something causes it. Falls back to still water without WebGL2. See it at `?preview=river`. `home_village` itself still uses the older `RiverGorgeCanvas` until the map arrives.
 4. **Hand-Painted 2.5D Gorge & Cliff Assets:** Modular cliff walls, wet dark-stone waterline ledges, mossy bank overhangs, and river boulders framing the canvas water so the gorge visibly drops *below* the ground plane.

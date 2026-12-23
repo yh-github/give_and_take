@@ -1,3 +1,5 @@
+import { NOISE_GLSL } from './noiseTexture.ts';
+
 /** Vertices across the ribbon. Extra columns keep across-river interpolation smooth on bends. */
 export const RIBBON_COLUMNS = 25;
 /** How far the ribbon reaches past the waterline, in world units. Must cover the tallest bank. */
@@ -10,7 +12,7 @@ in vec4 aFlow;   // signed distance from centre, half-width, drift, distance dow
 in vec4 aShape;  // tangent xy, bend, rapid
 in vec4 aFall;   // on a falling face (0/1), distance below the lip, height of the face, total descent
 in vec2 aNear;   // nearness to the next lip, churn from the last drop
-uniform vec2 uWorld;
+uniform vec4 uToClip; // world to clip space: scale xy, offset zw
 out vec2 vPos;
 out vec4 vFlow;
 out vec4 vShape;
@@ -24,7 +26,7 @@ void main() {
   vNear = aNear;
   // On tight bends the ribbon folds over itself; depth lets the part nearest the centre line win.
   float depth = clamp(abs(aFlow.x) / 400.0, 0.0, 1.0);
-  gl_Position = vec4(aPos.x / uWorld.x * 2.0 - 1.0, 1.0 - aPos.y / uWorld.y * 2.0, depth, 1.0);
+  gl_Position = vec4(aPos * uToClip.xy + uToClip.zw, depth, 1.0);
 }`;
 
 export const RIVER_FRAGMENT_SHADER = `#version 300 es
@@ -38,24 +40,12 @@ in vec2 vNear;
 uniform float uTime;
 uniform float uPace;
 uniform float uMeanHalf;
+uniform vec3 uEnds;      // length of the fade at the source, at the mouth, and of the whole river
 uniform vec3 uRocks[${MAX_ROCKS}];
 uniform int uRockCount;
 out vec4 outColor;
 
-float hash(ivec2 p) {
-  uvec2 q = uvec2(p) * uvec2(1597334673u, 3812015801u);
-  uint n = (q.x ^ q.y) * 1597334673u;
-  n ^= n >> 15;
-  n *= 2246822519u;
-  return float(n >> 8) / 16777215.0;
-}
-float noise(vec2 p) {
-  ivec2 i = ivec2(floor(p));
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + ivec2(1, 0)), f.x),
-             mix(hash(i + ivec2(0, 1)), hash(i + ivec2(1, 1)), f.x), f.y);
-}
+${NOISE_GLSL}
 // A step whose edge is always about one pixel wide
 float edge(float at, float v) {
   float w = max(fwidth(v), 1e-4);
@@ -222,6 +212,10 @@ void main() {
     col = mix(vec3(0.10, 0.12, 0.09), stone, edge(2.4, shore + face));
     alpha = edge(0.0, shore + face);
   }
+
+  float gone = uEnds.z - vFlow.w;
+  if (uEnds.x > 0.0) alpha *= smoothstep(0.0, uEnds.x, vFlow.w);
+  if (uEnds.y > 0.0) alpha *= smoothstep(0.0, uEnds.y, gone);
 
   if (alpha < 0.01) discard;
   outColor = vec4(col * alpha, alpha);
