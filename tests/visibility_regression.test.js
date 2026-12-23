@@ -14,7 +14,7 @@ import {
   computeNavigationPath
 } from '../src/logic/navigation.js';
 import { DEEP_CAVE_HERO_RADIUS } from '../src/constants.js';
-import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
+import { CAVE_WALL_VERTICES } from '../src/levels/underground/geometry.ts';
 import {
   UNDERGROUND_PRESETS,
   isFogPersistentCaveStructure,

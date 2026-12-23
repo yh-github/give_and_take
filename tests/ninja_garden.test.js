@@ -108,6 +108,7 @@ import {
   writeSavedNinjaEyeStyle
 } from '../src/levels/ninja_garden/eyeOverlays.tsx';
 import { CRITTER_FRAME_SPECS, resolveCritterFrameKey } from '../src/levels/ninja_garden/sprites.tsx';
+import { expectVariedExpertSteps, expectVariedGardens, firstSeeds } from './helpers/generationChecks.js';
 
 describe('Ninja Stone Garden Logic & Raycast Generator', () => {
   it('generates solvable procedural all-stone + thematic barter chains across all 4 presets', () => {
@@ -243,19 +244,8 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
       expect(distinctTerraces.size).toBeGreaterThanOrEqual(2);
     }
 
-    // Multiple seeds produce varied procedural trade graphs & portal stone combinations
-    const signatures = new Set();
-    for (let i = 0; i < 6; i++) {
-      const p = generateLevelPuzzle(level, 5, 2, `procedural-variety-${i}`);
-      expect(p).toBeTruthy();
-      const goal = p.puzzleEntities.find(e => e.id === 'zen_cairn');
-      const sig = `${(goal?.portalSections || []).map(s => s.requiredItem).join(',')}::${p.puzzleEntities
-        .filter(e => e.id.startsWith('shrine_') || e.id.startsWith('ninja_'))
-        .map(e => `${e.id}:${(e.requires || []).join('+')}=>${e.reward}`)
-        .join('|')}`;
-      signatures.add(sig);
-    }
-    expect(signatures.size).toBeGreaterThanOrEqual(3);
+    // Multiple seeds produce varied procedural trade graphs & portal stone combinations (more: generation_seeds.full.test.js)
+    expectVariedGardens(firstSeeds(3));
   });
 
   it('enforces Option 7A strict eye/gem reflections, multi-stroke lightning, and proximity hiding', () => {
@@ -513,13 +503,8 @@ describe('Ninja Stone Garden Logic & Raycast Generator', () => {
     // Normal uses 5 ninjas + 2 shrines (7 traders); Expert varies step counts across seeds via Archetypes A/B/C
     const normPuzzle = generateLevelPuzzle(level, 5, 2, 'ng-norm-stair', NINJA_GARDEN_PRESETS.normal);
     expect(normPuzzle.puzzleEntities.filter(e => e.id.startsWith('shrine_'))).toHaveLength(2);
-    const expertStepsSet = new Set();
-    for (let s = 1; s <= 8; s++) {
-      const ep = generateLevelPuzzle(level, 9, 4, `ng-exp-div-${s}`, NINJA_GARDEN_PRESETS.expert);
-      expect(ep).toBeTruthy();
-      expertStepsSet.add(ep.steps);
-    }
-    expect(expertStepsSet.size).toBeGreaterThanOrEqual(2);
+    // Two seeds that are known to differ; seeds 1-8 are in generation_seeds.full.test.js.
+    expectVariedExpertSteps([1, 6]);
 
     // 5. Coherent East -> West prevailing wind wave delay (eastern props crest earlier than western props)
     const eastDelay = computeGardenWindDelaySec(88, 30);

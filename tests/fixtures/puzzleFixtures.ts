@@ -2,8 +2,11 @@ import deepCaveFixture from './puzzles/deep_cave.json';
 import homeVillageFixture from './puzzles/home_village.json';
 import ninjaGardenFixture from './puzzles/ninja_garden.json';
 import shipwreckFixture from './puzzles/shipwreck.json';
+import shipwreckV2Fixture from './puzzles/shipwreck_v2.json';
+import sweetAlienPlanetFixture from './puzzles/sweet_alien_planet.json';
 import undergroundFixture from './puzzles/underground.json';
 import underwaterFixture from './puzzles/underwater.json';
+import waterfallCoveFixture from './puzzles/waterfall_cove.json';
 import LEVEL_LOGIC_REGISTRY from '../../src/levels/logicRegistry.ts';
 import { createSavePayload } from '../../src/logic/saveState.ts';
 import type { CreateSavePayloadInput, PuzzleData, SavePayload } from '../../src/types/index.ts';
@@ -14,7 +17,10 @@ export type FrozenPuzzleLevelId =
   | 'underwater'
   | 'deep_cave'
   | 'shipwreck'
-  | 'ninja_garden';
+  | 'ninja_garden'
+  | 'waterfall_cove'
+  | 'shipwreck_v2'
+  | 'sweet_alien_planet';
 
 interface FrozenPuzzleFixture {
   fixtureVersion: number;
@@ -31,17 +37,23 @@ const FIXTURES: Record<FrozenPuzzleLevelId, FrozenPuzzleFixture> = {
   underwater: underwaterFixture as unknown as FrozenPuzzleFixture,
   deep_cave: deepCaveFixture as unknown as FrozenPuzzleFixture,
   shipwreck: shipwreckFixture as unknown as FrozenPuzzleFixture,
-  ninja_garden: ninjaGardenFixture as unknown as FrozenPuzzleFixture
+  ninja_garden: ninjaGardenFixture as unknown as FrozenPuzzleFixture,
+  waterfall_cove: waterfallCoveFixture as unknown as FrozenPuzzleFixture,
+  shipwreck_v2: shipwreckV2Fixture as unknown as FrozenPuzzleFixture,
+  sweet_alien_planet: sweetAlienPlanetFixture as unknown as FrozenPuzzleFixture
 };
 
 /**
  * Returns a fresh clone of the frozen golden puzzle JSON for `levelId` (0 ms generation).
- * Regenerate fixtures via `npm run update-fixtures`.
+ * Write a fixture via `npm run update-fixtures -- <level id>`.
  */
 export function loadFrozenPuzzle(levelId: FrozenPuzzleLevelId): PuzzleData {
   const entry = FIXTURES[levelId];
   if (!entry) {
-    throw new Error(`No frozen puzzle fixture registered for level "${levelId}"`);
+    throw new Error(
+      `No frozen puzzle fixture for level "${levelId}": add it to scripts/update_test_fixtures.mjs, ` +
+      `run "npm run update-fixtures -- ${levelId}", and register the JSON in tests/fixtures/puzzleFixtures.ts`
+    );
   }
   return structuredClone(entry.puzzle);
 }

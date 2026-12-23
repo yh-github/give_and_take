@@ -7,18 +7,34 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const outDir = path.join(repoRoot, 'tests', 'fixtures', 'puzzles');
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-fixtures-'));
-const entryPath = path.join(tmpDir, 'entry.ts');
-const bundlePath = path.join(tmpDir, 'bundle.mjs');
 
-const specs = [
+/**
+ * The frozen puzzles of tests/fixtures/puzzles/. Writing one again brings in everything its generator changed since,
+ * and many tests depend on them, so name the levels you want: `npm run update-fixtures -- my_level`.
+ */
+const allSpecs = [
   { levelId: 'home_village', targetSteps: 4, numDiggers: 0, seed: 'fixture-home-village-v1' },
   { levelId: 'underground', targetSteps: 7, numDiggers: 0, seed: 'fixture-underground-v1' },
   { levelId: 'underwater', targetSteps: 4, numDiggers: 0, seed: 'fixture-underwater-v1' },
   { levelId: 'deep_cave', targetSteps: 3, numDiggers: 0, seed: 'fixture-deep-cave-v1' },
   { levelId: 'shipwreck', targetSteps: 3, numDiggers: 0, seed: 'fixture-shipwreck-v1' },
-  { levelId: 'ninja_garden', targetSteps: 3, numDiggers: 0, seed: 'fixture-ninja-garden-v1' }
+  { levelId: 'ninja_garden', targetSteps: 3, numDiggers: 0, seed: 'fixture-ninja-garden-v1' },
+  { levelId: 'waterfall_cove', targetSteps: 4, numDiggers: 0, seed: 'fixture-waterfall-cove-v1' },
+  { levelId: 'shipwreck_v2', targetSteps: 4, numDiggers: 0, seed: 'fixture-shipwreck-v2-v1' },
+  { levelId: 'sweet_alien_planet', targetSteps: 3, numDiggers: 0, seed: 'fixture-sweet-alien-planet-v1' }
 ];
+const args = process.argv.slice(2);
+const unknown = args.filter(arg => arg !== '--all' && !allSpecs.some(s => s.levelId === arg));
+if (args.length === 0 || unknown.length > 0) {
+  if (unknown.length > 0) console.error(`No fixture spec for: ${unknown.join(', ')} (add it to allSpecs)`);
+  console.error(`Usage: npm run update-fixtures -- <level id>... | --all\nLevels: ${allSpecs.map(s => s.levelId).join(', ')}`);
+  process.exit(1);
+}
+const specs = args.includes('--all') ? allSpecs : allSpecs.filter(s => args.includes(s.levelId));
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gt-fixtures-'));
+const entryPath = path.join(tmpDir, 'entry.ts');
+const bundlePath = path.join(tmpDir, 'bundle.mjs');
 
 const entrySource = `
 import fs from 'node:fs';

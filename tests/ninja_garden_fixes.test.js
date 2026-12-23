@@ -7,9 +7,13 @@ describe('Ninja Stone Garden scatter', () => {
   it('never puts two ninjas on the same spot, whichever lanterns are lit', () => {
     const segs = getNinjaGardenObstacleSegments(GARDEN_SCREENS);
     const rows = [];
+    // The light of a lantern does not depend on the others, so it is computed once and not for every combination.
+    const allPolys = computeBrazierLightPolygons(GARDEN_BRAZIERS.map(b => b.id), segs, GARDEN_SCREENS);
+    const some = GARDEN_BRAZIERS.filter((_, i) => i % 2 === 0).map(b => b.id);
+    expect(computeBrazierLightPolygons(some, segs, GARDEN_SCREENS)).toEqual(allPolys.filter(p => some.includes(p.id)));
     for (let mask = 0; mask < 2 ** GARDEN_BRAZIERS.length; mask++) {
       const lit = GARDEN_BRAZIERS.filter((_, i) => mask & (1 << i)).map(b => b.id);
-      const polys = computeBrazierLightPolygons(lit, segs, GARDEN_SCREENS);
+      const polys = allPolys.filter(p => lit.includes(p.id));
       for (const terrace of [1, 2, 3]) {
         const spots = HIDING_SPOTS.filter(s => s.terrace === terrace);
         for (let shift = 0; shift < spots.length; shift++) {

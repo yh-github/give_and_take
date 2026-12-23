@@ -4,7 +4,7 @@ import {
   generateProceduralOrganicRock, 
   calculateFacetLighting 
 } from '../src/logic/geometry.js';
-import { CAVE_WALL_VERTICES } from '../src/levels/underground/components.jsx';
+import { CAVE_WALL_VERTICES } from '../src/levels/underground/geometry.ts';
 
 describe('Geometry & 3D Procedural Mesh Regression Suite', () => {
   it('deterministically generates identical boulders for identical seeds', () => {

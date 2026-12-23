@@ -15,9 +15,11 @@ import { groupByCoordinates, isMapDataContradiction, sweepPreset } from './level
 const { shipwreck, home_village: homeVillage } = LEVEL_REGISTRY;
 const NORMAL = { targetSteps: 6, numDiggers: 2, settings: null };
 
+let generated = null;
+/** A copy to break, of one freshly generated puzzle. */
 const makePuzzle = () => {
-  const puzzle = generateLevelPuzzle(shipwreck, NORMAL.targetSteps, NORMAL.numDiggers, 'constraints-test');
-  return { ...puzzle, puzzleEntities: puzzle.puzzleEntities.map(e => ({ ...e })) };
+  generated ??= generateLevelPuzzle(shipwreck, NORMAL.targetSteps, NORMAL.numDiggers, 'constraints-test');
+  return structuredClone(generated);
 };
 const violationsOf = (puzzle, id, level = shipwreck, request = NORMAL) =>
   checkConstraints(puzzle, level, request).get(id);

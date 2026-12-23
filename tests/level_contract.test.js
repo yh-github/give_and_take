@@ -15,7 +15,7 @@ import {
 import LEVEL_LOGIC_REGISTRY from '../src/levels/logicRegistry.ts';
 import { LEVEL_RULES } from '../src/levels/rulesRegistry.ts';
 import { getLevelSettingsSpec } from '../src/levels/settingsRegistry.ts';
-import { generateLevelPuzzle } from '../src/logic/generator.ts';
+import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 import { LEVEL_PRESET_CALLS } from './levelCheck/presets.ts';
 
 const SRC = path.resolve(import.meta.dirname, '..', 'src');
@@ -37,13 +37,15 @@ const NOT_SENT_BY_THE_UI = {
 
 const sameJson = (a, b) => expect(JSON.stringify(a)).toBe(JSON.stringify(b));
 
-/** The easiest puzzle of each level and the actions that win it. Generated once. */
+/**
+ * The frozen puzzle of each level and the actions that win it. These tests are about the rules; that freshly generated
+ * puzzles can be won too is checked in constructive_generation.test.js and walkthrough.full.test.js.
+ */
 const games = new Map();
 function gameOf(levelId) {
   if (!games.has(levelId)) {
     const level = LEVEL_LOGIC_REGISTRY[levelId];
-    const call = LEVEL_PRESET_CALLS[levelId][0];
-    const puzzle = generateLevelPuzzle(level, call.targetSteps, call.numDiggers, 'level-contract', call.settings);
+    const puzzle = loadFrozenPuzzle(levelId);
     const plan = planWalkthrough(level, puzzle, levelId === 'shipwreck_v2' ? { lanternfishAt: { x: 60, y: 332 } } : {});
     games.set(levelId, { level, puzzle, plan });
   }

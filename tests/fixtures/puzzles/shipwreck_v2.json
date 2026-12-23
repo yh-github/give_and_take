@@ -1,0 +1,1220 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "shipwreck_v2",
+  "targetSteps": 4,
+  "numDiggers": 0,
+  "seed": "fixture-shipwreck-v2-v1",
+  "puzzle": {
+    "startItems": [],
+    "puzzleEntities": [
+      {
+        "id": "preset_starfish_0",
+        "name": "Starfish",
+        "emoji": "⭐",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "starfish",
+        "x": 229.82,
+        "y": 301.45,
+        "zone": 2,
+        "isPreset": "starfish",
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_kelp_1",
+        "name": "Glowing Kelp",
+        "emoji": "🌿",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "sea_kelp",
+        "x": 140.32,
+        "y": 253.65,
+        "zone": 3,
+        "isPreset": "kelp",
+        "isGatekeeper": false
+      },
+      {
+        "id": "preset_spyglass_2",
+        "name": "Brass Spyglass",
+        "emoji": "🔭",
+        "requires": [],
+        "reqType": "AND",
+        "reward": "spyglass",
+        "x": 166.03,
+        "y": 313.64,
+        "zone": 2,
+        "isPreset": "spyglass",
+        "isGatekeeper": false
+      },
+      {
+        "id": "sea_witch",
+        "name": "Sea Witch",
+        "emoji": "😈",
+        "allowedReqs": [
+          "pearl",
+          "chalice",
+          "gem",
+          "compass",
+          "spyglass",
+          "doubloon"
+        ],
+        "requires": [
+          "compass",
+          "chalice"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "x": 124.05,
+        "y": 373.04,
+        "zone": 1,
+        "isGatekeeper": false
+      },
+      {
+        "id": "crab_deck_0",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "blowfish",
+          "shell",
+          "pearl",
+          "chalice",
+          "gem",
+          "compass"
+        ],
+        "requires": [
+          "starfish"
+        ],
+        "reqType": "OR",
+        "reward": "compass",
+        "x": 166.49,
+        "y": 289.67,
+        "zone": 2,
+        "isGatekeeper": false
+      },
+      {
+        "id": "octopus_deck_1",
+        "name": "Octopus",
+        "emoji": "🐙",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "blowfish",
+          "shell",
+          "pearl",
+          "chalice",
+          "gem",
+          "compass"
+        ],
+        "requires": [
+          "sea_kelp"
+        ],
+        "reqType": "OR",
+        "reward": "pearl",
+        "rewardCount": 2,
+        "x": 157.55,
+        "y": 210.99,
+        "zone": 4,
+        "isGatekeeper": false
+      },
+      {
+        "id": "octopus_deck_2",
+        "name": "Octopus",
+        "emoji": "🐙",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "blowfish",
+          "shell",
+          "pearl",
+          "chalice",
+          "gem",
+          "compass"
+        ],
+        "requires": [
+          "pearl"
+        ],
+        "reqType": "OR",
+        "reward": "chalice",
+        "x": 73.91,
+        "y": 238.46,
+        "zone": 2,
+        "isGatekeeper": false
+      },
+      {
+        "id": "crab_deck_3",
+        "name": "Hermit Crab",
+        "emoji": "🦀",
+        "allowedReqs": [
+          "sea_kelp",
+          "starfish",
+          "doubloon",
+          "spyglass",
+          "blowfish",
+          "shell",
+          "pearl",
+          "chalice",
+          "gem",
+          "compass"
+        ],
+        "requires": [
+          "spyglass"
+        ],
+        "reqType": "OR",
+        "reward": "tide_orb",
+        "x": 140.78,
+        "y": 229.67,
+        "zone": 4,
+        "isGatekeeper": false
+      },
+      {
+        "id": "marooned_spirit",
+        "name": "Marooned Spirit",
+        "emoji": "👻",
+        "allowedReqs": [
+          "pearl",
+          "chalice",
+          "gem",
+          "compass",
+          "spyglass",
+          "doubloon"
+        ],
+        "requires": [
+          "pearl"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "x": 168.28,
+        "y": 163.13,
+        "zone": 5,
+        "isGatekeeper": false,
+        "isGoal": true,
+        "requiresHuman": true
+      }
+    ],
+    "goalEntityId": "marooned_spirit",
+    "solution": [
+      {
+        "entityId": "preset_starfish_0",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "preset_kelp_1",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "crab_deck_0",
+        "itemId": "starfish",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "octopus_deck_1",
+        "itemId": "sea_kelp",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "octopus_deck_2",
+        "itemId": "pearl",
+        "reqType": "OR"
+      },
+      {
+        "entityId": "sea_witch",
+        "usedItems": [
+          "compass",
+          "chalice"
+        ],
+        "reqType": "AND",
+        "isReturnTrip": true
+      },
+      {
+        "entityId": "marooned_spirit",
+        "usedItems": [
+          "pearl"
+        ],
+        "reqType": "AND"
+      }
+    ],
+    "steps": 5,
+    "geometry": {
+      "worldWidth": 276,
+      "worldHeight": 450,
+      "campPos": {
+        "x": 126.2,
+        "y": 401.95
+      },
+      "chestPos": {
+        "x": 185.61,
+        "y": 169.7
+      },
+      "obstaclePolygons": [
+        [
+          {
+            "x": 109.65,
+            "y": 347.81
+          },
+          {
+            "x": 105.08,
+            "y": 328.71
+          },
+          {
+            "x": 85.26,
+            "y": 320.7
+          },
+          {
+            "x": 106.23,
+            "y": 265.76
+          },
+          {
+            "x": 91.18,
+            "y": 265.72
+          },
+          {
+            "x": 69.8,
+            "y": 320.93
+          },
+          {
+            "x": 93.44,
+            "y": 349.89
+          }
+        ],
+        [
+          {
+            "x": 115.29,
+            "y": 241.81
+          },
+          {
+            "x": 135.06,
+            "y": 189.83
+          },
+          {
+            "x": 152.61,
+            "y": 139.54
+          },
+          {
+            "x": 172.82,
+            "y": 138.21
+          },
+          {
+            "x": 214.8,
+            "y": 156.04
+          },
+          {
+            "x": 233.81,
+            "y": 173.64
+          },
+          {
+            "x": 232.79,
+            "y": 201.27
+          },
+          {
+            "x": 205.82,
+            "y": 268.03
+          },
+          {
+            "x": 202.26,
+            "y": 276.08
+          },
+          {
+            "x": 217.23,
+            "y": 274.8
+          },
+          {
+            "x": 243.58,
+            "y": 203.48
+          },
+          {
+            "x": 246.24,
+            "y": 165.72
+          },
+          {
+            "x": 222.71,
+            "y": 140.25
+          },
+          {
+            "x": 176.92,
+            "y": 120.46
+          },
+          {
+            "x": 143.08,
+            "y": 129.65
+          },
+          {
+            "x": 123.92,
+            "y": 183.17
+          },
+          {
+            "x": 104.97,
+            "y": 231.6
+          }
+        ],
+        [
+          {
+            "x": 192.11,
+            "y": 300.45
+          },
+          {
+            "x": 171.31,
+            "y": 351.16
+          },
+          {
+            "x": 150.79,
+            "y": 360.12
+          },
+          {
+            "x": 157.04,
+            "y": 371.27
+          },
+          {
+            "x": 181.08,
+            "y": 365.02
+          },
+          {
+            "x": 202.51,
+            "y": 311.99
+          }
+        ]
+      ],
+      "wallPolylines": [
+        {
+          "points": [
+            {
+              "x": 85.26,
+              "y": 320.7
+            },
+            {
+              "x": 116.97,
+              "y": 333.51
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 101.92,
+              "y": 275.66
+            },
+            {
+              "x": 112.49,
+              "y": 279.93
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 133.63,
+              "y": 288.47
+            },
+            {
+              "x": 144.2,
+              "y": 292.74
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 119.15,
+              "y": 233.01
+            },
+            {
+              "x": 129.72,
+              "y": 237.28
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 150.86,
+              "y": 245.82
+            },
+            {
+              "x": 161.43,
+              "y": 250.09
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 135.06,
+              "y": 189.83
+            },
+            {
+              "x": 178.66,
+              "y": 207.44
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 144.2,
+              "y": 292.74
+            },
+            {
+              "x": 155.43,
+              "y": 297.28
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 176.57,
+              "y": 305.82
+            },
+            {
+              "x": 187.8,
+              "y": 310.36
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 161.43,
+              "y": 250.09
+            },
+            {
+              "x": 172.66,
+              "y": 254.63
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 193.8,
+              "y": 263.17
+            },
+            {
+              "x": 205.03,
+              "y": 267.71
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 178.66,
+              "y": 207.44
+            },
+            {
+              "x": 189.89,
+              "y": 211.98
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 211.03,
+              "y": 220.52
+            },
+            {
+              "x": 222.26,
+              "y": 225.06
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 126.21,
+              "y": 337.25
+            },
+            {
+              "x": 130.86,
+              "y": 325.75
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 139.55,
+              "y": 304.24
+            },
+            {
+              "x": 144.2,
+              "y": 292.74
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 144.2,
+              "y": 292.74
+            },
+            {
+              "x": 148.47,
+              "y": 282.17
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 157.16,
+              "y": 260.66
+            },
+            {
+              "x": 161.43,
+              "y": 250.09
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 161.43,
+              "y": 250.09
+            },
+            {
+              "x": 165.7,
+              "y": 239.52
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 174.39,
+              "y": 218.01
+            },
+            {
+              "x": 178.66,
+              "y": 207.44
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 178.66,
+              "y": 207.44
+            },
+            {
+              "x": 180.01,
+              "y": 204.11
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 188.7,
+              "y": 182.59
+            },
+            {
+              "x": 199.64,
+              "y": 155.52
+            }
+          ],
+          "closed": false
+        },
+        {
+          "points": [
+            {
+              "x": 164.3,
+              "y": 168.42
+            },
+            {
+              "x": 190.2,
+              "y": 178.89
+            }
+          ],
+          "closed": false
+        }
+      ],
+      "interiorWallsPct": [
+        {
+          "a": {
+            "x": 24.5,
+            "y": 44.5
+          },
+          "b": {
+            "x": 24.5,
+            "y": 56.5
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 36.5,
+            "y": 44
+          },
+          "b": {
+            "x": 36.5,
+            "y": 48
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 36.5,
+            "y": 56
+          },
+          "b": {
+            "x": 36.5,
+            "y": 60
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 48,
+            "y": 44
+          },
+          "b": {
+            "x": 48,
+            "y": 48
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 48,
+            "y": 56
+          },
+          "b": {
+            "x": 48,
+            "y": 60
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 59.5,
+            "y": 43.5
+          },
+          "b": {
+            "x": 59.5,
+            "y": 60
+          },
+          "kind": "watertight"
+        },
+        {
+          "a": {
+            "x": 36.5,
+            "y": 60
+          },
+          "b": {
+            "x": 36.5,
+            "y": 64.25
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 36.5,
+            "y": 72.25
+          },
+          "b": {
+            "x": 36.5,
+            "y": 76.5
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 48,
+            "y": 60
+          },
+          "b": {
+            "x": 48,
+            "y": 64.25
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 48,
+            "y": 72.25
+          },
+          "b": {
+            "x": 48,
+            "y": 76.5
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 59.5,
+            "y": 60
+          },
+          "b": {
+            "x": 59.5,
+            "y": 64.25
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 59.5,
+            "y": 72.25
+          },
+          "b": {
+            "x": 59.5,
+            "y": 76.5
+          },
+          "kind": "bulkhead"
+        },
+        {
+          "a": {
+            "x": 24.5,
+            "y": 60
+          },
+          "b": {
+            "x": 27.6,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 33.4,
+            "y": 60
+          },
+          "b": {
+            "x": 36.5,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 36.5,
+            "y": 60
+          },
+          "b": {
+            "x": 39.35,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 45.15,
+            "y": 60
+          },
+          "b": {
+            "x": 48,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 48,
+            "y": 60
+          },
+          "b": {
+            "x": 50.85,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 56.65,
+            "y": 60
+          },
+          "b": {
+            "x": 59.5,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 59.5,
+            "y": 60
+          },
+          "b": {
+            "x": 60.4,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 66.2,
+            "y": 60
+          },
+          "b": {
+            "x": 73.5,
+            "y": 60
+          },
+          "kind": "deck"
+        },
+        {
+          "a": {
+            "x": 67.2,
+            "y": 50.2
+          },
+          "b": {
+            "x": 67.2,
+            "y": 60
+          },
+          "kind": "bulkhead"
+        }
+      ],
+      "roomThemes": [
+        {
+          "roomKey": "0,0",
+          "theme": "captains_chartroom",
+          "uLeft": 24.5,
+          "uRight": 36.5,
+          "vTop": 44,
+          "vBot": 60
+        },
+        {
+          "roomKey": "0,1",
+          "theme": "gun_deck",
+          "uLeft": 36.5,
+          "uRight": 48,
+          "vTop": 44,
+          "vBot": 60
+        },
+        {
+          "roomKey": "0,2",
+          "theme": "galley_mess",
+          "uLeft": 48,
+          "uRight": 59.5,
+          "vTop": 44,
+          "vBot": 60
+        },
+        {
+          "roomKey": "1,0",
+          "theme": "stern_bilge",
+          "uLeft": 24.5,
+          "uRight": 36.5,
+          "vTop": 60,
+          "vBot": 76.5
+        },
+        {
+          "roomKey": "1,1",
+          "theme": "cargo_rum_hold",
+          "uLeft": 36.5,
+          "uRight": 48,
+          "vTop": 60,
+          "vBot": 76.5
+        },
+        {
+          "roomKey": "1,2",
+          "theme": "coral_armory",
+          "uLeft": 48,
+          "uRight": 59.5,
+          "vTop": 60,
+          "vBot": 76.5
+        },
+        {
+          "roomKey": "1,3",
+          "theme": "forepeak_brig",
+          "uLeft": 59.5,
+          "uRight": 73.5,
+          "vTop": 60,
+          "vBot": 76.5
+        }
+      ],
+      "decorItemsPct": [
+        {
+          "id": "doorframe_0_0",
+          "kind": "doorframe",
+          "uPct": 36.5,
+          "vPct": 52
+        },
+        {
+          "id": "doorframe_0_1",
+          "kind": "doorframe",
+          "uPct": 48,
+          "vPct": 52
+        },
+        {
+          "id": "doorframe_1_0",
+          "kind": "doorframe",
+          "uPct": 36.5,
+          "vPct": 68.25
+        },
+        {
+          "id": "doorframe_1_1",
+          "kind": "doorframe",
+          "uPct": 48,
+          "vPct": 68.25
+        },
+        {
+          "id": "doorframe_1_2",
+          "kind": "doorframe",
+          "uPct": 59.5,
+          "vPct": 68.25
+        },
+        {
+          "id": "ladder_0",
+          "kind": "ladder",
+          "uPct": 30.5,
+          "vPct": 60
+        },
+        {
+          "id": "ladder_1",
+          "kind": "ladder",
+          "uPct": 42.25,
+          "vPct": 60
+        },
+        {
+          "id": "ladder_2",
+          "kind": "ladder",
+          "uPct": 53.75,
+          "vPct": 60
+        },
+        {
+          "id": "ladder_3",
+          "kind": "ladder",
+          "uPct": 63.3,
+          "vPct": 60
+        },
+        {
+          "id": "doorframe_strongroom",
+          "kind": "doorframe",
+          "uPct": 67.2,
+          "vPct": 46.7
+        },
+        {
+          "id": "breach_upper_0_1",
+          "kind": "breach_upper",
+          "uPct": 42.4,
+          "vPct": 44
+        },
+        {
+          "id": "breach_lower_1_1",
+          "kind": "breach_lower",
+          "uPct": 42.5,
+          "vPct": 76.65
+        },
+        {
+          "id": "0,0_panel",
+          "kind": "stern_panel",
+          "uPct": 30.5,
+          "vPct": 49.2
+        },
+        {
+          "id": "0,0_ribs",
+          "kind": "wood_ribs",
+          "uPct": 27.7,
+          "vPct": 57.4
+        },
+        {
+          "id": "0,1_cannon_a",
+          "kind": "cannon",
+          "uPct": 39.3,
+          "vPct": 48.4,
+          "rot": -5
+        },
+        {
+          "id": "0,1_cannon_b",
+          "kind": "cannon",
+          "uPct": 45.2,
+          "vPct": 48.4,
+          "rot": 4
+        },
+        {
+          "id": "0,1_ribs",
+          "kind": "wood_ribs",
+          "uPct": 42.25,
+          "vPct": 57.6
+        },
+        {
+          "id": "0,2_porthole",
+          "kind": "porthole",
+          "uPct": 53.75,
+          "vPct": 47.8
+        },
+        {
+          "id": "0,2_stove",
+          "kind": "stove_alcove",
+          "uPct": 50.8,
+          "vPct": 57.6
+        },
+        {
+          "id": "0,2_barrel",
+          "kind": "barrel",
+          "uPct": 57.3,
+          "vPct": 57.7,
+          "rot": 14
+        },
+        {
+          "id": "1,0_ribs",
+          "kind": "wood_ribs",
+          "uPct": 30.5,
+          "vPct": 74.1
+        },
+        {
+          "id": "1,0_kelp",
+          "kind": "kelp",
+          "uPct": 34.3,
+          "vPct": 74.5
+        },
+        {
+          "id": "1,0_chain",
+          "kind": "chain",
+          "uPct": 27.5,
+          "vPct": 61
+        },
+        {
+          "id": "1,1_barrel",
+          "kind": "barrel",
+          "uPct": 38.6,
+          "vPct": 74.1,
+          "rot": -12
+        },
+        {
+          "id": "1,1_crate",
+          "kind": "crate",
+          "uPct": 45.7,
+          "vPct": 74.3,
+          "rot": 8
+        },
+        {
+          "id": "1,1_net",
+          "kind": "net_shadow",
+          "uPct": 39.3,
+          "vPct": 63.8
+        },
+        {
+          "id": "1,2_ribs",
+          "kind": "wood_ribs",
+          "uPct": 53.75,
+          "vPct": 64.6
+        },
+        {
+          "id": "1,2_kelp",
+          "kind": "kelp",
+          "uPct": 50.4,
+          "vPct": 74.3
+        },
+        {
+          "id": "1,2_barnacles",
+          "kind": "barnacles",
+          "uPct": 57,
+          "vPct": 74.3
+        },
+        {
+          "id": "1,2_chain",
+          "kind": "chain",
+          "uPct": 56.3,
+          "vPct": 61
+        },
+        {
+          "id": "1,3_bars",
+          "kind": "brig_bars",
+          "uPct": 67.3,
+          "vPct": 65.2
+        },
+        {
+          "id": "1,3_barnacles",
+          "kind": "barnacles",
+          "uPct": 61.9,
+          "vPct": 74.3
+        },
+        {
+          "id": "1,3_kelp",
+          "kind": "kelp",
+          "uPct": 70.7,
+          "vPct": 74.5
+        }
+      ],
+      "roomConnections": [
+        {
+          "from": "0,0",
+          "to": "0,1",
+          "kind": "door"
+        },
+        {
+          "from": "0,1",
+          "to": "0,2",
+          "kind": "door"
+        },
+        {
+          "from": "1,0",
+          "to": "1,1",
+          "kind": "door"
+        },
+        {
+          "from": "1,1",
+          "to": "1,2",
+          "kind": "door"
+        },
+        {
+          "from": "1,2",
+          "to": "1,3",
+          "kind": "door"
+        },
+        {
+          "from": "0,0",
+          "to": "1,0",
+          "kind": "hatch"
+        },
+        {
+          "from": "0,1",
+          "to": "1,1",
+          "kind": "hatch"
+        },
+        {
+          "from": "0,2",
+          "to": "1,2",
+          "kind": "hatch"
+        },
+        {
+          "from": "0,3",
+          "to": "1,3",
+          "kind": "hatch"
+        }
+      ]
+    },
+    "seed": "fixture-shipwreck-v2-v1",
+    "settings": {
+      "targetSteps": 4,
+      "numDiggers": 0
+    },
+    "diagnostics": {
+      "generation": {
+        "attempts": 1,
+        "solverCalls": 1,
+        "rejectedSolves": 0,
+        "wrapperRetries": 0,
+        "repairs": []
+      }
+    }
+  }
+}

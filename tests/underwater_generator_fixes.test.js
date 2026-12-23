@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import LEVEL_REGISTRY from '../src/levels/index.ts';
+import LEVEL_REGISTRY from '../src/levels/logicRegistry.ts';
 import { findOpenSeabedSpot, generateUnderwaterPuzzle } from '../src/levels/underwater/generator.ts';
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

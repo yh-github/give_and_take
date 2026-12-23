@@ -9,9 +9,9 @@ import { getLevelSettingsSpec } from '../src/levels/settingsRegistry.ts';
 import { shipwreckTierOf } from '../src/levels/shipwreck/tiers.ts';
 import { shipwreckV2TierOf } from '../src/levels/shipwreck_v2/tiers.ts';
 import { underwaterTierOf } from '../src/levels/underwater/tiers.ts';
-import { measureDifficulty } from '../src/logic/difficultyMetrics.ts';
 import { solutionStepToAction, solvePuzzleWithMeta } from '../src/logic/solver.ts';
 import STRINGS from '../src/strings.ts';
+import { expectNoSpareKelp, firstSeeds } from './helpers/generationChecks.js';
 import { splitRelicSales } from './helpers/relicSales.js';
 
 const TIER_OF = { underwater: underwaterTierOf, shipwreck: shipwreckTierOf, shipwreck_v2: shipwreckV2TierOf };
@@ -80,13 +80,8 @@ describe('Sea tiers', () => {
   });
 
   it('Ship Wreck v2 Expert: no spare kelp floats around, so both traps can lose the game', () => {
-    const level = LEVEL_REGISTRY.shipwreck_v2;
-    for (let k = 0; k < 12; k++) {
-      const puzzle = level.generatePuzzle(level, 8, 6, `kelp-${k}`, null);
-      expect(puzzle.startItems).toContain('sea_kelp');
-      expect(puzzle.puzzleEntities.filter((e) => e.isPreset).map((e) => e.reward)).not.toContain('sea_kelp');
-      expect(measureDifficulty(puzzle, level).traps).toBe(2);
-    }
+    // More seeds: generation_seeds.full.test.js.
+    expectNoSpareKelp(firstSeeds(3));
   });
 
   it('Under the Sea: the steps setting is a choice between the four puzzles', () => {

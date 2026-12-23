@@ -6,8 +6,7 @@ import {
   shouldEnforceAntiSilliness
 } from '../src/logic/antiSilliness.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
-import { HIDING_SPOTS } from '../src/levels/ninja_garden/data.ts';
-import { NINJA_GARDEN_PRESETS } from '../src/levels/ninja_garden/presets.ts';
+import { expectNoSillyGardens } from './helpers/generationChecks.js';
 
 describe('Global non-silliness constraint for free items', () => {
   it('exempts tutorial first levels, single-screen levels, and Easy difficulty', () => {
@@ -46,26 +45,8 @@ describe('Global non-silliness constraint for free items', () => {
   });
 
   it('prevents Ninja Garden free pickups from spawning beside traders, hiding spots, or Moon-Gate across Normal/Hard/Expert', () => {
-    const level = LEVEL_REGISTRY.ninja_garden;
-    const spotMap = new Map(HIDING_SPOTS.map(s => [s.id, s]));
-
-    for (const presetName of ['normal', 'hard', 'expert']) {
-      const preset = NINJA_GARDEN_PRESETS[presetName];
-      for (let i = 1; i <= 3; i++) {
-        const puzzle = generateLevelPuzzle(level, preset.targetSteps, 1, `ns-ng-${presetName}-${i}`, preset);
-        expect(puzzle, `${presetName}:${i}`).toBeTruthy();
-
-        const extraPositionsByEntityId = new Map();
-        for (const ent of puzzle.puzzleEntities) {
-          if (typeof ent.hidingSpotId === 'string') {
-            const spot = spotMap.get(ent.hidingSpotId);
-            if (spot) extraPositionsByEntityId.set(ent.id, [{ x: spot.x, y: spot.y }]);
-          }
-        }
-        const pairs = findSillyFreeItemPairs(puzzle.puzzleEntities, level, { extraPositionsByEntityId });
-        expect(pairs, `${presetName}:${i} silly pairs: ${JSON.stringify(pairs)}`).toHaveLength(0);
-      }
-    }
+    // More seeds: generation_seeds.full.test.js.
+    expectNoSillyGardens([1, 2]);
   });
 
   it('repairs synthetic silly placements via compatible same-zone swaps and enforces globally on multi-screen levels', () => {

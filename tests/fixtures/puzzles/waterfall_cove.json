@@ -1,0 +1,210 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "waterfall_cove",
+  "targetSteps": 4,
+  "numDiggers": 0,
+  "seed": "fixture-waterfall-cove-v1",
+  "puzzle": {
+    "startItems": [
+      "axe"
+    ],
+    "puzzleEntities": [
+      {
+        "id": "forage_driftwood",
+        "name": "Driftwood",
+        "emoji": "🪵",
+        "x": 60,
+        "y": 86,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "driftwood",
+        "isPreset": true,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "forage_shell",
+        "name": "Conch Shell",
+        "emoji": "🐚",
+        "x": 16,
+        "y": 75,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "shell",
+        "isPreset": true,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "forage_berry",
+        "name": "Mist Berries",
+        "emoji": "🫐",
+        "x": 18,
+        "y": 46,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "berry",
+        "isPreset": true,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "miner_sea_rope",
+        "name": "Dwarf Scout",
+        "emoji": "👷",
+        "x": 83,
+        "y": 58,
+        "zone": 1,
+        "requires": [
+          "fish"
+        ],
+        "reqType": "OR",
+        "reward": "rope",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "turtle_cove_extra_1",
+        "name": "Mossy Turtle",
+        "emoji": "🐢",
+        "x": 78,
+        "y": 38,
+        "zone": 1,
+        "requires": [
+          "berry"
+        ],
+        "reqType": "OR",
+        "reward": "glowcap",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "otter_cove_extra_2",
+        "name": "River Otter",
+        "emoji": "🦦",
+        "x": 20,
+        "y": 61,
+        "zone": 1,
+        "requires": [
+          "glowcap"
+        ],
+        "reqType": "OR",
+        "reward": "crystal",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fairy_cove_extra_3",
+        "name": "Mist Sprite",
+        "emoji": "🧚‍♀️",
+        "x": 34,
+        "y": 73,
+        "zone": 1,
+        "requires": [
+          "crystal"
+        ],
+        "reqType": "OR",
+        "reward": "gold",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "raft_outlet",
+        "name": "Damaged Raft",
+        "emoji": "⛵",
+        "x": 82,
+        "y": 85,
+        "zone": 1,
+        "requires": [
+          "driftwood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "waterfall_ledge",
+        "name": "Waterfall Curtain",
+        "emoji": "🌊",
+        "x": 36,
+        "y": 30,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": true,
+        "gkIdx": 0,
+        "unlocksZones": [
+          2
+        ],
+        "isGoal": false
+      },
+      {
+        "id": "cave_dwarf",
+        "name": "Cave Dwarf",
+        "emoji": "👷",
+        "spriteId": "miner",
+        "x": 39,
+        "y": 20,
+        "zone": 2,
+        "requires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "lantern",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "hidden_cavern",
+        "name": "Hidden Cavern",
+        "emoji": "🕳️",
+        "x": 59,
+        "y": 18,
+        "zone": 2,
+        "requires": [
+          "lantern"
+        ],
+        "keepRequires": [
+          "lantern"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": false,
+        "isGoal": true
+      }
+    ],
+    "goalEntityId": "hidden_cavern",
+    "solution": [
+      {
+        "entityId": "waterfall_ledge",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "cave_dwarf",
+        "usedItems": [
+          "axe"
+        ],
+        "reqType": "AND"
+      }
+    ],
+    "steps": 2,
+    "levelId": "waterfall_cove",
+    "seed": "fixture-waterfall-cove-v1",
+    "diagnostics": {
+      "generation": {
+        "attempts": 24,
+        "solverCalls": 48,
+        "rejectedSolves": 0,
+        "wrapperRetries": 0,
+        "repairs": []
+      }
+    }
+  }
+}

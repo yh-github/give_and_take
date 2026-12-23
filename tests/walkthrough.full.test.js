@@ -23,6 +23,15 @@ describe('planWalkthrough wins every generated puzzle', () => {
   }
 });
 
+// level_contract.test.js plays frozen puzzles; this is the same promise for a freshly generated one.
+describe('the first preset of every level can be won as generated today', () => {
+  it.each(Object.keys(LEVEL_REGISTRY))('%s', levelId => {
+    const { targetSteps, numDiggers, settings } = LEVEL_PRESET_CALLS[levelId][0];
+    const puzzle = generateLevelPuzzle(LEVEL_REGISTRY[levelId], targetSteps, numDiggers, 'level-contract', settings);
+    expectWalkthroughWins(levelId, puzzle, 'level-contract');
+  }, 60000);
+});
+
 describe('replaySolution certification', () => {
   it.each(WALKTHROUGHS_IN_FULL_SUITE)('certifies generated puzzles of %s', expectReplayWins, 60000);
 });
