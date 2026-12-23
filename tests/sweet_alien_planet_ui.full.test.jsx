@@ -90,7 +90,10 @@ describe('Sweet Alien Planet in play', () => {
     await clickId('shuffle-cone-new');
     await clickId('shuffle-bucket-paid');
     expect(stateOf(log).inventory).toEqual([begun, coneId(['vanilla'])]);
-    expect(screen.getByTestId('shuffle-picks').dataset.left).toBe('2');
+    expect(screen.getByTestId('shuffle-picks').dataset.left).toBe('1');
+    expect(screen.getByTestId('shuffle-leave').textContent).toContain('Save for later');
+    await clickId('shuffle-bucket-b2');
+    expect(screen.getByTestId('shuffle-bucket-b2').getAttribute('aria-label')).toBe('Empty');
 
     await click(screen.getByTitle('Undo'));
     await pass(300);
@@ -107,11 +110,12 @@ describe('Sweet Alien Planet in play', () => {
     expect(screen.getByTestId('shuffle-bucket-b1').textContent).not.toContain('⭐');
   });
 
-  it('an order shows which finished cones fit, and guarded patches are locked', async () => {
+  it('an order shows which finished cones fit and how far the others are, and guarded patches are locked', async () => {
     await start([coneId(['mint']), coneId(['mint', 'mint', 'mint'])]);
     await clickId('entity-common_alien', 300);
     expect(screen.getByTestId('ice-cream-constraint-bubble')).toBeDefined();
     expect(screen.getAllByTestId('cone-verdict')).toHaveLength(1);
+    expect(screen.getByTestId('cone-progress').textContent).toBe('1/3');
     expect(screen.getAllByTestId('ingredient-patch').map(p => p.dataset.guarded).sort()).toEqual(['false', 'false', 'true', 'true']);
   });
 });

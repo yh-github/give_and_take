@@ -6,7 +6,7 @@ import { IceCreamConstraintBubble } from './IceCreamOrderCard.tsx';
 import { guardOf, type SweetAlienRole } from './rules.ts';
 import type { EntitySpriteRenderContext } from '../sea_shared/renderEntityShared.tsx';
 
-/** An alien's order with a verdict on every finished cone in the backpack; what the Girl and the Splitter do. */
+/** An alien's order with a verdict on every cone in the backpack (how far along, while unfinished); what the Girl and the Splitter do. */
 export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRenderContext) {
   const role = ent.role as SweetAlienRole | undefined;
   if (role === 'girl') {
@@ -17,7 +17,7 @@ export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRe
   }
   const order = ent.order as IceCreamOrder | undefined;
   if (!order) return null;
-  const finished = [...new Set(inventory)].filter(id => scoopsOf(id)?.length === CONE_SLOTS);
+  const cones = [...new Set(inventory)].filter(id => scoopsOf(id));
   return (
     <div className="flex flex-col items-center gap-1">
       <IceCreamConstraintBubble
@@ -26,14 +26,21 @@ export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRe
         compact={false}
         className="!border-0 !shadow-none !p-0 !gap-3"
       />
-      {finished.length > 0 && (
-        <div className="flex items-center gap-2 border-t-2 border-stone-200 pt-1">
-          {finished.map(id => {
+      {cones.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2 border-t-2 border-stone-200 pt-1">
+          {cones.map(id => {
+            const scoops = scoopsOf(id)!.length;
+            const isFinished = scoops === CONE_SLOTS;
             const fits = coneFitsOrder(id, order);
             return (
-              <span key={id} data-testid="cone-verdict" data-fits={fits} className="flex items-center text-4xl">
+              <span key={id} data-testid={isFinished ? 'cone-verdict' : 'cone-progress'} data-fits={fits} className="flex items-center text-4xl">
                 <SpriteIcon id={id} spriteSrc={level.items.find(i => i.id === id)?.spriteSrc} emoji="🍦" />
-                <span className={`text-base font-black ${fits ? 'text-emerald-600' : 'text-rose-500'}`}>{fits ? '✓' : '✗'}</span>
+                <span
+                  dir="ltr"
+                  className={`text-base font-black ${!isFinished ? 'text-stone-500' : fits ? 'text-emerald-600' : 'text-rose-500'}`}
+                >
+                  {!isFinished ? `${scoops}/${CONE_SLOTS}` : fits ? '✓' : '✗'}
+                </span>
               </span>
             );
           })}

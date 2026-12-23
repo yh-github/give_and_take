@@ -11,15 +11,16 @@ A wacky, friendly **candy land** planet inhabited by sweet, welcoming aliens.
 
 ## Candy Meadow: How It Plays
 1. Pick an ingredient from an open patch. Patches regrow.
-2. Pay the Ice Cream Girl with it. She shows her buckets, closes them and mixes them. The paid flavor is always in one; the others hold flavors whose patches are open.
-3. Open up to **three** buckets, one at a time, and stop whenever you like. Each scoop goes on top of the chosen cone and cannot be moved.
+2. Pay the Ice Cream Girl with it. She shows her buckets, closes them and mixes them. One bucket holds the paid flavor, one holds another open flavor picked at random, and the rest are empty, so no flavor is in two buckets and paying for a flavor is the only sure way to get it.
+3. Open up to **two** buckets, one at a time, and stop whenever you like (an empty one wastes the pick). An unfinished cone goes in the backpack and is continued on a later visit. Each scoop goes on top of the chosen cone and cannot be moved.
 4. Give an alien a three-scoop cone that keeps its rules. It stops guarding its patch, which opens a new flavor.
 5. The next alien's order always needs that new flavor. The Spirits Alien is last, and is the exit.
 
 - Cones take backpack slots like any item (the item id lists the scoops, `cone:strawberry+mint`). The Splitter eats anything.
 - There are no dead ends: nothing runs out, and any mistake can be thrown away.
 - Undo during or after a shuffle gives the ingredient back, but the next shuffle has new buckets.
-- Difficulty (`presets.ts`): number of buckets, swaps and their speed, and rules per order. Easy marks the paid bucket while it moves.
+- Unfinished cones show their free places as dashed outlines, and `2/3` in an alien's bubble.
+- Difficulty (`presets.ts`): number of buckets (more means more empty ones), swaps and their speed, and rules per order. Easy marks the paid bucket while it moves.
 - Rules: `rules.ts` and `scoopShuffleEngine.ts`; puzzles: `generator.ts` (built together with their solution, no solver search); drawing: `ScoopShuffleGame.tsx`, `renderEntity.tsx`.
 
 **After the playtest:** Berry Lake and a second meadow screen, two linked Spirits Aliens at the exit, and animation of the aliens.

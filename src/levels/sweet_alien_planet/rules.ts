@@ -85,6 +85,15 @@ const pickScoop = onShuffle((state, shuffle, action) => {
   const bucketId = String((action as { bucketId?: unknown }).bucketId);
   if (!canOpen(state, shuffle, bucketId)) return null;
   const { flavor } = shuffle.buckets.find(b => b.id === bucketId)!;
+  const opened: ScoopShuffle = {
+    ...shuffle,
+    picksLeft: shuffle.picksLeft - 1,
+    opened: [...shuffle.opened, bucketId]
+  };
+  if (flavor === null) {
+    const empty: EngineEvent = { type: 'LevelEvent', name: 'emptyBucketOpened', data: { bucketId } };
+    return { state: withShuffle(state, opened), events: [empty], undoable: false };
+  }
   const cone = coneId([...(shuffle.coneId ? scoopsOf(shuffle.coneId)! : []), flavor]);
   const s = copyState(state);
   const events: EngineEvent[] = [];
@@ -95,12 +104,7 @@ const pickScoop = onShuffle((state, shuffle, action) => {
   s.inventory.push(cone);
   events.push({ type: 'ItemsGranted', entityId: bucketId, item: cone, count: 1 });
   events.push({ type: 'LevelEvent', name: 'scoopPicked', data: { bucketId, flavor } });
-  s.levelState.shuffle = {
-    ...shuffle,
-    picksLeft: shuffle.picksLeft - 1,
-    opened: [...shuffle.opened, bucketId],
-    coneId: cone
-  } satisfies ScoopShuffle;
+  s.levelState.shuffle = { ...opened, coneId: cone } satisfies ScoopShuffle;
   return { state: s, events, undoable: false };
 });
 

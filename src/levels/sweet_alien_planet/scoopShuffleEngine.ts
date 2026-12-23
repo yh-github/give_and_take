@@ -19,7 +19,8 @@ export interface ShuffleSettings {
 
 export interface ScoopShuffle {
   phase: 'peek' | 'mixing' | 'pick';
-  buckets: Array<{ id: string; flavor: FlavorId }>;
+  /** `flavor` is `null` for an empty bucket. */
+  buckets: Array<{ id: string; flavor: FlavorId | null }>;
   /** Bucket ids from left to right, as they stand now. */
   slotOrder: string[];
   swaps: Array<[number, number]>;
@@ -45,7 +46,7 @@ export function createScoopShuffle(
   startRng: RngState,
   { paid, flavors, settings, coneId }: {
     paid: FlavorId;
-    /** What the other buckets may hold. */
+    /** The open flavors. */
     flavors: readonly FlavorId[];
     settings: ShuffleSettings;
     coneId: string | null;
@@ -60,11 +61,9 @@ export function createScoopShuffle(
 
   const others = flavors.filter(f => f !== paid);
   const buckets: ScoopShuffle['buckets'] = [{ id: PAID_BUCKET, flavor: paid }];
-  while (buckets.length < settings.buckets) {
-    // At least one bucket holds something else, or there would be nothing to watch.
-    const pool = buckets.length === 1 && others.length > 0 ? others : flavors;
-    buckets.push({ id: `b${buckets.length}`, flavor: pool[below(pool.length)] });
-  }
+  // One other flavor and the rest empty: no flavor is in two buckets, and only paying for a flavor makes sure of it.
+  if (others.length > 0) buckets.push({ id: 'b1', flavor: others[below(others.length)] });
+  while (buckets.length < settings.buckets) buckets.push({ id: `b${buckets.length}`, flavor: null });
 
   const slotOrder = buckets.map(b => b.id);
   for (let i = slotOrder.length - 1; i > 0; i--) {

@@ -54,6 +54,8 @@ export interface TranslationDictionary {
   scoopMix: string;
   scoopSkip: string;
   scoopDone: string;
+  scoopSaveCone: string;
+  scoopEmpty: string;
   scoopNewCone: string;
   outOfAirTitle: string;
   outOfAirChooseKeep: string;

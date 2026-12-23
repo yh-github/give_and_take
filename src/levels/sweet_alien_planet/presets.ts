@@ -13,7 +13,8 @@ export interface SweetAlienPresetConfig {
   shuffle: ShuffleSettings;
 }
 
-const PICKS = 3;
+/** Fewer than the buckets, so opening an empty one costs something. */
+const PICKS = 2;
 
 export const SWEET_ALIEN_PRESETS: Record<CampaignPresetId, SweetAlienPresetConfig> = {
   easy: {

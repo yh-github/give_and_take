@@ -32,7 +32,8 @@ export function ScoopShuffleGame({ state, dispatch, dict, isDemonstrating }: Lev
     ...cones,
     ...(picksLeft > 0 ? [null] : [])
   ];
-  const targetIsFull = Boolean(coneId) && !cones.includes(coneId!);
+  const targetIsUnfinished = coneId !== null && cones.includes(coneId);
+  const targetIsFull = coneId !== null && !targetIsUnfinished;
 
   return (
     <div
@@ -101,7 +102,7 @@ export function ScoopShuffleGame({ state, dispatch, dict, isDemonstrating }: Lev
                 data-testid={`shuffle-bucket-${id}`}
                 disabled={!canPick || isDemonstrating}
                 onClick={() => dispatch({ type: 'pickScoop', bucketId: id })}
-                aria-label={isOpen ? (dict.items[flavor] ?? flavor) : '?'}
+                aria-label={!isOpen ? '?' : flavor ? (dict.items[flavor] ?? flavor) : dict.scoopEmpty}
                 className={`absolute left-0 bottom-4 flex flex-col items-center justify-end ${canPick ? 'cursor-pointer hover:brightness-110' : 'cursor-default'}`}
                 style={{
                   width: `${100 / buckets.length}%`,
@@ -110,7 +111,11 @@ export function ScoopShuffleGame({ state, dispatch, dict, isDemonstrating }: Lev
                 }}
               >
                 <span className={`transition-all duration-300 ${isOpen ? 'opacity-100 translate-y-2' : 'opacity-0 translate-y-8 scale-75'}`}>
-                  <ScoopSvg flavor={flavor} size={46} />
+                  {flavor ? (
+                    <ScoopSvg flavor={flavor} size={46} />
+                  ) : (
+                    <span className="flex h-[46px] items-center text-3xl leading-none">💨</span>
+                  )}
                 </span>
                 <span
                   className={`relative z-20 w-[76px] max-w-[92%] h-4 rounded-t-xl border-2 border-purple-900 transition-transform duration-300 ${isMarked ? 'bg-amber-400' : 'bg-pink-400'}`}
@@ -159,7 +164,7 @@ export function ScoopShuffleGame({ state, dispatch, dict, isDemonstrating }: Lev
               onClick={() => dispatch({ type: 'leaveShuffle' })}
               className={`${BUTTON} ${opened.length > 0 ? 'bg-emerald-500 enabled:hover:bg-emerald-600 border-emerald-800 text-white' : 'bg-white border-purple-300 text-purple-900'}`}
             >
-              ✓ <bdi>{dict.scoopDone}</bdi>
+              {targetIsUnfinished ? '🎒' : '✓'} <bdi>{targetIsUnfinished ? dict.scoopSaveCone : dict.scoopDone}</bdi>
             </button>
           )}
         </div>

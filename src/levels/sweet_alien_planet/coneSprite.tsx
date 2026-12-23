@@ -3,7 +3,7 @@
  * sprite. The same shapes and colors as `iceCreamArt.tsx`, in one SVG.
  */
 import type { ItemDefinition } from '../../types/index.ts';
-import { scoopsOf } from './cones.ts';
+import { CONE_SLOTS, scoopsOf } from './cones.ts';
 import { FLAVOR_META } from './iceCreamArt.tsx';
 import type { FlavorId } from './iceCreamLogic.ts';
 
@@ -22,8 +22,11 @@ const SPECKLES: Partial<Record<FlavorId, string>> = {
   mint: '<g fill="#064e3b" opacity=".6"><path d="M11 16l4-3-1 5z"/><path d="M20 11l4-1-1 5z"/></g>'
 };
 
+/** The cone with its scoops; the places still free on an unfinished one are dashed outlines. */
 export function coneSpriteSrc(scoops: readonly FlavorId[]): string {
-  const coneTop = 4 + scoops.length * SCOOP_STEP + 3;
+  const slots = Math.max(CONE_SLOTS, scoops.length);
+  const yOf = (slot: number) => (slots - 1 - slot) * SCOOP_STEP;
+  const coneTop = 4 + slots * SCOOP_STEP + 3;
   const cone =
     `<g transform="translate(0 ${coneTop})"><path d="M7 0H29L18 27Z" fill="#f59e0b" stroke="#92400e" stroke-width="2" stroke-linejoin="round"/>` +
     '<path d="M11 3L21 19M25 3L15 19" stroke="#b45309" stroke-width="1.2" opacity=".65"/></g>';
@@ -31,12 +34,17 @@ export function coneSpriteSrc(scoops: readonly FlavorId[]): string {
   const stack = scoops.map((flavor, i) => {
     const { fill, shade, highlight } = FLAVOR_META[flavor];
     return (
-      `<g transform="translate(0 ${(scoops.length - 1 - i) * SCOOP_STEP})"><path d="${DOME}" fill="${fill}" stroke="${shade}" stroke-width="1.8"/>` +
+      `<g transform="translate(0 ${yOf(i)})"><path d="${DOME}" fill="${fill}" stroke="${shade}" stroke-width="1.8"/>` +
       `<ellipse cx="12" cy="10" rx="3" ry="1.8" transform="rotate(-24 12 10)" fill="${highlight}"/>${SPECKLES[flavor] ?? ''}</g>`
     );
   });
+  const free = Array.from(
+    { length: slots - scoops.length },
+    (_, i) =>
+      `<circle cx="18" cy="${yOf(scoops.length + i) + 15}" r="10" fill="#fff" fill-opacity=".85" stroke="#78716c" stroke-width="2" stroke-dasharray="4 3"/>`
+  );
   const height = coneTop + 30;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 1 32 ${height}" width="64" height="${height * 2}">${cone}${stack.join('')}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 1 32 ${height}" width="64" height="${height * 2}">${cone}${free.reverse().join('')}${stack.join('')}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 

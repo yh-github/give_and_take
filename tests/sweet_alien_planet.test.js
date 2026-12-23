@@ -130,12 +130,35 @@ describe('Sweet Alien Planet: the shuffle', () => {
     expect(step(state, pick(), level).rejected).toBeDefined();
   });
 
-  it('only fills buckets with open flavors, never all the same', () => {
+  it('holds the paid flavor and one other open flavor, and the rest are empty', () => {
     for (let i = 0; i < 40; i++) {
       const { buckets } = shuffleOf(pay(newGame(['vanilla'], { seed: `buckets-${i}` }), 'vanilla'));
-      const flavors = new Set(buckets.map(b => b.flavor));
-      expect([...flavors].sort()).toEqual(['strawberry', 'vanilla']);
+      expect(buckets.map(b => b.flavor)).toEqual(['vanilla', 'strawberry', null]);
     }
+    const others = new Set();
+    for (let i = 0; i < 40; i++) {
+      const { shuffle } = createScoopShuffle(createRngState(`late-${i}`), {
+        paid: 'mint',
+        flavors: ['strawberry', 'vanilla', 'chocolate', 'mint'],
+        settings: SWEET_ALIEN_PRESETS.expert.shuffle,
+        coneId: null
+      });
+      const [paid, other, ...rest] = shuffle.buckets.map(b => b.flavor);
+      expect(paid).toBe('mint');
+      expect(rest).toEqual([null, null, null]);
+      others.add(other);
+    }
+    expect([...others].sort()).toEqual(['chocolate', 'strawberry', 'vanilla']);
+  });
+
+  it('an empty bucket uses up a pick and leaves the cone alone', () => {
+    const picking = play(pay(newGame(['vanilla', coneId(['mint'])]), 'vanilla'), SKIP);
+    const result = step(picking, pick('b2'), level);
+    expect(result.rejected).toBeUndefined();
+    expect(result.undoable).toBe(false);
+    expect(result.state.inventory).toEqual([coneId(['mint'])]);
+    expect(shuffleOf(result.state)).toMatchObject({ picksLeft: 1, opened: ['b2'], coneId: coneId(['mint']) });
+    expect(play(result.state, pick()).inventory).toEqual([coneId(['mint', 'vanilla'])]);
   });
 
   it('mixes with the clock, and skipping ends in the same order', () => {
@@ -169,14 +192,12 @@ describe('Sweet Alien Planet: the shuffle', () => {
     }
   });
 
-  it('stacks up to three picks on one cone, in the order they were opened', () => {
+  it('stacks both picks on one cone, in the order they were opened', () => {
     const picking = play(pay(newGame(['vanilla']), 'vanilla'), SKIP);
-    const { buckets } = shuffleOf(picking);
     const first = play(picking, pick('b1'));
     expect(step(first, pick('b1'), level).rejected).toBeDefined();
-    const done = play(first, pick(PAID_BUCKET), pick('b2'));
-    const flavorOf = id => buckets.find(b => b.id === id).flavor;
-    expect(done.inventory).toEqual([coneId([flavorOf('b1'), 'vanilla', flavorOf('b2')])]);
+    const done = play(first, pick(PAID_BUCKET));
+    expect(done.inventory).toEqual([coneId(['strawberry', 'vanilla'])]);
     expect(shuffleOf(done).picksLeft).toBe(0);
     expect(legalActions(done, level)).toEqual([LEAVE]);
     const left = play(done, LEAVE);
