@@ -8,6 +8,23 @@
  */
 import type { RiverCourse } from './riverCourse.ts';
 
+/** A pool the river runs through: an ellipse with an uneven outline, as drawn. */
+export interface Pond {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
+/** Distance from (x, y) to the edge of the pond, positive inside. */
+export function pondShore({ x: cx, y: cy, rx, ry }: Pond, x: number, y: number): number {
+  const angle = Math.atan2((y - cy) / ry, (x - cx) / rx);
+  const uneven = 1 + 0.05 * Math.sin(2 * angle + 0.8) + 0.045 * Math.sin(3 * angle + 2.1) + 0.02 * Math.sin(5 * angle);
+  const [u, v] = [(x - cx) / (rx * uneven), (y - cy) / (ry * uneven)];
+  const [out, steep] = [Math.hypot(u, v), Math.hypot(u / rx, v / ry)];
+  return steep < 1e-6 ? Math.min(rx, ry) : Math.min(Math.min(rx, ry), (out * (1 - out)) / steep);
+}
+
 export interface RiverNetwork {
   /** Position of the first grid point, and the distance between points, in drawn world units. */
   x: number;
@@ -28,12 +45,16 @@ export interface RiverNetwork {
   rapid: Float32Array;
   /** Lean of the deep channel: bend times position across, -1..1. */
   lean: Float32Array;
+  /** White water under a drop, 0..1. */
+  churn: Float32Array;
 }
 
 export interface RiverNetworkOptions {
   /** Distance out to sea at a drawn position, negative on land. */
   sea: (x: number, y: number) => number;
   cell?: number;
+  /** Pools along the first course. */
+  ponds?: readonly Pond[];
 }
 
 const DRY = -999;
@@ -45,6 +66,8 @@ const NARROWEST_HALF = 12;
 const MELT = 34;
 /** The current is followed this far out to sea. */
 const OUT_TO_SEA = 170;
+/** Banks run into a pond in a wide curve. */
+const POND_MELT = 90;
 const CYCLES = 8;
 
 /** Smooth maximum of two outlines: the union, with the notch between them filled. `share` is the weight of a. */
@@ -53,17 +76,19 @@ function melt(a: number, b: number, k: number): { value: number; share: number }
   return { value: b + (a - b) * share + k * share * (1 - share), share };
 }
 
-export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt, cell = 10 }: RiverNetworkOptions): RiverNetwork {
+export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt, cell = 10, ponds = [] }: RiverNetworkOptions): RiverNetwork {
   const wide = courses.map(({ samples }) => samples.filter((p) => p.halfWidth >= NARROWEST_HALF));
   const all = wide.flat();
   const pad = REACH + Math.max(...all.map((p) => p.halfWidth)) + cell * 2;
-  const x0 = Math.min(...all.map((p) => p.x)) - pad;
-  const y0 = Math.min(...all.map((p) => p.y)) - pad;
-  const cols = Math.ceil((Math.max(...all.map((p) => p.x)) + pad - x0) / cell) + 1;
-  const rows = Math.ceil((Math.max(...all.map((p) => p.y)) + pad - y0) / cell) + 1;
+  const reachX = [...all.map((p) => p.x), ...ponds.flatMap((p) => [p.x - p.rx * 1.2, p.x + p.rx * 1.2])];
+  const reachY = [...all.map((p) => p.y), ...ponds.flatMap((p) => [p.y - p.ry * 1.2, p.y + p.ry * 1.2])];
+  const x0 = Math.min(...reachX) - pad;
+  const y0 = Math.min(...reachY) - pad;
+  const cols = Math.ceil((Math.max(...reachX) + pad - x0) / cell) + 1;
+  const rows = Math.ceil((Math.max(...reachY) + pad - y0) / cell) + 1;
   const size = cols * rows;
   const field = (fill = 0) => new Float32Array(size).fill(fill);
-  const [shore, half, rapid, lean, sea] = [field(DRY), field(), field(), field(), field()];
+  const [shore, half, rapid, lean, sea, churn] = [field(DRY), field(), field(), field(), field(), field()];
   const cellAt = (p: { x: number; y: number }) => Math.round((p.y - y0) / cell) * cols + Math.round((p.x - x0) / cell);
 
   // --- One outline ---
@@ -103,6 +128,34 @@ export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt,
       lean[k] += (leaning - lean[k]) * share;
     }
   });
+  const box = (x: number, y: number, rx: number, ry: number, visit: (k: number, x: number, y: number) => void) => {
+    for (let r = Math.max(0, Math.ceil((y - ry - y0) / cell)); r <= Math.min(rows - 1, (y + ry - y0) / cell); r++) {
+      for (let c = Math.max(0, Math.ceil((x - rx - x0) / cell)); c <= Math.min(cols - 1, (x + rx - x0) / cell); c++) visit(r * cols + c, x0 + c * cell, y0 + r * cell);
+    }
+  };
+  const inPond = new Uint8Array(size);
+  for (const pond of ponds) {
+    box(pond.x, pond.y, pond.rx * 1.2 + REACH, pond.ry * 1.2 + REACH, (k, x, y) => {
+      const own = pondShore(pond, x, y);
+      if (own < -REACH) return;
+      if (own > -MELT) inPond[k] = 1;
+      const { value, share } = shore[k] === DRY ? { value: own, share: 1 } : melt(own, shore[k], POND_MELT);
+      shore[k] = value;
+      half[k] += (pond.ry - half[k]) * share;
+      rapid[k] *= 1 - share;
+      lean[k] *= 1 - share;
+    });
+  }
+  for (const samples of wide) {
+    for (const p of samples) {
+      if (!p.onFall || p.fallen === 0) continue;
+      const reach = Math.min(130, 14 + p.fallHeight * 0.6);
+      box(p.x, p.y, p.halfWidth + reach * 4, reach * 4, (k, x, y) => {
+        const [dx, dy] = [Math.max(0, Math.abs(x - p.x) - p.halfWidth * 0.8), y - p.y];
+        churn[k] = Math.max(churn[k], p.plunge * Math.exp(-Math.hypot(dx, dy < 0 ? dy * 5 : dy) / reach));
+      });
+    }
+  }
   for (let k = 0; k < size; k++) {
     sea[k] = seaAt(x0 + (k % cols) * cell, y0 + Math.floor(k / cols) * cell);
     if (shore[k] !== DRY && sea[k] > -REACH) shore[k] = melt(shore[k], sea[k], MELT * 1.6).value;
@@ -173,6 +226,21 @@ export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt,
     });
   });
 
+  // A pond is a wide stretch of the first course: each part of it goes with the nearest point along the way
+  const pondSample = new Map<number, number>();
+  const main = wide[0];
+  water.forEach((k, i) => {
+    if (!inPond[k] || (nearest[0][k] >= 0 && known[i])) return;
+    const [x, y] = [x0 + (k % cols) * cell, y0 + Math.floor(k / cols) * cell];
+    let best = 0;
+    for (let s = 1; s < main.length; s++) {
+      if (!main[s].onFall && Math.hypot(main[s].x - x, main[s].y - y) < Math.hypot(main[best].x - x, main[best].y - y)) best = s;
+    }
+    pondSample.set(k, best);
+    const at = index[cellAt(main[best])];
+    if (at >= 0) level[i] = level[at];
+  });
+
   const around = new Int32Array(water.length * 4);
   water.forEach((k, i) => {
     const c = k % cols;
@@ -206,8 +274,8 @@ export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt,
   water.forEach((k, i) => {
     if (open[i]) return;
     const arm = nearest.findIndex((near, a) => near[k] >= 0 && insideOf(wide[a][near[k]], { x: x0 + (k % cols) * cell, y: y0 + Math.floor(k / cols) * cell }, MELT));
-    if (arm < 0) return;
-    const key = arm * 100000 + Math.floor(nearest[arm][k] / 2);
+    if (arm < 0 && !pondSample.has(k)) return;
+    const key = arm < 0 ? Math.floor(pondSample.get(k)! / 2) : arm * 100000 + Math.floor(nearest[arm][k] / 2);
     if (!sections.has(key)) sections.set(key, sections.size);
     section[i] = sections.get(key)!;
   });
@@ -240,7 +308,7 @@ export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt,
     }
     rim = next;
   }
-  return { x: x0, y: y0, cell, cols, rows, shore, flowX, flowY, half, sea, rapid, lean };
+  return { x: x0, y: y0, cell, cols, rows, shore, flowX, flowY, half, sea, rapid, lean, churn };
 }
 
 function insideOf(p: { x: number; y: number; halfWidth: number }, q: { x: number; y: number }, margin = 0): boolean {

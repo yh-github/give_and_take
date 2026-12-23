@@ -1,13 +1,13 @@
 /** Paints the island's scenery into one texture. The painted PNGs are used where they exist; the rest is inked here. */
 import type { PlacedSprite } from '../../../components/terrain/terrainRenderer.ts';
-import { lattice, type Island, type Standing, type TreeKind } from './buildIsland.ts';
+import { ARCH_FOOT, channelsUnder, lattice, type Island, type Standing, type TreeKind } from './buildIsland.ts';
 import type { PropKind } from './plan.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Pt = readonly [number, number];
 
 const INK = '#23221c';
-const ATLAS = 2048;
+const ATLAS = { width: 2048, height: 3072 };
 const PNG_SPRITES = {
   cottage: 'hero_cottage.png', stall: 'market_stall_red.png', cart: 'market_cart_blue.png', wagon: 'farm_wagon.png',
   apple_tree: 'apple_tree.png', troll_bridge: 'unused/bridge_troll_guarding.png'
@@ -278,28 +278,36 @@ const painters: Record<string, { w: number; h: number; paint: (g: Ctx) => void }
       poly(g, [[40, 170], [58, 130], [66, 164], [50, 196]], '#7d9a48', 3);
     }
   },
-  hollow: {
-    w: 256, h: 256, paint: (g) => {
-      poly(g, [[60, 244], [52, 150], [84, 74], [140, 40], [196, 70], [220, 150], [214, 244]], '#3d3a33', 0);
-      poly(g, [[80, 244], [76, 156], [102, 96], [144, 70], [182, 98], [198, 160], [194, 244]], '#0e1012', 5);
-      // The edge of the falls hangs over the right half
-      g.beginPath();
-      ([[60, 250], [52, 150], [84, 74], [140, 40], [196, 70], [220, 150], [214, 250]] as const).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.clip();
-      const sheet = g.createLinearGradient(118, 0, 220, 0);
-      sheet.addColorStop(0, 'rgba(190,230,232,0)');
-      sheet.addColorStop(0.4, 'rgba(130,206,216,0.8)');
-      sheet.addColorStop(0.75, 'rgba(225,245,245,0.95)');
-      sheet.addColorStop(1, 'rgba(225,245,245,0.6)');
-      g.fillStyle = sheet;
-      g.fillRect(112, 40, 110, 204);
-      for (let k = 0; k < 14; k++) {
-        const x = 134 + lattice(k, 1, 61) * 78;
-        const top = 34 + lattice(k, 2, 61) * 90;
-        const w = 3 + lattice(k, 3, 61) * 8;
-        poly(g, [[x, top], [x + w, top + 12], [x + w * 0.7, top + 70 + lattice(k, 4, 61) * 60], [x - 1, top + 50]], k % 3 ? 'rgba(244,252,252,0.9)' : 'rgba(70,152,178,0.6)', 0);
+  reeds: {
+    w: 128, h: 128, paint: (g) => {
+      g.lineCap = 'round';
+      for (let k = 0; k < 17; k++) {
+        const x = 22 + lattice(k, 1, 62) * 84;
+        const top = 18 + lattice(k, 2, 62) * 50;
+        const lean = (lattice(k, 3, 62) - 0.4) * 26;
+        for (const [colour, w] of [[INK, 7], [k % 3 ? '#5d8a35' : '#86ad49', 4]] as const) {
+          g.strokeStyle = colour;
+          g.lineWidth = w;
+          g.beginPath();
+          g.moveTo(x, 118);
+          g.quadraticCurveTo(x, 70, x + lean, top);
+          g.stroke();
+        }
+        if (k % 4 === 0) oval(g, x + lean, top + 6, 5, 13, '#7a4c28', 2.5);
       }
-      for (let k = 0; k < 7; k++) oval(g, 128 + k * 14, 244 - lattice(k, 5, 61) * 14, 13, 12, 'rgba(244,252,252,0.92)');
+    }
+  },
+  lilies: {
+    w: 128, h: 128, paint: (g) => {
+      for (const [x, y, r] of [[36, 74, 24], [82, 62, 20], [70, 96, 26], [106, 88, 14]] as const) {
+        oval(g, x, y, r, r * 0.52, '#4f8a3f', 3);
+        poly(g, [[x, y], [x + r, y - r * 0.3], [x + r * 1.05, y + r * 0.12]], '#2f8597', 0);
+        oval(g, x - r * 0.25, y - r * 0.12, r * 0.4, r * 0.17, '#7db35a');
+      }
+      for (const [x, y] of [[68, 88], [36, 68]] as const) {
+        for (const dx of [-7, 0, 7]) oval(g, x + dx, y - (dx ? 3 : 7), 5, 8, '#f8e4ee', 2);
+        oval(g, x, y - 2, 4, 3, '#f2c14e');
+      }
     }
   },
   jetty: {
@@ -337,7 +345,7 @@ function bridgePainters(island: Island) {
     const left = Math.min(...seen.map((p) => p.x)) - pad;
     const top = Math.min(...seen.map((p) => p.y)) - pad;
     const width = Math.max(...seen.map((p) => p.x)) + pad - left;
-    const height = Math.max(...seen.map((p) => p.y)) + pad + 20 - top;
+    const height = Math.max(...seen.map((p) => p.y)) + pad + ARCH_FOOT - top;
     const stone = d.plan.id === 'village';
     const paint = (g: Ctx) => {
       const path = (dy: number, from = 0, to = seen.length) => {
@@ -348,27 +356,40 @@ function bridgePainters(island: Island) {
       const half = d.plan.width / 2;
       g.lineJoin = 'round';
       g.lineCap = 'butt';
-      if (stone) {
-        const [a, b] = [seen[0], seen[seen.length - 1]];
-        const [ax, bx] = [a.x - left, b.x - left];
-        const mid = (ax + bx) / 2;
-        // Masonry side with an arch for the water
-        g.beginPath();
-        path(half - 4);
-        g.lineTo(bx, b.y - top + half + 40);
-        g.lineTo(mid + 74, b.y - top + half + 40);
-        g.quadraticCurveTo(mid + 60, a.y - top + half - 34, mid, a.y - top + half - 36);
-        g.quadraticCurveTo(mid - 60, a.y - top + half - 34, mid - 74, a.y - top + half + 40);
-        g.lineTo(ax, a.y - top + half + 40);
-        g.closePath();
-        g.fillStyle = '#8b8371'; g.fill();
-        g.strokeStyle = INK; g.lineWidth = 5; g.stroke();
-      } else {
-        for (let i = 6; i < seen.length - 4; i += 9) {
-          const p = seen[i];
-          poly(g, [[p.x - left - 6, p.y - top + half - 6], [p.x - left + 6, p.y - top + half - 6], [p.x - left + 6, p.y - top + half + 42], [p.x - left - 6, p.y - top + half + 42]], '#4a2f1a', 3);
+      // One arch over each channel. The piers stand on dry land, so the raft always has a clear way through.
+      const channels = channelsUnder(island, d);
+      // Past the outer channels the wall sinks into the ground
+      const foot = seen.map((_, i) => {
+        const away = Math.max(channels[0][0] - i, i - channels[channels.length - 1][1], 0) * 8;
+        return half + 14 + (ARCH_FOOT - 14) * Math.max(0, Math.min(1, (170 - away) / 90));
+      });
+      for (const [from, to] of channels) {
+        for (let i = from; i <= to; i++) {
+          const u = ((i - from) / (to - from)) * 2 - 1;
+          foot[i] = half + 12 + (ARCH_FOOT - 12) * (1 - Math.sqrt(Math.max(0, 1 - u * u)));
         }
       }
+      path(half - 4);
+      for (let i = seen.length - 1; i >= 0; i--) g.lineTo(seen[i].x - left, seen[i].y - top + foot[i]);
+      g.closePath();
+      g.fillStyle = '#8b8371'; g.fill();
+      g.strokeStyle = INK; g.lineWidth = 5; g.stroke();
+      // Courses of stone, and the ring of wedges around each arch
+      g.save();
+      g.clip();
+      g.strokeStyle = 'rgba(50,44,34,0.45)';
+      g.lineWidth = 2;
+      for (let dy = half + 12; dy < half + ARCH_FOOT; dy += 15) { path(dy); g.stroke(); }
+      for (const [colour, w] of [['#4c463a', 27], ['#b0a68c', 21]] as const) {
+        g.beginPath();
+        seen.forEach((p, i) => {
+          const [x, y] = [p.x - left, p.y - top + foot[i]];
+          if (foot[i] >= half + ARCH_FOOT - 0.5) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        });
+        g.strokeStyle = colour; g.lineWidth = w; g.stroke();
+      }
+      g.restore();
       line(INK, d.plan.width + 8, 5);
       line(stone ? '#7a7262' : '#6d4726', d.plan.width, 5);
       line(INK, d.plan.width + 4, -2);
@@ -408,8 +429,8 @@ function bridgePainters(island: Island) {
 
 export async function paintAtlas(island: Island): Promise<Atlas> {
   const canvas = document.createElement('canvas');
-  canvas.width = ATLAS;
-  canvas.height = ATLAS;
+  canvas.width = ATLAS.width;
+  canvas.height = ATLAS.height;
   const g = canvas.getContext('2d')!;
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -429,8 +450,8 @@ export async function paintAtlas(island: Island): Promise<Atlas> {
   const gap = 8;
   let [x, y, shelf] = [gap, gap, 0];
   for (const { name, w, h, paint } of jobs) {
-    if (x + w + gap > ATLAS) [x, y, shelf] = [gap, y + shelf + gap, 0];
-    if (y + h > ATLAS) throw new Error('The island sprites no longer fit their atlas');
+    if (x + w + gap > ATLAS.width) [x, y, shelf] = [gap, y + shelf + gap, 0];
+    if (y + h > ATLAS.height) throw new Error('The island sprites no longer fit their atlas');
     shelf = Math.max(shelf, h);
     g.save();
     g.beginPath();
@@ -452,7 +473,7 @@ export async function paintAtlas(island: Island): Promise<Atlas> {
     canvas,
     source: (name) => {
       const s = slot(name);
-      return [s.x / ATLAS, s.y / ATLAS, s.w / ATLAS, s.h / ATLAS];
+      return [s.x / ATLAS.width, s.y / ATLAS.height, s.w / ATLAS.width, s.h / ATLAS.height];
     },
     url: (name) => {
       if (!urls.has(name)) {
@@ -471,7 +492,7 @@ export async function paintAtlas(island: Island): Promise<Atlas> {
 const VARIANTS: Record<TreeKind, number> = { pine: 3, oak: 3, snow_pine: 2, bramble: 1 };
 
 /** How far above the bottom of its picture a thing touches the ground, as a share of its height. */
-const footOf = (kind: TreeKind | PropKind) => (kind === 'raft' || kind === 'jetty' ? 0.35 : kind === 'cave_gate' || kind === 'hollow' ? 0.05 : 0.09);
+const footOf = (kind: TreeKind | PropKind) => (kind === 'raft' || kind === 'jetty' || kind === 'lilies' ? 0.35 : kind === 'cave_gate' ? 0.05 : 0.09);
 
 export interface SceneSprite extends PlacedSprite {
   name: string;

@@ -66,7 +66,7 @@ vec3 fields(vec2 p, float seed) {
 
 #ifdef NETWORK
 uniform sampler2D uWater; // distance to the bank, current xy, half-width
-uniform sampler2D uPlace; // distance out to sea, rapid, lean of the deep channel
+uniform sampler2D uPlace; // distance out to sea, rapid, lean of the deep channel, churn under drops
 uniform vec4 uField;      // left, top, width, height of both
 uniform float uDatum;     // height fallen before this arm begins
 uniform float uLength;    // of this arm
@@ -129,6 +129,9 @@ void main() {
 #endif
   float lip = vNear.x;
   float plunge = vNear.y;
+#ifdef NETWORK
+  plunge = mix(plunge, place.w, shared);
+#endif
   float d = vFlow.x;
   float halfW = vFlow.y;
   vec2 along = normalize(vShape.xy);
@@ -143,6 +146,14 @@ void main() {
   float size = mix(halfW, body.w, shared);
   float big = smoothstep(2.0, 40.0, size);
   float shore = max(halfW - abs(d), mix(-999.0, body.x, step(0.01, shared))) + ragged * big;
+  // Brooks are uneven too, in their own measure
+  shore += (noise(vPos * 0.045 + 70.0) - 0.45) * size * 1.1 * (1.0 - big);
+  // A tall fall keeps its own edges where it comes down into a pond
+  if (vFall.x > 0.5 && vFall.z > 200.0) {
+    shore = halfW - abs(d) + ragged;
+    if (shore <= 0.0 && body.x > -20.0) discard;
+    shore += 12.0 * step(0.0, body.x);
+  }
 #else
   float big = 1.0;
   float shore = halfW - abs(d) + ragged;   // > 0 in the water
@@ -315,6 +326,15 @@ void main() {
     stone = mix(stone, vec3(0.40, 0.55, 0.20), edge(1.08, moss));
     col = mix(vec3(0.10, 0.12, 0.09), stone, edge(mix(0.6, 2.4, big), shore + face));
     alpha = edge(0.0, shore + face);
+#ifdef NETWORK
+    // A brook has cut a groove: its sunless side lies in shadow, the other catches light
+    float sunless = smoothstep(-0.3, 0.5, -side * right.x + side * right.y * 0.5);
+    float wall = 5.0 + size * 0.8 + (noise(vPos * 0.06 + 20.0) - 0.5) * 8.0;
+    float groove = 1.0 - smoothstep(wall * 0.55, wall, -shore);
+    vec4 cut = mix(vec4(1.0, 1.0, 1.0, 0.45), vec4(0.24, 0.32, 0.50, 0.62), sunless) * vec4(1.0, 1.0, 1.0, groove);
+    col = mix(cut.rgb, col, big);
+    alpha = mix(cut.a, alpha, big);
+#endif
   }
 
 

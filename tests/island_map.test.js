@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildIsland, cellOf, walkMap } from '../src/levels/home_village/island/buildIsland.ts';
+import { buildIsland, cellOf, channelsUnder, walkMap } from '../src/levels/home_village/island/buildIsland.ts';
 import { findGridPath, groundAtDrawn, heightAt, nearestLabelled } from '../src/logic/terrain.ts';
 import { levelFor, tilesInView, tileSpan } from '../src/components/terrain/groundTiles.ts';
 import { clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt } from '../src/logic/worldCamera.ts';
@@ -22,7 +22,7 @@ describe('River Island', () => {
   it('lets the hero walk from the tent to every open part of the island', () => {
     const home = regionAt(open, 'tent');
     expect(home).toBeGreaterThan(0);
-    for (const id of ['lumberjacks', 'harbour', 'pastures', 'fey_woods', 'troll_bridge', 'cold_shelf', 'cave']) {
+    for (const id of ['lumberjacks', 'harbour', 'pastures', 'fey_woods', 'troll_bridge', 'cold_shelf', 'springs', 'cave']) {
       expect(regionAt(open, id), id).toBe(home);
     }
   });
@@ -40,7 +40,53 @@ describe('River Island', () => {
     const falls = island.streams[0].course.samples.find((p) => p.fallen > 300);
     const { hollow } = island.places;
     expect(hollow.x).toBeLessThan(falls.x);
-    expect(falls.x - falls.halfWidth - hollow.x).toBeLessThan(120);
+    expect(falls.x - falls.halfWidth - hollow.x).toBeLessThan(160);
+  });
+
+  it('makes the walk from the mine to the falls a real one', () => {
+    const { cols, cell } = island.grid;
+    const at = (id) => nearestLabelled(open.regions, cols, cellOf(island, island.places[id]), regionAt(open, 'tent'));
+    expect(findGridPath(open.cost, cols, at('cave'), at('hollow')).length * cell).toBeGreaterThan(1500);
+  });
+
+  it('spans every channel with one arch, wide enough for the raft in the middle of the stream', () => {
+    const { samples } = island.streams.find((s) => s.plan.id === 'main').course;
+    for (const [id, arches] of [['village', 1], ['harbour', 3]]) {
+      const deck = island.decks.find((d) => d.plan.id === id);
+      const spans = channelsUnder(island, deck).map(([from, to]) => [deck.points[from].x, deck.points[to].x]);
+      expect(spans.length, id).toBe(arches);
+      const under = samples.reduce((a, b) => {
+        const away = (p) => Math.min(...deck.points.map((q) => Math.hypot(q.x - p.x, q.y - q.h + 60 - p.y)));
+        return away(b) < away(a) ? b : a;
+      });
+      expect(spans.some(([from, to]) => from < under.x - 65 && to > under.x + 65), id).toBe(true);
+    }
+  });
+
+  it('has a pool under the falls that belongs to the river', () => {
+    const [pond] = island.ponds;
+    const n = island.network;
+    const shoreAt = (x, y) => n.shore[Math.round((y - n.y) / n.cell) * n.cols + Math.round((x - n.x) / n.cell)];
+    expect(shoreAt(pond.x, pond.y)).toBeGreaterThan(100);
+    expect(shoreAt(pond.x + pond.rx * 1.3, pond.y)).toBeLessThan(0);
+    const landing = island.streams[0].course.samples.find((p) => p.fallHeight > 300 && p.fallen > 0);
+    expect(shoreAt(landing.x, landing.y + 20)).toBeGreaterThan(0);
+  });
+
+  it('lays every brook at the bottom of a gully', () => {
+    let [higher, sides] = [0, 0];
+    for (const { samples } of island.threads) {
+      for (const p of samples.slice(8, -8)) {
+        const g = groundAtDrawn(island.grid, p.x, p.y, island.maxHeight);
+        const h = heightAt(island.grid, g.x, g.y);
+        for (const side of [-75, 75]) {
+          sides++;
+          if (heightAt(island.grid, g.x + side, g.y) > h) higher++;
+        }
+      }
+    }
+    expect(sides).toBeGreaterThan(200);
+    expect(higher / sides).toBeGreaterThan(0.75);
   });
 
   it('feeds every brook into a stream or another brook', () => {

@@ -1,6 +1,6 @@
 /** Draws a {@link RiverCourse} with WebGL2, under any camera. `RiverWater` and the island map share it. */
 import type { RiverCourse } from '../../logic/riverCourse.ts';
-import type { RiverNetwork } from '../../logic/riverNetwork.ts';
+import type { Pond, RiverNetwork } from '../../logic/riverNetwork.ts';
 import type { NoiseTexture } from './noiseTexture.ts';
 import { compileProgram } from './compileProgram.ts';
 import {
@@ -37,7 +37,9 @@ const lipShape = (d: number, halfWidth: number, lipS: number) => {
   return (v * v - 0.6) * halfWidth * 0.26 + Math.sin(d * 0.17 + lipS) * 2.6 + Math.sin(d * 0.39 + lipS * 2) * 1.5;
 };
 
-function buildRibbon({ samples }: RiverCourse) {
+interface Mesh { vertices: Float32Array; indices: Uint32Array }
+
+function buildRibbon({ samples }: RiverCourse): Mesh {
   const vertices = new Float32Array(samples.length * RIBBON_COLUMNS * FLOATS_PER_VERTEX);
   const faces = samples.filter((p) => p.onFall && p.fallen === 0);
   let o = 0;
@@ -71,8 +73,35 @@ function buildRibbon({ samples }: RiverCourse) {
   return { vertices, indices: new Uint32Array(indices) };
 }
 
+/**
+ * The rest of a pond, beside the river that runs through it. Placed as far from any centre line as can be, it never
+ * covers the river and shows only what the network knows.
+ */
+function buildPatch({ x, y, rx, ry }: Pond): Mesh {
+  const [w, h] = [rx * 1.2 + BANK_REACH, ry * 1.2 + BANK_REACH];
+  const corner = (px: number, py: number) => [px, py, 399, 100, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+  return {
+    vertices: new Float32Array([[x - w, y - h], [x + w, y - h], [x - w, y + h], [x + w, y + h]].flatMap(([px, py]) => corner(px, py))),
+    indices: new Uint32Array([0, 2, 1, 1, 2, 3])
+  };
+}
+
+function joinMeshes(meshes: readonly Mesh[]): Mesh {
+  const vertices = new Float32Array(meshes.reduce((n, m) => n + m.vertices.length, 0));
+  const indices = new Uint32Array(meshes.reduce((n, m) => n + m.indices.length, 0));
+  let [v, i] = [0, 0];
+  for (const m of meshes) {
+    vertices.set(m.vertices, v);
+    indices.set(m.indices.map((at) => at + v / FLOATS_PER_VERTEX), i);
+    v += m.vertices.length;
+    i += m.indices.length;
+  }
+  return { vertices, indices };
+}
+
 export interface NetworkTextures {
-  attach(program: WebGLProgram, course: RiverCourse): void;
+  /** `course` is the arm to be drawn; leave it out for brooks and ponds, which never reach the sea. */
+  attach(program: WebGLProgram, course?: RiverCourse): void;
   dispose(): void;
 }
 
@@ -93,14 +122,15 @@ export function createNetworkTextures(gl: WebGL2RenderingContext, net: RiverNetw
     for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
     return texture;
   };
-  const textures = [load(WATER_UNIT, [net.shore, net.flowX, net.flowY, net.half]), load(PLACE_UNIT, [net.sea, net.rapid, net.lean])];
+  const textures = [load(WATER_UNIT, [net.shore, net.flowX, net.flowY, net.half]), load(PLACE_UNIT, [net.sea, net.rapid, net.lean, net.churn])];
   return {
     attach(program, course) {
       const at = (name: string) => gl.getUniformLocation(program, name);
       gl.uniform1i(at('uWater'), WATER_UNIT);
       gl.uniform1i(at('uPlace'), PLACE_UNIT);
       gl.uniform4f(at('uField'), net.x - cell / 2, net.y - cell / 2, cols * cell, rows * cell);
-      gl.uniform1f(at('uLength'), course.length);
+      gl.uniform1f(at('uLength'), course?.length ?? 1e6);
+      if (!course) return;
       // Ledges passed so far shift the pattern of the banks; arms that touch have to agree on it
       const { samples } = course;
       const meets = (p: { x: number; y: number }) => main.samples.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a));
@@ -113,21 +143,25 @@ export function createNetworkTextures(gl: WebGL2RenderingContext, net: RiverNetw
   };
 }
 
-/** Returns null if the shader cannot be built (or the context is lost). */
+/** Draws one river, or many brooks at once. Returns null if the shader cannot be built (or the context is lost). */
 export function createRiverRenderer(
   gl: WebGL2RenderingContext,
-  course: RiverCourse,
+  course: RiverCourse | readonly RiverCourse[],
   noise: NoiseTexture,
-  { rocks = [], network }: {
+  { rocks = [], network, ponds = [] }: {
     rocks?: readonly RiverRock[];
     /** The water this river is an arm of. */
     network?: NetworkTextures;
+    /** Pools of that water to fill in as well. */
+    ponds?: readonly Pond[];
   } = {}
 ): RiverRenderer | null {
   const program = compileProgram(gl, RIVER_VERTEX_SHADER, network ? RIVER_NETWORK_FRAGMENT_SHADER : RIVER_FRAGMENT_SHADER, 'River');
   if (!program) return null;
 
-  const { vertices, indices } = buildRibbon(course);
+  const single = 'samples' in course ? course : null;
+  const courses = 'samples' in course ? [course] : course;
+  const { vertices, indices } = joinMeshes([...courses.map(buildRibbon), ...ponds.map(buildPatch)]);
   const vao = gl.createVertexArray();
   const vertexBuffer = gl.createBuffer();
   const indexBuffer = gl.createBuffer();
@@ -150,8 +184,8 @@ export function createRiverRenderer(
   const uniform = (name: string) => gl.getUniformLocation(program, name);
   const shownRocks = rocks.slice(0, MAX_ROCKS);
   gl.uniform1f(uniform('uPace'), BASE_PACE);
-  gl.uniform1f(uniform('uMeanHalf'), course.meanHalfWidth);
-  network?.attach(program, course);
+  gl.uniform1f(uniform('uMeanHalf'), single?.meanHalfWidth ?? 20);
+  network?.attach(program, single ?? undefined);
   gl.uniform1i(uniform('uRockCount'), shownRocks.length);
   if (shownRocks.length > 0) {
     gl.uniform3fv(uniform('uRocks'), shownRocks.flatMap((k) => [k.x, k.y, k.r]));

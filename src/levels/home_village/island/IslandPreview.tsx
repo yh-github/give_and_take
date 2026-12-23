@@ -28,7 +28,7 @@ const REASONS: Record<BlockReason | 'troll' | 'far' | 'hollow', string> = {
   river: 'The current would carry me off.',
   steep: 'Too steep to climb.',
   thicket: 'Those brambles are wilder than I am.',
-  hollow: 'There is a hollow behind the water!',
+  hollow: 'There is a way in behind the water!',
   thing: 'Something is in the way.',
   troll: "There's a troll on the bridge. A big one.",
   far: "I can't get there from here."
@@ -190,7 +190,7 @@ export const IslandPreview: React.FC = () => {
         const { samples, length } = river.course;
         const i = Math.max(1, samples.findIndex((p) => p.s >= hero.raftAt!));
         const { halfWidth, onFall } = samples[i];
-        const speed = onFall ? 620 : 210 * Math.min(1.9, Math.max(0.75, river.course.meanHalfWidth / halfWidth));
+        const speed = onFall ? 620 : 260 * Math.min(1.9, Math.max(0.75, river.course.meanHalfWidth / halfWidth));
         hero.raftAt += speed * dt;
         if (hero.raftAt >= length - 60) {
           hero.raftAt = null;
@@ -212,7 +212,7 @@ export const IslandPreview: React.FC = () => {
           Object.assign(hero, next);
           hero.path.shift();
           const { hollow } = island.places;
-          if (!hero.path.length && Math.hypot(hero.x - hollow.x, hero.y - hollow.y) < 70) setSays(REASONS.hollow);
+          if (!hero.path.length && Math.hypot(hero.x - hollow.x, hero.y - hollow.y) < 110) setSays(REASONS.hollow);
         } else {
           hero.x += ((next.x - hero.x) / gap) * left;
           hero.y += ((next.y - hero.y) / gap) * left;
@@ -480,7 +480,7 @@ export const IslandPreview: React.FC = () => {
         <a href="?" className={button}>← Game</a>
         <button type="button" className={button} onClick={() => lookAt('all')}>Whole island</button>
         <button type="button" className={button} onClick={() => lookAt('hero')}>Hero</button>
-        {(['falls', 'cave', 'lumberjacks', 'harbour', 'cold_shelf'] as const).map((id) => (
+        {(['falls', 'cave', 'lumberjacks', 'harbour', 'cold_shelf', 'springs'] as const).map((id) => (
           <button key={id} type="button" className={button} onClick={() => lookAt(id)}>{PLACES[id].name}</button>
         ))}
         <button type="button" className={button} onClick={() => setTrollOpen((v) => !v)}>Troll: {trollOpen ? 'lets you pass' : 'blocks the bridge'}</button>

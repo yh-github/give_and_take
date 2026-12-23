@@ -4,7 +4,7 @@
  */
 import type { HeightGrid } from '../../logic/terrain.ts';
 import type { RiverCourse } from '../../logic/riverCourse.ts';
-import type { RiverNetwork } from '../../logic/riverNetwork.ts';
+import type { Pond, RiverNetwork } from '../../logic/riverNetwork.ts';
 import type { ViewSize, WorldCamera } from '../../logic/worldCamera.ts';
 import { createGroundTiles, texelOf, tileSpan } from './groundTiles.ts';
 import { compileProgram } from '../river/compileProgram.ts';
@@ -37,6 +37,7 @@ export interface TerrainScene {
   bare: Float32Array;
   streams: readonly { course: RiverCourse; rocks: readonly RiverRock[] }[];
   network: RiverNetwork;
+  ponds: readonly Pond[];
   threads: readonly RiverCourse[];
   sprites: readonly PlacedSprite[];
   atlas: HTMLCanvasElement;
@@ -176,8 +177,8 @@ export function createTerrainRenderer(gl: WebGL2RenderingContext, scene: Terrain
 
   const network = createNetworkTextures(gl, scene.network, scene.streams[0].course);
   const rocks = scene.streams.flatMap((s) => s.rocks);
-  const rivers = scene.streams.map(({ course }) => createRiverRenderer(gl, course, noise, { rocks, network }));
-  const threads = scene.threads.map((course) => createRiverRenderer(gl, course, noise, { network }));
+  const rivers = scene.streams.map(({ course }, i) => createRiverRenderer(gl, course, noise, { rocks, network, ponds: i ? [] : scene.ponds }));
+  const threads = [createRiverRenderer(gl, scene.threads, noise, { network })];
 
   // --- Settings that never change, and handles to those that do ---
   const handles = (program: WebGLProgram) => {

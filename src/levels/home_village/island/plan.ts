@@ -8,8 +8,8 @@
 export type SketchPoint = readonly [x: number, y: number];
 
 /** World units per sketch unit, across and up the picture (heights count as up). This is the size of the island. */
-export const SCALE_X = 5.5;
-export const SCALE_Y = 6.6;
+export const SCALE_X = 8.25;
+export const SCALE_Y = 9.9;
 /** Sketch rows above this are sky; world y starts here. */
 export const SKETCH_TOP = 560;
 export const SKETCH_WIDTH = 1449;
@@ -54,6 +54,16 @@ export const RIDGES: readonly { line: readonly SketchPoint[]; rise: number; widt
   { line: [[700, 660], [600, 760], [460, 860], [330, 970], [240, 1070]], rise: 30, width: 58 }
 ];
 
+/** Hollows worn into the mountain above the streams. They gather the snowmelt. */
+export const VALLEYS: readonly { line: readonly SketchPoint[]; depth: number; width: number }[] = [
+  { line: [[742, 690], [736, 770], [744, 830], [748, 880]], depth: 30, width: 46 },
+  { line: [[690, 770], [712, 815], [742, 850]], depth: 18, width: 30 },
+  { line: [[806, 775], [786, 825], [752, 868]], depth: 20, width: 30 },
+  { line: [[846, 900], [808, 940], [768, 965]], depth: 16, width: 28 },
+  { line: [[612, 790], [596, 850], [584, 910]], depth: 26, width: 42 },
+  { line: [[545, 850], [566, 890], [584, 925]], depth: 16, width: 28 }
+];
+
 /** Soft rises: the eastern pastures and the knolls. `h` is added to the ground. */
 export const HILLS: readonly { at: SketchPoint; r: number; h: number }[] = [
   { at: [860, 1475], r: 105, h: 30 }, { at: [1240, 1340], r: 115, h: 34 }, { at: [1140, 1490], r: 110, h: 24 },
@@ -62,13 +72,16 @@ export const HILLS: readonly { at: SketchPoint; r: number; h: number }[] = [
 
 /** Level ground. A tight `blend` against higher land leaves a cliff. */
 export const SHELVES: readonly { id: string; at: SketchPoint; h: number; r: number; blend: number }[] = [
-  { id: 'cave_ledge', at: [712, 1362], h: 75, r: 40, blend: 10 },
+  { id: 'cave_ledge', at: [684, 1360], h: 75, r: 32, blend: 10 },
   { id: 'cold_shelf', at: [872, 1082], h: 196, r: 46, blend: 26 }
 ];
 
 export interface StreamPoint {
   at: SketchPoint;
-  h: number;
+  /** Left out where the water simply lies on the mountain. */
+  h?: number;
+  /** Strength of whitewater around this point, 0..1. */
+  rapid?: number;
   /** World units, bank to bank. */
   width: number;
   /** Sketch units the water falls here; this point is the lip. */
@@ -88,23 +101,24 @@ export const STREAMS: readonly StreamPlan[] = [
   {
     id: 'main',
     points: [
-      { at: [748, 812], h: 314, width: 8 },
-      { at: [739, 836], h: 303, width: 12 },
-      { at: [749, 862], h: 291, width: 18 },
-      { at: [743, 887], h: 278, width: 26 },
-      { at: [756, 914], h: 264, width: 38 },
-      { at: [757, 948], h: 249, width: 58 },
-      { at: [774, 985], h: 234, width: 80, drop: 14 },
-      { at: [796, 1070], h: 193, width: 118 },
-      { at: [806, 1135], h: 174, width: 142, drop: 6 },
-      { at: [828, 1205], h: 148, width: 214, drop: 74 },
-      { at: [820, 1325], h: 72, width: 370 },
-      { at: [775, 1372], h: 70, width: 240 },
-      { at: [705, 1405], h: 66, width: 176 },
+      { at: [749, 872], width: 3 },
+      { at: [743, 893], width: 18 },
+      { at: [756, 918], width: 38 },
+      { at: [757, 950], width: 58 },
+      { at: [774, 985], h: 234, width: 84, drop: 14, rapid: 0.6 },
+      { at: [806, 1055], h: 198, width: 112 },
+      { at: [826, 1120], h: 178, width: 140, drop: 6 },
+      { at: [860, 1170], h: 160, width: 180 },
+      { at: [872, 1210], h: 148, width: 236, drop: 74 },
+      { at: [872, 1306], h: 74, width: 240 },
+      { at: [850, 1342], h: 72, width: 210 },
+      { at: [806, 1373], h: 70, width: 200 },
+      { at: [752, 1394], h: 68, width: 186 },
+      { at: [705, 1405], h: 66, width: 180, rapid: 0.4 },
       { at: [648, 1430], h: 62, width: 190 },
       { at: [630, 1472], h: 57, width: 236 },
       { at: [636, 1518], h: 51, width: 200, drop: 5 },
-      { at: [618, 1562], h: 44, width: 170 },
+      { at: [618, 1562], h: 44, width: 190, rapid: 0.5 },
       { at: [614, 1604], h: 39, width: 210, drop: 5 },
       { at: [650, 1642], h: 31, width: 240 },
       { at: [720, 1652], h: 26, width: 250 },
@@ -118,15 +132,14 @@ export const STREAMS: readonly StreamPlan[] = [
   {
     id: 'west',
     points: [
-      { at: [591, 888], h: 250, width: 7 },
-      { at: [581, 907], h: 241, width: 11 },
-      { at: [587, 930], h: 230, width: 16 },
-      { at: [571, 953], h: 218, width: 23 },
-      { at: [574, 980], h: 205, width: 32 },
-      { at: [556, 1040], h: 180, width: 50, drop: 8 },
+      { at: [586, 908], width: 3 },
+      { at: [589, 930], width: 16 },
+      { at: [574, 954], width: 26 },
+      { at: [575, 982], width: 36 },
+      { at: [556, 1040], h: 180, width: 54, drop: 8, rapid: 0.45 },
       { at: [532, 1115], h: 140, width: 64 },
       { at: [513, 1190], h: 113, width: 76 },
-      { at: [528, 1265], h: 92, width: 84, drop: 5 },
+      { at: [528, 1265], h: 92, width: 84, drop: 5, rapid: 0.4 },
       { at: [556, 1345], h: 76, width: 92 },
       { at: [586, 1408], h: 66, width: 102 },
       { at: [612, 1450], h: 60, width: 112 },
@@ -156,32 +169,8 @@ export const STREAMS: readonly StreamPlan[] = [
   }
 ];
 
-/**
- * Where the river begins: snow melts into threads of water, threads meet in brooks, brooks feed the two streams.
- * Too fine to see from afar. Each ends in the middle of the water it feeds. `width` is at the lower end.
- */
-export const THREADS: readonly { line: readonly SketchPoint[]; width: number }[] = [
-  // Into the main stream
-  { line: [[724, 738], [731, 765], [742, 792], [748, 816]], width: 8 },
-  { line: [[704, 752], [718, 760], [731, 767]], width: 4 },
-  { line: [[772, 742], [766, 772], [753, 798], [748, 822]], width: 8 },
-  { line: [[790, 762], [779, 768], [766, 773]], width: 4 },
-  { line: [[694, 802], [714, 825], [732, 846], [748, 862]], width: 9 },
-  { line: [[684, 836], [700, 836], [722, 834]], width: 5 },
-  { line: [[806, 806], [788, 830], [766, 858], [744, 887]], width: 10 },
-  { line: [[822, 836], [803, 846], [776, 846]], width: 5 },
-  { line: [[708, 884], [722, 906], [742, 926], [758, 935]], width: 9 },
-  { line: [[822, 876], [806, 908], [787, 938], [766, 958]], width: 12 },
-  { line: [[838, 912], [822, 914], [803, 912]], width: 6 },
-  { line: [[842, 962], [828, 1000], [808, 1028], [789, 1044]], width: 14 },
-  // Into the west stream
-  { line: [[562, 838], [572, 858], [586, 876], [591, 894]], width: 7 },
-  { line: [[546, 850], [558, 856], [571, 857]], width: 4 },
-  { line: [[624, 828], [612, 854], [597, 874], [590, 896]], width: 8 },
-  { line: [[640, 852], [626, 858], [610, 857]], width: 4 },
-  { line: [[540, 900], [556, 916], [572, 930], [581, 939]], width: 8 },
-  { line: [[616, 924], [602, 946], [586, 962], [574, 978]], width: 10 }
-];
+/** The pool under the falls, wide and shallow because we look at it from the side. `rx` and `ry` are in world units. */
+export const POOL = { at: [902, 1303] as SketchPoint, h: 74, rx: 450, ry: 225 };
 
 export interface BridgePlan {
   id: 'troll' | 'village' | 'harbour';
@@ -193,14 +182,14 @@ export interface BridgePlan {
 }
 
 export const BRIDGES: readonly BridgePlan[] = [
-  { id: 'troll', line: [[714, 1438], [666, 1385]], arch: 6, width: 78 },
-  { id: 'village', line: [[584, 1568], [652, 1558]], arch: 7, width: 80 },
-  { id: 'harbour', line: [[742, 1806], [778, 1776], [830, 1752], [885, 1742], [926, 1748]], arch: 5, width: 64 }
+  { id: 'troll', line: [[706, 1429], [674, 1394]], arch: 6, width: 78 },
+  { id: 'village', line: [[594, 1567], [643, 1560]], arch: 7, width: 80 },
+  { id: 'harbour', line: [[742, 1806], [778, 1776], [830, 1752], [885, 1742], [926, 1748]], arch: 9, width: 64 }
 ];
 
 export const ROADS: readonly (readonly SketchPoint[])[] = [
   // The lumberjacks' road: bridge, village, west clearing, harbour
-  [[584, 1568], [540, 1567], [470, 1577], [418, 1592], [402, 1632], [425, 1682], [438, 1742], [480, 1802],
+  [[594, 1567], [540, 1567], [470, 1577], [418, 1592], [402, 1632], [425, 1682], [438, 1742], [480, 1802],
     [530, 1800], [580, 1772], [650, 1792], [742, 1806]],
   [[540, 1567], [536, 1622], [562, 1692], [580, 1772]],
   // To the tent on the south cape
@@ -208,30 +197,33 @@ export const ROADS: readonly (readonly SketchPoint[])[] = [
   // West quay
   [[650, 1792], [690, 1856], [732, 1880], [742, 1935], [772, 1985]],
   // East bank
-  [[652, 1558], [720, 1542], [830, 1562], [912, 1592], [940, 1650], [945, 1706], [926, 1748]],
+  [[643, 1560], [720, 1542], [830, 1562], [912, 1592], [940, 1650], [945, 1706], [926, 1748]],
   // Up to the Troll Bridge, and the ledge behind it
-  [[720, 1542], [708, 1504], [722, 1470], [714, 1438]],
-  [[666, 1385], [684, 1374], [708, 1360]],
+  [[720, 1542], [708, 1504], [722, 1466], [706, 1429]],
+  [[674, 1394], [678, 1380], [688, 1366]],
   // East quay and the pastures
   [[926, 1748], [970, 1764], [1022, 1798], [1052, 1846], [1070, 1900]],
   [[945, 1706], [1010, 1652], [1062, 1640], [1112, 1592], [1155, 1522], [1122, 1440], [1175, 1372], [1185, 1300]],
   [[1052, 1846], [1100, 1775], [1160, 1750], [1215, 1682], [1228, 1560], [1212, 1472], [1268, 1385], [1282, 1312]],
   // The mountain trail, zigzagging up to the cold shelf
   [[1122, 1440], [1062, 1390], [1010, 1368], [1048, 1318], [996, 1278], [1024, 1226], [966, 1196], [982, 1150],
-    [928, 1128], [880, 1088]]
+    [928, 1128], [880, 1088]],
+  // and on up, past the last trees, to where the river begins
+  [[880, 1088], [915, 1052], [884, 1022], [932, 992], [890, 962], [918, 932], [868, 908], [830, 884], [778, 890]]
 ];
 
 /**
- * Trodden paths, faint enough to be missed. `h` keeps the path level. This one slips from the mine through the trees
- * to the west side of the falls, where the water hides a way into the caves.
+ * Trodden paths. `h` keeps one level; without it the path follows the ground. The first slips from the mine through
+ * the trees to the west side of the falls, where the water hides a way into the caves. Nothing marks the spot.
  */
-export const FOOTPATHS: readonly { line: readonly SketchPoint[]; h: number }[] = [
-  { line: [[706, 1364], [736, 1361], [757, 1347], [763, 1325], [776, 1306], [796, 1291]], h: 76 }
-];
-
-/** Pines that hide that path, set by hand. */
-export const SCREEN_PINES: readonly SketchPoint[] = [
-  [747, 1366], [758, 1360], [768, 1349], [775, 1321], [786, 1310], [750, 1338], [769, 1299], [741, 1352]
+export const FOOTPATHS: readonly { line: readonly SketchPoint[]; h?: number }[] = [
+  { line: [[694, 1366], [720, 1373], [742, 1358], [762, 1366], [782, 1346], [802, 1350], [816, 1330], [830, 1314], [841, 1293]], h: 76 },
+  // East bank, from the Troll Bridge up to the pool
+  { line: [[706, 1429], [742, 1421], [790, 1403], [838, 1382], [880, 1352], [918, 1340]] },
+  // West bank, from the village up the smaller stream
+  { line: [[594, 1567], [588, 1520], [592, 1482], [560, 1428], [532, 1352], [500, 1290], [490, 1236]] },
+  // and down along the delta
+  { line: [[594, 1567], [588, 1612], [626, 1668], [676, 1690], [704, 1740], [712, 1799]] }
 ];
 
 /** Woods, as seen. `thicket` is growth too wild to push through. */
@@ -241,7 +233,8 @@ export const WOODS: readonly { at: SketchPoint; r: number; thicket?: boolean }[]
   { at: [1160, 1800], r: 85 }, { at: [1090, 1700], r: 48 }, { at: [790, 1590], r: 42 }, { at: [870, 1610], r: 34 },
   { at: [765, 1500], r: 36 }, { at: [960, 1560], r: 46 }, { at: [1020, 1580], r: 40 }, { at: [320, 1680], r: 58 },
   { at: [460, 1500], r: 40 }, { at: [580, 1480], r: 26 }, { at: [1050, 1500], r: 46 }, { at: [1000, 1440], r: 50 },
-  { at: [1250, 1780], r: 50 }, { at: [640, 1330], r: 40 }, { at: [768, 1318], r: 34 }, { at: [750, 1352], r: 14 }, { at: [610, 1250], r: 50 },
+  { at: [1250, 1780], r: 50 }, { at: [630, 1325], r: 36 },
+  { at: [745, 1332], r: 34 }, { at: [792, 1318], r: 34 }, { at: [738, 1374], r: 15 }, { at: [778, 1364], r: 15 }, { at: [815, 1348], r: 12 }, { at: [610, 1250], r: 50 },
   { at: [260, 1520], r: 110, thicket: true }, { at: [180, 1630], r: 85, thicket: true },
   { at: [330, 1430], r: 85, thicket: true }, { at: [250, 1320], r: 130, thicket: true },
   // These two bands close the ways around the mountain, on either side
@@ -250,7 +243,7 @@ export const WOODS: readonly { at: SketchPoint; r: number; thicket?: boolean }[]
 ];
 
 export const CLEARINGS: readonly { at: SketchPoint; r: number }[] = [
-  { at: [520, 1540], r: 62 }, { at: [440, 1450], r: 52 }, { at: [512, 2022], r: 34 }, { at: [706, 1366], r: 32 },
+  { at: [520, 1540], r: 62 }, { at: [440, 1450], r: 52 }, { at: [512, 2022], r: 34 }, { at: [684, 1368], r: 28 },
   { at: [872, 1082], r: 40 }, { at: [395, 1725], r: 26 }
 ];
 
@@ -260,12 +253,15 @@ export const PASTURES: readonly { at: SketchPoint; r: number }[] = [
 
 export type PropKind =
   | 'cabin' | 'house_red' | 'house_blue' | 'stump' | 'logs' | 'boulder' | 'cave_gate' | 'tent' | 'stall' | 'cart'
-  | 'wagon' | 'hollow' | 'apple_tree' | 'cottage' | 'ship' | 'boat' | 'raft' | 'jetty';
+  | 'wagon' | 'reeds' | 'lilies' | 'apple_tree' | 'cottage' | 'ship' | 'boat' | 'raft' | 'jetty';
 
 /** `size` is the drawn height in world units. `solid` is the radius nobody can walk into. */
 export const PROPS: readonly { kind: PropKind; at: SketchPoint; size: number; solid?: number; flip?: boolean }[] = [
-  { kind: 'cave_gate', at: [716, 1344], size: 520, solid: 92 },
-  { kind: 'hollow', at: [801, 1288], size: 175 },
+  { kind: 'cave_gate', at: [684, 1343], size: 540, solid: 96 },
+  // Around the pool
+  ...([[850, 1322], [936, 1330], [948, 1322], [958, 1306], [955, 1298]] as const).map((at, i) => ({ kind: 'reeds' as const, at, size: 78 + (i % 3) * 14, flip: i % 2 === 1 })),
+  ...([[938, 1304], [926, 1318], [946, 1312]] as const).map((at, i) => ({ kind: 'lilies' as const, at, size: 80 - i * 8, flip: i === 1 })),
+  ...([[846, 1286], [894, 1282], [908, 1280], [952, 1290], [930, 1338]] as const).map((at, i) => ({ kind: 'boulder' as const, at, size: 50 + ((i * 2) % 3) * 22, solid: 24, flip: i % 2 === 1 })),
   // Lumberjack village
   ...([[497, 1508], [533, 1500], [505, 1545], [478, 1552], [560, 1532], [512, 1602], [556, 1606]] as const)
     .map((at, i) => ({ kind: 'cabin' as const, at, size: 172, solid: 50, flip: i % 2 === 1 })),
@@ -288,7 +284,7 @@ export const PROPS: readonly { kind: PropKind; at: SketchPoint; size: number; so
   // Start, raft yard
   { kind: 'tent', at: [530, 2022], size: 105, solid: 40 },
   { kind: 'raft', at: [832, 1090], size: 75 }, { kind: 'logs', at: [890, 1062], size: 80, solid: 30 },
-  ...([[668, 1352], [650, 1366], [905, 1105], [1010, 1330], [955, 1165], [675, 1500], [835, 1590], [780, 1440]] as const)
+  ...([[650, 1352], [636, 1366], [926, 1090], [1010, 1330], [955, 1165], [675, 1500], [835, 1590], [780, 1440]] as const)
     .map((at, i) => ({ kind: 'boulder' as const, at, size: 46 + (i % 3) * 14, solid: 22, flip: i % 2 === 0 }))
 ];
 
@@ -302,11 +298,12 @@ export const PLACES = {
   tent: { name: 'Your tent', at: [508, 2032] },
   lumberjacks: { name: 'Lumberjack village', at: [520, 1572] },
   harbour: { name: 'Fishermen & port', at: [960, 1758] },
-  troll_bridge: { name: 'Troll Bridge', at: [720, 1452] },
-  cave: { name: 'Dwarven mine', at: [708, 1366] },
-  falls: { name: 'The falls', at: [828, 1240] },
-  hollow: { name: 'Behind the falls', at: [793, 1292] },
+  troll_bridge: { name: 'Troll Bridge', at: [713, 1446] },
+  cave: { name: 'Dwarven mine', at: [686, 1370] },
+  falls: { name: 'The falls', at: [872, 1250] },
+  hollow: { name: 'Behind the falls', at: [841, 1294] },
   cold_shelf: { name: 'Cold woods & raft yard', at: [872, 1090] },
+  springs: { name: 'Snow springs', at: [782, 891] },
   pastures: { name: 'Pastures', at: [1185, 1420] },
   fey_woods: { name: "Tree feys' woods", at: [590, 1920] },
   north_shore: { name: 'North shore', at: [400, 880] },

@@ -187,7 +187,7 @@ void main() {
   col = mix(col, vec3(0.13, 0.13, 0.11), (1.0 - smoothstep(0.02, 0.16, facing)) * 0.8);
   col = mix(vec3(0.16, 0.17, 0.14), col, edge(max(3.0, uPixel * 1.2), inland));
   // Distance haze
-  col = mix(col, vec3(0.70, 0.83, 0.88), (1.0 - smoothstep(1100.0, 5000.0, p.y)) * 0.22);
+  col = mix(col, vec3(0.70, 0.83, 0.88), (1.0 - smoothstep(1650.0, 7500.0, p.y)) * 0.22);
   float alpha = edge(0.0, inland);
   outColor = vec4(col * alpha, alpha);
 }`;

@@ -13,13 +13,15 @@ This document is the canonical geographical, ecological, and visual reference fo
 
 ## 2. The Island (December 2026 plan)
 
-The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_village/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**. `SCALE_X` and `SCALE_Y` set its size; it is about 8,000 by 12,000 world units, taller than the painting.
+The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_village/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**. `SCALE_X` and `SCALE_Y` set its size; it is about 12,000 by 18,000 world units, taller than the painting.
 
 It is one of the first levels and still starts from nothing, but it no longer has to be an easy tutorial. It may add mechanics where they make it better.
 
 ```text
                  PEAK (snow, unclimbable)
-          west stream      main stream
+          west stream      SNOW SPRINGS (end of the trail)
+               |               |
+               |          main stream
                |               |      COLD WOODS & RAFT YARD (timber may be cut here)
                |               |      ^ mountain trail, from the pastures
   WESTERN      |  DWARVEN    FALLS (secret way into the caves behind the water)
@@ -42,8 +44,9 @@ It is one of the first levels and still starts from nothing, but it no longer ha
 - **Pastures:** the eastern hills, with the farm. The mountain trail starts here.
 - **Troll Bridge:** just below the pool. The only way to the mine.
 - **Dwarven mine:** in full view, carved gate, runes and braziers. On a ledge between the two streams.
-- **The falls:** the river's one great drop. **The secret entrance behind the water skips the first cave level.** A faint path leads to it from the mine, through the pines, to the west side of the falls.
+- **The falls:** the river's one great drop. **The secret entrance behind the water skips the first cave level.** A faint path leads there from the mine, through the pines, to the west side of the falls. **Nothing on the map marks the entrance;** in the game, reaching the spot opens a new screen, inside the cave behind the water. The water lands in a wide pool.
 - **Cold woods & raft yard:** the shelf where it turns cold, beyond the feys' reach.
+- **Snow springs:** the top of the mountain trail, where the brooks gather into the river.
 - **Western wilds, north shore:** closed for now; room for later levels.
 
 ### The way off the island
@@ -92,7 +95,8 @@ To move beyond flat SVG strokes and match the warm-inked 2.5D storybook style of
 
 1. **True 2D Isotropic Coordinates (`useIsotropicCoords: true`):** Prevents aspect-ratio stretching across viewports and enables smooth 2D camera panning.
 2. **One river, one shape (`src/logic/riverCourse.ts`):** The river is a centre line from source to sea with a width at each point, plus rapids. A point with a `drop` is the lip of a ledge or waterfall: the water lands that many units straight down the screen, and later points continue from the landing. Falls are only visible where the river heads down the screen, so avoid them on stretches running sideways or up. `buildRiverCourse` turns that into geometry, and `riverPointAt` places rocks and props on it. Levels should draw their own part of the same course. The island's rivers are `STREAMS` in the island plan; the points in `RiverPreviewHarness` are a test course.
-3. **Many arms, one water (`src/logic/riverNetwork.ts`):** Where rivers meet or split, `buildRiverNetwork` melts the outlines of all arms and the sea into one, so no bank runs through the water, and solves the current for the whole (potential flow: nothing crosses a bank, nothing is lost). Which channel gets how much, and the slack water at an island's tip, follow from the shape. To add an arm, start or end it well inside the other one, heading the same way. The shader's `NETWORK` variant follows that current.
-4. **Headwaters:** `THREADS` in the island plan: snowmelt threads that join into brooks and feed the two streams. Narrow water gets thinner banks and paler colour, and brooks are not drawn from afar.
-5. **Shader water (`src/components/river/RiverWater.tsx`):** A small WebGL2 shader, no library. `riverRenderer.ts` draws it under any camera, for `RiverWater` and the island alike. Water runs faster where the river narrows and slower by the banks, parts around rocks, is deep outside bends and shallow inside, and foams only where something causes it. Falls back to still water without WebGL2. See it at `?preview=river`. `home_village` itself still uses the older `RiverGorgeCanvas` until the map arrives.
-6. **Hand-Painted 2.5D Gorge & Cliff Assets:** Modular cliff walls, wet dark-stone waterline ledges, mossy bank overhangs, and river boulders framing the canvas water so the gorge visibly drops *below* the ground plane.
+3. **Many arms, one water (`src/logic/riverNetwork.ts`):** Where rivers meet or split, `buildRiverNetwork` melts the outlines of all arms and the sea into one, so no bank runs through the water, and solves the current for the whole (potential flow: nothing crosses a bank, nothing is lost). Which channel gets how much, and the slack water at an island's tip, follow from the shape. To add an arm, start or end it well inside the other one, heading the same way. The shader's `NETWORK` variant follows that current. A `Pond` (`POOL` in the plan) is part of the same water: an uneven ellipse, wider than it is deep because we look at it from the side. A river that only grows wider looks like a bulge; use a pond.
+4. **Headwaters (`src/logic/drainage.ts`):** Nobody draws the brooks. `erode` wears branching ravines into the mountain, `drain` works out where snowmelt gathers, and each brook runs down its own ravine into a stream. To steer them, change the land: `VALLEYS` in the plan. Narrow water gets a shaded groove for a bank, and brooks are not drawn from afar.
+5. **Bridges** get one arch over each channel and piers on dry land only (`channelsUnder`), so the raft always has a clear way.
+6. **Shader water (`src/components/river/RiverWater.tsx`):** A small WebGL2 shader, no library. `riverRenderer.ts` draws it under any camera, for `RiverWater` and the island alike. Water runs faster where the river narrows and slower by the banks, parts around rocks, is deep outside bends and shallow inside, and foams only where something causes it. Falls back to still water without WebGL2. See it at `?preview=river`. `home_village` itself still uses the older `RiverGorgeCanvas` until the map arrives.
+7. **Hand-Painted 2.5D Gorge & Cliff Assets:** Modular cliff walls, wet dark-stone waterline ledges, mossy bank overhangs, and river boulders framing the canvas water so the gorge visibly drops *below* the ground plane.
