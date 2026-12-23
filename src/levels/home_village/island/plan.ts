@@ -213,11 +213,17 @@ export const ROADS: readonly (readonly SketchPoint[])[] = [
 ];
 
 /**
+ * The ledge that carries the first footpath on, in behind the falling water. It ends there: a way through to the
+ * other side would lead around the troll.
+ */
+export const PASSAGE = { line: [[841, 1293], [846, 1286], [853, 1281.5], [861, 1280], [872, 1280]] as readonly SketchPoint[], h: 76, width: 60 };
+
+/**
  * Trodden paths. `h` keeps one level; without it the path follows the ground. The first slips from the mine through
  * the trees to the west side of the falls, where the water hides a way into the caves. Nothing marks the spot.
  */
 export const FOOTPATHS: readonly { line: readonly SketchPoint[]; h?: number }[] = [
-  { line: [[694, 1366], [720, 1373], [742, 1358], [762, 1366], [782, 1346], [802, 1350], [816, 1330], [830, 1314], [841, 1293]], h: 76 },
+  { line: [[694, 1366], [720, 1373], [742, 1358], [762, 1366], [782, 1346], [802, 1350], [816, 1330], [830, 1314], [841, 1293], [846, 1286], [853, 1281.5]], h: 76 },
   // East bank, from the Troll Bridge up to the pool
   { line: [[706, 1429], [742, 1421], [790, 1403], [838, 1382], [880, 1352], [918, 1340]] },
   // West bank, from the village up the smaller stream
@@ -261,7 +267,7 @@ export const PROPS: readonly { kind: PropKind; at: SketchPoint; size: number; so
   // Around the pool
   ...([[850, 1322], [936, 1330], [948, 1322], [958, 1306], [955, 1298]] as const).map((at, i) => ({ kind: 'reeds' as const, at, size: 78 + (i % 3) * 14, flip: i % 2 === 1 })),
   ...([[938, 1304], [926, 1318], [946, 1312]] as const).map((at, i) => ({ kind: 'lilies' as const, at, size: 80 - i * 8, flip: i === 1 })),
-  ...([[846, 1286], [894, 1282], [908, 1280], [952, 1290], [930, 1338]] as const).map((at, i) => ({ kind: 'boulder' as const, at, size: 50 + ((i * 2) % 3) * 22, solid: 24, flip: i % 2 === 1 })),
+  ...([[894, 1282], [908, 1280], [952, 1290], [930, 1338]] as const).map((at, i) => ({ kind: 'boulder' as const, at, size: 50 + ((i * 2) % 3) * 22, solid: 24, flip: i % 2 === 1 })),
   // Lumberjack village
   ...([[497, 1508], [533, 1500], [505, 1545], [478, 1552], [560, 1532], [512, 1602], [556, 1606]] as const)
     .map((at, i) => ({ kind: 'cabin' as const, at, size: 172, solid: 50, flip: i % 2 === 1 })),
@@ -301,7 +307,7 @@ export const PLACES = {
   troll_bridge: { name: 'Troll Bridge', at: [713, 1446] },
   cave: { name: 'Dwarven mine', at: [686, 1370] },
   falls: { name: 'The falls', at: [872, 1250] },
-  hollow: { name: 'Behind the falls', at: [841, 1294] },
+  hollow: { name: 'Behind the falls', at: [872, 1280] },
   cold_shelf: { name: 'Cold woods & raft yard', at: [872, 1090] },
   springs: { name: 'Snow springs', at: [782, 891] },
   pastures: { name: 'Pastures', at: [1185, 1420] },

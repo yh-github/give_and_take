@@ -433,6 +433,7 @@ const MainApp = ({
           onStartLevel={applyAndGenerate}
           onLaunchIceCreamShop={() => setShowIceCreamShop(true)}
           onLaunchBucketShuffle={() => setShowBucketShuffle(true)}
+          onLaunchRiverIsland={() => window.location.assign('?preview=island')}
           onBackToMainMenu={handleReturnToMainMenu}
         />
       ) : (

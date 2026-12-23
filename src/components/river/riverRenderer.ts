@@ -80,8 +80,10 @@ function buildRibbon({ samples }: RiverCourse): Mesh {
 function buildPatch({ x, y, rx, ry }: Pond): Mesh {
   const [w, h] = [rx * 1.2 + BANK_REACH, ry * 1.2 + BANK_REACH];
   const corner = (px: number, py: number) => [px, py, 399, 100, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+  // At the back only the bank: the edges of a fall that comes down there are its own
+  const back = y - ry * 1.08 - 40;
   return {
-    vertices: new Float32Array([[x - w, y - h], [x + w, y - h], [x - w, y + h], [x + w, y + h]].flatMap(([px, py]) => corner(px, py))),
+    vertices: new Float32Array([[x - w, back], [x + w, back], [x - w, y + h], [x + w, y + h]].flatMap(([px, py]) => corner(px, py))),
     indices: new Uint32Array([0, 2, 1, 1, 2, 3])
   };
 }

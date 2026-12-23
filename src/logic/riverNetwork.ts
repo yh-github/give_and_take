@@ -77,7 +77,13 @@ function melt(a: number, b: number, k: number): { value: number; share: number }
 }
 
 export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt, cell = 10, ponds = [] }: RiverNetworkOptions): RiverNetwork {
-  const wide = courses.map(({ samples }) => samples.filter((p) => p.halfWidth >= NARROWEST_HALF));
+  // A fall is a single step of the course. Cut it up, or the current would be lost on a tall one.
+  const wide = courses.map(({ samples }) => samples.filter((p) => p.halfWidth >= NARROWEST_HALF).flatMap((p, i, all) => {
+    const next = all[i + 1];
+    if (!next || !p.onFall || !next.onFall) return [p];
+    const parts = Math.max(1, Math.round(p.fallHeight / cell));
+    return Array.from({ length: parts }, (_, k) => ({ ...p, y: p.y + (next.y - p.y) * (k / parts), fallen: (p.fallHeight * k) / parts }));
+  }));
   const all = wide.flat();
   const pad = REACH + Math.max(...all.map((p) => p.halfWidth)) + cell * 2;
   const reachX = [...all.map((p) => p.x), ...ponds.flatMap((p) => [p.x - p.rx * 1.2, p.x + p.rx * 1.2])];
@@ -148,7 +154,7 @@ export function buildRiverNetwork(courses: readonly RiverCourse[], { sea: seaAt,
   }
   for (const samples of wide) {
     for (const p of samples) {
-      if (!p.onFall || p.fallen === 0) continue;
+      if (!p.onFall || p.fallen < p.fallHeight) continue;
       const reach = Math.min(130, 14 + p.fallHeight * 0.6);
       box(p.x, p.y, p.halfWidth + reach * 4, reach * 4, (k, x, y) => {
         const [dx, dy] = [Math.max(0, Math.abs(x - p.x) - p.halfWidth * 0.8), y - p.y];

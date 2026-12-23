@@ -6,7 +6,7 @@ import { buildRiverNetwork, pondShore, type Pond, type RiverNetwork } from '../.
 import { distToSegment, isPointInPolygon } from '../../../logic/geometry.ts';
 import type { Point2D } from '../../../types/index.ts';
 import {
-  BEACHES, BRIDGES, CLEARINGS, COAST, FOOTPATHS, HARBOUR, HILLS, PASTURES, PEAK, PLACES, POOL, PROPS, RIDGES, ROADS, SHELVES,
+  BEACHES, BRIDGES, CLEARINGS, COAST, FOOTPATHS, HARBOUR, HILLS, PASSAGE, PASTURES, PEAK, PLACES, POOL, PROPS, RIDGES, ROADS, SHELVES,
   SKETCH_BOTTOM, SCALE_X as SX, SCALE_Y as SY, SKETCH_TOP, SKETCH_WIDTH, STREAMS, VALLEYS, WOODS,
   type BridgePlan, type PlaceId, type PropKind, type SketchPoint, type StreamPlan, type StreamPoint
 } from './plan.ts';
@@ -77,6 +77,8 @@ export interface Island {
   trees: Standing<TreeKind>[];
   props: Standing<PropKind>[];
   places: Record<PlaceId, Point2D>;
+  /** The falling sheet of the great falls, as drawn. Whoever is behind it is seen through water. */
+  falls: { left: number; right: number; top: number; bottom: number };
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -363,6 +365,17 @@ export function buildIsland(): Island {
   // 5. Bridges
   const deck = new Float32Array(size).fill(NaN);
   const gateCells: Record<GateId, number[]> = { troll: [] };
+  const layDeck = (points: Deck['points'], half: number, each?: (cell: number) => void) => {
+    for (const p of points) {
+      for (let r = Math.ceil((p.y - half) / CELL); r * CELL <= p.y + half; r++) {
+        for (let c = Math.ceil((p.x - half) / CELL); c * CELL <= p.x + half; c++) {
+          if (Math.hypot(c * CELL - p.x, r * CELL - p.y) > half) continue;
+          deck[r * cols + c] = p.h;
+          each?.(r * cols + c);
+        }
+      }
+    }
+  };
   const decks = BRIDGES.map((plan): Deck => {
     const ends = [pick(plan.line[0]), pick(plan.line[plan.line.length - 1])].map((p) => ({ ...p, h: heightAt(grid, p.x, p.y) }));
     const seen = buildRiverCourse(plan.line.map((at) => ({ ...toWorld(at), width: 1 })), { spacing: 8 }).samples;
@@ -371,18 +384,12 @@ export function buildIsland(): Island {
       const h = mix(ends[0].h, ends[1].h, t) + Math.sin(Math.PI * t) * plan.arch * SY;
       return { x: p.x, y: p.y + h, h };
     });
-    for (const p of points) {
-      const half = plan.width / 2;
-      for (let r = Math.ceil((p.y - half) / CELL); r * CELL <= p.y + half; r++) {
-        for (let c = Math.ceil((p.x - half) / CELL); c * CELL <= p.x + half; c++) {
-          if (Math.hypot(c * CELL - p.x, r * CELL - p.y) > half) continue;
-          deck[r * cols + c] = p.h;
-          if (plan.id === 'troll') gateCells.troll.push(r * cols + c);
-        }
-      }
-    }
+    layDeck(points, plan.width / 2, (i) => { if (plan.id === 'troll') gateCells.troll.push(i); });
     return { plan, points };
   });
+
+  layDeck(buildRiverCourse(PASSAGE.line.map((at) => ({ ...toWorld(at), width: 1 })), { spacing: 8 }).samples
+    .map((p) => ({ x: p.x, y: p.y + PASSAGE.h * SY, h: PASSAGE.h * SY })), PASSAGE.width / 2);
 
   // 6. Things and trees
   const props = PROPS.map((p): Standing<PropKind> & { solid: number } => {
@@ -421,7 +428,12 @@ export function buildIsland(): Island {
   }
 
   const places = Object.fromEntries(Object.entries(PLACES).map(([id, { at }]) => [id, pick(at)])) as Record<PlaceId, Point2D>;
-  return { grid, maxHeight, coast, road, water, sand, wood, pasture, bare, deck, gateCells, cost, blocked, streams, network, ponds: [pool], threads, decks, trees, props, places };
+  // Behind the water there is no ground to be seen
+  const inner = toWorld(PLACES.hollow.at);
+  places.hollow = { x: inner.x, y: inner.y + PASSAGE.h * SY };
+  const landing = streams[0].course.samples.reduce((a, b) => (b.fallen > a.fallen ? b : a));
+  const falls = { left: landing.x - landing.halfWidth, right: landing.x + landing.halfWidth, top: landing.y - landing.fallHeight, bottom: landing.y };
+  return { grid, maxHeight, coast, road, water, sand, wood, pasture, bare, deck, gateCells, cost, blocked, streams, network, ponds: [pool], threads, decks, trees, props, places, falls };
 }
 
 type LevelPoint = Pick<StreamPoint, 'at' | 'drop'> & { h: number };

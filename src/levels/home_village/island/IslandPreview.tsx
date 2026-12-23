@@ -20,6 +20,8 @@ const BOUNDS: WorldBounds = {
 const SNOW_LINE = 215 * SCALE_Y;
 const WALK_SPEED = 480;
 const HERO_SIZE = 84;
+/** Half the box the hero is drawn in. */
+const BODY_HALF = 40;
 /** Sharpness steps, in canvas pixels per screen pixel. Drops when frames take too long. */
 const SHARPNESS = [2, 1.5, 1.25, 1, 0.75, 0.55];
 
@@ -99,6 +101,7 @@ export const IslandPreview: React.FC = () => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const heroRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const figureRefs = useRef(new Map<string, HTMLElement>());
   const statsRef = useRef<HTMLSpanElement | null>(null);
   const live = useRef<Live>({
@@ -109,6 +112,7 @@ export const IslandPreview: React.FC = () => {
   const gesture = useRef({ moved: 0, pinch: 0 });
   const [trollOpen, setTrollOpen] = useState(false);
   const [labels, setLabels] = useState(true);
+  const [tools, setTools] = useState(() => window.innerWidth > 700);
   const [says, setSays] = useState<string | null>(null);
   const [rafting, setRafting] = useState(false);
   const [cover, setCover] = useState<SceneSprite[]>([]);
@@ -252,6 +256,9 @@ export const IslandPreview: React.FC = () => {
       root.style.setProperty('--zoom', zoom.toFixed(4));
       root.style.setProperty('--label', String(Math.max(0, Math.min(1, (0.62 - zoom) * 6))));
       place(heroRef.current, hero, size);
+      const { falls } = island;
+      const behind = hero.raftAt === null && hero.x > falls.left - 60 && hero.x < falls.right + 60 && Math.abs(hero.y - hero.h - falls.bottom) < 70;
+      veil(bodyRef.current, behind ? ((falls.left - hero.x) * zoom) / size + BODY_HALF : null);
       for (const f of folk) place(figureRefs.current.get(f.id), f, size);
       for (const [id, p] of Object.entries(island.places)) place(figureRefs.current.get(`label-${id}`), { ...p, h: standingHeight(island, p) }, 1);
 
@@ -329,7 +336,10 @@ export const IslandPreview: React.FC = () => {
     if (hero.raftAt !== null) return;
     const { cols } = island.grid;
     const seen = screenToWorld(camera, sx, sy, view);
-    const target = groundAtDrawn(island.grid, seen.x, seen.y, island.maxHeight);
+    const { falls, places } = island;
+    // A click on the falling water means the place behind it
+    const intoFalls = seen.x > falls.left && seen.x < falls.right && seen.y > falls.top + 60 && seen.y < falls.bottom + 25;
+    const target = intoFalls ? places.hollow : groundAtDrawn(island.grid, seen.x, seen.y, island.maxHeight);
     const from = cellOf(island, hero);
     const start = walk.regions[from] ? from : nearestOpen(walk.regions, cols, from);
     const wanted = cellOf(island, target);
@@ -454,9 +464,12 @@ export const IslandPreview: React.FC = () => {
 
       {/* The hero; scenery in front is drawn over again, see-through */}
       <div ref={heroRef} data-testid="island-hero" className={figure} style={{ zIndex: 20 }}>
-        <div className="absolute -left-[26px] -top-[8px] w-[52px] h-[16px] rounded-[50%] bg-black/35" />
+        <div ref={bodyRef} className="absolute -left-[40px] -top-[76px] w-[80px] h-[90px]">
+          <div className="absolute left-[14px] top-[68px] w-[52px] h-[16px] rounded-[50%] bg-black/35" />
+          {!rafting && <div className="absolute left-[10px] top-[12px] w-[60px] h-[60px] rounded-full bg-blue-600 border-[3px] border-white flex items-center justify-center text-[38px] shadow-lg">🤠</div>}
+        </div>
         {rafting && scene && <img src={scene.atlas.url('raft')} alt="" className="absolute max-w-none w-[130px] h-[130px] -left-[65px] -top-[88px]" />}
-        <div className="absolute -left-[30px] -top-[64px] w-[60px] h-[60px] rounded-full bg-blue-600 border-[3px] border-white flex items-center justify-center text-[38px] shadow-lg">🤠</div>
+        {rafting && <div className="absolute -left-[30px] -top-[64px] w-[60px] h-[60px] rounded-full bg-blue-600 border-[3px] border-white flex items-center justify-center text-[38px] shadow-lg">🤠</div>}
         {says && (
           <div className="absolute bottom-[78px] left-0 -translate-x-1/2 w-max max-w-[260px] px-3 py-1.5 rounded-2xl bg-white border-2 border-stone-800 text-stone-900 text-base font-bold shadow-xl">{says}</div>
         )}
@@ -478,6 +491,8 @@ export const IslandPreview: React.FC = () => {
 
       <div data-hud className="absolute z-50 top-2 left-2 right-2 flex flex-wrap items-center gap-1.5 text-xs text-stone-100 cursor-default pointer-events-none [&>*]:pointer-events-auto">
         <a href="?" className={button}>← Game</a>
+        <button type="button" className={button} aria-expanded={tools} onClick={() => setTools((v) => !v)}>{tools ? '✕' : '☰ Places'}</button>
+        {tools && <>
         <button type="button" className={button} onClick={() => lookAt('all')}>Whole island</button>
         <button type="button" className={button} onClick={() => lookAt('hero')}>Hero</button>
         {(['falls', 'cave', 'lumberjacks', 'harbour', 'cold_shelf', 'springs'] as const).map((id) => (
@@ -486,6 +501,7 @@ export const IslandPreview: React.FC = () => {
         <button type="button" className={button} onClick={() => setTrollOpen((v) => !v)}>Troll: {trollOpen ? 'lets you pass' : 'blocks the bridge'}</button>
         <button type="button" className={button} onClick={ride} disabled={rafting}>Ride the raft</button>
         <button type="button" className={button} onClick={() => setLabels((v) => !v)}>Names: {labels ? 'on' : 'off'}</button>
+        </>}
         <span ref={statsRef} data-testid="island-stats" className="px-2 py-1 rounded-lg bg-black/60 tabular-nums" />
       </div>
       {!scene && <div className="absolute inset-0 z-50 flex items-center justify-center text-stone-100 text-lg font-bold">Raising the island…</div>}
@@ -493,6 +509,18 @@ export const IslandPreview: React.FC = () => {
     </div>
   );
 };
+
+/** Lets a figure show through falling water: whole up to `edge` (in its own pixels), then only between the streaks. */
+function veil(el: HTMLElement | null, edge: number | null) {
+  if (!el) return;
+  const mask = edge === null ? '' : [
+    `linear-gradient(90deg, #000 ${edge.toFixed(0)}px, transparent ${(edge + 5).toFixed(0)}px)`,
+    'repeating-linear-gradient(91deg, rgb(0 0 0 / 0.55) 0 4px, rgb(0 0 0 / 0.14) 7px 12px, rgb(0 0 0 / 0.4) 14px 16px, rgb(0 0 0 / 0.1) 19px 23px)'
+  ].join(', ');
+  if (el.dataset.veil === mask) return;
+  el.dataset.veil = mask;
+  el.style.maskImage = mask;
+}
 
 /** Any walkable cell close by, for a hero who stands a hair off the walkable ground. */
 function nearestOpen(regions: Int32Array, cols: number, from: number): number {

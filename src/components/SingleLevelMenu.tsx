@@ -30,6 +30,7 @@ const LEVEL_ICONS: Record<string, string> = {
 const CLASSIC_LEVEL_ID = 'classic_river';
 const ICE_CREAM_SHOP_ID = 'ice_cream_shop';
 const BUCKET_SHUFFLE_ID = 'bucket_shuffle';
+const RIVER_ISLAND_ID = 'river_island';
 export const CLASSIC_EDITION_URL = './classic/index.html';
 
 export interface SingleLevelMenuProps {
@@ -42,6 +43,7 @@ export interface SingleLevelMenuProps {
   onLaunchClassic?: () => void;
   onLaunchIceCreamShop?: () => void;
   onLaunchBucketShuffle?: () => void;
+  onLaunchRiverIsland?: () => void;
   onBackToMainMenu: () => void;
 }
 
@@ -55,6 +57,7 @@ export function SingleLevelMenu({
   onLaunchClassic,
   onLaunchIceCreamShop,
   onLaunchBucketShuffle,
+  onLaunchRiverIsland,
   onBackToMainMenu
 }: SingleLevelMenuProps) {
   const [settings, setSettings] = useState<ActiveGameSettings>(() =>
@@ -211,6 +214,20 @@ export function SingleLevelMenu({
                   <span className="text-2xl leading-none">🪣</span>
                   <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
                     {lang === 'he' ? 'ערבוב הדליים' : 'Bucket Shuffle'}
+                  </span>
+                </button>
+              )}
+              {onLaunchRiverIsland && (
+                <button
+                  key={RIVER_ISLAND_ID}
+                  type="button"
+                  data-testid={`single-level-card-${RIVER_ISLAND_ID}`}
+                  onClick={onLaunchRiverIsland}
+                  className="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer bg-sky-950/60 border-sky-500/60 text-sky-100 hover:border-sky-400 hover:bg-sky-900/70"
+                >
+                  <span className="text-2xl leading-none">🏝️</span>
+                  <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
+                    {lang === 'he' ? 'אי הנהר (תצוגה)' : 'River Island (preview)'}
                   </span>
                 </button>
               )}

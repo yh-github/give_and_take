@@ -13,7 +13,7 @@ This document is the canonical geographical, ecological, and visual reference fo
 
 ## 2. The Island (December 2026 plan)
 
-The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_village/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**. `SCALE_X` and `SCALE_Y` set its size; it is about 12,000 by 18,000 world units, taller than the painting.
+The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_village/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**, or from the single-level menu. Every push to `main` puts it on the live site, phones included. `SCALE_X` and `SCALE_Y` set its size; it is about 12,000 by 18,000 world units, taller than the painting.
 
 It is one of the first levels and still starts from nothing, but it no longer has to be an easy tutorial. It may add mechanics where they make it better.
 
@@ -44,7 +44,7 @@ It is one of the first levels and still starts from nothing, but it no longer ha
 - **Pastures:** the eastern hills, with the farm. The mountain trail starts here.
 - **Troll Bridge:** just below the pool. The only way to the mine.
 - **Dwarven mine:** in full view, carved gate, runes and braziers. On a ledge between the two streams.
-- **The falls:** the river's one great drop. **The secret entrance behind the water skips the first cave level.** A faint path leads there from the mine, through the pines, to the west side of the falls. **Nothing on the map marks the entrance;** in the game, reaching the spot opens a new screen, inside the cave behind the water. The water lands in a wide pool.
+- **The falls:** the river's one great drop. **The secret entrance behind the water skips the first cave level.** A faint path leads there from the mine, through the pines, to the west side of the falls and on behind the falling water (`PASSAGE` in the plan), where it ends: a way out on the other side would lead around the troll. **Nothing on the map marks the entrance;** in the game, reaching the spot opens a new screen, inside the cave behind the water. The water lands in a wide pool.
 - **Cold woods & raft yard:** the shelf where it turns cold, beyond the feys' reach.
 - **Snow springs:** the top of the mountain trail, where the brooks gather into the river.
 - **Western wilds, north shore:** closed for now; room for later levels.
