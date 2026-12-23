@@ -290,22 +290,13 @@ export function generateWaterfallCovePuzzle(
   const resolvedSeed = seed ?? `waterfall_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
   const rng = createRNG(resolvedSeed);
 
-  let best: PuzzleData | null = null;
-  let bestDiff = Infinity;
-
+  // The way through the cave is always the same length, so the first puzzle that works is as good as any
   for (let attempt = 0; attempt < 24; attempt++) {
     recordAttempt();
     const candidate = buildWaterfallAttempt(level, resolved.targetSteps, resolved.numDiggers, rng);
-    if (!candidate) continue;
-    const diff = Math.abs((candidate.steps ?? 0) - resolved.targetSteps);
-    if (diff === 0) return { ...candidate, seed: resolvedSeed };
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = { ...candidate, seed: resolvedSeed };
-    }
+    if (candidate) return { ...candidate, seed: resolvedSeed };
   }
 
-  if (best) return best;
   recordAttempt();
   return buildWaterfallAttempt(level, 4, resolved.numDiggers, createRNG(`${resolvedSeed}_fallback`));
 }

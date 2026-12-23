@@ -166,6 +166,8 @@ export default defineConfig({
         }),
       ],
   test: {
+    // Keeps transformed modules on disk between runs: loading them costs as much as the tests themselves
+    experimental: { fsModuleCache: true },
     testTimeout: 10000,
     hookTimeout: 10000,
     teardownTimeout: 5000,
