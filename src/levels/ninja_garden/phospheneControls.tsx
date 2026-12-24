@@ -47,7 +47,7 @@ export interface PhospheneSettings {
 
 export const PHOSPHENE_STORAGE_KEY = 'give_and_take_ninja_phosphenes_v1';
 
-export const DEFAULT_PHOSPHENE_SETTINGS: PhospheneSettings = {
+export const LEGACY_PHOSPHENE_SETTINGS: PhospheneSettings = {
   intensity: 1,
   maxOpacity: 0.78,
   minOpacity: 0.14,
@@ -71,28 +71,32 @@ export const DEFAULT_PHOSPHENE_SETTINGS: PhospheneSettings = {
   pulseSpeedSec: 5
 };
 
-const USER_PICK_BASE: Partial<PhospheneSettings> = {
+export const DEFAULT_PHOSPHENE_SETTINGS: PhospheneSettings = {
   intensity: 3.45,
   maxOpacity: 0.68,
   minOpacity: 0.14,
   lightOpacity: 0.32,
   blendMode: 'normal',
   shape: 'orbs',
-  count: 16,
+  count: 20,
   sizeScale: 1.15,
   tileSize: 384,
   softness: 0.5,
-  sizeVariety: 0,
-  ringRatio: 0,
-  ringSizeScale: 0.55,
+  sizeVariety: 0.85,
+  ringRatio: 0.15,
+  ringSizeScale: 0.45,
   seed: 1,
   colors: ['#6366f1', '#2dd4bf', '#4f46e5', '#818cf8'],
   driftSpeed: 31,
   driftAngleDeg: 65,
-  layers: 1,
-  directionSpreadDeg: 130,
+  layers: 3,
+  directionSpreadDeg: 135,
   pulseAmount: 0,
   pulseSpeedSec: 1.5
+};
+
+const USER_PICK_BASE: Partial<PhospheneSettings> = {
+  ...DEFAULT_PHOSPHENE_SETTINGS
 };
 
 export interface PhosphenePreset {
@@ -104,13 +108,13 @@ export interface PhosphenePreset {
 export const PHOSPHENE_PRESETS: readonly PhosphenePreset[] = [
   {
     id: 'default',
-    label: 'Original',
+    label: 'Default',
     settings: { ...DEFAULT_PHOSPHENE_SETTINGS }
   },
   {
-    id: 'your_pick',
-    label: 'Your Pick',
-    settings: { ...USER_PICK_BASE }
+    id: 'legacy',
+    label: 'Old Static',
+    settings: { ...LEGACY_PHOSPHENE_SETTINGS }
   },
   {
     id: 'orbs_rings',
@@ -120,7 +124,8 @@ export const PHOSPHENE_PRESETS: readonly PhosphenePreset[] = [
       count: 18,
       sizeVariety: 0.75,
       ringRatio: 0.3,
-      ringSizeScale: 0.5
+      ringSizeScale: 0.5,
+      layers: 1
     }
   },
   {
@@ -130,6 +135,7 @@ export const PHOSPHENE_PRESETS: readonly PhosphenePreset[] = [
       ...USER_PICK_BASE,
       count: 18,
       sizeVariety: 0.75,
+      ringRatio: 0,
       layers: 3,
       directionSpreadDeg: 130
     }

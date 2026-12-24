@@ -250,8 +250,8 @@ export function computeDarkAdaptationVisuals({
     : lStrength > 0.25
       ? 0.03
       : heroInLight
-        ? 0.22
-        : Number(Math.max(0.14, 0.78 - effectiveAdapt * 0.64).toFixed(2));
+        ? 0.32
+        : Number(Math.max(0.14, 0.68 - effectiveAdapt * 0.54).toFixed(2));
   const noiseOpacity = mysticalAwakening
     ? 0
     : lStrength > 0.25
