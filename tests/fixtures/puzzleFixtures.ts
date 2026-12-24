@@ -1,6 +1,7 @@
 import deepCaveFixture from './puzzles/deep_cave.json';
 import homeVillageFixture from './puzzles/home_village.json';
 import ninjaGardenFixture from './puzzles/ninja_garden.json';
+import homeIslandFixture from './puzzles/home_island.json';
 import shipwreckFixture from './puzzles/shipwreck.json';
 import shipwreckV2Fixture from './puzzles/shipwreck_v2.json';
 import sweetAlienPlanetFixture from './puzzles/sweet_alien_planet.json';
@@ -13,6 +14,7 @@ import type { CreateSavePayloadInput, PuzzleData, SavePayload } from '../../src/
 
 export type FrozenPuzzleLevelId =
   | 'home_village'
+  | 'home_island'
   | 'underground'
   | 'underwater'
   | 'deep_cave'
@@ -33,6 +35,7 @@ interface FrozenPuzzleFixture {
 
 const FIXTURES: Record<FrozenPuzzleLevelId, FrozenPuzzleFixture> = {
   home_village: homeVillageFixture as unknown as FrozenPuzzleFixture,
+  home_island: homeIslandFixture as unknown as FrozenPuzzleFixture,
   underground: undergroundFixture as unknown as FrozenPuzzleFixture,
   underwater: underwaterFixture as unknown as FrozenPuzzleFixture,
   deep_cave: deepCaveFixture as unknown as FrozenPuzzleFixture,

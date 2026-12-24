@@ -1,4 +1,5 @@
-import { type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
+import type { WorldStageHandle } from './worldStage.ts';
 import { ACTION_ANIM_MS, DEEP_CAVE_HERO_RADIUS } from '../../constants.ts';
 import {
   findEngineEvent,
@@ -65,6 +66,7 @@ export interface UseSolutionDemoParams {
   triggerVictory: (outcome?: string) => void;
   triggerRiverRaftVictory: () => void;
   isTransformedRef: MutableRefObject<boolean>;
+  stageRef: RefObject<WorldStageHandle | null>;
   massLootBurstIdRef: MutableRefObject<number>;
   demoRef: MutableRefObject<boolean>;
   setWaterfallRapidsActive: Dispatch<SetStateAction<boolean>>;
@@ -117,6 +119,7 @@ export function useSolutionDemo({
   triggerVictory,
   triggerRiverRaftVictory,
   isTransformedRef,
+  stageRef,
   massLootBurstIdRef,
   demoRef,
   setWaterfallRapidsActive,
@@ -145,6 +148,8 @@ export function useSolutionDemo({
     setIsDemonstrating(true);
     demoRef.current = true;
     setIsMenuOpen(false);
+
+    stageRef.current?.placeAt(effectiveCampPos);
 
     const pause = (ms: number) => new Promise<void>(resolve => scheduleTimeout(resolve, ms));
     const path: PathHistoryPoint[] = [{ ...effectiveCampPos, zone: 1 }];
@@ -197,7 +202,17 @@ export function useSolutionDemo({
       ).map(p => ({ x: p.x, y: p.y / yScale }));
     };
 
+    /** On a level with a map of its own, the map walks the hero there. */
+    const walkOnStage = async (goal: Point2D, zone: number, isInteract: boolean): Promise<boolean> => {
+      const stage = stageRef.current;
+      if (!stage) return false;
+      const end = stage.routeTo(goal, isInteract) ?? stage.position();
+      if (await stage.walkTo(end)) await stepTo({ ...end, depth: 3, zone }, 60);
+      return true;
+    };
+
     const walkTo = async (goal: Point2D, zone: number) => {
+      if (await walkOnStage(goal, zone, false)) return;
       const from = spriteAt();
       const dist = Math.hypot(goal.x - from.x, goal.y - from.y);
       if (dist <= 0.5) return;
@@ -238,6 +253,7 @@ export function useSolutionDemo({
     };
 
     const walkToEntity = async (entity: PuzzleEntity) => {
+      if (await walkOnStage(entity, entity.zone, true)) return;
       const from = spriteAt();
       const isFree = !(useIsotropic && puzzle.geometry) && !(level.mechanics.hasWalls && level.getObstacleSegments);
       if (isFree) {

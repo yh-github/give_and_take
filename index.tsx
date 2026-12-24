@@ -6,7 +6,7 @@ import MainMenu from './src/components/MainMenu.tsx';
 import CampaignMap from './src/components/CampaignMap.tsx';
 import SingleLevelMenu from './src/components/SingleLevelMenu.tsx';
 import { RiverPreviewHarness } from './src/levels/home_village/RiverPreviewHarness.tsx';
-import { IslandPreview } from './src/levels/home_village/island/IslandPreview.tsx';
+import { IslandPreview } from './src/levels/home_island/island/IslandPreview.tsx';
 import { IceCreamPlaytestSandbox } from './src/levels/sweet_alien_planet/IceCreamPlaytestSandbox.tsx';
 import { BucketShuffleGame } from './src/levels/sweet_alien_planet/BucketShuffleGame.tsx';
 import { SpriteIcon } from './src/components/sprites/SpriteIcon.tsx';
@@ -433,7 +433,6 @@ const MainApp = ({
           onStartLevel={applyAndGenerate}
           onLaunchIceCreamShop={() => setShowIceCreamShop(true)}
           onLaunchBucketShuffle={() => setShowBucketShuffle(true)}
-          onLaunchRiverIsland={() => window.location.assign('?preview=island')}
           onBackToMainMenu={handleReturnToMainMenu}
         />
       ) : (

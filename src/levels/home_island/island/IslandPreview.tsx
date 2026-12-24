@@ -4,31 +4,26 @@
  * begins there. See `docs/RIVER_ISLAND_WORLD_BIBLE.md`.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createTerrainRenderer, type TerrainRenderer } from '../../../components/terrain/terrainRenderer.ts';
 import { findGridPath, groundAtDrawn, nearestLabelled } from '../../../logic/terrain.ts';
 import {
-  clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt, type ViewSize, type WorldBounds, type WorldCamera
+  clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt, type WorldCamera
 } from '../../../logic/worldCamera.ts';
 import type { Point2D } from '../../../types/index.ts';
-import { buildIsland, cellOf, standingHeight, walkMap, type BlockReason, type Island } from './buildIsland.ts';
-import { layOutSprites, paintAtlas, type Atlas, type SceneSprite } from './islandSprites.tsx';
-import { HORIZON, PLACES, SCALE_X, SCALE_Y, SKETCH_BOTTOM, SKETCH_TOP, SKETCH_WIDTH, CAMPS, type CampId, type PlaceId } from './plan.ts';
+import { cellOf, standingHeight, walkMap, type BlockReason, type Island } from './buildIsland.ts';
+import type { SceneSprite } from './islandSprites.tsx';
+import {
+  BOUNDS, createIslandCanvas, isBehindFalls, spritesInFront, useIsland, useIslandPictures, veil, type CanvasState
+} from './islandView.tsx';
+import { PLACES, SCALE_X, SCALE_Y, SKETCH_TOP, CAMPS, type CampId, type PlaceId } from './plan.ts';
 import { onRiver } from './raftCourse.ts';
 import { floating, isCamp, RaftBar, RaftFigures, RaftTies, rideSpot, useRaftRide, type RaftTarget } from './RaftLayer.tsx';
 
-const BOUNDS: WorldBounds = {
-  minX: 0, minY: -760, maxX: SKETCH_WIDTH * SCALE_X, maxY: (SKETCH_BOTTOM - SKETCH_TOP) * SCALE_Y
-};
-const SNOW_LINE = 215 * SCALE_Y;
 const WALK_SPEED = 480;
 /** Near enough to see faces, far enough to see a whole camp, also on a phone. */
 const playZoom = () => (window.innerWidth < 700 ? 0.48 : 0.8);
 const HERO_SIZE = 84;
 /** Half the box the hero is drawn in. */
 const BODY_HALF = 40;
-/** Sharpness steps, in canvas pixels per screen pixel. Drops when frames take too long. */
-const SHARPNESS = [2, 1.5, 1.25, 1, 0.75, 0.55];
-
 const REASONS: Record<BlockReason | 'troll' | 'far' | 'hollow', string> = {
   sea: "I can't swim in that surf.",
   river: 'The current would carry me off.',
@@ -60,43 +55,24 @@ interface Hero extends Point2D {
 }
 
 /** Everything the frame loop reads and writes without going through React. */
-interface Live {
+interface Live extends CanvasState {
   camera: WorldCamera;
-  view: ViewSize;
   hero: Hero;
   follow: boolean;
   glide: WorldCamera | null;
-  sharpness: number;
 }
 
 function useIslandScene() {
-  const [scene, setScene] = useState<{ island: Island; atlas: Atlas; sprites: SceneSprite[]; buildMs: number } | null>(null);
-  useEffect(() => {
-    let gone = false;
-    const start = performance.now();
-    const island = buildIsland();
-    const buildMs = performance.now() - start;
-    void paintAtlas(island).then((atlas) => {
-      if (!gone) setScene({ island, atlas, sprites: layOutSprites(island, atlas), buildMs });
-    });
-    return () => { gone = true; };
-  }, []);
-  return scene;
+  const island = useIsland();
+  const pictures = useIslandPictures(island);
+  return useMemo(() => island && pictures && { island, ...pictures }, [island, pictures]);
 }
 
 /** Bridges the raft is about to pass under, or is under now. */
 function bridgesOver(sprites: readonly SceneSprite[], raft: Point2D & { h: number }): SceneSprite[] {
   const at = raft.y - raft.h;
-  return sprites.filter((s) => (s.name === 'troll_bridge' || s.name.startsWith('deck_'))
+  return sprites.filter((s) => s.name.startsWith('deck_')
     && raft.x > s.left - 60 && raft.x < s.left + s.width + 60 && at > s.top - 60 && at < s.top + s.height * 0.6);
-}
-
-/** Pictures in front of a standing figure. They are drawn again over it, see-through, so it is never lost in the woods. */
-function spritesInFront(sprites: readonly SceneSprite[], p: Point2D & { h: number }, half: number, tall: number): SceneSprite[] {
-  const feet = p.y - p.h;
-  return sprites.filter((s) =>
-    s.ground > p.y && s.top < feet && s.top + s.height > feet - tall
-    && s.left + s.width * 0.8 > p.x - half && s.left + s.width * 0.2 < p.x + half);
 }
 
 export const IslandPreview: React.FC = () => {
@@ -144,34 +120,10 @@ export const IslandPreview: React.FC = () => {
     const canvas = canvasRef.current;
     const root = rootRef.current;
     if (!scene || !folk || !canvas || !root) return;
-    const { island, atlas, sprites } = scene;
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, powerPreference: 'high-performance' });
-    const renderer: TerrainRenderer | null = gl && createTerrainRenderer(gl, {
-      ...island, sprites, atlas: atlas.canvas, horizon: (HORIZON - SKETCH_TOP) * SCALE_Y, snowLine: SNOW_LINE
-    });
-    if (!renderer) {
-      if (!gl?.isContextLost()) setUnsupported(true);
-    }
-    const onLost = (e: Event) => e.preventDefault();
-    const onRestored = () => setContextGeneration((n) => n + 1);
-    canvas.addEventListener('webglcontextlost', onLost);
-    canvas.addEventListener('webglcontextrestored', onRestored);
-
+    const { island, sprites } = scene;
     const state = live.current;
-    const resize = () => {
-      state.view = { width: root.clientWidth, height: root.clientHeight };
-      const best = window.devicePixelRatio || 1;
-      const steps = [Math.min(2, best), ...SHARPNESS.filter((s) => s < best)];
-      state.sharpness = Math.min(state.sharpness, steps.length - 1);
-      const scale = steps[state.sharpness];
-      canvas.width = Math.round(state.view.width * scale);
-      canvas.height = Math.round(state.view.height * scale);
-      canvas.dataset.sharpness = String(scale);
-      return steps.length;
-    };
-    let steps = resize();
-    const observer = new ResizeObserver(() => { steps = resize(); });
-    observer.observe(root);
+    const screen = createIslandCanvas(root, canvas, state, island, scene, () => setContextGeneration((n) => n + 1));
+    if (!screen.supported) setUnsupported(true);
 
     const things = raft.things.map((t) => ({ ...t, at: { ...t.at, h: standingHeight(island, t.at) } }));
     const goods = (raft.course?.goods ?? []).map((g) => ({ id: g.id, at: onRiver(island, g.s, g.across) }));
@@ -179,13 +131,6 @@ export const IslandPreview: React.FC = () => {
     let raf = 0;
     let last = 0;
     let shown = '';
-    const recent: number[] = [];
-    let sinceStats = 0;
-    // Loading the island is slow in itself and says nothing about the device
-    const settled = performance.now() + 1500;
-    let fastSince = settled;
-    let mayRetry = true;
-
     const place = (el: HTMLElement | null | undefined, p: Point2D & { h: number }, size: number) => {
       if (!el) return;
       const { camera, view } = state;
@@ -259,16 +204,15 @@ export const IslandPreview: React.FC = () => {
       } else {
         state.camera = clampCamera(state.camera, state.view, BOUNDS);
       }
-      renderer?.draw(state.camera, state.view, (now / 1000) % 3600);
+      screen.draw(state.camera, now);
 
       const { zoom } = state.camera;
       const size = creatureScale(zoom);
       root.style.setProperty('--zoom', zoom.toFixed(4));
       root.style.setProperty('--label', String(Math.max(0, Math.min(1, (0.62 - zoom) * 6))));
       place(heroRef.current, hero, size);
-      const { falls } = island;
-      const behind = !hero.afloat && hero.x > falls.left - 60 && hero.x < falls.right + 60 && Math.abs(hero.y - hero.h - falls.bottom) < 70;
-      veil(bodyRef.current, behind ? ((falls.left - hero.x) * zoom) / size + BODY_HALF : null);
+      const behind = !hero.afloat && isBehindFalls(island, hero);
+      veil(bodyRef.current, behind ? ((island.falls.left - hero.x) * zoom) / size + BODY_HALF : null);
       for (const f of folk) place(figureRefs.current.get(f.id), f, size);
       for (const t of things) place(figureRefs.current.get(`${t.camp}-${t.thing}`), t.at, size);
       for (const g of goods) place(figureRefs.current.get(g.id), g.at, size);
@@ -288,39 +232,15 @@ export const IslandPreview: React.FC = () => {
       }
       front.forEach((s) => place(figureRefs.current.get(`cover-${s.left}|${s.top}`), { x: s.left, y: s.top, h: 0 }, zoom));
 
-      recent.push(frame);
-      if (recent.length > 90) recent.shift();
-      sinceStats += frame;
-      if (sinceStats > 500 && recent.length > 30) {
-        sinceStats = 0;
-        const sorted = [...recent].sort((a, b) => a - b);
-        const typical = sorted[Math.floor(sorted.length / 2)];
-        if (statsRef.current) {
-          statsRef.current.textContent = `${Math.round(1000 / typical)} fps · script ${(performance.now() - began).toFixed(1)} ms · sharpness ${canvas.dataset.sharpness} · zoom ${Math.round(zoom * 100)}%`;
-        }
-        // Too slow for this device: draw fewer pixels rather than fewer frames
-        if (now > settled && typical > 24 && state.sharpness < steps - 1 && recent.length >= 90) {
-          state.sharpness++;
-          recent.length = 0;
-          fastSince = now;
-          resize();
-        } else if (typical > 18) fastSince = now;
-        else if (mayRetry && state.sharpness > 0 && now - fastSince > 6000) {
-          // Perhaps it was only a busy moment; try once
-          mayRetry = false;
-          state.sharpness--;
-          recent.length = 0;
-          resize();
-        }
+      const typical = screen.measure(now, frame);
+      if (typical !== null && statsRef.current) {
+        statsRef.current.textContent = `${Math.round(1000 / typical)} fps · script ${(performance.now() - began).toFixed(1)} ms · sharpness ${canvas.dataset.sharpness} · zoom ${Math.round(zoom * 100)}%`;
       }
     };
     raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
-      observer.disconnect();
-      canvas.removeEventListener('webglcontextlost', onLost);
-      canvas.removeEventListener('webglcontextrestored', onRestored);
-      renderer?.dispose();
+      screen.dispose();
     };
   }, [scene, folk, contextGeneration, raft.course, raft.things, raft.frame, raft.use]);
 
@@ -591,18 +511,6 @@ function standAt(island: Island, camp: CampId): Point2D {
   const { raft, trader } = CAMPS[camp];
   const at = [raft[0] + (trader[0] - raft[0]) * 0.12, raft[1] + (trader[1] - raft[1]) * 0.12];
   return groundAtDrawn(island.grid, at[0] * SCALE_X, (at[1] - SKETCH_TOP) * SCALE_Y, island.maxHeight);
-}
-
-/** Lets a figure show through falling water: whole up to `edge` (in its own pixels), then only between the streaks. */
-function veil(el: HTMLElement | null, edge: number | null) {
-  if (!el) return;
-  const mask = edge === null ? '' : [
-    `linear-gradient(90deg, #000 ${edge.toFixed(0)}px, transparent ${(edge + 5).toFixed(0)}px)`,
-    'repeating-linear-gradient(91deg, rgb(0 0 0 / 0.55) 0 4px, rgb(0 0 0 / 0.14) 7px 12px, rgb(0 0 0 / 0.4) 14px 16px, rgb(0 0 0 / 0.1) 19px 23px)'
-  ].join(', ');
-  if (el.dataset.veil === mask) return;
-  el.dataset.veil = mask;
-  el.style.maskImage = mask;
 }
 
 /** Any walkable cell close by, for a hero who stands a hair off the walkable ground. */

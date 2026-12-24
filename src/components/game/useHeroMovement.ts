@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import { computeNavigationPath } from '../../logic/navigation.ts';
 import { planWalk, type WalkEase } from '../../logic/walkPace.ts';
 import { getDivingMoveDurationMs } from '../../logic/underwater.ts';
@@ -6,6 +6,7 @@ import { navigationWorldHeight, type NinjaGardenConfig, type SeaViewConfig } fro
 import { GARDEN_SCREENS } from '../../levels/ninja_garden/data.ts';
 import { computeGardenWalkPath, computeGardenWaypointDurations } from '../../levels/ninja_garden/logic.ts';
 import { CAVE_WALL_VERTICES } from '../../levels/underground/components.tsx';
+import type { WorldStageHandle } from './worldStage.ts';
 import type {
   CollarBounds,
   LevelDefinition,
@@ -34,6 +35,8 @@ export interface UseHeroMovementParams {
   inventoryRef: { readonly current: string[] };
   isTransformedRef: MutableRefObject<boolean>;
   walkSessionRef: MutableRefObject<number>;
+  /** The level's own map and walk (`WorldStageComponent`), when it has one. */
+  stageRef: RefObject<WorldStageHandle | null>;
   maybeTriggerWaterSplash: (fromPos: Point2D, toPos: Point2D) => void;
   scheduleTimeout: (fn: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   setIsAnimatingLoot: Dispatch<SetStateAction<boolean>>;
@@ -61,6 +64,7 @@ export function useHeroMovement({
   inventoryRef,
   isTransformedRef,
   walkSessionRef,
+  stageRef,
   maybeTriggerWaterSplash,
   scheduleTimeout,
   setIsAnimatingLoot,
@@ -81,6 +85,10 @@ export function useHeroMovement({
     collarBounds: CollarBounds | null = null
   ): Waypoint[] => {
     if (!puzzle) return [];
+    if (level.WorldStageComponent) {
+      const end = stageRef.current?.routeTo({ x: targetX, y: targetY }, isInteract);
+      return end ? [{ ...end, depth: targetDepth || 3, zone: targetZone }] : [];
+    }
     const lastPos = pathHistory[pathHistory.length - 1];
     const primary = computeNavigationPath({
       lastPos,
@@ -105,7 +113,7 @@ export function useHeroMovement({
     // the nearest standable point when the target itself sits inside a blocker.
     const rescue = computeGardenWalkPath(lastPos, { x: targetX, y: targetY }, GARDEN_SCREENS);
     return rescue.map(p => ({ x: p.x, y: p.y, depth: targetDepth || 3, zone: targetZone }));
-  }, [puzzle, pathHistory, level.id, level.mechanics.isCaveType, level.mechanics.hasWalls, garden, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
+  }, [puzzle, pathHistory, level.id, level.WorldStageComponent, level.mechanics.isCaveType, level.mechanics.hasWalls, garden, obstacleSegments, obstaclePolygons, useIsotropic, worldWidth, worldHeight, yScale]);
 
   const walkWaypointsStepByStep = useCallback((
     waypoints: readonly Waypoint[],
@@ -120,6 +128,18 @@ export function useHeroMovement({
     setIsAnimatingLoot(true);
     let lastP: Point2D = startPos;
     const sessionId = ++walkSessionRef.current;
+    const stage = stageRef.current;
+    if (stage) {
+      const end = waypoints[waypoints.length - 1];
+      return stage.walkTo(end).then((arrived) => {
+        // The game was reset meanwhile
+        if (walkSessionRef.current !== sessionId) return false;
+        setPathHistory(prev => [...prev, arrived ? end : { ...end, ...stage.position(), zone: prev[prev.length - 1]?.zone ?? 1 }]);
+        if (arrived) onArriveSync?.();
+        else setIsAnimatingLoot(false);
+        return arrived;
+      });
+    }
     setIsMultiWaypointWalk(waypoints.length > 1);
     if (garden) setIsNinjaHeroWalking(true);
     const gardenDurations = garden

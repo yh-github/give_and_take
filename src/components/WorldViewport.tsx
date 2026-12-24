@@ -194,6 +194,8 @@ export interface WorldViewportProps {
   isChestShaking?: boolean;
   onStrongroomChestClick?: (e: MouseEvent) => void;
   showTrophy: boolean;
+  /** How many a foraging place has left (`LevelRules.stockLeft`). */
+  stockLeftOf?: (ent: PuzzleEntity) => number | null;
   onCellClick: (e: MouseEvent<HTMLDivElement>) => void;
 }
 
@@ -647,6 +649,7 @@ export function WorldViewport({
   isChestShaking = false,
   onStrongroomChestClick,
   showTrophy,
+  stockLeftOf,
   onCellClick,
 }: WorldViewportProps) {
   const Background = level.BackgroundComponent || (() => <div className="absolute inset-0 bg-[#dcb27b]" />);
@@ -1268,6 +1271,7 @@ export function WorldViewport({
           inspectedPortalSection={inspectedPortalSection}
           portalSputterIndices={portalSputterIndices}
           hasSelectedItem={selectedItemTypes.length > 0}
+          stockLeft={stockLeftOf?.(ent) ?? null}
           riverRaftBuildStage={ent.id === 'raft_dock' ? riverRaftCutsceneStage : 'idle'}
           ninjaMysticalAwakening={Boolean(
             ninjaGardenProps?.portalCutsceneStage === 'illuminating' ||

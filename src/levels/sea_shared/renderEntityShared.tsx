@@ -61,6 +61,8 @@ export interface EntitySpriteRenderContext {
   inspectedPortalSection: number | null;
   portalSputterIndices: readonly number[];
   hasSelectedItem: boolean;
+  /** How many a foraging place has left (`LevelRules.stockLeft`). */
+  stockLeft: number | null;
   ninjaMysticalAwakening: boolean;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;

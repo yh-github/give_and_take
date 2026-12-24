@@ -18,6 +18,7 @@ import {
   isHeavyDivingLoad,
   isHeroSubmerged
 } from '../../logic/underwater.ts';
+import type { WorldStageHandle } from './worldStage.ts';
 import { GameMenu, GeneratingScreen, GenerationFailedScreen } from '../GameMenu.tsx';
 import InventoryBar from '../InventoryBar.tsx';
 import { SpriteIcon } from '../sprites/SpriteIcon.tsx';
@@ -103,6 +104,7 @@ export interface GameWorldShellProps {
   setEditorNodes: Dispatch<SetStateAction<MapNode[]>>;
   mapRef: RefObject<HTMLDivElement | null>;
   innerMapRef: RefObject<HTMLDivElement | null>;
+  stageRef: RefObject<WorldStageHandle | null>;
   zoomContainerRef: RefObject<HTMLDivElement | null>;
   zoomState: { zoom: number; pan: Point2D };
   isPanning: boolean;
@@ -251,7 +253,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
     setIsMenuOpen, menuView, setMenuView, gameMode, campaignDifficulty, campaignBanner,
     onDismissCampaignBanner, saveVersionWarning, onDismissSaveVersionWarning, victoryActions,
     onGenerateNew, onReturnToMap, onReturnToMainMenu, isLevelEditor, editorScrollY,
-    setEditorScrollY, editorNodes, setEditorNodes, mapRef, innerMapRef, zoomContainerRef,
+    setEditorScrollY, editorNodes, setEditorNodes, mapRef, innerMapRef, stageRef, zoomContainerRef,
     zoomState, isPanning, suppressNextClickRef, resetZoom, handleZoomPointerDown, cinematicZoom,
     useIsotropic, worldWidth, worldHeight, screens, screensX, pathHistory, tempPlayerPos,
     drowningFloatPos, attachedEntityId, dolphinYPos, moveDurationMs, isMidMultiWaypoint,
@@ -425,6 +427,135 @@ export function GameWorldShell(p: GameWorldShellProps) {
     isSubmerged
   });
 
+  const stockLeftOf = levelRules.stockLeft && engineState
+    ? (ent: PuzzleEntity) => levelRules.stockLeft!(engineState, ent)
+    : undefined;
+
+  const viewport = (
+    <WorldViewport
+      innerMapRef={innerMapRef}
+      level={level}
+      totalMapWidth={totalMapWidth}
+      totalMapHeight={totalMapHeight}
+      mapTranslateX={mapTranslateX}
+      mapTranslateY={mapTranslateY}
+      unlockedZones={unlockedZones}
+      isTransformed={isTransformed}
+      hasUnlockedMerman={hasUnlockedMerman}
+      hasDeepTreasure={hasDeepTreasure}
+      attachedEntityId={attachedEntityId}
+      debugMode={debugMode}
+      polyPoints={polyPoints}
+      extraLightPolygons={extraLightPolygons}
+      exploredPolygons={exploredPolygons}
+      caveDarknessMode={caveDarknessMode}
+      litBraziers={litBraziers}
+      visibleBraziersSet={effectiveVisibleBraziersSet}
+      onLightBrazier={handleLightBrazier}
+      displayPlayerPos={displayPlayerPos}
+      debugSegments={debugSegments}
+      obstacleSegments={obstacleSegments}
+      lightingSettings={effectiveLighting}
+      gameTime={gameTime}
+      isLevelEditor={isLevelEditor}
+      clickIndicator={clickIndicator}
+      heroBubbleBursts={heroBubbleBursts}
+      waterSplashes={waterSplashes}
+      envItemState={envItemState}
+      envItemCaughtPos={envItemCaughtPos}
+      handleCatchRiverFish={handleCatchRiverFish}
+      schoolsOfFish={schoolsOfFish}
+      handleCatchSchoolFish={handleCatchSchoolFish}
+      roamingBoats={roamingBoats}
+      handleBoatTrade={handleBoatTrade}
+      alertEntityId={alertEntityId}
+      alertReason={alertReason}
+      isInventoryFullAlert={isInventoryFullAlert}
+      pathHistory={pathHistory}
+      tempPlayerPos={tempPlayerPos}
+      playerPos={playerPos}
+      campItems={campItems}
+      visibleCampItemsSet={effectiveVisibleCampItemsSet}
+      handleCampItemClick={handleCampItemClick}
+      handleCampClick={handleCampClick}
+      campChestCount={campChestItems.length}
+      onOpenCampChest={chestConfig.enabled ? handleOpenCampChest : undefined}
+      witchCameoActive={witchCameoActive}
+      witchCameoPhase={witchCameoPhase}
+      transformCinematic={transformCinematic}
+      selectedItemTypes={selectedItemTypes}
+      flyingItem={flyingItem}
+      massFlyingTreasures={massFlyingTreasures}
+      puzzle={puzzle}
+      defeated={defeated}
+      dict={dict}
+      selectedEntityId={selectedEntityId}
+      animatingEntities={animatingEntities}
+      buriedEntities={buriedEntities}
+      inkFogEntities={inkFogEntities}
+      visibleEntitiesSet={effectiveVisibleEntitiesSet}
+      wallSegments={wallSegments}
+      breakingRockIds={breakingRockIds}
+      crackingRockIds={crackingRockIds}
+      breakingRockSegment={breakingRockSegment}
+      selectedRockSegment={selectedRockSegment}
+      openingCrateIds={openingCrateIds}
+      bridgingChasmIds={bridgingChasmIds}
+      inventory={inventory}
+      wildLightSources={wildLightSources}
+      lanternfishLightCount={getHeldLanternfishLightCount(inventory)}
+      fishReachCue={fishReachCue}
+      showFishGrabHint={targetSteps < SEA_PRESETS.expert.targetSteps}
+      isMagicAnimating={isMagicAnimating}
+      getCustomEntityMovement={getCustomEntityMovement}
+      handleInteract={handleInteractStable}
+      playerVisualX={playerVisualX}
+      playerVisualY={playerVisualY}
+      playerRotation={playerRotation}
+      playerScale={playerScale}
+      playerFilter={playerFilter}
+      playerZ={playerZ}
+      playerTransition={playerTransition}
+      playerTransitionDuration={playerTransitionDuration}
+      walkEase={walkStep && walkStep.to === displayPlayerPos ? walkStep : null}
+      isSubmerged={isSubmerged}
+      isDrowning={isDrowning}
+      isDrowningAscending={isDrowningAscending}
+      isSwimmingToSurface={isSwimmingToSurface}
+      isMidMultiWaypoint={isMidMultiWaypoint}
+      heroFace={heroFace}
+      isAnimatingLoot={isAnimatingLoot}
+      isHeavyUnderwater={isHeavyUnderwater}
+      onFlushKelp={handleFlushKelp}
+      rustlingKelpId={rustlingKelpId}
+      shipwreckChestClicks={shipwreckChestClicks}
+      isChestShaking={isChestShaking}
+      onStrongroomChestClick={handleStrongroomChestClick}
+      ninjaGardenProps={memoizedNinjaGardenProps}
+      ninjaPortalPlaced={ninjaPortalPlaced}
+      ninjaPortalOrientations={ninjaPortalOrientations}
+      inspectedPortalSection={inspectedPortalSection}
+      portalSputterIndices={portalSputterIndices}
+      onPortalSectionClick={handlePortalSectionClick}
+      onPortalSectionRotate={handleRotatePortalSection}
+      onPortalSectionRemove={handleRemovePortalSection}
+      onPortalCloseInspect={handleClosePortalInspect}
+      isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
+      riverRaftCutsceneStage={riverRaftCutsceneStage}
+      waterfallRaftSailing={waterfallRaftSailing}
+      showTrophy={showTrophy}
+      stockLeftOf={stockLeftOf}
+      onCellClick={(e) => {
+        if (!innerMapRef.current) return;
+        const rect = innerMapRef.current.getBoundingClientRect();
+        const clickX = ((e.clientX - rect.left) / rect.width) * (useIsotropic ? worldWidth : 100);
+        const clickY = ((e.clientY - rect.top) / rect.height) * (useIsotropic ? worldHeight : 100);
+        handleCellClick(e, clickX, clickY);
+      }}
+    />
+  );
+  const Stage = level.WorldStageComponent;
+
   return (
     <div className="h-[100dvh] w-full bg-stone-900 flex flex-col items-center justify-center p-0 sm:p-4 font-serif select-none overflow-hidden relative">
       <LevelEditorOverlay
@@ -479,176 +610,72 @@ export function GameWorldShell(p: GameWorldShellProps) {
             onSwimToSurface={handleSwimToSurface}
           />
 
-          <div
-            className={useIsotropic ? 'relative overflow-hidden bg-[#181310]' : 'contents'}
-            style={useIsotropic ? {
-              width: `min(100cqw, calc(100cqh * 100 / ${CANONICAL_SCREEN_HEIGHT}))`,
-              height: `min(100cqh, calc(100cqw * ${CANONICAL_SCREEN_HEIGHT} / 100))`,
-              containerType: 'inline-size'
-            } : undefined}
-          >
+          {Stage ? (
+            <Stage
+              stageRef={stageRef}
+              innerMapRef={innerMapRef}
+              heroPos={displayPlayerPos}
+              isGateOpen={unlockedZones.includes(2)}
+              isBusy={isAnimatingLoot}
+              isDemonstrating={isDemonstrating}
+              worldWidth={worldWidth}
+              worldHeight={worldHeight}
+            >
+              {viewport}
+            </Stage>
+          ) : (
             <div
-              ref={zoomContainerRef}
-              data-testid="zoom-viewport"
-              className={`relative w-full h-full overflow-hidden ${isPanning ? 'cursor-grabbing' : zoomState.zoom > 1 ? 'cursor-grab' : ''}`}
-              style={{ touchAction: isLevelEditor ? 'auto' : 'none' }}
-              onPointerDown={handleZoomPointerDown}
-              onDragOver={(e) => {
-                if (sea?.canDropItems) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                if (!sea?.canDropItems) return;
-                const dropItemId = e.dataTransfer?.getData('application/x-gt-water-drop');
-                if (dropItemId) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleDropItemInWater(dropItemId);
-                }
-              }}
-              onClickCapture={(e) => {
-                if (suppressNextClickRef.current) {
-                  (suppressNextClickRef as { current: boolean }).current = false;
-                  e.stopPropagation();
-                  e.preventDefault();
-                }
-              }}
+              className={useIsotropic ? 'relative overflow-hidden bg-[#181310]' : 'contents'}
+              style={useIsotropic ? {
+                width: `min(100cqw, calc(100cqh * 100 / ${CANONICAL_SCREEN_HEIGHT}))`,
+                height: `min(100cqh, calc(100cqw * ${CANONICAL_SCREEN_HEIGHT} / 100))`,
+                containerType: 'inline-size'
+              } : undefined}
             >
               <div
-                data-testid="zoom-transform"
-                data-cinematic-zoom={cinematicZoom ? String(cinematicZoom.scale) : undefined}
-                className="relative w-full h-full"
-                style={zoomState.zoom > 1 ? {
-                  transformOrigin: '0 0',
-                  transform: `translate3d(${zoomState.pan.x}px, ${zoomState.pan.y}px, 0) scale(${zoomState.zoom})`
-                } : cinematicZoom ? {
-                  transformOrigin: getCinematicZoomOrigin(cinematicZoom.worldX, cinematicZoom.worldY),
-                  transform: `scale(${cinematicZoom.scale})`,
-                  transition: `transform ${cinematicZoom.durationMs ?? 700}ms cubic-bezier(0.22, 1, 0.36, 1)`
-                } : undefined}
+                ref={zoomContainerRef}
+                data-testid="zoom-viewport"
+                className={`relative w-full h-full overflow-hidden ${isPanning ? 'cursor-grabbing' : zoomState.zoom > 1 ? 'cursor-grab' : ''}`}
+                style={{ touchAction: isLevelEditor ? 'auto' : 'none' }}
+                onPointerDown={handleZoomPointerDown}
+                onDragOver={(e) => {
+                  if (sea?.canDropItems) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  if (!sea?.canDropItems) return;
+                  const dropItemId = e.dataTransfer?.getData('application/x-gt-water-drop');
+                  if (dropItemId) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleDropItemInWater(dropItemId);
+                  }
+                }}
+                onClickCapture={(e) => {
+                  if (suppressNextClickRef.current) {
+                    (suppressNextClickRef as { current: boolean }).current = false;
+                    e.stopPropagation();
+                    e.preventDefault();
+                  }
+                }}
               >
-                <WorldViewport
-                  innerMapRef={innerMapRef}
-                  level={level}
-                  totalMapWidth={totalMapWidth}
-                  totalMapHeight={totalMapHeight}
-                  mapTranslateX={mapTranslateX}
-                  mapTranslateY={mapTranslateY}
-                  unlockedZones={unlockedZones}
-                  isTransformed={isTransformed}
-                  hasUnlockedMerman={hasUnlockedMerman}
-                  hasDeepTreasure={hasDeepTreasure}
-                  attachedEntityId={attachedEntityId}
-                  debugMode={debugMode}
-                  polyPoints={polyPoints}
-                  extraLightPolygons={extraLightPolygons}
-                  exploredPolygons={exploredPolygons}
-                  caveDarknessMode={caveDarknessMode}
-                  litBraziers={litBraziers}
-                  visibleBraziersSet={effectiveVisibleBraziersSet}
-                  onLightBrazier={handleLightBrazier}
-                  displayPlayerPos={displayPlayerPos}
-                  debugSegments={debugSegments}
-                  obstacleSegments={obstacleSegments}
-                  lightingSettings={effectiveLighting}
-                  gameTime={gameTime}
-                  isLevelEditor={isLevelEditor}
-                  clickIndicator={clickIndicator}
-                  heroBubbleBursts={heroBubbleBursts}
-                  waterSplashes={waterSplashes}
-                  envItemState={envItemState}
-                  envItemCaughtPos={envItemCaughtPos}
-                  handleCatchRiverFish={handleCatchRiverFish}
-                  schoolsOfFish={schoolsOfFish}
-                  handleCatchSchoolFish={handleCatchSchoolFish}
-                  roamingBoats={roamingBoats}
-                  handleBoatTrade={handleBoatTrade}
-                  alertEntityId={alertEntityId}
-                  alertReason={alertReason}
-                  isInventoryFullAlert={isInventoryFullAlert}
-                  pathHistory={pathHistory}
-                  tempPlayerPos={tempPlayerPos}
-                  playerPos={playerPos}
-                  campItems={campItems}
-                  visibleCampItemsSet={effectiveVisibleCampItemsSet}
-                  handleCampItemClick={handleCampItemClick}
-                  handleCampClick={handleCampClick}
-                  campChestCount={campChestItems.length}
-                  onOpenCampChest={chestConfig.enabled ? handleOpenCampChest : undefined}
-                  witchCameoActive={witchCameoActive}
-                  witchCameoPhase={witchCameoPhase}
-                  transformCinematic={transformCinematic}
-                  selectedItemTypes={selectedItemTypes}
-                  flyingItem={flyingItem}
-                  massFlyingTreasures={massFlyingTreasures}
-                  puzzle={puzzle}
-                  defeated={defeated}
-                  dict={dict}
-                  selectedEntityId={selectedEntityId}
-                  animatingEntities={animatingEntities}
-                  buriedEntities={buriedEntities}
-                  inkFogEntities={inkFogEntities}
-                  visibleEntitiesSet={effectiveVisibleEntitiesSet}
-                  wallSegments={wallSegments}
-                  breakingRockIds={breakingRockIds}
-                  crackingRockIds={crackingRockIds}
-                  breakingRockSegment={breakingRockSegment}
-                  selectedRockSegment={selectedRockSegment}
-                  openingCrateIds={openingCrateIds}
-                  bridgingChasmIds={bridgingChasmIds}
-                  inventory={inventory}
-                  wildLightSources={wildLightSources}
-                  lanternfishLightCount={getHeldLanternfishLightCount(inventory)}
-                  fishReachCue={fishReachCue}
-                  showFishGrabHint={targetSteps < SEA_PRESETS.expert.targetSteps}
-                  isMagicAnimating={isMagicAnimating}
-                  getCustomEntityMovement={getCustomEntityMovement}
-                  handleInteract={handleInteractStable}
-                  playerVisualX={playerVisualX}
-                  playerVisualY={playerVisualY}
-                  playerRotation={playerRotation}
-                  playerScale={playerScale}
-                  playerFilter={playerFilter}
-                  playerZ={playerZ}
-                  playerTransition={playerTransition}
-                  playerTransitionDuration={playerTransitionDuration}
-                  walkEase={walkStep && walkStep.to === displayPlayerPos ? walkStep : null}
-                  isSubmerged={isSubmerged}
-                  isDrowning={isDrowning}
-                  isDrowningAscending={isDrowningAscending}
-                  isSwimmingToSurface={isSwimmingToSurface}
-                  isMidMultiWaypoint={isMidMultiWaypoint}
-                  heroFace={heroFace}
-                  isAnimatingLoot={isAnimatingLoot}
-                  isHeavyUnderwater={isHeavyUnderwater}
-                  onFlushKelp={handleFlushKelp}
-                  rustlingKelpId={rustlingKelpId}
-                  shipwreckChestClicks={shipwreckChestClicks}
-                  isChestShaking={isChestShaking}
-                  onStrongroomChestClick={handleStrongroomChestClick}
-                  ninjaGardenProps={memoizedNinjaGardenProps}
-                  ninjaPortalPlaced={ninjaPortalPlaced}
-                  ninjaPortalOrientations={ninjaPortalOrientations}
-                  inspectedPortalSection={inspectedPortalSection}
-                  portalSputterIndices={portalSputterIndices}
-                  onPortalSectionClick={handlePortalSectionClick}
-                  onPortalSectionRotate={handleRotatePortalSection}
-                  onPortalSectionRemove={handleRemovePortalSection}
-                  onPortalCloseInspect={handleClosePortalInspect}
-                  isPortalSucking={ninjaPortalCutsceneStage === 'sucking'}
-                  riverRaftCutsceneStage={riverRaftCutsceneStage}
-                  waterfallRaftSailing={waterfallRaftSailing}
-                  showTrophy={showTrophy}
-                  onCellClick={(e) => {
-                    if (!innerMapRef.current) return;
-                    const rect = innerMapRef.current.getBoundingClientRect();
-                    const clickX = ((e.clientX - rect.left) / rect.width) * (useIsotropic ? worldWidth : 100);
-                    const clickY = ((e.clientY - rect.top) / rect.height) * (useIsotropic ? worldHeight : 100);
-                    handleCellClick(e, clickX, clickY);
-                  }}
-                />
+                <div
+                  data-testid="zoom-transform"
+                  data-cinematic-zoom={cinematicZoom ? String(cinematicZoom.scale) : undefined}
+                  className="relative w-full h-full"
+                  style={zoomState.zoom > 1 ? {
+                    transformOrigin: '0 0',
+                    transform: `translate3d(${zoomState.pan.x}px, ${zoomState.pan.y}px, 0) scale(${zoomState.zoom})`
+                  } : cinematicZoom ? {
+                    transformOrigin: getCinematicZoomOrigin(cinematicZoom.worldX, cinematicZoom.worldY),
+                    transform: `scale(${cinematicZoom.scale})`,
+                    transition: `transform ${cinematicZoom.durationMs ?? 700}ms cubic-bezier(0.22, 1, 0.36, 1)`
+                  } : undefined}
+                >
+                  {viewport}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
           {!isLevelEditor && zoomState.zoom > 1.01 && (
             <button
@@ -666,7 +693,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
             </button>
           )}
 
-          {!sea && !garden && (
+          {!sea && !garden && !Stage && (
             <div className="absolute inset-0 opacity-10 z-[140] pointer-events-none" style={{ backgroundImage: 'radial-gradient(#5c3a21 1px, transparent 1px)', backgroundSize: '30px 30px' }} />
           )}
 

@@ -9,8 +9,7 @@ type Pt = readonly [number, number];
 const INK = '#23221c';
 const ATLAS = { width: 2048, height: 3072 };
 const PNG_SPRITES = {
-  cottage: 'hero_cottage.png', stall: 'market_stall_red.png', cart: 'market_cart_blue.png', wagon: 'farm_wagon.png',
-  apple_tree: 'apple_tree.png', troll_bridge: 'unused/bridge_troll_guarding.png'
+  cottage: 'hero_cottage.png', stall: 'market_stall_red.png', cart: 'market_cart_blue.png', wagon: 'farm_wagon.png'
 } as const;
 
 const poly = (g: Ctx, points: readonly Pt[], fill: string | null, line = 3) => {
@@ -339,14 +338,14 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 
 /** Draws the decks of the wooden and stone bridges at the size they have in the world. */
 function bridgePainters(island: Island) {
-  return island.decks.filter((d) => d.plan.id !== 'troll').map((d) => {
+  return island.decks.map((d) => {
     const seen = d.points.map((p) => ({ x: p.x, y: p.y - p.h }));
     const pad = 60;
     const left = Math.min(...seen.map((p) => p.x)) - pad;
     const top = Math.min(...seen.map((p) => p.y)) - pad;
     const width = Math.max(...seen.map((p) => p.x)) + pad - left;
     const height = Math.max(...seen.map((p) => p.y)) + pad + ARCH_FOOT - top;
-    const stone = d.plan.id === 'village';
+    const stone = d.plan.id !== 'harbour';
     const paint = (g: Ctx) => {
       const path = (dy: number, from = 0, to = seen.length) => {
         g.beginPath();
@@ -427,11 +426,13 @@ function bridgePainters(island: Island) {
   });
 }
 
-export async function paintAtlas(island: Island): Promise<Atlas> {
+/** `null` where there is nothing to paint with (a browser without canvas). */
+export async function paintAtlas(island: Island): Promise<Atlas | null> {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS.width;
   canvas.height = ATLAS.height;
-  const g = canvas.getContext('2d')!;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
   g.lineJoin = 'round';
   g.lineCap = 'round';
   const images = await Promise.all(
@@ -440,10 +441,7 @@ export async function paintAtlas(island: Island): Promise<Atlas> {
   const jobs = [
     ...bridgePainters(island).map(({ name, width, height, paint }) => ({ name, w: Math.ceil(width), h: Math.ceil(height), paint })),
     ...Object.entries(painters).map(([name, p]) => ({ name, ...p })),
-    ...images.map(({ name, image }) => {
-      const side = name === 'troll_bridge' ? 384 : 256;
-      return { name, w: side, h: side, paint: (c: Ctx) => { if (image) c.drawImage(image, 0, 0, side, side); } };
-    })
+    ...images.map(({ name, image }) => ({ name, w: 256, h: 256, paint: (c: Ctx) => { if (image) c.drawImage(image, 0, 0, 256, 256); } }))
   ].sort((a, b) => b.h - a.h);
   const slots = new Map<string, { x: number; y: number; w: number; h: number }>();
   // Shelves, tallest first. The gap keeps neighbours from bleeding into each other in the smaller mip levels.
@@ -505,13 +503,6 @@ export function layOutSprites(island: Island, atlas: Atlas): SceneSprite[] {
   const flat = bridgePainters(island).map(({ name, left, top, width, height }): SceneSprite => (
     { name, left, top, width, height, source: atlas.source(name), flip: false, ground: -1 }
   ));
-  const troll = island.decks.find((d) => d.plan.id === 'troll')!;
-  const mid = troll.points[Math.floor(troll.points.length / 2)];
-  const span = 540;
-  flat.push({
-    name: 'troll_bridge', left: mid.x - span / 2, top: mid.y - mid.h - span * 0.47, width: span, height: span,
-    source: atlas.source('troll_bridge'), flip: true, ground: -1
-  });
   // River courses are laid out as seen, so their rocks are too
   for (const { rocks } of island.streams) {
     for (const { x, y, r } of rocks) {

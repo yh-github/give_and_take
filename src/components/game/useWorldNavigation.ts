@@ -258,7 +258,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       }
     };
 
-    if (isCaveOrWalled && (newPath.length > 1 || (level.mechanics.isCaveType && !alreadyAtCamp))) {
+    if (level.mechanics.walksTerrain || (isCaveOrWalled && (newPath.length > 1 || (level.mechanics.isCaveType && !alreadyAtCamp)))) {
       if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
         triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
       }
@@ -328,7 +328,7 @@ export function useWorldNavigation(p: UseWorldNavigationParams) {
       if (level.mechanics.hasAir) settleAir();
     };
 
-    if (level.mechanics.isCaveType && (newPath.length > 1 || lastPos?.x !== finalPos.x || lastPos?.y !== finalPos.y)) {
+    if ((level.mechanics.isCaveType || level.mechanics.walksTerrain) && (newPath.length > 1 || lastPos?.x !== finalPos.x || lastPos?.y !== finalPos.y)) {
       if (lastPos && finalPos && (lastPos.x !== finalPos.x || lastPos.y !== finalPos.y)) {
         triggerAirLossBubbles(lastPos.x, lastPos.y, wasFullBeforeMove);
       }

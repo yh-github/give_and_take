@@ -12,6 +12,7 @@ import {
 } from '../engine/index.ts';
 import { useGameEngine } from './useGameEngine.ts';
 import { CLOCK_TICK_MS, useGameClock } from './game/useGameClock.ts';
+import type { WorldStageHandle } from './game/worldStage.ts';
 import { useLightingAndVisibility } from './game/useLightingAndVisibility.ts';
 import { useNinjaGardenRuntime } from './game/useNinjaGardenRuntime.ts';
 import { useSeaActions } from './game/useSeaActions.ts';
@@ -477,6 +478,8 @@ export function GameInstance({
     setAlertEntityId(prev => (prev === alertId ? null : prev));
   }, []);
 
+  const stageRef = useRef<WorldStageHandle | null>(null);
+  const demoRef = useRef(false);
   const clearManagedTimeouts = useCallback(() => {
     managedTimeoutsRef.current.forEach(clearTimeout);
     managedTimeoutsRef.current.clear();
@@ -487,6 +490,7 @@ export function GameInstance({
       drowningRafRef.current = 0;
     }
     walkSessionRef.current += 1;
+    stageRef.current?.stop();
     ninjaWalkTargetRef.current = null;
     setIsMidMultiWaypoint(false);
     setIsNinjaHeroWalking(false);
@@ -565,7 +569,6 @@ export function GameInstance({
   const mapRef = useRef<HTMLDivElement | null>(null);
   const innerMapRef = useRef<HTMLDivElement | null>(null);
   const zoomContainerRef = useRef<HTMLDivElement | null>(null);
-  const demoRef = useRef(false);
 
   const { zoomState, isPanning, suppressNextClickRef, resetZoom, handleZoomPointerDown } = useViewportZoom({
     mapRef, zoomContainerRef, levelId: level.id, puzzle, isLevelEditor, isCutsceneActive
@@ -618,7 +621,7 @@ export function GameInstance({
 
   const { navigateTo, walkWaypointsStepByStep } = useHeroMovement({
     level, puzzle, garden, seaView, pathHistory, useIsotropic, worldWidth, worldHeight, yScale,
-    obstacleSegments, obstaclePolygons, inventoryRef, isTransformedRef, walkSessionRef,
+    obstacleSegments, obstaclePolygons, inventoryRef, isTransformedRef, walkSessionRef, stageRef,
     maybeTriggerWaterSplash, scheduleTimeout,
     setIsAnimatingLoot, setIsMultiWaypointWalk, setIsNinjaHeroWalking, setIsMidMultiWaypoint,
     setMoveDurationMs, setWalkStep, setPathHistory
@@ -663,7 +666,7 @@ export function GameInstance({
     obstaclePolygons, isAnimatingLoot, resetGameState, scheduleTimeout,
     getShown, prepare: gameEngine.prepare, dispatch: gameEngine.dispatch, present: gameEngine.present, settleAir,
     launchStrongroomChestFinale, triggerVictory, triggerRiverRaftVictory,
-    isTransformedRef, massLootBurstIdRef, demoRef,
+    isTransformedRef, stageRef, massLootBurstIdRef, demoRef,
     setWaterfallRapidsActive, setIsDemonstrating, setIsMenuOpen, setPathHistory, setDemoFish,
     setFlyingItem, setMassFlyingTreasures, setIsCampChestOpen, setIsTransformed,
     setEnvItemState, setEnvItemCaughtPos, setSelectedItemTypes,
@@ -805,6 +808,7 @@ export function GameInstance({
       setEditorNodes={setEditorNodes}
       mapRef={mapRef}
       innerMapRef={innerMapRef}
+      stageRef={stageRef}
       zoomContainerRef={zoomContainerRef}
       zoomState={zoomState}
       isPanning={isPanning}

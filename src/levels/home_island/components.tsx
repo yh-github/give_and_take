@@ -1,0 +1,94 @@
+import type { ReactNode } from 'react';
+import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
+import type { EntitySpriteRenderContext } from '../sea_shared/renderEntityShared.tsx';
+
+/** The land is on the stage's canvas. */
+export const NoBackground = () => null;
+
+/** The tent is painted on the map; this is where one clicks it. The size follows the land (`--zoom`, IslandStage). */
+export const CampIcon = () => (
+  <div data-island-tent style={{ width: 'calc(130px * var(--zoom, 0.5))', height: 'calc(130px * var(--zoom, 0.5))' }} />
+);
+
+const INK = '#23221c';
+const PUFFS = [[30, 44, 19], [50, 30, 23], [72, 44, 19], [38, 62, 18], [64, 62, 18], [50, 50, 24]] as const;
+/** Where the low apples hang, in the tree's 100 x 110 box. */
+const APPLES = [[27, 62], [70, 66], [49, 74], [80, 48]] as const;
+
+/** What can be picked is drawn on it: the tree is bare once it is empty. */
+const Tree = ({ left }: { left: number }) => (
+  <Patch width="24cqw" ratio="100 / 110">
+    <svg viewBox="0 0 100 110" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <ellipse cx="52" cy="102" rx="28" ry="6" fill="rgba(20,28,16,0.34)" />
+      <path d="M43 72 L57 72 L56 90 L62 103 L38 103 L44 90 Z" fill="#6b4a2d" stroke={INK} strokeWidth="2" />
+      {PUFFS.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r + 1.6} fill={INK} />)}
+      {PUFFS.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r} fill="#4f7a2e" />)}
+      {PUFFS.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x - 2} cy={y - 4} r={r * 0.76} fill="#6b9a3c" />)}
+      {PUFFS.slice(0, 3).map(([x, y, r]) => <ellipse key={`${x}-${y}`} cx={x - 5} cy={y - 7} rx={r * 0.44} ry={r * 0.34} fill="#8db955" />)}
+    </svg>
+    <Goods id="apple" emoji="🍎" at={APPLES} left={left} box={[100, 110]} size="5cqw" />
+  </Patch>
+);
+
+const Patch = ({ width, ratio, className = '', children }: { width: string; ratio: string; className?: string; children: ReactNode }) => (
+  <div className={`relative ${className}`} style={{ width, aspectRatio: ratio }}>{children}</div>
+);
+
+const Goods = ({ id, emoji, at, left, box, size }: {
+  id: string; emoji: string; at: readonly (readonly [number, number])[]; left: number; box: readonly [number, number]; size: string;
+}) => at.slice(0, left).map(([x, y], i) => (
+  <span
+    key={i}
+    data-testid="forage-item"
+    className="absolute -translate-x-1/2 -translate-y-1/2 leading-none"
+    style={{ left: `${(x / box[0]) * 100}%`, top: `${(y / box[1]) * 100}%`, fontSize: size }}
+  >
+    <SpriteIcon id={id} emoji={emoji} />
+  </span>
+));
+
+const Meadow = ({ left }: { left: number }) => (
+  <Patch width="16cqw" ratio="80 / 50">
+    <svg viewBox="0 0 80 50" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <ellipse cx="40" cy="38" rx="36" ry="10" fill="rgba(58,92,34,0.55)" />
+      {[14, 30, 46, 62].map((x) => (
+        <path key={x} d={`M${x} 42 q-5 -10 -7 -13 M${x} 42 q0 -12 1 -18 M${x} 42 q5 -9 8 -12`} stroke="#3f6b26" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+      ))}
+    </svg>
+    <Goods id="flower" emoji="🌸" at={[[20, 22], [42, 15], [62, 24]]} left={left} box={[80, 50]} size="5.5cqw" />
+  </Patch>
+);
+
+const FishingSpot = ({ left }: { left: number }) => (
+  // It lies on the water instead of standing on its spot
+  <Patch width="17cqw" ratio="80 / 44" className="translate-y-[4.5cqw]">
+    <svg viewBox="0 0 80 44" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <ellipse cx="40" cy="24" rx="36" ry="15" fill="rgba(16,66,92,0.45)" stroke="rgba(226,246,255,0.75)" strokeWidth="2" />
+      <ellipse cx="40" cy="24" rx="23" ry="9" fill="none" stroke="rgba(226,246,255,0.6)" strokeWidth="1.6" />
+    </svg>
+    <Goods id="fish" emoji="🐟" at={[[28, 20], [54, 28]]} left={left} box={[80, 44]} size="6cqw" />
+  </Patch>
+);
+
+const MushroomRing = ({ left }: { left: number }) => (
+  <Patch width="14cqw" ratio="70 / 50">
+    <svg viewBox="0 0 70 50" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <ellipse cx="35" cy="38" rx="31" ry="9" fill="rgba(40,56,26,0.6)" />
+      <path d="M8 38 L50 32 L54 39 L12 45 Z" fill="#7a5433" stroke={INK} strokeWidth="2" />
+    </svg>
+    <Goods id="mushroom" emoji="🍄" at={[[24, 25], [47, 23]]} left={left} box={[70, 50]} size="6cqw" />
+  </Patch>
+);
+
+const PLACES = { apple: Tree, flower: Meadow, fish: FishingSpot, mushroom: MushroomRing } as const;
+
+export function renderHomeIslandEntity({ ent, stockLeft, isGoal, entitySpriteId, entitySpriteSrc }: EntitySpriteRenderContext) {
+  const kind = /^forage_(apple|flower|fish|mushroom)_/.exec(ent.id)?.[1] as keyof typeof PLACES | undefined;
+  if (!kind) {
+    if (ent.isGatekeeper || isGoal) return undefined;
+    // On this large map the villagers must not look smaller than their goods
+    return <SpriteIcon id={entitySpriteId} spriteSrc={entitySpriteSrc} emoji={ent.emoji} sizeClassName="w-[1.7em] h-[1.7em]" />;
+  }
+  const Place = PLACES[kind];
+  return <Place left={stockLeft ?? 0} />;
+}

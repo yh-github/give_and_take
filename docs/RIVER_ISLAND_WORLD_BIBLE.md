@@ -13,7 +13,7 @@ This document is the canonical geographical, ecological, and visual reference fo
 
 ## 2. The Island (December 2026 plan)
 
-The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_village/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**, or from the single-level menu. Every push to `main` puts it on the live site, phones included. `SCALE_X` and `SCALE_Y` set its size; it is about 12,000 by 18,000 world units, taller than the painting.
+The island is **one large overland map** to explore, no longer a stack of screens. Concept painting: `home_island4.jpeg` (a sketch, not a contract). The plan is `src/levels/home_island/island/plan.ts`, in the painting's own coordinates, so a place is moved by looking at the picture. Walk it at **`?preview=island`**, or from the single-level menu. Every push to `main` puts it on the live site, phones included. `SCALE_X` and `SCALE_Y` set its size; it is about 12,000 by 18,000 world units, taller than the painting.
 
 It is one of the first levels and still starts from nothing, but it no longer has to be an easy tutorial. It may add mechanics where they make it better.
 

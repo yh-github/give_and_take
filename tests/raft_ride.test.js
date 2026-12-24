@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MAX_TIES, createRide, stepRide, tickRide } from '../src/levels/home_village/island/raftRideEngine.ts';
+import { MAX_TIES, createRide, stepRide, tickRide } from '../src/levels/home_island/island/raftRideEngine.ts';
 
 /** A straight river, 200 wide, flowing down the screen: a lesson, the falls, then two ledges. */
 const course = {

@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { buildIsland, cellOf, channelsUnder, walkMap } from '../src/levels/home_village/island/buildIsland.ts';
+import { buildIsland, cellOf, channelsUnder, walkMap } from '../src/levels/home_island/island/buildIsland.ts';
 import { findGridPath, groundAtDrawn, heightAt, nearestLabelled } from '../src/logic/terrain.ts';
 import { levelFor, tilesInView, tileSpan } from '../src/components/terrain/groundTiles.ts';
-import { campThings, rideCourseOf } from '../src/levels/home_village/island/raftCourse.ts';
-import { createRide, sampleAt, stepRide, tickRide } from '../src/levels/home_village/island/raftRideEngine.ts';
+import { campThings, rideCourseOf } from '../src/levels/home_island/island/raftCourse.ts';
+import { createRide, sampleAt, stepRide, tickRide } from '../src/levels/home_island/island/raftRideEngine.ts';
+import { createIslandRoutes } from '../src/levels/home_island/island/routes.ts';
+import { CAMP_POS, PUZZLE_UNIT } from '../src/levels/home_island/data.ts';
+import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
 import { clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt } from '../src/logic/worldCamera.ts';
 
 const island = buildIsland();
@@ -247,5 +250,49 @@ describe('world camera', () => {
     expect(creatureScale(1.5)).toBe(1.5);
     expect(creatureScale(0.2)).toBeGreaterThan(0.2 * 1.8);
     expect(creatureScale(0.2)).toBeLessThan(1);
+  });
+});
+
+describe('Walking on Home Island', () => {
+  const routes = createIslandRoutes(island);
+  const { puzzleEntities } = loadFrozenPuzzle('home_island');
+  const drawn = ({ x, y }) => ({ x: x * PUZZLE_UNIT, y: y * PUZZLE_UNIT });
+  const tent = routes.standAt(drawn(CAMP_POS));
+  const gapTo = (path, to) => {
+    const end = path[path.length - 1];
+    return Math.hypot(end.x - to.x, end.y - end.h - to.y);
+  };
+
+  it('leads from the tent to everyone and everything, with the troll in the way of the rest', () => {
+    for (const entity of puzzleEntities) {
+      const to = drawn(entity);
+      const guarded = routes.route(tent, to, { trollOpen: false, stopShort: 70 });
+      const open = routes.route(tent, to, { trollOpen: true, stopShort: 70 });
+      expect(gapTo(open, to), entity.id).toBeLessThan(180);
+      const beyond = entity.zone === 2;
+      expect(gapTo(guarded, to) < 180, entity.id).toBe(!beyond);
+    }
+  });
+
+  it('stops at the troll on the way to the mine', () => {
+    const troll = drawn(puzzleEntities.find((e) => e.id === 'troll'));
+    const miner = drawn(puzzleEntities.find((e) => e.id === 'miner'));
+    expect(gapTo(routes.route(tent, miner, { trollOpen: false }), troll)).toBeLessThan(180);
+  });
+
+  it('knows the bridges and the place behind the falls from their pictures', () => {
+    const { points } = island.decks.find((d) => d.plan.id === 'village');
+    const middle = points[points.length >> 1];
+    const stand = routes.standAt({ x: middle.x, y: middle.y - middle.h });
+    expect(stand.h).toBeCloseTo(middle.h, 0);
+    const { falls, places } = island;
+    expect(routes.groundSeenAt({ x: (falls.left + falls.right) / 2, y: falls.bottom - 40 })).toEqual(places.hollow);
+  });
+
+  it('stays put when it is there already, and never leaves the ground', () => {
+    const { x, y } = puzzleEntities.find((e) => e.id === 'forage_apple_0');
+    const path = routes.route(tent, drawn({ x, y }), { trollOpen: false, stopShort: 70 });
+    expect(routes.route(path[path.length - 1], drawn({ x, y }), { trollOpen: false, stopShort: 95 })).toEqual([]);
+    expect(path.every((p) => p.h > 0)).toBe(true);
   });
 });

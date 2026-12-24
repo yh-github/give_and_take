@@ -1,0 +1,505 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "home_island",
+  "targetSteps": 7,
+  "numDiggers": 0,
+  "seed": "fixture-home-island-v1",
+  "puzzle": {
+    "startItems": [],
+    "puzzleEntities": [
+      {
+        "id": "forage_apple_0",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 476.4,
+        "y": 1715.2,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "forage_apple_1",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 466.1,
+        "y": 1289.5,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "forage_apple_2",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 1113.8,
+        "y": 1218.9,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "forage_apple_3",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 1103.4,
+        "y": 1287,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "forage_apple_4",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 1227.2,
+        "y": 1274.6,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "forage_apple_5",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 825,
+        "y": 1188,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "forage_flower_6",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 478.5,
+        "y": 1611.2,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_flower_7",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 577.5,
+        "y": 1336.5,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_flower_8",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 990,
+        "y": 1398.4,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_flower_9",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 1185.9,
+        "y": 1064.3,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_fish_10",
+        "name": "Fishing Spot",
+        "emoji": "🐟",
+        "x": 959.1,
+        "y": 1497.4,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "fish",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 2,
+        "regrowMs": 15000
+      },
+      {
+        "id": "forage_fish_11",
+        "name": "Fishing Spot",
+        "emoji": "🐟",
+        "x": 647.6,
+        "y": 1287,
+        "zone": 1,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "fish",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 2,
+        "regrowMs": 15000
+      },
+      {
+        "id": "forage_mushroom_12",
+        "name": "Mushrooms",
+        "emoji": "🍄",
+        "x": 670.3,
+        "y": 1054.4,
+        "zone": 2,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 2,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_mushroom_13",
+        "name": "Mushrooms",
+        "emoji": "🍄",
+        "x": 771.4,
+        "y": 990,
+        "zone": 2,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "mushroom",
+        "isPreset": true,
+        "isRepeatable": true,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "stock": 2,
+        "regrowMs": 45000
+      },
+      {
+        "id": "baker",
+        "name": "Baker",
+        "emoji": "👨‍🍳",
+        "x": 688.9,
+        "y": 1541.9,
+        "zone": 1,
+        "requires": [
+          "apple",
+          "egg"
+        ],
+        "reqType": "AND",
+        "reward": "bread",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "farmer",
+        "name": "Farmer",
+        "emoji": "👩‍🌾",
+        "x": 1165.3,
+        "y": 1225.1,
+        "zone": 1,
+        "requires": [
+          "flower"
+        ],
+        "reqType": "AND",
+        "reward": "egg",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fisherman",
+        "name": "Fisherman",
+        "emoji": "🎣",
+        "x": 981.8,
+        "y": 1492.4,
+        "zone": 1,
+        "requires": [
+          "bread"
+        ],
+        "reqType": "AND",
+        "reward": "cheese",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "carpenter",
+        "name": "Toolmaker",
+        "emoji": "🧑‍🔧",
+        "x": 536.3,
+        "y": 1262.3,
+        "zone": 1,
+        "requires": [
+          "fish",
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "gold",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "troll",
+        "name": "Bridge Troll",
+        "emoji": "🧌",
+        "x": 723.9,
+        "y": 1071.7,
+        "zone": 1,
+        "requires": [
+          "cheese",
+          "fish"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": true,
+        "unlocksZones": [
+          2
+        ],
+        "isGoal": false
+      },
+      {
+        "id": "knight",
+        "name": "Wandering Knight",
+        "emoji": "🤺",
+        "x": 666.2,
+        "y": 1029.6,
+        "zone": 2,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "honey",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "nomad",
+        "name": "Nomad",
+        "emoji": "👳‍♂️",
+        "x": 794.1,
+        "y": 986.3,
+        "zone": 2,
+        "requires": [
+          "honey"
+        ],
+        "reqType": "AND",
+        "reward": "flower",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "wizard",
+        "name": "Hermit Wizard",
+        "emoji": "🧙‍♂️",
+        "x": 825,
+        "y": 980.1,
+        "zone": 2,
+        "requires": [
+          "flower",
+          "mushroom"
+        ],
+        "reqType": "AND",
+        "reward": "lantern",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "miner",
+        "name": "Dwarf Miner",
+        "emoji": "👷",
+        "x": 721.9,
+        "y": 995,
+        "zone": 2,
+        "requires": [
+          "lantern",
+          "gold"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": false,
+        "isGoal": true
+      }
+    ],
+    "goalEntityId": "miner",
+    "solution": [
+      {
+        "entityId": "forage_apple_0",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_flower_6",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_fish_10",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "farmer",
+        "usedItems": [
+          "flower"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_flower_6",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "baker",
+        "usedItems": [
+          "apple",
+          "egg"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_apple_0",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "fisherman",
+        "usedItems": [
+          "bread"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "carpenter",
+        "usedItems": [
+          "fish",
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_fish_10",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "troll",
+        "usedItems": [
+          "cheese",
+          "fish"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_mushroom_12",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "wizard",
+        "usedItems": [
+          "flower",
+          "mushroom"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "miner",
+        "usedItems": [
+          "lantern",
+          "gold"
+        ],
+        "reqType": "AND"
+      }
+    ],
+    "steps": 7,
+    "levelId": "home_island",
+    "seed": "fixture-home-island-v1",
+    "geometry": {
+      "worldWidth": 1494.28125,
+      "worldHeight": 2277,
+      "campPos": {
+        "x": 523.9,
+        "y": 1819.1
+      }
+    },
+    "diagnostics": {
+      "generation": {
+        "attempts": 0,
+        "solverCalls": 1,
+        "rejectedSolves": 0,
+        "wrapperRetries": 0,
+        "repairs": []
+      }
+    }
+  }
+}

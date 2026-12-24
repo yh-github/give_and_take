@@ -18,6 +18,7 @@ import type {
 
 export type LevelId =
   | 'home_village'
+  | 'home_island'
   | 'waterfall_cove'
   | 'underground'
   | 'underwater'
@@ -71,6 +72,8 @@ export interface LevelMechanics {
   bottomOverscrollPct?: number;
   /** Surface Y threshold below which the hero counts as already at camp (open-water levels). */
   campArrivalMaxY?: number;
+  /** The hero walks over hills and round obstacles that the level's `WorldStageComponent` knows. */
+  walksTerrain?: boolean;
   /** Uses the two-stage river crossing puzzle chain in the generic generator. */
   useRiverCrossingChain?: boolean;
   /** The first level a player meets: free items may lie next to whoever wants them. */
@@ -242,6 +245,11 @@ export interface LevelDefinition {
   renderEntityOverlay?: (ctx: any) => any;
   /** What the entity's speech bubble says, instead of the icons of its `requires` (`null`: those). */
   renderEntityBubble?: (ctx: any) => any;
+  /**
+   * The level's own map and camera (`components/game/worldStage.ts`), in place of the scrolling one. The usual people,
+   * items and hero stand on it.
+   */
+  WorldStageComponent?: any;
   /** Drawn over the map (not over the backpack) with the engine's state: a mini-game played inside the level. */
   LevelOverlayComponent?: any;
   [key: string]: unknown;

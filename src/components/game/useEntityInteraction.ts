@@ -287,6 +287,13 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
       }
 
       if (useIsotropic && !isBlockedByTransformation) {
+        // Over land the hero first walks up to whoever is in the way.
+        const toGate = level.mechanics.walksTerrain ? navigateTo(targetAlert.x, targetAlert.y, targetAlert.zone, 3, true) : [];
+        if (toGate.length > 0) {
+          saveHistory();
+          if (!(await walkWaypointsStepByStep(toGate, pathHistory[pathHistory.length - 1], wasFullBeforeMove))) return;
+          setIsAnimatingLoot(false);
+        }
         setAlertEntityId(targetAlert.id);
         scheduleTimeout(() => clearAlertIfStill(targetAlert.id), ALERT_DURATION_MS);
         return;
@@ -412,7 +419,8 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     const preWalkPathHistory = [...stateRefs.current.pathHistory];
     const isMoving = !lastPos || lastPos.x !== finalPos.x || lastPos.y !== finalPos.y;
     const shouldStepCaveWalk = Boolean(
-      (level.mechanics.isCaveType && (newPath.length > 1 || isMoving)) || (seaView?.stepWalk && newPath.length > 1)
+      (level.mechanics.isCaveType && (newPath.length > 1 || isMoving)) || (seaView?.stepWalk && newPath.length > 1) ||
+      level.mechanics.walksTerrain
     );
     const shouldStepGardenWalk =
       Boolean(garden) &&

@@ -404,6 +404,8 @@ export interface LevelRules {
   defaultRiverFishY?: string;
   /** Declarative entity presentation hints read by `GameEntity.tsx`. */
   entityView?: EntityViewConfig;
+  /** How many of its reward a free place has left to pick, for drawing it (`null`: it does not run out). */
+  stockLeft?(state: GameState, entity: PuzzleEntity): number | null;
   /**
    * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
    * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.

@@ -18,8 +18,8 @@ import {
 describe('Levels Registry & Schema Regression Suite', () => {
   const registeredLevels = [riverCrossing, waterfallCove, underground, underwater, deepCave, shipwreck, shipwreckV2, ninjaGarden, sweetAlienPlanet];
 
-  it('contains all 9 registered levels in LEVEL_REGISTRY', () => {
-    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['home_village', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden', 'sweet_alien_planet']);
+  it('contains all registered levels in LEVEL_REGISTRY', () => {
+    expect(Object.keys(LEVEL_REGISTRY)).toEqual(['home_village', 'home_island', 'waterfall_cove', 'underground', 'underwater', 'deep_cave', 'shipwreck', 'shipwreck_v2', 'ninja_garden', 'sweet_alien_planet']);
   });
 
   registeredLevels.forEach(level => {

@@ -282,7 +282,7 @@ export const PASTURES: readonly { at: SketchPoint; r: number }[] = [
 
 export type PropKind =
   | 'cabin' | 'house_red' | 'house_blue' | 'stump' | 'logs' | 'boulder' | 'cave_gate' | 'tent' | 'stall' | 'cart'
-  | 'wagon' | 'reeds' | 'lilies' | 'apple_tree' | 'cottage' | 'ship' | 'boat' | 'raft' | 'jetty';
+  | 'wagon' | 'reeds' | 'lilies' | 'cottage' | 'ship' | 'boat' | 'raft' | 'jetty';
 
 /** `size` is the drawn height in world units. `solid` is the radius nobody can walk into. */
 export const PROPS: readonly { kind: PropKind; at: SketchPoint; size: number; solid?: number; flip?: boolean }[] = [
@@ -309,7 +309,6 @@ export const PROPS: readonly { kind: PropKind; at: SketchPoint; size: number; so
   { kind: 'boat', at: [945, 1965], size: 115 },
   // Farm
   { kind: 'cottage', at: [1190, 1500], size: 170, solid: 52 }, { kind: 'wagon', at: [1165, 1560], size: 90, solid: 34 },
-  ...([[1070, 1600], [1100, 1560], [1080, 1545], [1190, 1590]] as const).map((at) => ({ kind: 'apple_tree' as const, at, size: 135, solid: 18 })),
   // Start, raft yard
   { kind: 'tent', at: [530, 2022], size: 105, solid: 40 },
   { kind: 'logs', at: [890, 1062], size: 80, solid: 30 },

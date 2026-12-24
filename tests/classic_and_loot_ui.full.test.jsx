@@ -20,24 +20,6 @@ afterEach(() => {
 });
 
 describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
-  it('opens the River Island preview from SingleLevelMenu', () => {
-    const onLaunchRiverIsland = vi.fn();
-    render(
-      <SingleLevelMenu
-        dict={STRINGS.en}
-        lang="en"
-        setLang={() => {}}
-        levelDictionary={LEVEL_REGISTRY}
-        initialSettings={{ levelId: 'home_village', steps: 5, diggers: 1, deepCaveSettings: null }}
-        onStartLevel={() => {}}
-        onLaunchRiverIsland={onLaunchRiverIsland}
-        onBackToMainMenu={() => {}}
-      />
-    );
-    fireEvent.click(screen.getByTestId('single-level-card-river_island'));
-    expect(onLaunchRiverIsland).toHaveBeenCalledTimes(1);
-  });
-
   it('places Classic River Crossing in SingleLevelMenu instead of MainMenu/GameMenu footers', () => {
     const onLaunchClassic = vi.fn();
     const onStartLevel = vi.fn();

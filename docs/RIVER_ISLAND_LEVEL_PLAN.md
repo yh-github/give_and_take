@@ -1,6 +1,7 @@
 # River Island: from map to playable level
 
-Status, December 2026: the raft ride can be tried at `?preview=island&start=yard` (or `pool`, `village`, `bend`, `delta`).
+Status, December 2026: step 1 is built. `home_island` is in the single-level menu: one fixed puzzle from the tent to the mine.
+The raft ride can still be tried at `?preview=island&start=yard` (or `pool`, `village`, `bend`, `delta`).
 The user's verdict: far too easy, too many words, and it does not use the game's own parts. So the level comes first, the ride later.
 The map itself is described in `RIVER_ISLAND_WORLD_BIBLE.md`.
 
@@ -135,15 +136,15 @@ falls, but holding right all the way passes two of them, and the smooth water co
 
 - **`raftRideEngine.ts`** (built) owns the ride: position, steering, ledges, crashes, what floats away, mending. Plain state, advanced by `tick`,
   randomness from the state. React only draws it. `bucketShuffleEngine.ts` is the pattern.
-- **New level id, `river_island`,** next to `home_village` until it is better. The campaign node `home_village` then points to it
+- **New level id, `home_island`,** next to `home_village` until it is better. The campaign node `home_village` then points to it
   (`levelId`), so nobody loses progress.
 - **Places for people** are named spots in `plan.ts`. The generator only picks among them and never builds the
   island (about 2 s). One test builds it once and checks that every spot can be walked to, on the right side of the troll.
 - **The island builds in a worker** in the game, as `deep_cave` does, behind a loading picture.
-- **The view, the largest unknown.** `deep_cave` already places people in a world of any size (`useIsotropicCoords`, `worldWidth`,
-  `worldHeight`), so the traders, bubbles, backpack and flying items can stay the game's own components. The island replaces three things:
-  the background (its canvas, as large as the screen), the camera (`worldCamera.ts`), and finding a path (its terrain grid). To watch: sizes
-  in `cqw`, which would follow the width of the island instead of the screen, and scenery in front of people.
+- **The view** (built): a level may bring its own map, `LevelDefinition.WorldStageComponent` (`components/game/worldStage.ts`). The people,
+  bubbles, backpack, flying items and hero stay the game's own. `IslandStage.tsx` draws the land, keeps the camera and walks the hero
+  (`island/routes.ts`); the game's hooks ask it for every walk. Puzzle coordinates are places as they are *seen*, 8 world units each
+  (`home_island/data.ts`), so at playing distance a phone is 100 of them wide, as on other levels.
 
 ## 5. The troll
 
@@ -176,8 +177,8 @@ Prompt for the first picture:
 
 Each one ends with something to play on the phone.
 
-1. **Tent to mine, one fixed puzzle.** On the real map with the real game: villagers, troll, dwarf, backpack, bubbles, chest, undo, saves. Proves the
-   view, and shows whether it feels like the game.
+1. **Tent to mine, one fixed puzzle** (built). On the real map with the real game: villagers, troll, dwarf, backpack, bubbles, chest, undo, saves. Proves the
+   view, and shows whether it feels like the game. What grows wild runs out and grows back (`home_island/rules.ts`).
 2. **Generated puzzles** for that way, with the four difficulties, hounds and traps.
 3. **The raft way:** axe, timber in the cold woods, rope, 4 logs, over the falls as the ending. The shared start and its choice.
 4. **Down the river,** the second level: pool to sea, with the harder ride, repaired by ordinary trading. The solver assumes a crash at every ledge.
