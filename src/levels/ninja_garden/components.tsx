@@ -668,7 +668,7 @@ export function NinjaGardenOverlay({
         const isNearHero = isHeroTooCloseToSpot(heroPos, { x: drawX, y: drawY }, GARDEN_SCREENS);
         const cycleMs = settings.glintIntervalMs + 420 * (idx + 1);
         const phaseMs = (effectiveTime + 450 * (idx + 1)) % cycleMs;
-        const blinkOn = !isMoving && (lightningActive || phaseMs < settings.glintDurationMs * 1.15);
+        const blinkOn = !isMoving && (lightningActive || phaseMs < Math.min(cycleMs * 0.82, settings.glintDurationMs * 1.15));
         const eyeOpacity =
           !blinkOn || inDirectBeam
             ? 0

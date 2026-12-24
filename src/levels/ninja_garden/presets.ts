@@ -29,7 +29,7 @@ export interface NinjaGardenKnobDef {
 //   custom: portalSections >= 5 ? 4 : portalSections >= 3 ? 3 : 2
 export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettings> = {
   // Effective catchable ratio = (glintDurationMs + 1450 + 260 grace) / (glintDurationMs + 1450 + glintIntervalMs):
-  //   easy:   (1350+1450+260) / (2800+1850) = 3060 / 4650 ≈ 65.8%  (was 1150 / 2500 ≈ 56.1%)
+  //   easy:   (1550+1450+260) / (3000+1350) = 3260 / 4350 ≈ 74.9%  (was 1350 / 1850 ≈ 65.8%)
   //   normal: (1150+1450+260) / (2600+2500) = 2860 / 5100 ≈ 56.1%  (was  900 / 3000 ≈ 48.8%)
   //   hard:   ( 750+1450+260) / (2200+3400) = 2460 / 5600 ≈ 43.9%
   //   expert: ( 650+1450+260) / (2100+3800) = 2360 / 5900 ≈ 40.0%
@@ -42,8 +42,8 @@ export const NINJA_GARDEN_PRESETS: Record<NinjaGardenPresetId, NinjaGardenSettin
     critterCount: 1,
     adaptMoves: 4,
     windIntensity: 0.4,
-    glintDurationMs: 1350,
-    glintIntervalMs: 1850,
+    glintDurationMs: 1550,
+    glintIntervalMs: 1350,
     hasKawarimiDecoy: false
   },
   normal: {

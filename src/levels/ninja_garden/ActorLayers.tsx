@@ -81,7 +81,7 @@ export const BuffaloHerdLayer = React.memo(function BuffaloHerdLayer({
       {buffaloStates.map(({ buf, refl, inDirectBeam, isLit, isNearHero }, bIdx) => {
         const eyeCycleMs = settings.glintIntervalMs + bIdx * 480;
         const eyePhaseMs = (timeMs + buf.phaseOffsetMs) % eyeCycleMs;
-        const blinkOn = lightningActive || eyePhaseMs < settings.glintDurationMs * 1.15;
+        const blinkOn = lightningActive || eyePhaseMs < Math.min(eyeCycleMs * 0.82, settings.glintDurationMs * 1.15);
         // Option 7A: eyes never glow when directly lit by Tōrō/sweep, and never glow in darkness without a ray or lightning
         const eyeOpacity =
           !blinkOn || inDirectBeam
