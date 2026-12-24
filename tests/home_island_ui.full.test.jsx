@@ -46,8 +46,8 @@ describe('Home Island on its map', () => {
     for (const b of used) await act(async () => { fireEvent.click(b); });
   };
 
-  // Takes seconds, once: not on the first test's time
-  beforeAll(async () => { await raiseIsland(); });
+  // Raising the island takes 2 s, and up to 9 s on a busy computer: not on the first test's time
+  beforeAll(async () => { await raiseIsland(); }, 30000);
 
   beforeEach(() => {
     vi.useFakeTimers();
