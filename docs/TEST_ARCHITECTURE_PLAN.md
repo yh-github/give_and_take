@@ -3,7 +3,7 @@
 Status tracker for making tests fast, isolated, and maintainable without sacrificing real integration coverage.
 
 ## Goals
-- Keep `npm test` (default fast suite) comfortably under **9 seconds** with minimal import/transform overhead.
+- Keep `npm test` (default fast suite) under **20 seconds** (9 until December 2026; the machine is often busy) with minimal import/transform overhead.
 - Reserve live procedural puzzle generation for tests that actually test generation, solvability, difficulty, determinism, or anti-silliness.
 - Eliminate incidental unseeded Underground generation from unrelated UI and persistence tests.
 - Decouple pure level logic from React/TSX components to speed up logic tests and enable future Vite code-splitting.

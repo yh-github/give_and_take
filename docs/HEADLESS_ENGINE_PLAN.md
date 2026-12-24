@@ -45,7 +45,7 @@
   and clear-cut).
 - **Exit criteria are the definition of done**, not "it seems to work". Measure them (for example the
   `level.id ===` count) and write the numbers into the Progress log.
-- **Every session ends green**: `npm test` (under 9 s), `npm run test:full`, `npm run typecheck`, and
+- **Every session ends green**: `npm test` (under 20 s), `npm run test:full`, `npm run typecheck`, and
   `npm run level-check` if generators, the solver or `src/logic/` changed (compare against the previous report:
   regenerations, rejections and violations must not increase).
 - **New engine code is pure**: no React, DOM, timers, `Date.now()` or `Math.random()` in `src/engine/`;

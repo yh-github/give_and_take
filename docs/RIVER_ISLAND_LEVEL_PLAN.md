@@ -21,35 +21,39 @@ mine wants.** The map gives it more than one way out.
    +--> AXE + ROPE --> cold woods, 4 logs --> raft --> over the falls --> next level  (sea)
 ```
 
-- **The raft branches off before the troll, the secret way after it.** The map already says so: the mountain trail does not
+- **The raft branches off before the troll, the secret way after it** (for now; the raft's side may still change). The map already says so: the mountain trail does not
   cross the Troll Bridge, and the path behind the falls starts at the mine.
 - **The shared start ends in a choice.** Its last good is wanted both by the troll and by whoever has the axe. Paying one does not
   block the level, it picks the way out.
 - **Each ending is solved by itself from the start**, as `waterfall_cove` does for its two. "Show Solution" shows the shortest
   one that is still possible.
-- **The raft ends this level at the falls.** The ride down to the sea is a second, short level in the place of
+- **The raft ends this level at the falls.** The ride down to the sea is a second, short level **on the same map**, in the place of
   `waterfall_cove`: everyone lands in the pool with only the axe, so it can be generated, saved and tested by itself.
 
 ### What we take from `home_village`
 
 | | Now | On the island |
 | :--- | :--- | :--- |
-| **Keep** | Start with nothing; endless apple tree, a flower, fish from the river | Same, near the tent and the village bridge |
+| **Keep** | Start with nothing; a flower, fish from the river | Same, near the tent and the village bridge |
 | | Troll wants two things, one of them from a chain | Same |
-| | Raft: 4 logs + rope, the axe is kept | Same (the preview's 1 log + 1 rope goes; that is the price of a repair) |
+| | Raft: 4 logs + rope. The logs are chopped from trees, the axe is kept | Same (the preview's 1 log + 1 rope goes; that is the price of a repair) |
 | | Backpack of 4, chest, undo, bubbles, Show Solution | Same code |
 | | Painted baker, farmer, fisherman, toolmaker, prospector; what each may ask for | Same, at home: farm, harbour, lumberjack village. The prospector is the dwarf at the mine |
 | | Hounds, decoys, traps on Hard and Expert, step targets | Same generator ideas |
 | **Change** | The troll guards the woods, so everyone meets it | It guards the mine; the raft goes without it |
 | | Woodcutter, bear, fairy north of the river | Lumberjack village, cold woods, feys' woods |
 | | Cottage | The tent |
+| | One endless apple tree | Several around the map, 3-4 low-hanging apples each. Picked ones grow back after a while |
 | | Trees may be cut anywhere north | Only in the cold woods; a fey stops you elsewhere |
-| **Drop** | Stacked screens, canvas gorge, SVG bridge and raft, nomad, knight, wizard | |
+| | Nomad, knight, wizard in the northern woods | Still in the cast, on the troll's far side |
+| **Drop** | Stacked screens, canvas gorge, SVG bridge and raft | |
 
 ### Part of the game, not a preview
 - **No words.** Everything the preview's hero says goes. What is wanted shows as the item in a bubble, as everywhere else; what is
   refused is a shake and a gesture; what to do on the raft is shown by the water.
 - **The game's items**, such as `rope.png`, its backpack, chest, flying items, sounds and trade bubbles. No bar or button of the ride's own.
+- **Our own pictures.** Emojis are swapped for painted sprites one by one, as was done for the rope, the lamp and the dwarves. The list is in
+  `home_village_art_catalog.md`. A missing picture never holds up a step.
 
 ## 2. The raft ride
 
