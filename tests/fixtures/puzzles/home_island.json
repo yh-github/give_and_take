@@ -164,8 +164,8 @@
         "id": "forage_flower_9",
         "name": "Wildflowers",
         "emoji": "🌸",
-        "x": 1185.9,
-        "y": 1064.3,
+        "x": 1155,
+        "y": 1039.5,
         "zone": 1,
         "requires": [],
         "reqType": "AND",
@@ -246,98 +246,33 @@
         "regrowMs": 45000
       },
       {
-        "id": "baker",
-        "name": "Baker",
-        "emoji": "👨‍🍳",
-        "x": 688.9,
-        "y": 1541.9,
-        "zone": 1,
-        "requires": [
-          "apple",
-          "egg"
-        ],
-        "reqType": "AND",
-        "reward": "bread",
-        "isGatekeeper": false,
-        "isGoal": false
-      },
-      {
-        "id": "farmer",
-        "name": "Farmer",
-        "emoji": "👩‍🌾",
-        "x": 1165.3,
-        "y": 1225.1,
-        "zone": 1,
-        "requires": [
-          "flower"
-        ],
-        "reqType": "AND",
-        "reward": "egg",
-        "isGatekeeper": false,
-        "isGoal": false
-      },
-      {
-        "id": "fisherman",
-        "name": "Fisherman",
-        "emoji": "🎣",
-        "x": 981.8,
-        "y": 1492.4,
-        "zone": 1,
-        "requires": [
-          "bread"
-        ],
-        "reqType": "AND",
-        "reward": "cheese",
-        "isGatekeeper": false,
-        "isGoal": false
-      },
-      {
-        "id": "carpenter",
-        "name": "Toolmaker",
-        "emoji": "🧑‍🔧",
-        "x": 536.3,
-        "y": 1262.3,
-        "zone": 1,
-        "requires": [
-          "fish",
-          "apple"
-        ],
-        "reqType": "AND",
-        "reward": "gold",
-        "isGatekeeper": false,
-        "isGoal": false
-      },
-      {
-        "id": "troll",
-        "name": "Bridge Troll",
-        "emoji": "🧌",
-        "x": 723.9,
-        "y": 1071.7,
-        "zone": 1,
-        "requires": [
-          "cheese",
-          "fish"
-        ],
-        "reqType": "AND",
-        "reward": null,
-        "isGatekeeper": true,
-        "unlocksZones": [
-          2
-        ],
-        "isGoal": false
-      },
-      {
         "id": "knight",
         "name": "Wandering Knight",
         "emoji": "🤺",
-        "x": 666.2,
-        "y": 1029.6,
+        "x": 680.6,
+        "y": 1019.7,
         "zone": 2,
         "requires": [
           "apple"
         ],
         "reqType": "AND",
-        "reward": "honey",
+        "reward": "lantern",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "granny",
+        "name": "Granny",
+        "emoji": "👵",
+        "x": 761.1,
+        "y": 1658.3,
+        "zone": 1,
+        "requires": [
+          "flower",
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "hat",
         "isGatekeeper": false,
         "isGoal": false
       },
@@ -349,10 +284,85 @@
         "y": 986.3,
         "zone": 2,
         "requires": [
-          "honey"
+          "hat"
         ],
         "reqType": "AND",
-        "reward": "flower",
+        "reward": "wool",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "goat",
+        "name": "Goat",
+        "emoji": "🐐",
+        "x": 1237.5,
+        "y": 1089,
+        "zone": 1,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "milk",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fairy",
+        "name": "Tree Fey",
+        "emoji": "🧚‍♀️",
+        "x": 608.4,
+        "y": 1683,
+        "zone": 1,
+        "requires": [
+          "milk"
+        ],
+        "reqType": "AND",
+        "reward": "honey",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "captain",
+        "name": "Captain",
+        "emoji": "👨‍✈️",
+        "x": 1095.2,
+        "y": 1621.1,
+        "zone": 1,
+        "requires": [
+          "bread"
+        ],
+        "reqType": "AND",
+        "reward": "gold",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "baker",
+        "name": "Baker",
+        "emoji": "👨‍🍳",
+        "x": 688.9,
+        "y": 1541.9,
+        "zone": 1,
+        "requires": [
+          "gold"
+        ],
+        "reqType": "AND",
+        "reward": "pie",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "minstrel",
+        "name": "Minstrel",
+        "emoji": "🧑‍🎤",
+        "x": 410.4,
+        "y": 1410.8,
+        "zone": 1,
+        "requires": [
+          "egg"
+        ],
+        "reqType": "AND",
+        "reward": "gold",
         "isGatekeeper": false,
         "isGoal": false
       },
@@ -364,13 +374,31 @@
         "y": 980.1,
         "zone": 2,
         "requires": [
-          "flower",
-          "mushroom"
+          "meat"
         ],
         "reqType": "AND",
-        "reward": "lantern",
+        "reward": "flute",
         "isGatekeeper": false,
         "isGoal": false
+      },
+      {
+        "id": "troll",
+        "name": "Bridge Troll",
+        "emoji": "🧌",
+        "x": 723.9,
+        "y": 1071.7,
+        "zone": 1,
+        "requires": [
+          "honey",
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": true,
+        "isGoal": false,
+        "unlocksZones": [
+          2
+        ]
       },
       {
         "id": "miner",
@@ -381,12 +409,185 @@
         "zone": 2,
         "requires": [
           "lantern",
-          "gold"
+          "wool"
         ],
         "reqType": "AND",
         "reward": null,
         "isGatekeeper": false,
         "isGoal": true
+      },
+      {
+        "id": "carpenter",
+        "name": "Toolmaker",
+        "emoji": "🧑‍🔧",
+        "x": 536.3,
+        "y": 1262.3,
+        "zone": 1,
+        "requires": [
+          "honey"
+        ],
+        "reqType": "AND",
+        "reward": "axe",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fisherman",
+        "name": "Fisherman",
+        "emoji": "🎣",
+        "x": 981.8,
+        "y": 1492.4,
+        "zone": 1,
+        "requires": [
+          "apple",
+          "flower"
+        ],
+        "reqType": "AND",
+        "reward": "rope",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_0",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 864.2,
+        "y": 618.8,
+        "zone": 1,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_1",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 897.2,
+        "y": 606.4,
+        "zone": 1,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_2",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 930.2,
+        "y": 613.8,
+        "zone": 1,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_3",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 946.7,
+        "y": 641,
+        "zone": 1,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_4",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 933.3,
+        "y": 675.7,
+        "zone": 1,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "timber_tree_5",
+        "name": "Timber Pine",
+        "emoji": "🌲",
+        "x": 913.7,
+        "y": 690.5,
+        "zone": 1,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "raft_dock",
+        "name": "Unfinished Raft",
+        "emoji": "🪵",
+        "x": 870.4,
+        "y": 647.2,
+        "zone": 1,
+        "requires": [
+          "wood",
+          "wood",
+          "wood",
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "hollow",
+        "name": "Behind the Falls",
+        "emoji": "",
+        "x": 899.3,
+        "y": 891,
+        "zone": 2,
+        "requires": [
+          "lantern"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "isGatekeeper": false,
+        "isGoal": false
       }
     ],
     "goalEntityId": "miner",
@@ -402,73 +603,61 @@
         "reqType": "AND"
       },
       {
-        "entityId": "forage_fish_10",
-        "usedItems": [],
-        "reqType": "AND"
-      },
-      {
-        "entityId": "farmer",
+        "entityId": "granny",
         "usedItems": [
-          "flower"
-        ],
-        "reqType": "AND"
-      },
-      {
-        "entityId": "forage_flower_6",
-        "usedItems": [],
-        "reqType": "AND"
-      },
-      {
-        "entityId": "baker",
-        "usedItems": [
-          "apple",
-          "egg"
-        ],
-        "reqType": "AND"
-      },
-      {
-        "entityId": "forage_apple_0",
-        "usedItems": [],
-        "reqType": "AND"
-      },
-      {
-        "entityId": "fisherman",
-        "usedItems": [
-          "bread"
-        ],
-        "reqType": "AND"
-      },
-      {
-        "entityId": "carpenter",
-        "usedItems": [
-          "fish",
+          "flower",
           "apple"
         ],
         "reqType": "AND"
       },
       {
-        "entityId": "forage_fish_10",
+        "entityId": "forage_apple_2",
         "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "goat",
+        "usedItems": [
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_apple_2",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "fairy",
+        "usedItems": [
+          "milk"
+        ],
         "reqType": "AND"
       },
       {
         "entityId": "troll",
         "usedItems": [
-          "cheese",
-          "fish"
+          "honey",
+          "apple"
         ],
         "reqType": "AND"
       },
       {
-        "entityId": "forage_mushroom_12",
+        "entityId": "forage_apple_5",
         "usedItems": [],
         "reqType": "AND"
       },
       {
-        "entityId": "wizard",
+        "entityId": "knight",
         "usedItems": [
-          "flower",
-          "mushroom"
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "nomad",
+        "usedItems": [
+          "hat"
         ],
         "reqType": "AND"
       },
@@ -476,14 +665,13 @@
         "entityId": "miner",
         "usedItems": [
           "lantern",
-          "gold"
+          "wool"
         ],
         "reqType": "AND"
       }
     ],
     "steps": 7,
     "levelId": "home_island",
-    "seed": "fixture-home-island-v1",
     "geometry": {
       "worldWidth": 1494.28125,
       "worldHeight": 2277,
@@ -492,9 +680,10 @@
         "y": 1819.1
       }
     },
+    "seed": "fixture-home-island-v1",
     "diagnostics": {
       "generation": {
-        "attempts": 0,
+        "attempts": 1,
         "solverCalls": 1,
         "rejectedSolves": 0,
         "wrapperRetries": 0,

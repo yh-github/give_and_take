@@ -1,4 +1,5 @@
-import { useCallback, useRef, type Dispatch, type MouseEvent, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useRef, type Dispatch, type MouseEvent, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
+import type { WorldStageHandle } from './worldStage.ts';
 import {
   ACTION_ANIM_MS,
   ALERT_DURATION_MS,
@@ -87,6 +88,8 @@ export interface UseEntityInteractionParams {
   ninjaLightningActive: boolean;
   inventoryRef: { readonly current: string[] };
   isTransformedRef: MutableRefObject<boolean>;
+  /** The level's own map, which plays its endings. */
+  stageRef: RefObject<WorldStageHandle | null>;
   wildLightSourcesRef: MutableRefObject<Point2D[]>;
   stateRefs: MutableRefObject<{ pathHistory: PathHistoryPoint[] }>;
   prepare: (action: Action) => StepResult | null;
@@ -179,7 +182,7 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     selectedRockSegment, attachedEntityId, isVictorious, isDemonstrating, isAnimatingLoot,
     isCutsceneActive, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch,
     ninjaBrazierPolys, ninjaSweepPoly, ninjaAdaptationMoves, resolvedNinjaGardenSettings,
-    ninjaLightningActive, inventoryRef, isTransformedRef, wildLightSourcesRef,
+    ninjaLightningActive, inventoryRef, isTransformedRef, stageRef, wildLightSourcesRef,
     stateRefs, prepare, commit, present,
     captureViewSnapshot, getCustomEntityMovement, navigateTo, walkWaypointsStepByStep,
     scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,
@@ -813,7 +816,8 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
 
         const postActionDelay = isDivingLevel(level) ? Math.max(ACTION_ANIM_MS, interactSwimDuration) : ACTION_ANIM_MS;
 
-        if (entity.reward) {
+        // An offer can be taken for nothing (a wrong cone).
+        if (entity.reward && (granted || dropped)) {
           const rewardId = entity.reward;
           const rewardCount = Math.max(1, Number(entity.rewardCount) || 1);
           const entityX = (entity.roamClass && !entity.roamClass.includes('elevator')) ? 50 : entity.x;
@@ -876,7 +880,13 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
             setPathHistory(prev => [...prev, { ...carriedTo.to }]);
           }
           if (victory) {
-            if (garden) {
+            if (stageRef.current) {
+              setIsAnimatingLoot(true);
+              void stageRef.current.playEnding(victory.outcome ?? undefined).then(() => {
+                setIsAnimatingLoot(false);
+                triggerVictory(victory.outcome ?? undefined);
+              });
+            } else if (garden) {
               triggerNinjaGardenPortalVictory({ x: entity.x, y: entity.y });
             } else if (levelRules.victoryCinematic === 'riverRaft') {
               triggerRiverRaftVictory();

@@ -5,8 +5,7 @@ import { levelFor, tilesInView, tileSpan } from '../src/components/terrain/groun
 import { campThings, rideCourseOf } from '../src/levels/home_island/island/raftCourse.ts';
 import { createRide, sampleAt, stepRide, tickRide } from '../src/levels/home_island/island/raftRideEngine.ts';
 import { createIslandRoutes } from '../src/levels/home_island/island/routes.ts';
-import { CAMP_POS, PUZZLE_UNIT } from '../src/levels/home_island/data.ts';
-import { loadFrozenPuzzle } from './fixtures/puzzleFixtures.ts';
+import { CAMP_POS, PUZZLE_UNIT, mapNodes } from '../src/levels/home_island/data.ts';
 import { clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt } from '../src/logic/worldCamera.ts';
 
 const island = buildIsland();
@@ -255,7 +254,9 @@ describe('world camera', () => {
 
 describe('Walking on Home Island', () => {
   const routes = createIslandRoutes(island);
-  const { puzzleEntities } = loadFrozenPuzzle('home_island');
+  const puzzleEntities = mapNodes;
+  // A quarter of a phone's width: the fishing spot by the harbour lies below a bank
+  const NEAR = 200;
   const drawn = ({ x, y }) => ({ x: x * PUZZLE_UNIT, y: y * PUZZLE_UNIT });
   const tent = routes.standAt(drawn(CAMP_POS));
   const gapTo = (path, to) => {
@@ -266,11 +267,11 @@ describe('Walking on Home Island', () => {
   it('leads from the tent to everyone and everything, with the troll in the way of the rest', () => {
     for (const entity of puzzleEntities) {
       const to = drawn(entity);
-      const guarded = routes.route(tent, to, { trollOpen: false, stopShort: 70 });
-      const open = routes.route(tent, to, { trollOpen: true, stopShort: 70 });
-      expect(gapTo(open, to), entity.id).toBeLessThan(180);
+      const guarded = routes.route(tent, to, { trollOpen: false, stopShort: 105 });
+      const open = routes.route(tent, to, { trollOpen: true, stopShort: 105 });
+      expect(gapTo(open, to), entity.id).toBeLessThan(NEAR);
       const beyond = entity.zone === 2;
-      expect(gapTo(guarded, to) < 180, entity.id).toBe(!beyond);
+      expect(gapTo(guarded, to) < NEAR, entity.id).toBe(!beyond);
     }
   });
 

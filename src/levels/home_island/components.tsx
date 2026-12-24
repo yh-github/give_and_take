@@ -80,10 +80,56 @@ const MushroomRing = ({ left }: { left: number }) => (
   </Patch>
 );
 
+/** A cold pine to chop, and what is left of it: a stump. */
+const TimberPine = ({ isChopped }: { isChopped: boolean }) => (
+  <Patch width="19cqw" ratio="80 / 104">
+    <svg viewBox="0 0 80 104" className="absolute inset-0 w-full h-full" aria-hidden="true" data-testid={isChopped ? 'timber-stump' : 'timber-pine'}>
+      <ellipse cx="42" cy="96" rx="22" ry="5" fill="rgba(20,28,16,0.34)" />
+      {isChopped ? (
+        <g stroke={INK} strokeWidth="2">
+          <path d="M29 82 L51 82 L54 96 Q40 101 26 96 Z" fill="#6b4a2d" />
+          <ellipse cx="40" cy="82" rx="11" ry="4.6" fill="#e2bd84" />
+          <ellipse cx="40" cy="82" rx="5" ry="2" fill="none" stroke="#a8763f" strokeWidth="1.4" />
+        </g>
+      ) : (
+        <g stroke={INK} strokeWidth="2.4" strokeLinejoin="round">
+          <path d="M35 76 H45 L46 96 H34 Z" fill="#6b4a2d" />
+          {[0, 1, 2, 3].map((t) => {
+            const [bottom, half] = [84 - t * 20, 31 - t * 6];
+            return (
+              <g key={t}>
+                <path d={`M40 ${bottom - 34} L${40 + half} ${bottom} Q40 ${bottom + 9} ${40 - half} ${bottom} Z`} fill={t % 2 ? '#33623c' : '#2b5435'} />
+                <path d={`M40 ${bottom - 34} L${40 + half * 0.5} ${bottom - 15} L44 ${bottom - 18} L38 ${bottom - 11} L33 ${bottom - 17} L${40 - half * 0.55} ${bottom - 14} Z`} fill="#eef4fb" stroke="none" />
+              </g>
+            );
+          })}
+        </g>
+      )}
+    </svg>
+  </Patch>
+);
+
+/** The raft to be: a frame on the bank with room for four logs. Once it is built it is on the river (IslandStage). */
+const RaftFrame = () => (
+  <Patch width="22cqw" ratio="100 / 62">
+    <svg viewBox="0 0 100 62" className="absolute inset-0 w-full h-full" aria-hidden="true" data-testid="raft-frame">
+      <ellipse cx="50" cy="52" rx="46" ry="8" fill="rgba(20,28,16,0.3)" />
+      {[0, 1, 2, 3].map((k) => (
+        <path key={k} d={`M${10 + k * 4} ${20 + k * 9} L${80 + k * 4} ${11 + k * 9} L${81 + k * 4} ${17 + k * 9} L${11 + k * 4} ${26 + k * 9} Z`} fill="rgba(176,124,70,0.55)" stroke="#fff4d6" strokeWidth="1.6" strokeDasharray="6 3" />
+      ))}
+      {[26, 68].map((x) => <path key={x} d={`M${x} 10 L${x + 7} 9 L${x + 21} 52 L${x + 14} 53 Z`} fill="#8a5c32" stroke={INK} strokeWidth="2" />)}
+    </svg>
+  </Patch>
+);
+
 const PLACES = { apple: Tree, flower: Meadow, fish: FishingSpot, mushroom: MushroomRing } as const;
 
-export function renderHomeIslandEntity({ ent, stockLeft, isGoal, entitySpriteId, entitySpriteSrc }: EntitySpriteRenderContext) {
+export function renderHomeIslandEntity({ ent, stockLeft, isDefeated, isGoal, entitySpriteId, entitySpriteSrc }: EntitySpriteRenderContext) {
   const kind = /^forage_(apple|flower|fish|mushroom)_/.exec(ent.id)?.[1] as keyof typeof PLACES | undefined;
+  if (ent.id.startsWith('timber_tree')) return <TimberPine isChopped={isDefeated} />;
+  // Unmarked: only the click finds it
+  if (ent.id === 'hollow') return <div className="w-[26cqw] h-[22cqw]" />;
+  if (ent.id === 'raft_dock') return isDefeated ? null : <RaftFrame />;
   if (!kind) {
     if (ent.isGatekeeper || isGoal) return undefined;
     // On this large map the villagers must not look smaller than their goods

@@ -747,7 +747,7 @@ export function GameInstance({
     selectedRockSegment, attachedEntityId, isVictorious, isDemonstrating, isAnimatingLoot,
     isCutsceneActive, isRefillingAir, alertEntityId, outOfAirModal, fishingCatch,
     ninjaBrazierPolys, ninjaSweepPoly, ninjaAdaptationMoves, resolvedNinjaGardenSettings,
-    ninjaLightningActive, inventoryRef, isTransformedRef, wildLightSourcesRef, stateRefs,
+    ninjaLightningActive, inventoryRef, isTransformedRef, stageRef, wildLightSourcesRef, stateRefs,
     prepare: gameEngine.prepare, commit: gameEngine.commit, present: gameEngine.present,
     captureViewSnapshot, getCustomEntityMovement, navigateTo, walkWaypointsStepByStep,
     scheduleTimeout, clearAlertIfStill, saveHistory, triggerInventoryFullAlert,

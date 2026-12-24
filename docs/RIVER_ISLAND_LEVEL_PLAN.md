@@ -1,6 +1,7 @@
 # River Island: from map to playable level
 
-Status, December 2026: step 1 is built. `home_island` is in the single-level menu: one fixed puzzle from the tent to the mine.
+Status, December 2026: steps 1, 2, 3 and 5 are built. `home_island` is in the single-level menu, with generated puzzles, four difficulties and
+three ways to win: the mine, the raft over the falls, and the way behind them.
 The raft ride can still be tried at `?preview=island&start=yard` (or `pool`, `village`, `bend`, `delta`).
 The user's verdict: far too easy, too many words, and it does not use the game's own parts. So the level comes first, the ride later.
 The map itself is described in `RIVER_ISLAND_WORLD_BIBLE.md`.
@@ -179,10 +180,12 @@ Each one ends with something to play on the phone.
 
 1. **Tent to mine, one fixed puzzle** (built). On the real map with the real game: villagers, troll, dwarf, backpack, bubbles, chest, undo, saves. Proves the
    view, and shows whether it feels like the game. What grows wild runs out and grows back (`home_island/rules.ts`).
-2. **Generated puzzles** for that way, with the four difficulties, hounds and traps.
-3. **The raft way:** axe, timber in the cold woods, rope, 4 logs, over the falls as the ending. The shared start and its choice.
+2. **Generated puzzles** (built) for that way, with the four difficulties, hounds and traps. Twelve traders with fixed homes and wares; what each asks
+   for changes (`home_island/generator.ts`).
+3. **The raft way** (built): axe, timber in the cold woods, rope, 4 logs, over the falls as the ending. The toolmaker wants the same good as the
+   troll, which is the choice. "Show Solution" always shows the way to the mine.
 4. **Down the river,** the second level: pool to sea, with the harder ride, repaired by ordinary trading. The solver assumes a crash at every ledge.
-5. **The secret way** behind the falls.
+5. **The secret way** (built) behind the falls. Nothing marks it. It takes the lantern the dwarf also wants.
 6. **Life and polish:** people moving about, sounds, the painted troll in all poses.
 7. **Switch over:** the campaign points here, `home_village`, `waterfall_cove` and `WaterfallRapidsMiniGame.tsx` are removed, and the
    preview's camps with them.

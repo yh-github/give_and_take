@@ -15,6 +15,8 @@ export interface WorldStageHandle {
   stop(): void;
   /** Puts the hero there at once. */
   placeAt(target: Point2D): void;
+  /** Plays how the level ends with this outcome (`LevelRules.victoryOutcome`), on the map itself. */
+  playEnding(outcome: string | undefined): Promise<void>;
   /** Where the hero stands now, also on the way. */
   position(): Point2D;
 }

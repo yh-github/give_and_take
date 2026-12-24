@@ -71,4 +71,10 @@ describe('Difficulty ladder', () => {
     expectLadder('home_village', rungs);
     expect(rungs.map((r) => [...new Set(r.traps)])).toEqual([[0], [2], [3], [4]]);
   }, 60000);
+
+  it('home_island: traps come with Normal, and the axe is one of them for whoever wants the mine', () => {
+    const rungs = climb('home_island', 8);
+    expectLadder('home_island', rungs);
+    rungs.forEach((r, i) => expect(Math.min(...r.traps)).toBeGreaterThanOrEqual([1, 2, 3, 3][i]));
+  }, 60000);
 });

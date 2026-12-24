@@ -13,12 +13,12 @@ const homeIslandDefinition: LevelDefinition = {
   presets: HOME_ISLAND_PRESETS,
   defaultSettings: DEFAULT_HOME_ISLAND_SETTINGS,
   mechanics: {
-    isTutorial: true,
     hasCampChest: true,
     useIsotropicCoords: true,
     walksTerrain: true,
     gatekeeperId: 'troll'
   },
+  specialEntityTemplate: 'dog',
   getObstaclePolygons: () => [],
   getObstacleSegments: () => [],
   generatePuzzle: generateHomeIslandPuzzle

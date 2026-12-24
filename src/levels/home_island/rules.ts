@@ -17,12 +17,18 @@ export function stockLeft(state: GameState, entity: PuzzleEntity): number | null
   return Math.max(0, entity.stock - (regrowingOf(state)[entity.id]?.length ?? 0));
 }
 
+/** Three ways out: down the mine, down the river on a raft, or behind the falls into the deep caves. */
+const ENDINGS: Record<string, string> = { miner: 'cave', raft_dock: 'sea', hollow: 'deep' };
+
 export const homeIslandRules: LevelRules = {
   id: 'home_island',
   zone2GatekeeperId: 'troll',
   stockLeft,
 
   initLevelState: (_puzzle, _level, init) => ({ regrowing: init.regrowing ?? {} }),
+
+  isVictory: (_state, entity, defaultWin) => defaultWin || entity.id in ENDINGS,
+  victoryOutcome: (_state, entity) => ENDINGS[entity.id],
 
   // The solver may take what it needs: everything grows back.
   canInteract: (state, entity, _level, options) =>

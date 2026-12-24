@@ -22,42 +22,90 @@ export const CAMP_POS = spot([508, 2030]);
 export const TENT_POS = spot([530, 2022]);
 
 export const items: ItemDefinition[] = [
+  // Growing wild
   { id: 'apple', name: 'Apple', emoji: '🍎' },
   { id: 'flower', name: 'Wildflower', emoji: '🌸' },
   { id: 'fish', name: 'Fish', emoji: '🐟' },
   { id: 'mushroom', name: 'Mushroom', emoji: '🍄' },
+  // Made and traded
   { id: 'egg', name: 'Egg', emoji: '🥚' },
+  { id: 'milk', name: 'Milk', emoji: '🥛' },
   { id: 'bread', name: 'Bread', emoji: '🥖' },
   { id: 'cheese', name: 'Cheese', emoji: '🧀' },
+  { id: 'pie', name: 'Pie', emoji: '🥧' },
   { id: 'honey', name: 'Wild Honey', emoji: '🍯' },
+  { id: 'meat', name: 'Meat', emoji: '🍖' },
+  { id: 'bone', name: 'Bone', emoji: '🦴' },
+  { id: 'wool', name: 'Wool', emoji: '🧶' },
+  { id: 'hat', name: 'Hat', emoji: '🎩' },
+  { id: 'flute', name: 'Flute', emoji: '🪈' },
   { id: 'gold', name: 'Gold Coin', emoji: '🪙' },
-  { id: 'lantern', name: 'Lantern', emoji: '🏮' }
+  { id: 'lantern', name: 'Lantern', emoji: '🏮' },
+  // For the raft
+  { id: 'axe', name: 'Axe', emoji: '🪓' },
+  { id: 'rope', name: 'Rope', emoji: '🪢' },
+  { id: 'wood', name: 'Timber', emoji: '🪵' }
 ];
+
+export interface Islander {
+  name: string;
+  emoji: string;
+  /** Zone 1 is everything the hero can walk to from the tent, zone 2 the troll's side of the river. */
+  zone: 1 | 2;
+  at: SketchPoint;
+  /** What this person may ask for. */
+  wants: readonly string[];
+  /** What this person has to offer. Homes and wares never change, so the map can be learnt. */
+  gives: readonly string[];
+}
+
+/** Those who trade goods for goods. */
+export const TRADERS = {
+  baker: { name: 'Baker', emoji: '👨‍🍳', zone: 1, at: [668, 1806], wants: ['apple', 'egg', 'milk', 'honey', 'cheese', 'gold'], gives: ['bread', 'pie'] },
+  farmer: { name: 'Farmer', emoji: '👩‍🌾', zone: 1, at: [1130, 1550], wants: ['flower', 'apple', 'bread', 'pie', 'hat', 'gold', 'wool'], gives: ['egg', 'milk', 'cheese'] },
+  woodcutter: { name: 'Woodcutter', emoji: '🧔', zone: 1, at: [446, 1476], wants: ['bread', 'cheese', 'fish', 'apple', 'meat', 'pie', 'honey', 'milk'], gives: ['honey', 'bone', 'flute'] },
+  fairy: { name: 'Tree Fey', emoji: '🧚‍♀️', zone: 1, at: [590, 1920], wants: ['flower', 'honey', 'flute', 'apple', 'milk', 'wool'], gives: ['honey', 'gold', 'flute'] },
+  granny: { name: 'Granny', emoji: '👵', zone: 1, at: [738, 1900], wants: ['wool', 'egg', 'apple', 'flower', 'fish', 'milk', 'gold'], gives: ['pie', 'wool', 'hat'] },
+  captain: { name: 'Captain', emoji: '👨‍✈️', zone: 1, at: [1062, 1870], wants: ['fish', 'flute', 'bread', 'pie', 'meat', 'hat', 'bone'], gives: ['gold', 'hat', 'meat'] },
+  minstrel: { name: 'Minstrel', emoji: '🧑‍🎤', zone: 1, at: [398, 1700], wants: ['hat', 'flower', 'bread', 'egg', 'cheese', 'apple', 'bone'], gives: ['flute', 'gold', 'hat'] },
+  goat: { name: 'Goat', emoji: '🐐', zone: 1, at: [1200, 1440], wants: ['apple', 'flower', 'hat', 'bread', 'pie', 'wool'], gives: ['milk', 'wool', 'cheese'] },
+  bear: { name: 'Bear', emoji: '🐻', zone: 2, at: [626, 1404], wants: ['fish', 'honey', 'apple', 'meat', 'pie', 'cheese', 'milk', 'egg', 'bread'], gives: ['meat', 'wool', 'honey', 'bone'] },
+  knight: { name: 'Wandering Knight', emoji: '🤺', zone: 2, at: [660, 1384], wants: ['apple', 'bread', 'cheese', 'egg', 'meat', 'pie', 'gold', 'bone'], gives: ['gold', 'hat', 'lantern'] },
+  nomad: { name: 'Nomad', emoji: '👳‍♂️', zone: 2, at: [770, 1357], wants: ['flute', 'gold', 'cheese', 'honey', 'hat', 'wool', 'milk', 'flower'], gives: ['cheese', 'wool', 'gold', 'lantern'] },
+  wizard: { name: 'Hermit Wizard', emoji: '🧙‍♂️', zone: 2, at: [800, 1352], wants: ['flute', 'flower', 'mushroom', 'honey', 'gold', 'hat', 'bone', 'wool', 'meat'], gives: ['lantern', 'flute', 'gold'] }
+} as const satisfies Record<string, Islander>;
+
+/** Hounds dig up things, and bury them again when somebody comes near. */
+export const HOUND = {
+  name: 'Hound', emoji: '🐕', wants: ['bone', 'meat', 'fish', 'cheese', 'bread', 'egg', 'pie'], gives: ['bone', 'wool', 'hat', 'gold'],
+  at: [[1104, 1740], [566, 1660], [770, 1535]]
+} as const satisfies Pick<Islander, 'name' | 'emoji' | 'wants' | 'gives'> & { at: readonly SketchPoint[] };
+
+/** Those with a part of their own in the level. */
+export const TROLL = { name: 'Bridge Troll', emoji: '🧌', zone: 1, at: [702, 1426], wants: ['cheese', 'pie', 'meat', 'bread', 'honey', 'gold', 'milk', 'wool', 'hat'] } as const;
+export const MINER = { name: 'Dwarf Miner', emoji: '👷', zone: 2, at: [700, 1364], wants: ['gold', 'meat', 'pie', 'cheese', 'bread', 'hat', 'honey', 'bone', 'wool', 'flute', 'milk'] } as const;
+/** The lumberjacks have axes, the fishermen have rope. */
+export const TOOLMAKER = { name: 'Toolmaker', emoji: '🧑‍🔧', zone: 1, at: [520, 1580], gives: 'axe' } as const;
+export const FISHERMAN = { name: 'Fisherman', emoji: '🎣', zone: 1, at: [952, 1766], gives: 'rope' } as const;
+
+/** Where the raft is built, high above the falls, and the cold trees around it. Four logs and a rope make a raft. */
+export const RAFT = { at: [844, 1083] as SketchPoint, needs: ['wood', 'wood', 'wood', 'wood', 'rope'] } as const;
+export const TIMBER: readonly SketchPoint[] = [[838, 1060], [870, 1050], [902, 1056], [918, 1078], [905, 1106], [886, 1118]];
+
+/** The way into the deep caves behind the falling water. Nothing marks it; whoever comes with a light can go in. */
+export const HOLLOW = { at: [872, 1280] as SketchPoint, needs: ['lantern'] } as const;
 
 export const entities: EntityTemplate[] = [
-  { id: 'baker', name: 'Baker', emoji: '👨‍🍳', allowedReqs: ['apple', 'egg', 'honey', 'flower'] },
-  { id: 'farmer', name: 'Farmer', emoji: '👩‍🌾', allowedReqs: ['flower', 'apple', 'bread'] },
-  { id: 'fisherman', name: 'Fisherman', emoji: '🎣', allowedReqs: ['bread', 'cheese', 'apple'] },
-  { id: 'carpenter', name: 'Toolmaker', emoji: '🧑‍🔧', allowedReqs: ['fish', 'apple', 'bread', 'cheese', 'egg'] },
-  { id: 'troll', name: 'Bridge Troll', emoji: '🧌', allowedReqs: ['cheese', 'fish', 'bread', 'honey', 'egg'] },
-  { id: 'wizard', name: 'Hermit Wizard', emoji: '🧙‍♂️', allowedReqs: ['flower', 'mushroom', 'honey', 'gold'] },
-  { id: 'knight', name: 'Wandering Knight', emoji: '🤺', allowedReqs: ['apple', 'bread', 'cheese', 'egg'] },
-  { id: 'nomad', name: 'Nomad', emoji: '👳‍♂️', allowedReqs: ['honey', 'cheese', 'bread', 'mushroom'] },
-  { id: 'miner', name: 'Dwarf Miner', emoji: '👷', allowedReqs: ['lantern', 'gold', 'bread', 'cheese'] }
+  ...Object.entries(TRADERS).map(([id, { name, emoji, wants }]) => ({ id, name, emoji, allowedReqs: [...wants] })),
+  { id: 'dog', name: HOUND.name, emoji: HOUND.emoji, allowedReqs: [...HOUND.wants] },
+  { id: 'troll', name: TROLL.name, emoji: TROLL.emoji, allowedReqs: [...TROLL.wants] },
+  { id: 'miner', name: MINER.name, emoji: MINER.emoji, allowedReqs: ['lantern', ...MINER.wants] },
+  { id: 'carpenter', name: TOOLMAKER.name, emoji: TOOLMAKER.emoji, allowedReqs: [...TROLL.wants] },
+  { id: 'fisherman', name: FISHERMAN.name, emoji: FISHERMAN.emoji, allowedReqs: ['apple', 'flower'] },
+  { id: 'timber_tree', name: 'Timber Pine', emoji: '🌲', allowedReqs: ['axe'] },
+  { id: 'raft_dock', name: 'Unfinished Raft', emoji: '🪵', allowedReqs: ['wood', 'rope'] },
+  { id: 'hollow', name: 'Behind the Falls', emoji: '', allowedReqs: ['lantern'] }
 ];
-
-/** Zone 1 is everything the hero can walk to from the tent, zone 2 the troll's side of the river. */
-export const PEOPLE = {
-  baker: { zone: 1, at: [668, 1806] },
-  farmer: { zone: 1, at: [1130, 1550] },
-  fisherman: { zone: 1, at: [952, 1766] },
-  carpenter: { zone: 1, at: [520, 1580] },
-  troll: { zone: 1, at: [702, 1426] },
-  knight: { zone: 2, at: [646, 1392] },
-  nomad: { zone: 2, at: [770, 1357] },
-  wizard: { zone: 2, at: [800, 1352] },
-  miner: { zone: 2, at: [700, 1364] }
-} as const satisfies Record<string, { zone: 1 | 2; at: SketchPoint }>;
 
 export type ForageKind = 'apple' | 'flower' | 'fish' | 'mushroom';
 
@@ -80,16 +128,23 @@ export const FORAGE: readonly { kind: ForageKind; zone: 1 | 2; at: SketchPoint }
   { kind: 'flower', zone: 1, at: [464, 1862] },
   { kind: 'flower', zone: 1, at: [560, 1640] },
   { kind: 'flower', zone: 1, at: [960, 1690] },
-  { kind: 'flower', zone: 1, at: [1150, 1420] },
+  { kind: 'flower', zone: 1, at: [1120, 1400] },
   { kind: 'fish', zone: 1, at: [930, 1770] },
   { kind: 'fish', zone: 1, at: [628, 1600] },
   { kind: 'mushroom', zone: 2, at: [650, 1412] },
   { kind: 'mushroom', zone: 2, at: [748, 1360] }
 ];
 
+/** Every spot somebody or something may stand on. */
 export const mapNodes: MapNode[] = [
-  ...Object.entries(PEOPLE).map(([id, { zone, at }]) => ({
-    id, zone, ...spot(at), ...(id === 'troll' ? { isGatekeeper: true } : {}), ...(id === 'miner' ? { isGoal: true } : {})
-  })),
+  ...Object.entries(TRADERS).map(([id, { zone, at }]) => ({ id, zone, ...spot(at) })),
+  ...HOUND.at.map((at, i) => ({ id: `dog_${i}`, zone: 1, ...spot(at) })),
+  { id: 'troll', zone: 1, ...spot(TROLL.at), isGatekeeper: true },
+  { id: 'miner', zone: 2, ...spot(MINER.at), isGoal: true },
+  { id: 'carpenter', zone: 1, ...spot(TOOLMAKER.at) },
+  { id: 'fisherman', zone: 1, ...spot(FISHERMAN.at) },
+  ...TIMBER.map((at, i) => ({ id: `timber_tree_${i}`, zone: 1, ...spot(at) })),
+  { id: 'raft_dock', zone: 1, ...spot(RAFT.at) },
+  { id: 'hollow', zone: 2, ...spot(HOLLOW.at) },
   ...FORAGE.map(({ kind, zone, at }, i) => ({ id: `forage_${kind}_${i}`, zone, ...spot(at), isPreset: true }))
 ];

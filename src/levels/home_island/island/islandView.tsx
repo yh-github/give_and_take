@@ -19,7 +19,7 @@ const SHARPNESS = [2, 1.5, 1.25, 1, 0.75, 0.55];
 /** The island never changes, so it is built once, off the main thread where that is possible. */
 let raised: Island | Promise<Island> | null = null;
 
-function raiseIsland(): Island | Promise<Island> {
+export function raiseIsland(): Island | Promise<Island> {
   if (raised) return raised;
   const here = () => (raised = buildIsland());
   if (typeof Worker === 'undefined') return here();
