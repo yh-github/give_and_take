@@ -63,6 +63,8 @@ export interface EntitySpriteRenderContext {
   hasSelectedItem: boolean;
   /** How many a foraging place has left (`LevelRules.stockLeft`). */
   stockLeft: number | null;
+  /** The last item the creature took and did not like (`LevelRules.dislikedItem`). */
+  dislikedItem: string | null;
   ninjaMysticalAwakening: boolean;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
   onPortalSectionRotate?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;

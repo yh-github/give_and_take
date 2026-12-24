@@ -270,12 +270,13 @@ export function pickConstraintsForCone(
     }
   }
 
-  // 6. Non-adjacent pairs (`not_adjacent`: two flavors present that never touch)
-  if (difficulty !== 'easy' && presentFlavors.length >= 2) {
+  // 6. Pairs that may not touch. The rule asks for neither flavor, so one of them can be missing from the cone.
+  if (difficulty !== 'easy') {
+    const playable = [...presentFlavors, ...absentFlavors];
     for (let i = 0; i < presentFlavors.length; i++) {
-      for (let j = i + 1; j < presentFlavors.length; j++) {
-        const a = presentFlavors[i];
-        const b = presentFlavors[j];
+      for (let j = i + 1; j < playable.length; j++) {
+        const a = playable[i];
+        const b = playable[j];
         let touches = false;
         for (let k = 0; k < targetSlots - 1; k++) {
           if ((scoops[k] === a && scoops[k + 1] === b) || (scoops[k] === b && scoops[k + 1] === a)) {

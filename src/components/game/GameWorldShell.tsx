@@ -430,6 +430,9 @@ export function GameWorldShell(p: GameWorldShellProps) {
   const stockLeftOf = levelRules.stockLeft && engineState
     ? (ent: PuzzleEntity) => levelRules.stockLeft!(engineState, ent)
     : undefined;
+  const dislikedItemOf = levelRules.dislikedItem && engineState
+    ? (ent: PuzzleEntity) => levelRules.dislikedItem!(engineState, ent)
+    : undefined;
 
   const viewport = (
     <WorldViewport
@@ -545,6 +548,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
       waterfallRaftSailing={waterfallRaftSailing}
       showTrophy={showTrophy}
       stockLeftOf={stockLeftOf}
+      dislikedItemOf={dislikedItemOf}
       onCellClick={(e) => {
         if (!innerMapRef.current) return;
         const rect = innerMapRef.current.getBoundingClientRect();

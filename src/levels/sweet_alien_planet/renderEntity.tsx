@@ -1,13 +1,16 @@
 import React from 'react';
 import { SpriteIcon } from '../../components/sprites/SpriteIcon.tsx';
 import { IngredientPatch, SweetAlienSprite } from './components.tsx';
-import { CONE_SLOTS, coneFitsOrder, scoopsOf, type IceCreamOrder } from './cones.ts';
+import { CONE_SLOTS, coneFitsOrder, isFinishedCone, scoopsOf,type IceCreamOrder } from './cones.ts';
 import { IceCreamConstraintBubble } from './IceCreamOrderCard.tsx';
 import { guardOf, type SweetAlienRole } from './rules.ts';
 import type { EntitySpriteRenderContext } from '../sea_shared/renderEntityShared.tsx';
 
-/** An alien's order with a verdict on every cone in the backpack (how far along, while unfinished); what the Girl and the Splitter do. */
-export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRenderContext) {
+/**
+ * An alien's order with the last wrong cone it ate and the cones in the backpack: how far along the unfinished ones are,
+ * and whether the finished ones fit (unless the order leaves that to the player). What the Girl and the Splitter do.
+ */
+export function renderSweetAlienBubble({ ent, level, inventory, dislikedItem }: EntitySpriteRenderContext) {
   const role = ent.role as SweetAlienRole | undefined;
   if (role === 'girl') {
     return <span data-testid="girl-bubble">🍓 ➔ 🪣 ➔ 🍦</span>;
@@ -17,7 +20,10 @@ export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRe
   }
   const order = ent.order as IceCreamOrder | undefined;
   if (!order) return null;
-  const cones = [...new Set(inventory)].filter(id => scoopsOf(id));
+  const cones = [...new Set(inventory)].filter(id => scoopsOf(id) && !(order.hidesVerdict && isFinishedCone(id)));
+  const pictureOf = (id: string) => (
+    <SpriteIcon id={id} spriteSrc={level.items.find(i => i.id === id)?.spriteSrc} emoji="🍦" />
+  );
   return (
     <div className="flex flex-col items-center gap-1">
       <IceCreamConstraintBubble
@@ -26,15 +32,24 @@ export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRe
         compact={false}
         className="!border-0 !shadow-none !p-0 !gap-3"
       />
+      {dislikedItem && (
+        <div
+          data-testid="disliked-cone"
+          className="flex items-center gap-1 border-t-2 border-stone-200 pt-1 text-4xl"
+        >
+          <span className="text-2xl">🤢</span>
+          {pictureOf(dislikedItem)}
+        </div>
+      )}
       {cones.length > 0 && (
         <div className="flex flex-wrap items-center justify-center gap-2 border-t-2 border-stone-200 pt-1">
           {cones.map(id => {
             const scoops = scoopsOf(id)!.length;
-            const isFinished = scoops === CONE_SLOTS;
+            const isFinished = isFinishedCone(id);
             const fits = coneFitsOrder(id, order);
             return (
               <span key={id} data-testid={isFinished ? 'cone-verdict' : 'cone-progress'} data-fits={fits} className="flex items-center text-4xl">
-                <SpriteIcon id={id} spriteSrc={level.items.find(i => i.id === id)?.spriteSrc} emoji="🍦" />
+                {pictureOf(id)}
                 <span
                   dir="ltr"
                   className={`text-base font-black ${!isFinished ? 'text-stone-500' : fits ? 'text-emerald-600' : 'text-rose-500'}`}
@@ -51,17 +66,25 @@ export function renderSweetAlienBubble({ ent, level, inventory }: EntitySpriteRe
 }
 
 export function renderSweetAlienEntity(ctx: EntitySpriteRenderContext) {
-  const { ent, rewardItem, isGoal, isDefeated, defeated } = ctx;
+  const { ent, rewardItem, isGoal, isDefeated, defeated, dislikedItem } = ctx;
   if ((ent.role as SweetAlienRole | undefined) === 'patch') {
     return <IngredientPatch emoji={rewardItem?.emoji ?? '❓'} isGuarded={guardOf(ent, defeated) !== null} />;
   }
   return (
-    <SweetAlienSprite
-      entityId={ent.id}
-      emoji={ent.emoji || rewardItem?.emoji}
-      isGoal={isGoal}
-      isDefeated={isDefeated}
-    />
+    // A new wrong cone starts the shudder again.
+    <div key={dislikedItem ?? 'content'} className={`relative ${dislikedItem ? 'animate-inventory-shake' : ''}`}>
+      <SweetAlienSprite
+        entityId={ent.id}
+        emoji={ent.emoji || rewardItem?.emoji}
+        isGoal={isGoal}
+        isDefeated={isDefeated}
+      />
+      {dislikedItem && (
+        <span data-testid="unhappy-alien" className="absolute -top-2 -right-2 z-30 text-3xl leading-none pointer-events-none">
+          🤢
+        </span>
+      )}
+    </div>
   );
 }
 

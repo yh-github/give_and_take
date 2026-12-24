@@ -75,7 +75,9 @@ export function generateSweetAlienPlanetPuzzle(
     const isGoal = i === MEADOW.customers.length - 1;
     const needed = i === 0 ? null : openFlavors.at(-1)!;
     const { order, cone } = makeOrder(openFlavors, needed, preset.rulesPerOrder[i], preset.id, rng);
-    puzzleEntities.push({ ...byId(id), ...at, zone: 1, order, reqType: 'OR', isGoal });
+    puzzleEntities.push({
+      ...byId(id), ...at, zone: 1, order: { ...order, ...preset.judging }, reqType: 'OR', isGoal
+    });
     if (patchAt) {
       puzzleEntities.push(patch(guarded[i], patchAt, id));
       openFlavors.push(guarded[i]);

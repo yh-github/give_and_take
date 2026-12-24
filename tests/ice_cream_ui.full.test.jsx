@@ -93,7 +93,7 @@ describe('iceCreamArt & IceCreamOrderCard — isolated UI blocks', () => {
 
     expect(screen.getByText('Top: Banana')).toBeTruthy();
     expect(screen.getByText('2+ Chocolate')).toBeTruthy();
-    expect(screen.getByText('Apart: Banana & Chocolate')).toBeTruthy();
+    expect(screen.getByText('Never touching: Banana & Chocolate')).toBeTruthy();
     expect(screen.getByText('No Mint')).toBeTruthy();
 
     expect(screen.getByTestId('glyph-not-adjacent-banana-chocolate')).toBeTruthy();

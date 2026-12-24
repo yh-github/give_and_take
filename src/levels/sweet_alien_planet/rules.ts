@@ -11,6 +11,7 @@ import type { PuzzleEntity } from '../../types/index.ts';
 import {
   coneFitsOrder,
   coneId,
+  isFinishedCone,
   isIngredient,
   scoopsOf,
   unfinishedCones,
@@ -36,6 +37,10 @@ const orderOf = (entity: PuzzleEntity) => entity.order as IceCreamOrder | undefi
 
 /** Asked for when nothing in the backpack will do; no such item exists. */
 const NOTHING_FITS = ['fitting_cone'];
+
+/** The last wrong cone each alien ate, until it gets a right one. */
+const wrongConesOf = (state: GameState): Record<string, string> =>
+  (state.levelState.wrongCones as Record<string, string> | undefined) ?? {};
 
 /** The alien that still guards this patch, if any. */
 export const guardOf = (entity: PuzzleEntity, defeated: readonly string[]): string | null => {
@@ -112,7 +117,10 @@ export const sweetAlienPlanetRules: LevelRules = {
   id: 'sweet_alien_planet',
   minSaveVersion: 4,
 
-  initLevelState: (_puzzle, _level, init) => ({ shuffle: init.shuffle ?? null }),
+  initLevelState: (_puzzle, _level, init) => ({
+    shuffle: init.shuffle ?? null,
+    wrongCones: init.wrongCones ?? {}
+  }),
 
   canInteract(state, entity) {
     if (shuffleOf(state)) return { reason: 'on_cooldown', entityId: entity.id };
@@ -124,8 +132,12 @@ export const sweetAlienPlanetRules: LevelRules = {
     const held = [...new Set(state.inventory)];
     const order = orderOf(entity);
     let accepted: string[];
-    if (order) accepted = held.filter(id => coneFitsOrder(id, order));
-    else if (roleOf(entity) === 'girl') accepted = held.filter(isIngredient);
+    if (order) {
+      // The first one offered is taken, so a cone that fits goes before one that is only eaten.
+      const fits = held.filter(id => coneFitsOrder(id, order));
+      const wrong = order.eatsWrongCones ? held.filter(id => isFinishedCone(id) && !fits.includes(id)) : [];
+      accepted = [...fits, ...wrong];
+    } else if (roleOf(entity) === 'girl') accepted = held.filter(isIngredient);
     else if (roleOf(entity) === 'trash') accepted = held;
     else return null;
     return { requires: accepted.length > 0 ? accepted : NOTHING_FITS, reqType: 'OR' };
@@ -145,9 +157,18 @@ export const sweetAlienPlanetRules: LevelRules = {
   },
 
   onTradeAccepted({ state, entity, selection, events }) {
-    if (roleOf(entity) !== 'girl') return;
     const consumed = events.find(e => e.type === 'ItemsConsumed');
-    const paid = (consumed?.type === 'ItemsConsumed' ? consumed.items[0] : selection[0]) as FlavorId;
+    const taken = consumed?.type === 'ItemsConsumed' ? consumed.items[0] : selection[0];
+    const order = orderOf(entity);
+    if (order) {
+      const { [entity.id]: _before, ...wrongCones } = wrongConesOf(state);
+      const isWrong = !coneFitsOrder(taken, order);
+      state.levelState.wrongCones = isWrong ? { ...wrongCones, [entity.id]: taken } : wrongCones;
+      if (isWrong) events.push({ type: 'LevelEvent', name: 'wrongConeEaten', entityId: entity.id });
+      return;
+    }
+    if (roleOf(entity) !== 'girl') return;
+    const paid = taken as FlavorId;
     const unfinished = unfinishedCones(state.inventory);
     const { shuffle, rng } = createScoopShuffle(state.rng, {
       paid,
@@ -160,6 +181,11 @@ export const sweetAlienPlanetRules: LevelRules = {
     state.levelState.shuffle = shuffle;
     events.push({ type: 'LevelEvent', name: 'shuffleStarted', entityId: entity.id });
   },
+
+  // A wrong cone is eaten, but the alien still waits for the right one.
+  keepsEntityAfterTrade: (state, entity) => entity.id in wrongConesOf(state),
+  isVictory: (state, entity, defaultWin) => defaultWin && !(entity.id in wrongConesOf(state)),
+  dislikedItem: (state, entity) => wrongConesOf(state)[entity.id] ?? null,
 
   actions: {
     startMix: onShuffle((state, shuffle) =>

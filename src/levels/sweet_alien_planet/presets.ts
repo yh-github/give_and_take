@@ -11,6 +11,8 @@ export interface SweetAlienPresetConfig {
   /** How many rules each alien's order has, in the order they are met. */
   rulesPerOrder: readonly [number, number, number];
   shuffle: ShuffleSettings;
+  /** How the aliens judge a finished cone (`IceCreamOrder`). */
+  judging: { eatsWrongCones: boolean; hidesVerdict: boolean };
 }
 
 /** Fewer than the buckets, so opening an empty one costs something. */
@@ -22,28 +24,32 @@ export const SWEET_ALIEN_PRESETS: Record<CampaignPresetId, SweetAlienPresetConfi
     targetSteps: 3,
     numDiggers: 0,
     rulesPerOrder: [1, 1, 1],
-    shuffle: { buckets: 3, swaps: 4, swapMs: 680, picks: PICKS, marksPaid: true }
+    shuffle: { buckets: 3, swaps: 4, swapMs: 680, picks: PICKS, marksPaid: true },
+    judging: { eatsWrongCones: false, hidesVerdict: false }
   },
   normal: {
     id: 'normal',
     targetSteps: 4,
     numDiggers: 0,
     rulesPerOrder: [1, 1, 2],
-    shuffle: { buckets: 3, swaps: 5, swapMs: 520, picks: PICKS, marksPaid: false }
+    shuffle: { buckets: 3, swaps: 5, swapMs: 520, picks: PICKS, marksPaid: false },
+    judging: { eatsWrongCones: true, hidesVerdict: false }
   },
   hard: {
     id: 'hard',
     targetSteps: 5,
     numDiggers: 0,
     rulesPerOrder: [1, 2, 2],
-    shuffle: { buckets: 4, swaps: 7, swapMs: 400, picks: PICKS, marksPaid: false }
+    shuffle: { buckets: 4, swaps: 7, swapMs: 400, picks: PICKS, marksPaid: false },
+    judging: { eatsWrongCones: true, hidesVerdict: true }
   },
   expert: {
     id: 'expert',
     targetSteps: 6,
     numDiggers: 0,
     rulesPerOrder: [2, 2, 3],
-    shuffle: { buckets: 5, swaps: 9, swapMs: 320, picks: PICKS, marksPaid: false }
+    shuffle: { buckets: 5, swaps: 9, swapMs: 320, picks: PICKS, marksPaid: false },
+    judging: { eatsWrongCones: true, hidesVerdict: true }
   }
 };
 

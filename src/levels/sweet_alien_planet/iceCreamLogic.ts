@@ -102,6 +102,7 @@ export type ConeConstraint =
       b: FlavorId;
     }
   | {
+      /** The two never touch. A cone without one of them, or without both, is fine. */
       type: 'not_adjacent';
       a: FlavorId;
       b: FlavorId;

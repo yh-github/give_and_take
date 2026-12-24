@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GameInstance from '../src/components/GameInstance.tsx';
 import LEVEL_REGISTRY from '../src/levels/index.ts';
 import { SweetAlienPlanetBackground, SweetAlienSprite } from '../src/levels/sweet_alien_planet/components.tsx';
-import { coneId } from '../src/levels/sweet_alien_planet/cones.ts';
+import { coneFitsOrder, coneId, isFinishedCone } from '../src/levels/sweet_alien_planet/cones.ts';
 import { ALIEN_SPRITE_CONFIGS } from '../src/levels/sweet_alien_planet/data.ts';
 import { shuffleOf } from '../src/levels/sweet_alien_planet/scoopShuffleEngine.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
@@ -108,6 +108,25 @@ describe('Sweet Alien Planet in play', () => {
     await clickId('shuffle-mix', 700);
     expect(screen.getByTestId('shuffle-bucket-paid').textContent).toContain('⭐');
     expect(screen.getByTestId('shuffle-bucket-b1').textContent).not.toContain('⭐');
+  });
+
+  it('3+ stars: the bubble gives no verdict, and a wrong cone is eaten by an unhappy alien', async () => {
+    const puzzle = generateLevelPuzzle(level, 5, 0, 'candy-ui');
+    const { order } = puzzle.puzzleEntities.find(e => e.id === 'common_alien');
+    const wrong = level.items.map(i => i.id).find(id => isFinishedCone(id) && !coneFitsOrder(id, order));
+    await start([wrong], 5);
+    await clickId('entity-common_alien', 300);
+    expect(screen.getByTestId('ice-cream-constraint-bubble')).toBeDefined();
+    expect(screen.queryByTestId('cone-verdict')).toBeNull();
+    expect(screen.queryByTestId('unhappy-alien')).toBeNull();
+
+    await click(slots()[0]);
+    await clickId('entity-common_alien', 4000);
+    expect(stateOf(log).inventory).toEqual([]);
+    expect(stateOf(log).defeated).toEqual([]);
+    expect(screen.getByTestId('unhappy-alien')).toBeDefined();
+    await clickId('entity-common_alien', 300);
+    expect(screen.getByTestId('disliked-cone')).toBeDefined();
   });
 
   it('an order shows which finished cones fit and how far the others are, and guarded patches are locked', async () => {

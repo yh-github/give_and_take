@@ -113,6 +113,9 @@ describe('iceCreamLogic — pure cone constraint engine', () => {
 
   it('evaluates not_adjacent and validates non-contradictory constraint sets via hasValidSolution', () => {
     const apartRule = { type: 'not_adjacent', a: 'strawberry', b: 'chocolate' };
+    // It asks for neither flavor.
+    expect(evaluateConstraint({ scoops: ['mint', 'mint', 'mint'] }, apartRule)).toBe(true);
+    expect(evaluateConstraint({ scoops: ['strawberry', 'mint', 'mint'] }, apartRule)).toBe(true);
     expect(evaluateConstraint({ scoops: ['strawberry', 'vanilla', 'chocolate'] }, apartRule)).toBe(true);
     expect(evaluateConstraint({ scoops: ['strawberry', 'chocolate', 'vanilla'] }, apartRule)).toBe(false);
     expect(evaluateConstraint({ scoops: ['vanilla', 'vanilla', 'chocolate'] }, apartRule)).toBe(true);

@@ -196,6 +196,8 @@ export interface WorldViewportProps {
   showTrophy: boolean;
   /** How many a foraging place has left (`LevelRules.stockLeft`). */
   stockLeftOf?: (ent: PuzzleEntity) => number | null;
+  /** The last item a creature took and did not like (`LevelRules.dislikedItem`). */
+  dislikedItemOf?: (ent: PuzzleEntity) => string | null;
   onCellClick: (e: MouseEvent<HTMLDivElement>) => void;
 }
 
@@ -650,6 +652,7 @@ export function WorldViewport({
   onStrongroomChestClick,
   showTrophy,
   stockLeftOf,
+  dislikedItemOf,
   onCellClick,
 }: WorldViewportProps) {
   const Background = level.BackgroundComponent || (() => <div className="absolute inset-0 bg-[#dcb27b]" />);
@@ -1272,6 +1275,7 @@ export function WorldViewport({
           portalSputterIndices={portalSputterIndices}
           hasSelectedItem={selectedItemTypes.length > 0}
           stockLeft={stockLeftOf?.(ent) ?? null}
+          dislikedItem={dislikedItemOf?.(ent) ?? null}
           riverRaftBuildStage={ent.id === 'raft_dock' ? riverRaftCutsceneStage : 'idle'}
           ninjaMysticalAwakening={Boolean(
             ninjaGardenProps?.portalCutsceneStage === 'illuminating' ||

@@ -19,6 +19,8 @@ import {
  * Core visual rule:
  * - Drawn ON a cone (with dashed `○` wildcard circles) → POSITION MATTERS.
  * - Drawn WITHOUT a cone (loose scoop/badge) → ANYWHERE on the cone.
+ * - NOT crossed out → must be on the cone. CROSSED OUT (`Crossed`) → must never be there, and asks for nothing else:
+ *   a crossed-out touching pair is also kept by a cone with neither flavor.
  *
  * Two modes:
  * - `IceCreamConstraintBubble`: compact icon-only preview for the map.
@@ -58,10 +60,50 @@ function getConstraintCaption(constraint: ConeConstraint, targetSlots: number): 
     case 'adjacent':
       return `Touching: ${FLAVOR_META[constraint.a].label} & ${FLAVOR_META[constraint.b].label}`;
     case 'not_adjacent':
-      return `Apart: ${FLAVOR_META[constraint.a].label} & ${FLAVOR_META[constraint.b].label}`;
+      return `Never touching: ${FLAVOR_META[constraint.a].label} & ${FLAVOR_META[constraint.b].label}`;
     case 'above':
       return `${FLAVOR_META[constraint.top].label} above ${FLAVOR_META[constraint.bottom].label}`;
   }
+}
+
+/** Anything under one big red cross must never be on the cone. */
+function Crossed({ children, testId, title }: { children: React.ReactNode; testId?: string; title?: string }) {
+  return (
+    <div className="relative inline-flex items-center justify-center p-0.5" data-testid={testId} title={title}>
+      {children}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="absolute inset-0 z-20 h-full w-full"
+      >
+        {[
+          ['white', 4],
+          ['#dc2626', 2.5]
+        ].map(([color, width]) => (
+          <path
+            key={color}
+            d="M5 5L95 95M95 5L5 95"
+            fill="none"
+            stroke={color as string}
+            strokeWidth={width}
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+/** Two flavors side by side in one frame: touching, in either order. */
+function TouchingPair({ a, b, size }: { a: FlavorId; b: FlavorId; size: number }) {
+  return (
+    <div className="inline-flex items-center rounded-xl border-2 border-amber-500 bg-amber-50 px-1.5 py-0.5 shadow-sm">
+      <ScoopSvg flavor={a} size={size} />
+      <ScoopSvg flavor={b} size={size} className="-ml-1.5" />
+    </div>
+  );
 }
 
 interface ConstraintGlyphProps {
@@ -118,29 +160,17 @@ function ConstraintGlyph({ constraint, targetSlots, compact }: ConstraintGlyphPr
       );
     case 'forbid_flavor':
       return (
-        <div className="relative inline-flex items-center justify-center" data-testid={`glyph-forbid-${constraint.flavor}`}>
-          <ScoopSvg flavor={constraint.flavor} size={iconSize} className="opacity-70" />
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 flex items-center justify-center text-red-600 font-black text-lg leading-none drop-shadow-sm"
-          >
-            ✕
-          </span>
-        </div>
+        <Crossed testId={`glyph-forbid-${constraint.flavor}`}>
+          <ScoopSvg flavor={constraint.flavor} size={iconSize} />
+        </Crossed>
       );
     case 'require_topping':
       return <ToppingSvg topping={constraint.topping} size={iconSize} />;
     case 'forbid_topping':
       return (
-        <div className="relative inline-flex items-center justify-center">
-          <ToppingSvg topping={constraint.topping} size={iconSize} className="opacity-70" />
-          <span
-            aria-hidden="true"
-            className="absolute inset-0 flex items-center justify-center text-red-600 font-black text-lg leading-none"
-          >
-            ✕
-          </span>
-        </div>
+        <Crossed>
+          <ToppingSvg topping={constraint.topping} size={iconSize} />
+        </Crossed>
       );
     case 'all_different':
       return (
@@ -160,37 +190,18 @@ function ConstraintGlyph({ constraint, targetSlots, compact }: ConstraintGlyphPr
       );
     case 'adjacent':
       return (
-        <div
-          className="inline-flex items-center rounded-xl border-2 border-amber-500 bg-amber-50 px-1.5 py-0.5 shadow-sm"
-          data-testid={`glyph-adjacent-${constraint.a}-${constraint.b}`}
-          title="Must touch (order doesn't matter)"
-        >
-          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
-          <span
-            aria-hidden="true"
-            className="text-[10px] font-black text-amber-700 leading-none -mx-1.5 z-10 bg-amber-100 border border-amber-400 rounded-full px-0.5"
-          >
-            ↔
-          </span>
-          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
+        <div data-testid={`glyph-adjacent-${constraint.a}-${constraint.b}`} title="Must touch (order doesn't matter)">
+          <TouchingPair a={constraint.a} b={constraint.b} size={compact ? 18 : 22} />
         </div>
       );
     case 'not_adjacent':
       return (
-        <div
-          className="inline-flex items-center gap-0.5 rounded-xl border-2 border-rose-400 border-dashed bg-rose-50/70 px-1.5 py-0.5"
-          data-testid={`glyph-not-adjacent-${constraint.a}-${constraint.b}`}
-          title="Must NOT touch (order doesn't matter)"
+        <Crossed
+          testId={`glyph-not-adjacent-${constraint.a}-${constraint.b}`}
+          title="Must never touch (fine without them)"
         >
-          <ScoopSvg flavor={constraint.a} size={compact ? 18 : 22} />
-          <span
-            aria-hidden="true"
-            className="text-[11px] font-black text-red-600 leading-none -mx-0.5 z-10 bg-white rounded-full px-0.5 border border-rose-300"
-          >
-            ✕
-          </span>
-          <ScoopSvg flavor={constraint.b} size={compact ? 18 : 22} />
-        </div>
+          <TouchingPair a={constraint.a} b={constraint.b} size={compact ? 18 : 22} />
+        </Crossed>
       );
     case 'above':
       return (

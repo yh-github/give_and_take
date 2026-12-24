@@ -406,6 +406,8 @@ export interface LevelRules {
   entityView?: EntityViewConfig;
   /** How many of its reward a free place has left to pick, for drawing it (`null`: it does not run out). */
   stockLeft?(state: GameState, entity: PuzzleEntity): number | null;
+  /** The last item `entity` took and did not like, for drawing it unhappy (`null`: it has no complaints). */
+  dislikedItem?(state: GameState, entity: PuzzleEntity): string | null;
   /**
    * Where a backpack item let go of at the hero's position lands (`dropItem`): a world item (without uid), or
    * `null` when it is gone (a fish swims away). Levels without this hook refuse `dropItem`.

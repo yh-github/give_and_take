@@ -102,6 +102,42 @@ describe('Sweet Alien Planet: patches, orders and the trash can', () => {
     expect(result.state.status).toBe('won');
   });
 
+  it('judges by difficulty: Easy refuses a wrong cone, the others eat it, 3+ stars also hide the verdict', () => {
+    const judging = preset => {
+      const { eatsWrongCones, hidesVerdict } = puzzleOf(preset).puzzleEntities.find(e => e.id === 'spirits_alien').order;
+      return [eatsWrongCones, hidesVerdict];
+    };
+    expect(Object.keys(SWEET_ALIEN_PRESETS).map(judging)).toEqual([[false, false], [true, false], [true, true], [true, true]]);
+  });
+
+  it('a wrong finished cone is eaten for nothing, and the alien waits for the right one', () => {
+    const base = newGame();
+    const order = { slots: 3, rules: [{ type: 'forbid_flavor', flavor: 'mint' }], eatsWrongCones: true };
+    const puzzle = {
+      ...base.puzzle,
+      puzzleEntities: base.puzzle.puzzleEntities.map(e => (e.order ? { ...e, order } : e))
+    };
+    const wrong = coneId(['mint', 'vanilla', 'vanilla']);
+    const good = coneId(['vanilla', 'vanilla', 'vanilla']);
+    const unfinished = coneId(['vanilla']);
+    const rules = getLevelRules(level.id);
+    const alien = puzzle.puzzleEntities.find(e => e.id === 'spirits_alien');
+    const state = createGameState(level, puzzle, { inventory: [unfinished, wrong, good] });
+    expect(use(state, 'spirits_alien', [unfinished]).rejected?.reason).toBe('requirements_unmet');
+
+    const eaten = use(state, 'spirits_alien', [wrong]);
+    expect(eaten.rejected).toBeUndefined();
+    expect(eaten.undoable).toBe(true);
+    expect(eaten.state).toMatchObject({ inventory: [unfinished, good], defeated: [], status: 'playing' });
+    expect(rules.dislikedItem(eaten.state, alien)).toBe(wrong);
+
+    const fed = use(eaten.state, 'spirits_alien', [good]);
+    expect(fed.state).toMatchObject({ inventory: [unfinished], defeated: ['spirits_alien'], status: 'won' });
+    expect(rules.dislikedItem(fed.state, alien)).toBeNull();
+    // Offered both, it takes the one it likes.
+    expect(use(state, 'spirits_alien', [wrong, good]).state).toMatchObject({ inventory: [unfinished, wrong], status: 'won' });
+  });
+
   it('an order can be read from anywhere, also when no cone will do', () => {
     const { state, events, rejected } = use(newGame(), 'spirits_alien');
     expect(rejected).toBeUndefined();

@@ -10,6 +10,10 @@ import { evaluateCone, type ConeConstraint, type FlavorId } from './iceCreamLogi
 export interface IceCreamOrder {
   slots: number;
   rules: ConeConstraint[];
+  /** A finished cone that breaks a rule is eaten all the same, for nothing. Otherwise it is refused. */
+  eatsWrongCones?: boolean;
+  /** The bubble does not say which finished cones fit: the player checks the rules. */
+  hidesVerdict?: boolean;
 }
 
 /** Scoops on a finished cone. */
@@ -36,6 +40,8 @@ export const scoopsOf = (itemId: string): FlavorId[] | null =>
 /** The cones in `inventory` with room for another scoop (one of each kind). */
 export const unfinishedCones = (inventory: readonly string[]): string[] =>
   [...new Set(inventory)].filter(id => (scoopsOf(id)?.length ?? CONE_SLOTS) < CONE_SLOTS);
+
+export const isFinishedCone = (itemId: string): boolean => scoopsOf(itemId)?.length === CONE_SLOTS;
 
 export function coneFitsOrder(itemId: string, order: IceCreamOrder): boolean {
   const scoops = scoopsOf(itemId);

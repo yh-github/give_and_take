@@ -85,6 +85,7 @@ export interface GameEntityProps {
   portalSputterIndices?: readonly number[];
   hasSelectedItem?: boolean;
   stockLeft?: number | null;
+  dislikedItem?: string | null;
   ninjaMysticalAwakening?: boolean;
   riverRaftBuildStage?: RiverRaftBuildStage;
   onPortalSectionClick?: (ent: PuzzleEntity, sectionIndex: number, e: MouseEvent) => void;
@@ -141,6 +142,7 @@ export const GameEntity = memo(function GameEntity({
   portalSputterIndices = [],
   hasSelectedItem = false,
   stockLeft = null,
+  dislikedItem = null,
   ninjaMysticalAwakening = false,
   riverRaftBuildStage = 'idle',
   onPortalSectionClick,
@@ -404,7 +406,7 @@ export const GameEntity = memo(function GameEntity({
     maxPhases, phaseProgress, riverRaftBuildStage,
     ninjaIlluminatedIds, ninjaDirectLit, ninjaNearHero, ninjaReflectionState, ninjaAdaptRatio,
     ninjaPortalPlaced, ninjaPortalOrientations, ninjaLitBraziers, ninjaHidePortalMatch,
-    inspectedPortalSection, portalSputterIndices, hasSelectedItem, stockLeft, ninjaMysticalAwakening,
+    inspectedPortalSection, portalSputterIndices, hasSelectedItem, stockLeft, dislikedItem, ninjaMysticalAwakening,
     onPortalSectionClick, onPortalSectionRotate, onPortalSectionRemove, onPortalCloseInspect
   };
   const customEntitySprite = level.renderEntitySprite?.(spriteCtx);
