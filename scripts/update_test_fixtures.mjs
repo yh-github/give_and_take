@@ -15,6 +15,7 @@ const outDir = path.join(repoRoot, 'tests', 'fixtures', 'puzzles');
 const allSpecs = [
   { levelId: 'home_village', targetSteps: 4, numDiggers: 0, seed: 'fixture-home-village-v1' },
   { levelId: 'home_island', targetSteps: 7, numDiggers: 0, seed: 'fixture-home-island-v1' },
+  { levelId: 'river_ride', targetSteps: 14, numDiggers: 1, seed: 'fixture-river-ride-v1' },
   { levelId: 'underground', targetSteps: 7, numDiggers: 0, seed: 'fixture-underground-v1' },
   { levelId: 'underwater', targetSteps: 4, numDiggers: 0, seed: 'fixture-underwater-v1' },
   { levelId: 'deep_cave', targetSteps: 3, numDiggers: 0, seed: 'fixture-deep-cave-v1' },

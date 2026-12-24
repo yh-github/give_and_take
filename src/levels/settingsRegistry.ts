@@ -3,6 +3,7 @@ import { deepCaveSettings } from './deep_cave/settings.ts';
 import { homeVillageSettings } from './home_village/settings.ts';
 import { ninjaGardenSettings } from './ninja_garden/settings.ts';
 import { homeIslandSettings } from './home_island/settings.ts';
+import { riverRideSettings } from './river_ride/settings.ts';
 import { underwaterSettings, wreckSettings } from './sea_shared/settings.ts';
 import type { LevelSettingsSpec } from './settingsSpec.ts';
 import { sweetAlienPlanetSettings } from './sweet_alien_planet/settings.ts';
@@ -12,6 +13,7 @@ import { waterfallCoveSettings } from './waterfall_cove/settings.ts';
 const LEVEL_SETTINGS: Readonly<Record<string, LevelSettingsSpec>> = {
   home_village: homeVillageSettings,
   home_island: homeIslandSettings,
+  river_ride: riverRideSettings,
   waterfall_cove: waterfallCoveSettings,
   underground: undergroundSettings,
   deep_cave: deepCaveSettings,

@@ -2,6 +2,7 @@ import { type Dispatch, type MutableRefObject, type RefObject, type SetStateActi
 import type { WorldStageHandle } from './worldStage.ts';
 import { ACTION_ANIM_MS, DEEP_CAVE_HERO_RADIUS } from '../../constants.ts';
 import {
+  carriedTo,
   findEngineEvent,
   planWalkthrough,
   type Action,
@@ -228,8 +229,10 @@ export function useSolutionDemo({
     /** Walks to where the engine will have the hero after `action`. */
     const walkToWhere = async (action: Action) => {
       const planned = prepare(action, { from: heroPos });
-      const to = planned && findEngineEvent(planned, 'HeroMoved')?.to;
-      if (to) await walkTo(to, to.zone);
+      const moved = planned && findEngineEvent(planned, 'HeroMoved');
+      // Let what carries the hero be seen for a while
+      if (moved?.isCarried) await pause(1800);
+      else if (moved) await walkTo(moved.to, moved.to.zone);
     };
 
     /** A point `gap` short of `target` on the straight line from the hero. */
@@ -473,6 +476,8 @@ export function useSolutionDemo({
         if (!result) break;
         if (action.type === 'boatTrade') await flyLoot(result, { x: heroPos.x, y: 16 });
         else present();
+        const to = carriedTo(result);
+        if (to) await stepTo({ ...to, depth: 3 }, 400);
         await pause(isPortalTurn ? 220 : 400);
         showEnding(result);
       }

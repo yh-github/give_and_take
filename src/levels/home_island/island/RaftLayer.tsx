@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Point2D } from '../../../types/index.ts';
 import type { Island } from './buildIsland.ts';
-import { campThings, onRiver, rideCourseOf, type CampThing } from './raftCourse.ts';
+import { campThings, onRiver, rideCourse, type CampThing } from './raftCourse.ts';
 import {
   createRide, sampleAt, stepRide, tickRide, type RideAction, type RideEvent, type RideRejection, type RideState
 } from './raftRideEngine.ts';
@@ -40,7 +40,7 @@ function sayFor(event: RideEvent): string | null {
 export interface RaftTarget { camp: CampId; thing: CampThing | 'launch'; at: Point2D }
 
 export function useRaftRide(island: Island | null, say: (text: string) => void) {
-  const course = useMemo(() => island && rideCourseOf(island), [island]);
+  const course = useMemo(() => island && rideCourse(), [island]);
   const things = useMemo(() => (island ? campThings(island) : []), [island]);
   const state = useRef<RideState>(createRide('yard'));
   const [shown, setShown] = useState<RideState>(state.current);

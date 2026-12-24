@@ -195,6 +195,15 @@ export const CAMPS = {
 
 export type CampId = keyof typeof CAMPS;
 
+/** Rocks in the main stream, all in the raft's way: where along it (0..1), how far across (-1 left bank .. 1 right bank), and how big. */
+export const RIVER_ROCKS: readonly { at: number; across: number; r: number }[] = [
+  { at: 0.16, across: 0.42, r: 13 },
+  { at: 0.393, across: -0.3, r: 17 }, { at: 0.44, across: -0.05, r: 17 }, { at: 0.5, across: 0.35, r: 21 }, { at: 0.555, across: 0.35, r: 17 },
+  { at: 0.655, across: -0.4, r: 15 },
+  { at: 0.735, across: 0.35, r: 21 }, { at: 0.775, across: -0.05, r: 17 }, { at: 0.81, across: 0.45, r: 13 }, { at: 0.85, across: -0.15, r: 19 },
+  { at: 0.94, across: 0.4, r: 17 }
+];
+
 export interface BridgePlan {
   id: 'troll' | 'village' | 'harbour';
   line: readonly SketchPoint[];

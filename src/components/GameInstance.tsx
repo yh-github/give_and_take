@@ -5,6 +5,8 @@ import {
 } from '../constants.ts';
 import STRINGS from '../strings.ts';
 import {
+  carriedTo,
+  findEngineEvent,
   getLevelRules,
   type Action,
   type StepResult,
@@ -604,6 +606,13 @@ export function GameInstance({
     setPathHistory, setWildLightSources
   });
 
+  /** What the clock or a level's own action brought about by itself: the hero was carried somewhere, or it is won. */
+  const playOutcome = (result: StepResult) => {
+    const to = carriedTo(result);
+    if (to) setPathHistory([{ ...to, depth: 3 }]);
+    const victory = findEngineEvent(result, 'Victory');
+    if (victory) triggerVictory(victory.outcome);
+  };
   const [, repaint] = useReducer((n: number) => n + 1, 0);
   const isDolphinMoving = dolphin?.phase === 'diving' || dolphin?.phase === 'rising';
   useGameClock({
@@ -613,6 +622,7 @@ export function GameInstance({
     tick: gameEngine.tick,
     onTick: (result: StepResult) => {
       if (sea) onSeaTick(result);
+      playOutcome(result);
       // Their looks change with the clock alone.
       if (isDolphinMoving || ninjaLightningActive) repaint();
     }
@@ -766,7 +776,11 @@ export function GameInstance({
   return (
     <GameWorldShell
       engineState={gameEngine.state}
-      dispatchAction={gameEngine.dispatch}
+      dispatchAction={(action) => {
+        const result = gameEngine.dispatch(action);
+        if (result) playOutcome(result);
+        return result;
+      }}
       level={level}
       levelRules={levelRules}
       sea={sea}

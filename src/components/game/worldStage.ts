@@ -4,6 +4,7 @@
  * are in puzzle coordinates.
  */
 import type { ReactNode, RefObject } from 'react';
+import type { Action, GameState } from '../../engine/index.ts';
 import type { Point2D } from '../../types/index.ts';
 
 export interface WorldStageHandle {
@@ -32,6 +33,9 @@ export interface WorldStageProps {
   /** The hero is walking or a trade is playing: the game takes no clicks. */
   isBusy: boolean;
   isDemonstrating: boolean;
+  /** The shown engine state and the way to act on it, for what a level plays on the map itself. */
+  engineState: GameState | null;
+  dispatchAction: (action: Action) => unknown;
   worldWidth: number;
   worldHeight: number;
   children: ReactNode;

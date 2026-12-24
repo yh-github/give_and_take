@@ -122,6 +122,20 @@ const RaftFrame = () => (
   </Patch>
 );
 
+/** A trunk the river left on the bank, to be cut up. */
+const Driftwood = () => (
+  <Patch width="20cqw" ratio="100 / 50">
+    <svg viewBox="0 0 100 50" className="absolute inset-0 w-full h-full" aria-hidden="true" data-testid="driftwood">
+      <ellipse cx="50" cy="41" rx="45" ry="7" fill="rgba(20,28,16,0.32)" />
+      <path d="M60 18 L70 4 L77 7 L69 20 Z" fill="#8f7a60" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M14 20 L86 15 Q94 26 87 36 L15 41 Z" fill="#a08a6d" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+      <path d="M24 26 L58 23 M34 33 L80 29 M66 21 L80 20" fill="none" stroke="#77634b" strokeWidth="1.8" strokeLinecap="round" />
+      <ellipse cx="14" cy="30.5" rx="7" ry="10.5" fill="#d9c29b" stroke={INK} strokeWidth="2" />
+      <ellipse cx="14" cy="30.5" rx="3" ry="5" fill="none" stroke="#a08a6d" strokeWidth="1.6" />
+    </svg>
+  </Patch>
+);
+
 const PLACES = { apple: Tree, flower: Meadow, fish: FishingSpot, mushroom: MushroomRing } as const;
 
 export function renderHomeIslandEntity({ ent, stockLeft, isDefeated, isGoal, entitySpriteId, entitySpriteSrc }: EntitySpriteRenderContext) {
@@ -129,7 +143,8 @@ export function renderHomeIslandEntity({ ent, stockLeft, isDefeated, isGoal, ent
   if (ent.id.startsWith('timber_tree')) return <TimberPine isChopped={isDefeated} />;
   // Unmarked: only the click finds it
   if (ent.id === 'hollow') return <div className="w-[26cqw] h-[22cqw]" />;
-  if (ent.id === 'raft_dock') return isDefeated ? null : <RaftFrame />;
+  if (ent.id.startsWith('raft_')) return isDefeated ? null : <RaftFrame />;
+  if (ent.id.startsWith('trunk_')) return isDefeated ? null : <Driftwood />;
   if (!kind) {
     if (ent.isGatekeeper || isGoal) return undefined;
     // On this large map the villagers must not look smaller than their goods

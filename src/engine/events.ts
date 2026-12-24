@@ -1,9 +1,16 @@
 /**
  * Selectors over a step's events (used by the View's event player and by tests).
  */
-import type { EngineEvent, EngineEventType, GameState, StepResult } from './types.ts';
+import type { EngineEvent, EngineEventType, GameState, HeroPos, StepResult } from './types.ts';
 
 export type EngineEventOf<T extends EngineEventType> = Extract<EngineEvent, { type: T }>;
+
+/** Where something carried the hero in this step, if anything did. */
+export function carriedTo(result: Pick<StepResult, 'events'>): HeroPos | null {
+  let to: HeroPos | null = null;
+  for (const event of result.events) if (event.type === 'HeroMoved' && event.isCarried) to = event.to;
+  return to;
+}
 
 /** The first event of `type` (optionally matching `where`) in `result`. */
 export function findEngineEvent<T extends EngineEventType>(

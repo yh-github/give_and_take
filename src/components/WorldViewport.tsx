@@ -196,6 +196,8 @@ export interface WorldViewportProps {
   showTrophy: boolean;
   /** How many a foraging place has left (`LevelRules.stockLeft`). */
   stockLeftOf?: (ent: PuzzleEntity) => number | null;
+  /** Not on the map now (`LevelRules.isAbsent`). */
+  isAbsent?: (ent: PuzzleEntity) => boolean;
   /** The last item a creature took and did not like (`LevelRules.dislikedItem`). */
   dislikedItemOf?: (ent: PuzzleEntity) => string | null;
   onCellClick: (e: MouseEvent<HTMLDivElement>) => void;
@@ -652,6 +654,7 @@ export function WorldViewport({
   onStrongroomChestClick,
   showTrophy,
   stockLeftOf,
+  isAbsent,
   dislikedItemOf,
   onCellClick,
 }: WorldViewportProps) {
@@ -1221,7 +1224,7 @@ export function WorldViewport({
       })()}
 
       {!isLevelEditor && puzzle?.puzzleEntities.map(ent => (
-        (Boolean(sea?.goalWitchCameo) && witchCameoActive && ent.id === 'sea_witch') ? null : (
+        (isAbsent?.(ent) || (Boolean(sea?.goalWitchCameo) && witchCameoActive && ent.id === 'sea_witch')) ? null : (
         <GameEntity 
           key={ent.id}
           ent={ent}

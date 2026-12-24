@@ -35,6 +35,11 @@ export interface RideCourse {
   /** Where a raft from each camp enters the river. */
   launches: Readonly<Record<string, number>>;
   goods: readonly { id: string; s: number; across: number; item: string }[];
+  rocks: readonly { s: number; across: number; r: number }[];
+  /** How far from the middle of the smooth water still counts, in half river widths. */
+  gapHalf: number;
+  /** Pace on the last stretch before a ledge, as a share of the usual one. */
+  aimPace: number;
   end: number;
 }
 
@@ -72,6 +77,8 @@ export type RideEvent =
   | { type: 'Launched' }
   | { type: 'CleanLanding' }
   | { type: 'Shaken' }
+  /** Ran into a rock. What lay loose on the raft may be gone. */
+  | { type: 'Bumped'; item: string | null }
   | { type: 'RopeSnapped'; ties: number }
   | { type: 'Crashed'; ledge: number }
   | { type: 'Lost'; item: string }
@@ -83,9 +90,9 @@ export type RideRejection = 'wrong_phase' | 'bag_full' | 'needs_axe' | 'needs_tr
 export interface RideResult { state: RideState; events: RideEvent[]; rejected?: RideRejection }
 
 export const MAX_TIES = 2;
-/** How far from the middle of the smooth water still counts, in half river widths. */
-export const GAP_HALF = 0.3;
 const RAFT_HALF = 46;
+/** What a rock does: throws the raft aside, and slows it down as if it had just set off. */
+const [BUMP_DRIFT, BUMP_MS] = [1.7, 500];
 const PACE = 300;
 const FALL_PACE = 620;
 const GRAB_MS = 850;
@@ -203,7 +210,7 @@ export function tickRide(state: RideState, dtMs: number, course: RideCourse): Ri
   const at = sampleAt(course, state.s);
   // Slower where one has to aim, and a gentle start
   const ahead = course.ledges.find((l) => l.s > state.s);
-  const aiming = ahead && ahead.gap !== null && ahead.s - state.s < 700 ? 0.72 : 1;
+  const aiming = ahead && ahead.gap !== null && ahead.s - state.s < 700 ? course.aimPace : 1;
   const speed = at.onFall ? FALL_PACE : PACE * aiming * Math.min(1.5, Math.max(0.8, 105 / at.half)) * Math.min(1, 0.3 + state.ridingMs / 2500);
   const s = state.s + speed * dt;
   // Leaning towards where one points, while the water carries the raft to the outside of a bend
@@ -220,11 +227,21 @@ export function tickRide(state: RideState, dtMs: number, course: RideCourse): Ri
     events.push({ type: 'Got', item: good.item });
   }
 
+  const rock = course.rocks.find((r) => state.s < r.s && s >= r.s && Math.abs(r.across - across) * at.half < RAFT_HALF * 0.8 + r.r);
+  if (rock) {
+    // The axe hangs on the belt and ropes hold the raft together, so they stay
+    const item = next.bag.find((id) => id !== 'axe' && id !== 'rope') ?? null;
+    next = {
+      ...next, bag: item ? without(next.bag, item) : next.bag, drift: across < rock.across ? -BUMP_DRIFT : BUMP_DRIFT, ridingMs: Math.min(next.ridingMs, BUMP_MS)
+    };
+    events.push({ type: 'Bumped', item });
+  }
+
   // One falls first and crashes below, so a ledge counts at its foot
   const passed = course.ledges.findIndex((l) => state.s < l.s + l.height && s >= l.s + l.height);
   if (passed >= 0) {
     const { gap, lesson } = course.ledges[passed];
-    if (gap !== null && Math.abs(across - gap) <= GAP_HALF) events.push({ type: 'CleanLanding' });
+    if (gap !== null && Math.abs(across - gap) <= course.gapHalf) events.push({ type: 'CleanLanding' });
     else if (lesson) events.push({ type: 'Shaken' });
     else if (gap !== null && next.raft.ties > 0) {
       const ties = next.raft.ties - 1;

@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { buildIsland, cellOf, channelsUnder, walkMap } from '../src/levels/home_island/island/buildIsland.ts';
 import { findGridPath, groundAtDrawn, heightAt, nearestLabelled } from '../src/logic/terrain.ts';
 import { levelFor, tilesInView, tileSpan } from '../src/components/terrain/groundTiles.ts';
-import { campThings, rideCourseOf } from '../src/levels/home_island/island/raftCourse.ts';
+import { campThings, rideCourse } from '../src/levels/home_island/island/raftCourse.ts';
 import { createRide, sampleAt, stepRide, tickRide } from '../src/levels/home_island/island/raftRideEngine.ts';
 import { createIslandRoutes } from '../src/levels/home_island/island/routes.ts';
 import { CAMP_POS, PUZZLE_UNIT, mapNodes } from '../src/levels/home_island/data.ts';
+import { LANDINGS, landingOfEntity, mapNodes as riverNodes, shoreSpot } from '../src/levels/river_ride/data.ts';
 import { clampCamera, creatureScale, fitZoom, screenToWorld, zoomCameraAt } from '../src/logic/worldCamera.ts';
 
 const island = buildIsland();
@@ -169,7 +170,7 @@ describe('River Island', () => {
 });
 
 describe('the raft ride on the island', () => {
-  const course = rideCourseOf(island);
+  const course = rideCourse();
 
   /** Rides from a camp; the pilot points at the smooth water ahead, or never steers. Ties take the blows. */
   const ride = (camp, steers) => {
@@ -199,6 +200,20 @@ describe('the raft ride on the island', () => {
   it('puts everything at the camps where one can walk, on the tent side of the troll', () => {
     const home = regionAt(trollGuards, 'tent');
     for (const { camp, thing, at } of campThings(island)) expect(trollGuards.regions[cellOf(island, at)], `${camp} ${thing}`).toBe(home);
+  });
+
+  it('washes one ashore where everything of "Down the River" at that landing is within reach', () => {
+    const routes = createIslandRoutes(island);
+    const drawn = ({ x, y }) => ({ x: x * PUZZLE_UNIT, y: y * PUZZLE_UNIT });
+    LANDINGS.forEach((name, i) => {
+      const from = routes.standAt(drawn(shoreSpot(i)));
+      expect(Math.hypot(from.x - drawn(shoreSpot(i)).x, from.y - from.h - drawn(shoreSpot(i)).y), name).toBeLessThan(40);
+      for (const node of riverNodes.filter((n) => landingOfEntity(n.id) === i)) {
+        const path = routes.route(from, drawn(node), { trollOpen: false, stopShort: 0 });
+        const end = path?.at(-1);
+        expect(end && Math.hypot(end.x - drawn(node).x, end.y - end.h - drawn(node).y), `${name} ${node.id}`).toBeLessThan(200);
+      }
+    });
   });
 
   it('can be steered cleanly from the pool to the sea, and crashes at each ledge if left alone', () => {

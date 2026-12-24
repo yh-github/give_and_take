@@ -427,6 +427,9 @@ export function GameWorldShell(p: GameWorldShellProps) {
   const stockLeftOf = levelRules.stockLeft && engineState
     ? (ent: PuzzleEntity) => levelRules.stockLeft!(engineState, ent)
     : undefined;
+  const isAbsent = levelRules.isAbsent && engineState
+    ? (ent: PuzzleEntity) => levelRules.isAbsent!(engineState, ent)
+    : undefined;
   const dislikedItemOf = levelRules.dislikedItem && engineState
     ? (ent: PuzzleEntity) => levelRules.dislikedItem!(engineState, ent)
     : undefined;
@@ -545,6 +548,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
       waterfallRaftSailing={waterfallRaftSailing}
       showTrophy={showTrophy}
       stockLeftOf={stockLeftOf}
+      isAbsent={isAbsent}
       dislikedItemOf={dislikedItemOf}
       onCellClick={(e) => {
         if (!innerMapRef.current) return;
@@ -619,6 +623,8 @@ export function GameWorldShell(p: GameWorldShellProps) {
               isGateOpen={unlockedZones.includes(2)}
               isBusy={isAnimatingLoot}
               isDemonstrating={isDemonstrating}
+              engineState={engineState}
+              dispatchAction={dispatchAction}
               worldWidth={worldWidth}
               worldHeight={worldHeight}
             >

@@ -2,16 +2,34 @@
 import { riverPointAt } from '../../../logic/riverCourse.ts';
 import { groundAtDrawn } from '../../../logic/terrain.ts';
 import type { Point2D } from '../../../types/index.ts';
-import type { Island } from './buildIsland.ts';
-import { CAMPS, LESSON_LAUNCH, SCALE_X, SCALE_Y, SKETCH_TOP, type CampId } from './plan.ts';
+import { courseOf, type Island } from './buildIsland.ts';
+import { CAMPS, RIVER_ROCKS, STREAMS, LESSON_LAUNCH, SCALE_X, SCALE_Y, SKETCH_TOP, type CampId } from './plan.ts';
 import type { RideCourse, RideLedge } from './raftRideEngine.ts';
 
 export type CampThing = 'raft' | 'wood' | 'flower' | 'trader';
 
 export const mainStream = (island: Island) => island.streams.find((s) => s.plan.id === 'main')!;
 
-export function rideCourseOf(island: Island): RideCourse {
-  const { course, plan } = mainStream(island);
+/** How well one has to steer: the smooth water's half width in half river widths, and the pace before a ledge. */
+const PILOTS = {
+  easy: { gapHalf: 0.26, aimPace: 0.72 },
+  normal: { gapHalf: 0.18, aimPace: 0.8 },
+  hard: { gapHalf: 0.15, aimPace: 1 }
+};
+export type Pilot = keyof typeof PILOTS;
+
+const known = new Map<Pilot, RideCourse>();
+
+/** The ride as numbers. The river never changes, and the land is not needed for it. */
+export function rideCourse(pilot: Pilot = 'normal'): RideCourse {
+  const course = known.get(pilot) ?? { ...(known.get('normal') ?? measureRide()), ...PILOTS[pilot] };
+  known.set(pilot, course);
+  return course;
+}
+
+function measureRide(): RideCourse {
+  const plan = STREAMS.find((s) => s.id === 'main')!;
+  const course = courseOf(plan);
   const drops = plan.points.filter((p) => p.drop);
   const lips = course.samples.filter((p) => p.onFall && p.fallen === 0);
   const camps = Object.entries(CAMPS) as [CampId, (typeof CAMPS)[CampId]][];
@@ -31,6 +49,8 @@ export function rideCourseOf(island: Island): RideCourse {
     [0.1, 0.3, 'flower'], [0.2, -0.35, 'wood'], [0.29, 0.35, 'apple'], [0.38, -0.3, 'flower'], [0.72, 0.3, 'wood'], [0.8, -0.3, 'apple'], [0.93, 0, 'flower']
   ] as const;
   return {
+    ...PILOTS.normal,
+    rocks: RIVER_ROCKS.map(({ at, across, r }) => ({ s: course.length * at, across, r })),
     samples: course.samples.map((p) => ({ s: p.s, nx: p.nx, ny: p.ny, half: p.halfWidth, bend: p.bend, onFall: p.onFall })),
     ledges,
     launches,

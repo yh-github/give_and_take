@@ -6,6 +6,7 @@ import { buildRiverNetwork, pondShore, type Pond, type RiverNetwork } from '../.
 import { distToSegment, isPointInPolygon } from '../../../logic/geometry.ts';
 import type { Point2D } from '../../../types/index.ts';
 import {
+  RIVER_ROCKS,
   BEACHES, BRIDGES, CLEARINGS, COAST, FOOTPATHS, HARBOUR, HILLS, PASSAGE, PASTURES, PEAK, PLACES, POOL, PROPS, RIDGES, ROADS, SHELVES,
   SKETCH_BOTTOM, SCALE_X as SX, SCALE_Y as SY, SKETCH_TOP, SKETCH_WIDTH, STREAMS, VALLEYS, WOODS,
   type BridgePlan, type PlaceId, type PropKind, type SketchPoint, type StreamPlan, type StreamPoint
@@ -302,8 +303,7 @@ export function buildIsland(): Island {
   // 3. Running water
   const water = new Float32Array(size).fill(FAR);
   const streams = STREAMS.map((plan): Stream => {
-    const points = plan.points.map(({ at, width, drop }) => ({ ...toWorld(at), width, ...(drop ? { drop: drop * SY } : {}) }));
-    const course = buildRiverCourse(points, { rapids: rapidsOf(plan, buildRiverCourse(points)) });
+    const course = courseOf(plan);
     // Where the plan gives no height the water lies a little below the ground, and never below what comes after
     const lying: LevelPoint[] = [];
     for (let i = plan.points.length - 1; i >= 0; i--) {
@@ -438,6 +438,12 @@ export function buildIsland(): Island {
 
 type LevelPoint = Pick<StreamPoint, 'at' | 'drop'> & { h: number };
 
+/** The way a stream takes. It does not depend on the land. */
+export function courseOf(plan: StreamPlan): RiverCourse {
+  const points = plan.points.map(({ at, width, drop }) => ({ ...toWorld(at), width, ...(drop ? { drop: drop * SY } : {}) }));
+  return buildRiverCourse(points, { rapids: rapidsOf(plan, buildRiverCourse(points)) });
+}
+
 function rapidsOf({ points }: StreamPlan, { samples }: RiverCourse) {
   return points.flatMap(({ at, rapid }) => {
     if (!rapid) return [];
@@ -562,15 +568,13 @@ function ledgeRocks(plan: StreamPlan, course: RiverCourse) {
     const { gap } = drops[i];
     if (gap === undefined || gap === null) return [];
     const side = -Math.sign(gap);
-    return [0.86, 0.5, 0.12].map((across, k) => ({ ...riverPointAt(course, lip.s - 10 - (k % 2) * 12, side * across), r: 19 + (k % 2) * 5 }));
+    return [0.86, 0.5, 0.12, -0.94].map((across, k) => ({ ...riverPointAt(course, lip.s - 10 - (k % 2) * 12, side * across), r: 19 + (k % 2) * 5 }));
   });
 }
 
 function rocksOf(plan: StreamPlan, course: RiverCourse) {
   if (plan.id !== 'main') return [];
-  return [0.16, 0.44, 0.68, 0.81].map((at, i) => ({
-    ...riverPointAt(course, course.length * at, i % 2 ? -0.4 : 0.42), r: 13 + (i % 3) * 4
-  })).concat(ledgeRocks(plan, course));
+  return RIVER_ROCKS.map(({ at, across, r }) => ({ ...riverPointAt(course, course.length * at, across), r })).concat(ledgeRocks(plan, course));
 }
 
 function plantTrees(

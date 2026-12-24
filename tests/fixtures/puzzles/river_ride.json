@@ -1,0 +1,571 @@
+{
+  "fixtureVersion": 1,
+  "levelId": "river_ride",
+  "targetSteps": 14,
+  "numDiggers": 1,
+  "seed": "fixture-river-ride-v1",
+  "puzzle": {
+    "startItems": [
+      "axe"
+    ],
+    "puzzleEntities": [
+      {
+        "id": "forage_flower_0",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 957,
+        "y": 1034.6,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_apple_0",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 1003.4,
+        "y": 1019.7,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "raft_pool",
+        "name": "Broken Raft",
+        "emoji": "🪵",
+        "x": 933.3,
+        "y": 971.4,
+        "requires": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "zone": 1,
+        "isGatekeeper": true,
+        "isGoal": false
+      },
+      {
+        "id": "forage_flower_1",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 730.1,
+        "y": 1180.6,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_apple_1",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 770.3,
+        "y": 1215.2,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "raft_village",
+        "name": "Broken Raft",
+        "emoji": "🪵",
+        "x": 688.9,
+        "y": 1206.6,
+        "requires": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "zone": 1,
+        "isGatekeeper": true,
+        "isGoal": false
+      },
+      {
+        "id": "forage_flower_2",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 773.4,
+        "y": 1272.2,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "trunk_2",
+        "name": "Driftwood",
+        "emoji": "🪵",
+        "x": 715.7,
+        "y": 1259.8,
+        "requires": [
+          "axe"
+        ],
+        "keepRequires": [
+          "axe"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "raft_bend",
+        "name": "Broken Raft",
+        "emoji": "🪵",
+        "x": 688.9,
+        "y": 1295.7,
+        "requires": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "zone": 1,
+        "isGatekeeper": true,
+        "isGoal": false
+      },
+      {
+        "id": "forage_flower_3",
+        "name": "Wildflowers",
+        "emoji": "🌸",
+        "x": 1008.6,
+        "y": 1357.5,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "flower",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 3,
+        "regrowMs": 45000
+      },
+      {
+        "id": "forage_apple_3",
+        "name": "Apple Tree",
+        "emoji": "🍎",
+        "x": 1042.6,
+        "y": 1441.7,
+        "requires": [],
+        "reqType": "AND",
+        "reward": "apple",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isPreset": true,
+        "isRepeatable": true,
+        "stock": 4,
+        "regrowMs": 60000
+      },
+      {
+        "id": "raft_delta",
+        "name": "Broken Raft",
+        "emoji": "🪵",
+        "x": 953.9,
+        "y": 1425.6,
+        "requires": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": null,
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": true
+      },
+      {
+        "id": "farmer",
+        "name": "Farmer",
+        "emoji": "👩‍🌾",
+        "x": 987.9,
+        "y": 967.7,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "rope",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "goat",
+        "name": "Goat",
+        "emoji": "🐐",
+        "x": 895.1,
+        "y": 1027.1,
+        "requires": [
+          "flower"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "nomad",
+        "name": "Nomad",
+        "emoji": "👳‍♂️",
+        "x": 741.5,
+        "y": 1143.5,
+        "requires": [
+          "flower"
+        ],
+        "reqType": "AND",
+        "reward": "rope",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "woodcutter",
+        "name": "Woodcutter",
+        "emoji": "🧔",
+        "x": 718.8,
+        "y": 1222.7,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fairy",
+        "name": "Tree Fey",
+        "emoji": "🧚‍♀️",
+        "x": 736.3,
+        "y": 1275.9,
+        "requires": [
+          "flower"
+        ],
+        "reqType": "AND",
+        "reward": "honey",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "minstrel",
+        "name": "Minstrel",
+        "emoji": "🧑‍🎤",
+        "x": 734.3,
+        "y": 1258.5,
+        "requires": [
+          "honey"
+        ],
+        "reqType": "AND",
+        "reward": "rope",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "sailor",
+        "name": "Sailor",
+        "emoji": "👨‍🔧",
+        "x": 958,
+        "y": 1456.5,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "rope",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "fisherman",
+        "name": "Fisherman",
+        "emoji": "🎣",
+        "x": 994.1,
+        "y": 1488.7,
+        "requires": [
+          "apple"
+        ],
+        "reqType": "AND",
+        "reward": "meat",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "captain",
+        "name": "Captain",
+        "emoji": "👨‍✈️",
+        "x": 1030.2,
+        "y": 1480.1,
+        "requires": [
+          "meat"
+        ],
+        "reqType": "AND",
+        "reward": "wood",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "dog_1",
+        "name": "Hound",
+        "emoji": "🐕",
+        "x": 771.4,
+        "y": 1142.2,
+        "requires": [
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": "gold",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false,
+        "isDigger": true
+      },
+      {
+        "id": "duck",
+        "name": "Duck",
+        "emoji": "🦆",
+        "x": 718.8,
+        "y": 1282.1,
+        "requires": [
+          "rope"
+        ],
+        "reqType": "AND",
+        "reward": "gold",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "hare",
+        "name": "Hare",
+        "emoji": "🐇",
+        "x": 726,
+        "y": 1298.1,
+        "requires": [
+          "flute"
+        ],
+        "reqType": "AND",
+        "reward": "hat",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      },
+      {
+        "id": "milkmaid",
+        "name": "Milkmaid",
+        "emoji": "👱‍♀️",
+        "x": 881.7,
+        "y": 986.3,
+        "requires": [
+          "cheese"
+        ],
+        "reqType": "AND",
+        "reward": "milk",
+        "zone": 1,
+        "isGatekeeper": false,
+        "isGoal": false
+      }
+    ],
+    "goalEntityId": "raft_delta",
+    "solution": [
+      {
+        "entityId": "forage_flower_0",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_apple_0",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "farmer",
+        "usedItems": [
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "goat",
+        "usedItems": [
+          "flower"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "raft_pool",
+        "usedItems": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_flower_1",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_apple_1",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "nomad",
+        "usedItems": [
+          "flower"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "woodcutter",
+        "usedItems": [
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "raft_village",
+        "usedItems": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_flower_2",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "trunk_2",
+        "usedItems": [
+          "axe"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "fairy",
+        "usedItems": [
+          "flower"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "minstrel",
+        "usedItems": [
+          "honey"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "raft_bend",
+        "usedItems": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_apple_3",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "sailor",
+        "usedItems": [
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "forage_apple_3",
+        "usedItems": [],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "fisherman",
+        "usedItems": [
+          "apple"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "captain",
+        "usedItems": [
+          "meat"
+        ],
+        "reqType": "AND"
+      },
+      {
+        "entityId": "raft_delta",
+        "usedItems": [
+          "wood",
+          "rope"
+        ],
+        "reqType": "AND"
+      }
+    ],
+    "steps": 14,
+    "levelId": "river_ride",
+    "geometry": {
+      "worldWidth": 1494.28125,
+      "worldHeight": 2277,
+      "campPos": {
+        "x": 956,
+        "y": 990
+      }
+    },
+    "seed": "fixture-river-ride-v1",
+    "diagnostics": {
+      "generation": {
+        "attempts": 1,
+        "solverCalls": 1,
+        "rejectedSolves": 0,
+        "wrapperRetries": 0,
+        "repairs": []
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { deepCaveRules } from './deep_cave/rules.ts';
 import { catchRiverFish, homeVillageRules, riverFishLegalActions } from './home_village/rules.ts';
 import { ninjaGardenRules, placePortalStone, rotatePortalStone } from './ninja_garden/rules.ts';
 import { homeIslandRules } from './home_island/rules.ts';
+import { riverRideRules } from './river_ride/rules.ts';
 import { shipwreckRules, shipwreckV2Rules, underwaterRules } from './sea_shared/rules.ts';
 import { sweetAlienPlanetRules } from './sweet_alien_planet/rules.ts';
 import { undergroundRules } from './underground/rules.ts';
@@ -23,6 +24,7 @@ import { waterfallCoveRules } from './waterfall_cove/rules.ts';
 export const LEVEL_RULES: Record<string, LevelRules> = {
   [homeVillageRules.id]: homeVillageRules,
   [homeIslandRules.id]: homeIslandRules,
+  [riverRideRules.id]: riverRideRules,
   [undergroundRules.id]: undergroundRules,
   [deepCaveRules.id]: deepCaveRules,
   [waterfallCoveRules.id]: waterfallCoveRules,

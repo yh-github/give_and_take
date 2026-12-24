@@ -2,13 +2,14 @@
  * The island under the game (`LevelDefinition.WorldStageComponent`): draws the land on a canvas, walks the hero along
  * its paths and keeps the camera, while the people, items and hero on top are the ones of every other level.
  */
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import type { WorldStageProps } from '../../../components/game/worldStage.ts';
 import { clampCamera, creatureScale, zoomCameraAt, type ViewSize, type WorldCamera } from '../../../logic/worldCamera.ts';
 import type { Point2D } from '../../../types/index.ts';
 import { PUZZLE_UNIT } from '../data.ts';
 import { createIslandRoutes, type Footing } from './routes.ts';
-import { onRiver, rideCourseOf } from './raftCourse.ts';
+import { onRiver, rideCourse } from './raftCourse.ts';
+import { sampleAt } from './raftRideEngine.ts';
 import type { SceneSprite } from './islandSprites.tsx';
 import {
   BOUNDS, createIslandCanvas, isBehindFalls, spritesInFront, useIsland, useIslandPictures, veil, type CanvasState
@@ -35,6 +36,26 @@ const STAGE_CSS = `
 .island-stage [data-testid="hero-sprite"] { scale: var(--creature); translate: 0 calc(-4.5cqw * var(--creature)); }
 .island-stage div:has(> .relative > [data-island-tent]) { translate: calc(-50% + 181px * var(--zoom)) calc(-50% - 120px * var(--zoom)); }
 `;
+
+/** A ride the game is playing: the stage shows it, and glides between what the game's clock says. */
+export interface RideOnMap {
+  phase: 'ashore' | 'riding' | 'crashed' | 'done';
+  s: number;
+  across: number;
+  /** What floats on the river; drawn by `renderRide` under the same key. A thing called "ties" stays with the raft. */
+  things: readonly { key: string; s: number; across: number }[];
+  /** Told in every frame: where the raft is on the stage, in pixels. */
+  raftAt: RefObject<Point2D>;
+}
+interface IslandStageProps extends WorldStageProps {
+  ride?: RideOnMap | null;
+  renderRide?: (register: (key: string) => (el: HTMLElement | null) => void) => ReactNode;
+}
+/** How quickly the picture catches up with the clock (per second), and how far ahead of the raft one looks (world units). */
+const [CATCH_UP, LOOK_AHEAD] = [12, 170];
+
+/** Where the pieces of a broken raft lie around the hero, along and across the river. */
+const WRECK = [{ along: -70, across: -0.35 }, { along: -40, across: 0.4 }, { along: 70, across: 0.3 }] as const;
 
 interface Ride {
   s: number;
@@ -66,8 +87,18 @@ const toPuzzle = (p: Footing): Point2D => ({ x: p.x / PUZZLE_UNIT, y: (p.y - p.h
 const samePlace = (a: Point2D, b: Point2D) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
 
 export function IslandStage({
-  stageRef, innerMapRef, heroPos, isGateOpen, isBusy, isDemonstrating, worldWidth, worldHeight, children
-}: WorldStageProps) {
+  stageRef, innerMapRef, heroPos, isGateOpen, isBusy, isDemonstrating, worldWidth, worldHeight, children, ride = null, renderRide
+}: IslandStageProps) {
+  const rideRef = useRef(ride);
+  rideRef.current = ride;
+  const isRiding = Boolean(ride);
+  const rideRefs = useRef(new Map<string, HTMLElement>());
+  /** Where on the river everything is shown now. */
+  const afloat = useRef(new Map<string, { s: number; across: number }>());
+  const registerRide = useCallback((key: string) => (el: HTMLElement | null) => {
+    if (el) rideRefs.current.set(key, el);
+    else rideRefs.current.delete(key);
+  }, []);
   const island = useIsland();
   const pictures = useIslandPictures(island);
   const routes = useMemo(() => island && createIslandRoutes(island), [island]);
@@ -134,7 +165,7 @@ export function IslandStage({
       playEnding: (outcome) => new Promise<void>((resolve) => {
         if (outcome !== 'sea' || !island) return resolve();
         endWalk(false);
-        const { launches } = rideCourseOf(island);
+        const { launches } = rideCourse();
         // From the raft yard over the falls, and across the pool
         Object.assign(live.current, { follow: true, ride: { s: launches.yard, end: launches.pool + 160, done: resolve } });
       }),
@@ -151,7 +182,7 @@ export function IslandStage({
   // The game moved the hero by itself: a new game, a loaded one, an undone step.
   useEffect(() => {
     const state = live.current;
-    if (!routes || state.walk || state.ride || isBusy || (state.settled && samePlace(state.settled, heroPos))) return;
+    if (!routes || state.walk || state.ride || rideRef.current || isBusy || (state.settled && samePlace(state.settled, heroPos))) return;
     placeAt(heroPos);
   });
 
@@ -162,6 +193,22 @@ export function IslandStage({
     state.view = { width: root.clientWidth || 1, height: root.clientHeight || 1 };
     state.camera = { ...state.camera, zoom: playZoom(state.view) };
   }, []);
+
+  useEffect(() => {
+    afloat.current.clear();
+    if (!isRiding) return;
+    endWalk(false);
+    live.current.follow = true;
+    // Afterwards the hero is put where the game has them
+    return () => { live.current.settled = null; };
+  }, [isRiding, endWalk]);
+
+  const isCrashed = ride?.phase === 'crashed';
+  useEffect(() => {
+    if (!isCrashed) return;
+    const jolt = [0, 14, -12, 9, -6, 3, 0].map((x, i) => ({ transform: `translate(${x}px, ${i % 2 ? -x / 2 : x / 2}px)` }));
+    rootRef.current?.animate?.(jolt, { duration: 480, easing: 'ease-out' });
+  }, [isCrashed]);
 
   // --- Frame loop ---
   useEffect(() => {
@@ -177,6 +224,18 @@ export function IslandStage({
 
     const moveHero = (dt: number) => {
       const { hero, walk, ride } = state;
+      const played = rideRef.current;
+      if (played) {
+        const spots = afloat.current;
+        for (const { key, s, across } of [{ key: 'raft', s: played.s, across: played.across }, ...played.things]) {
+          const from = spots.get(key);
+          const share = from ? 1 - Math.exp(-dt * CATCH_UP) : 1;
+          spots.set(key, from ? { s: from.s + (s - from.s) * share, across: from.across + (across - from.across) * share } : { s, across });
+        }
+        const { s, across } = spots.get('raft')!;
+        state.hero = onRiver(island, s, across);
+        return;
+      }
       if (ride) {
         ride.s = Math.min(ride.end, ride.s + RAFT_PACE * dt);
         state.hero = onRiver(island, ride.s, 0);
@@ -205,10 +264,17 @@ export function IslandStage({
       moveHero(dt);
       const { hero, view } = state;
       const at = drawnAt(hero);
+      const played = rideRef.current;
+      const goal = { ...at };
+      if (played?.phase === 'riding') {
+        const { nx, ny } = sampleAt(rideCourse(), played.s);
+        goal.x += ny * LOOK_AHEAD;
+        goal.y -= nx * LOOK_AHEAD;
+      }
       const ease = state.follow ? 1 - Math.exp(-dt * 5) : 0;
       const { camera: before } = state;
       state.camera = clampCamera({
-        ...before, x: before.x + (at.x - before.x) * ease, y: before.y + (at.y - before.y) * ease
+        ...before, x: before.x + (goal.x - before.x) * ease, y: before.y + (goal.y - before.y) * ease
       }, view, BOUNDS);
       const { camera } = state;
       screen?.draw(camera, now);
@@ -237,15 +303,31 @@ export function IslandStage({
 
       const raft = raftRef.current;
       if (raft) {
-        raft.style.visibility = state.ride ? 'visible' : 'hidden';
+        raft.style.visibility = state.ride || (played && played.phase !== 'crashed') ? 'visible' : 'hidden';
         const wide = RAFT_SIZE * zoom;
         raft.style.width = `${wide.toFixed(1)}px`;
         raft.style.transform = `translate3d(${(left + at.x * zoom - wide / 2).toFixed(1)}px, ${(top + at.y * zoom - wide * 0.72).toFixed(1)}px, 0)`;
       }
 
+      if (played) {
+        const place = (el: HTMLElement | undefined, p: Point2D) => {
+          if (el) el.style.transform = `translate3d(${(left + p.x * zoom).toFixed(1)}px, ${(top + p.y * zoom).toFixed(1)}px, 0)`;
+        };
+        played.raftAt.current = { x: left + at.x * zoom, y: top + at.y * zoom };
+        place(rideRefs.current.get('ties'), at);
+        for (const { key } of played.things) {
+          const spot = afloat.current.get(key);
+          if (spot) place(rideRefs.current.get(key), drawnAt(onRiver(island, spot.s, spot.across)));
+        }
+        WRECK.forEach(({ along, across: off }, i) => {
+          const spot = afloat.current.get('raft');
+          if (spot) place(rideRefs.current.get(`wreck-${i}`), drawnAt(onRiver(island, spot.s + along, Math.max(-0.8, Math.min(0.8, spot.across + off)))));
+        });
+      }
+
       if (!pictures) return;
       const half = (view.width * 0.05 * size) / zoom;
-      const front = state.ride ? [] : spritesInFront(pictures.sprites, hero, half, half * 2.4);
+      const front = state.ride || played ? [] : spritesInFront(pictures.sprites, hero, half, half * 2.4);
       const key = front.map((s) => `${s.left}|${s.top}`).join();
       if (key !== shown) {
         shown = key;
@@ -354,6 +436,12 @@ export function IslandStage({
       <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />
       {pictures && <img ref={raftRef} src={pictures.atlas.url('raft')} alt="" draggable={false} className="absolute left-0 top-0 max-w-none pointer-events-none" style={{ visibility: 'hidden' }} />}
       {children}
+      {isCrashed && pictures && WRECK.map((_, i) => (
+        <div key={i} ref={registerRide(`wreck-${i}`)} data-testid="raft-wreck" className="absolute left-0 top-0 z-[111] pointer-events-none">
+          <img src={pictures.atlas.url('logs')} alt="" draggable={false} className="max-w-none w-[17cqw] -translate-x-1/2 -translate-y-1/2 animate-bob" style={{ rotate: `${[-35, 20, 75][i]}deg` }} />
+        </div>
+      ))}
+      {renderRide?.(registerRide)}
       {/* Scenery in front of the hero, drawn over once more, see-through */}
       {pictures && cover.map((s) => {
         const id = `${s.left}|${s.top}`;

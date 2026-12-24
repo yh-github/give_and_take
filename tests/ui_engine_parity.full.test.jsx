@@ -150,6 +150,8 @@ describe('UI/engine parity', () => {
         await click(screen.getByTestId('shuffle-skip'));
       } else if (action.type === 'pickScoop') {
         await click(screen.getByTestId(`shuffle-bucket-${action.bucketId}`));
+      } else if (action.type === 'skipRide') {
+        await click(screen.getByTestId('ride-skip'));
       } else if (action.type === 'leaveShuffle') {
         await click(screen.getByTestId('shuffle-leave'));
       } else {

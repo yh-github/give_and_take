@@ -187,7 +187,7 @@ export interface HeroPos {
 
 export type EngineEvent =
   /** The hero walked to `to` (the View computes and animates the actual path). */
-  | { type: 'HeroMoved'; to: HeroPos; entityId?: string }
+  | { type: 'HeroMoved'; to: HeroPos; entityId?: string; /** Something carried the hero there: nothing to walk. */ isCarried?: true }
   /** Requirement bubble shown; `walked` = the hero walked up to read it (an undo step). */
   | { type: 'EntityInspected'; entityId: string; walked: boolean; segment?: number }
   /** Clicked an entity that is already done (or a vent with nothing selected). */
@@ -409,6 +409,8 @@ export interface LevelRules {
   entityView?: EntityViewConfig;
   /** How many of its reward a free place has left to pick, for drawing it (`null`: it does not run out). */
   stockLeft?(state: GameState, entity: PuzzleEntity): number | null;
+  /** `entity` is not on the map now, so it is not drawn. */
+  isAbsent?(state: GameState, entity: PuzzleEntity): boolean;
   /** The last item `entity` took and did not like, for drawing it unhappy (`null`: it has no complaints). */
   dislikedItem?(state: GameState, entity: PuzzleEntity): string | null;
   /**

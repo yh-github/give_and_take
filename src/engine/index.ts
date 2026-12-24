@@ -10,6 +10,7 @@ export { replaySolution, solutionToActions, type ReplayOptions, type ReplayResul
 export { LANTERNFISH, planWalkthrough } from './walkthrough.ts';
 export {
   applyEngineEvent,
+  carriedTo,
   changesItemsOrProgress,
   findEngineEvent,
   hasEngineEvent,

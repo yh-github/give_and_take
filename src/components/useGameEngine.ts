@@ -215,9 +215,11 @@ export function useGameEngine<View>({ level, initial, observe, captureView }: Ga
       recordEngine({ kind: 'tick', dtMs, after: result.state });
       engineRef.current = result.state;
       const changed = changedLevelState(base.levelState, result.state.levelState);
-      if (shownRef.current && Object.keys(changed).length > 0) {
+      const events = result.events.filter(changesItemsOrProgress);
+      if (shownRef.current && (Object.keys(changed).length > 0 || events.length > 0)) {
         // Only what the clock changed: a step that is still being played keeps its unshown part.
-        show({ ...shownRef.current, levelState: { ...shownRef.current.levelState, ...changed } });
+        const next = events.reduce(applyEngineEvent, shownRef.current);
+        show({ ...next, levelState: { ...next.levelState, ...changed } });
       }
       return result;
     },

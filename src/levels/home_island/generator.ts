@@ -4,8 +4,9 @@ import { solvePuzzle } from '../../logic/solver.ts';
 import type { LevelDefinition, Point2D, PuzzleData, PuzzleEntity, SolutionStep } from '../../types/index.ts';
 import {
   CAMP_POS, FISHERMAN, FORAGE, FORAGE_STOCK, HOLLOW, HOUND, MINER, RAFT, TIMBER, TOOLMAKER, TRADERS, TROLL, WORLD_HEIGHT, WORLD_WIDTH,
-  spot, type ForageKind, type Islander
+  spot, type ForageKind
 } from './data.ts';
+import { castChains, type Person, type Slot, type Trade } from './chains.ts';
 import { normalizeHomeIslandSettings } from './presets.ts';
 
 /*
@@ -20,33 +21,18 @@ import { normalizeHomeIslandSettings } from './presets.ts';
  * `targetSteps` trades. The raft needs nothing but the toll and what grows back, so it can always be had instead.
  */
 
-const FORAGE_LOOK: Record<ForageKind, { name: string; emoji: string }> = {
+export const FORAGE_LOOK: Record<ForageKind, { name: string; emoji: string }> = {
   apple: { name: 'Apple Tree', emoji: '🍎' },
   flower: { name: 'Wildflowers', emoji: '🌸' },
   fish: { name: 'Fishing Spot', emoji: '🐟' },
   mushroom: { name: 'Mushrooms', emoji: '🍄' }
 };
 const LANTERN = 'lantern';
+const WILD = { 1: ['apple', 'flower', 'fish'], 2: ['apple', 'flower', 'fish', 'mushroom'] } as const;
 /** Loose traders who only tempt, on top of those with a part to play. */
 const DECOYS = 4;
 /** How many of them want a good that is needed elsewhere. */
 const trapsFor = (steps: number) => (steps <= 8 ? 0 : steps <= 10 ? 2 : 3);
-
-interface Person extends Islander {
-  id: string;
-}
-interface Slot {
-  zone: 1 | 2;
-  /** First of its chain: wants something wild. */
-  first: boolean;
-  /** Last of its chain: gives one of these. */
-  mustGive: readonly string[] | null;
-}
-interface Trade {
-  person: Person;
-  wants: string[];
-  gives: string;
-}
 
 const range = (n: number) => Array.from({ length: Math.max(0, n) }, (_, i) => i);
 const oneOf = (options: readonly (readonly number[])[], rng: RNG) => options[Math.floor(rng() * options.length)];
@@ -62,47 +48,6 @@ const SPLITS: Record<number, readonly (readonly number[])[]> = {
   11: [[4, 1, 2, 2, 2], [3, 2, 2, 2, 2]],
   12: [[4, 2, 2, 2, 2], [3, 2, 3, 2, 2], [4, 1, 3, 2, 2]]
 };
-
-/** Gives every slot a person who wants what the one before gives. Each person and each good is used once. */
-function cast(slots: readonly Slot[], people: readonly Person[], rng: RNG): Trade[] | null {
-  const usedPeople = new Set<string>();
-  const usedGoods = new Set<string>();
-  const trades: Trade[] = [];
-  const wildFirst: string[] = [];
-  let tries = 0;
-
-  const fill = (k: number): boolean => {
-    if (k === slots.length) return true;
-    if (++tries > 20000) return false;
-    const { zone, first, mustGive } = slots[k];
-    for (const person of shuffle(people.filter((p) => p.zone === zone && !usedPeople.has(p.id)), rng)) {
-      let input = '';
-      if (first) {
-        // Different chains start with different wild things as long as there are any
-        const wild = shuffle(['apple', 'flower', 'fish', ...(zone === 2 ? ['mushroom'] : [])].filter((w) => person.wants.includes(w)), rng);
-        input = wild.find((w) => !wildFirst.includes(w)) ?? wild[0] ?? '';
-      } else {
-        const { gives } = trades[k - 1];
-        if (person.wants.includes(gives)) input = gives;
-      }
-      if (!input) continue;
-      const wares = shuffle(person.gives, rng).filter((g) => !usedGoods.has(g) && (mustGive ? mustGive.includes(g) : g !== LANTERN));
-      for (const gives of wares) {
-        usedPeople.add(person.id);
-        usedGoods.add(gives);
-        trades.push({ person, wants: [input], gives });
-        if (first) wildFirst.push(input);
-        if (fill(k + 1)) return true;
-        if (first) wildFirst.pop();
-        trades.pop();
-        usedGoods.delete(gives);
-        usedPeople.delete(person.id);
-      }
-    }
-    return false;
-  };
-  return fill(0) ? trades : null;
-}
 
 /** The solver knows one place of each kind. Sends the hero to the one least out of the way that still has some. */
 function spreadForaging(path: readonly SolutionStep[], entities: readonly PuzzleEntity[]): SolutionStep[] {
@@ -134,7 +79,7 @@ function buildAttempt(level: LevelDefinition, targetSteps: number, numDiggers: n
 
   const [toll, gift, payHere, payBeyond, light] = oneOf(SPLITS[targetSteps - 2], rng);
   const chain = (zones: readonly (1 | 2)[], mustGive: readonly string[]): Slot[] =>
-    zones.map((zone, i) => ({ zone, first: i === 0, mustGive: i === zones.length - 1 ? mustGive : null }));
+    zones.map((zone, i) => ({ zone, wild: WILD[zone], first: i === 0, mustGive: i === zones.length - 1 ? mustGive : null }));
   const near = (n: number) => range(n).map((): 1 => 1);
   const far = (n: number) => range(n).map((): 2 => 2);
   // The hardest to fill first
@@ -144,7 +89,7 @@ function buildAttempt(level: LevelDefinition, targetSteps: number, numDiggers: n
     ...chain(near(toll), TROLL.wants),
     ...chain(near(gift), TROLL.wants)
   ];
-  const trades = cast(slots, people, rng);
+  const trades = castChains(slots, people, [LANTERN], rng);
   if (!trades) return null;
   const endOf = (length: number) => trades[length - 1].gives;
   const lightEnd = light;
@@ -186,7 +131,7 @@ function buildAttempt(level: LevelDefinition, targetSteps: number, numDiggers: n
     return harmless.length > 0 ? [{ person, wants: [shuffle(harmless, rng)[0]], gives }] : [];
   });
 
-  const at = (p: Pick<Islander, 'name' | 'emoji' | 'at' | 'zone'>) => ({ name: p.name, emoji: p.emoji, ...spot(p.at), zone: p.zone });
+  const at = (p: Pick<Person, 'name' | 'emoji' | 'at' | 'zone'>) => ({ name: p.name, emoji: p.emoji, ...spot(p.at), zone: p.zone });
   const plain = { isGatekeeper: false, isGoal: false } as const;
   const traders = [...trades, ...decoys].map(({ person, wants, gives }): PuzzleEntity => ({
     id: person.id, ...at(person), requires: wants, reqType: 'AND', reward: gives, ...plain,

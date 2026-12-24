@@ -77,4 +77,9 @@ describe('Difficulty ladder', () => {
     expectLadder('home_island', rungs);
     rungs.forEach((r, i) => expect(Math.min(...r.traps)).toBeGreaterThanOrEqual([1, 2, 3, 3][i]));
   }, 60000);
+
+  it('river_ride: longer chains and more traps', () => {
+    const rungs = climb('river_ride', 8);
+    expectLadder('river_ride', rungs);
+  }, 60000);
 });

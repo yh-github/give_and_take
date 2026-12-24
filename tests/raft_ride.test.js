@@ -12,6 +12,9 @@ const course = {
   ],
   launches: { yard: 100, pool: 1160, village: 2600, delta: 3900 },
   goods: [{ id: 'g', s: 1500, across: 0, item: 'apple' }],
+  rocks: [],
+  gapHalf: 0.3,
+  aimPace: 0.72,
   end: 4900
 };
 

@@ -3,6 +3,7 @@ import { DEEP_CAVE_PRESETS } from '../../src/levels/deep_cave/presets.ts';
 import { RIVER_PRESETS } from '../../src/levels/home_village/presets.ts';
 import { NINJA_GARDEN_PRESETS, resolveNinjaGardenSettings } from '../../src/levels/ninja_garden/presets.ts';
 import { HOME_ISLAND_PRESETS } from '../../src/levels/home_island/presets.ts';
+import { RIVER_RIDE_PRESETS } from '../../src/levels/river_ride/presets.ts';
 import { SEA_PRESETS } from '../../src/levels/sea_shared/presets.ts';
 import { SWEET_ALIEN_PRESETS } from '../../src/levels/sweet_alien_planet/presets.ts';
 import { WATERFALL_PRESETS } from '../../src/levels/waterfall_cove/presets.ts';
@@ -29,6 +30,7 @@ const stepsAndDiggers = (
 export const LEVEL_PRESET_CALLS: Record<string, PresetCall[]> = {
   home_village: stepsAndDiggers(RIVER_PRESETS),
   home_island: stepsAndDiggers(HOME_ISLAND_PRESETS),
+  river_ride: stepsAndDiggers(RIVER_RIDE_PRESETS),
   waterfall_cove: stepsAndDiggers(WATERFALL_PRESETS),
   underwater: stepsAndDiggers(SEA_PRESETS),
   shipwreck: stepsAndDiggers(SEA_PRESETS),

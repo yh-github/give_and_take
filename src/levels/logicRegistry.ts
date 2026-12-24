@@ -1,5 +1,6 @@
 import homeVillage from './home_village/definition.ts';
 import homeIsland from './home_island/definition.ts';
+import riverRide from './river_ride/definition.ts';
 import waterfallCove from './waterfall_cove/definition.ts';
 import underground from './underground/definition.ts';
 import underwater from './underwater/definition.ts';
@@ -17,6 +18,7 @@ import type { LevelRegistry } from '../types/index.ts';
 export const LEVEL_LOGIC_REGISTRY: LevelRegistry = {
   [homeVillage.id]: homeVillage,
   [homeIsland.id]: homeIsland,
+  [riverRide.id]: riverRide,
   [waterfallCove.id]: waterfallCove,
   [underground.id]: underground,
   [underwater.id]: underwater,

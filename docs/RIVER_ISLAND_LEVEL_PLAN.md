@@ -108,15 +108,19 @@ Goods float in the calm stretches.
 - **Real arcade game with lives:** punishes people who came for puzzles.
 
 ### Being kind
-The smooth water is wider on Easy. After the first completed ride a **skip** is offered: the raft rides itself and crashes
-at every ledge, so skipping costs repairs and is never the better choice. "Show Solution" uses the same.
+The smooth water is wider on Easy. A **skip** (⏭️) is always there: the raft breaks at the next ledge and everything is lost, so skipping
+costs repairs and is never the better choice. "Show Solution" uses the same.
 
-### After the first try
-The ride waits for its level (step 4 below). What the rules say today: without steering one crashes at all three ledges below the
-falls, but holding right all the way passes two of them, and the smooth water covers 45% of where the raft can be. To change:
-- Smooth water about half as wide, never on the same side twice running, and no slowing down before a ledge on Hard and Expert.
-- Rocks between the ledges, so that there is something to steer around all the way.
-- A crash one cannot overlook: the raft breaks up, the goods scatter, and one has to trade for the repair with real traders.
+### As built (`river_ride`, "Down the River")
+- Rules in `river_ride/rules.ts` and `home_island/island/raftRideEngine.ts`; the ride goes on with the game's clock. `RiverStage.tsx` only draws it.
+- One starts under the falls with the axe. Four landings: pool, village, bend, delta. Each is a small puzzle of its own from nothing but the axe:
+  a chain to a rope, and a log from a chain or from a trunk on the bank. The solver crashes at every ledge.
+- Mending is an ordinary trade (log + rope), and the raft sets off at once. A **spare rope in the backpack** takes a blow (at most 2 count),
+  so nothing has to be tied on.
+- **Rocks between the ledges** throw the raft aside, slow it down, and knock one loose good overboard, never the axe or a rope.
+- The smooth water is 18% of the river to each side of its middle (Easy 26%, Hard and Expert 15%, and there no slowing down before a ledge). Its side
+  alternates. Holding to one side never works; steering with almost a second's delay still does (`tests/river_ride.test.js`).
+- Whoever has traded trades again after a minute, and what grows wild grows back, so nobody gets stuck.
 
 ## 3. The puzzle's numbers
 
@@ -184,7 +188,7 @@ Each one ends with something to play on the phone.
    for changes (`home_island/generator.ts`).
 3. **The raft way** (built): axe, timber in the cold woods, rope, 4 logs, over the falls as the ending. The toolmaker wants the same good as the
    troll, which is the choice. "Show Solution" always shows the way to the mine.
-4. **Down the river,** the second level: pool to sea, with the harder ride, repaired by ordinary trading. The solver assumes a crash at every ledge.
+4. **Down the river** (built, `river_ride`), the second level: pool to sea, with the harder ride, repaired by ordinary trading. The solver assumes a crash at every ledge.
 5. **The secret way** (built) behind the falls. Nothing marks it. It takes the lantern the dwarf also wants.
 6. **Life and polish:** people moving about, sounds, the painted troll in all poses.
 7. **Switch over:** the campaign points here, `home_village`, `waterfall_cove` and `WaterfallRapidsMiniGame.tsx` are removed, and the
