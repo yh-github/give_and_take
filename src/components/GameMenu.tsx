@@ -1,18 +1,10 @@
 import React, { useState, useEffect, useRef, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
-import {
-  LevelDifficultyEditor,
-  resolveFinalSettingsForSubmit
-} from './DifficultyControls.tsx';
+import SingleLevelMenu from './SingleLevelMenu.tsx';
 import type { CaveDarknessMode } from '../levels/cave_shared/presets.ts';
 import { getLevelRules } from '../levels/rulesRegistry.ts';
 import { getLevelSettingsSpec } from '../levels/settingsRegistry.ts';
 import type { EyeStyleId } from '../levels/ninja_garden/eyeOverlays.tsx';
 import { stepDownDifficulty } from '../logic/campaign.ts';
-import {
-  getSavedSettingsForLevel,
-  normalizeSettingsForLevel,
-  saveSettingsForLevel
-} from '../logic/levelSettings.ts';
 import {
   checkForAppUpdate,
   getPwaUpdateState,
@@ -102,8 +94,6 @@ export interface GameMenuProps {
   lang: LanguageCode;
   setLang?: Dispatch<SetStateAction<LanguageCode>>;
   levelDictionary: LevelRegistry;
-  menuSettings: ActiveGameSettings;
-  setMenuSettings: Dispatch<SetStateAction<ActiveGameSettings>>;
   onReplay: () => void;
   onShowSolution: () => void;
   onGenerateNew: (settings: ActiveGameSettings) => void;
@@ -118,7 +108,7 @@ export interface GameMenuProps {
   lightingSettings: LightingSettings;
   setLightingSettings: Dispatch<SetStateAction<LightingSettings>>;
   currentLevelId?: string | null;
-  activeGameSettings?: ActiveGameSettings | null;
+  activeGameSettings: ActiveGameSettings;
   caveDarknessMode?: CaveDarknessMode | null;
   gameMode?: GameMode;
   campaignDifficulty?: CampaignPresetId | null;
@@ -137,8 +127,6 @@ export function GameMenu({
   lang,
   setLang,
   levelDictionary,
-  menuSettings,
-  setMenuSettings,
   onReplay,
   onShowSolution,
   onGenerateNew,
@@ -153,7 +141,7 @@ export function GameMenu({
   lightingSettings,
   setLightingSettings,
   currentLevelId = null,
-  activeGameSettings = null,
+  activeGameSettings,
   caveDarknessMode = null,
   gameMode = 'single',
   campaignDifficulty = null,
@@ -168,19 +156,8 @@ export function GameMenu({
   const [importError, setImportError] = useState<string | null>(null);
   const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>(() => getPwaUpdateState());
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const levelDraftsRef = useRef<Record<string, ActiveGameSettings>>({});
 
   useEffect(() => subscribePwaUpdateState(setPwaUpdateState), []);
-
-  const handleSelectLevel = (newLevelId: string) => {
-    levelDraftsRef.current[menuSettings.levelId] = normalizeSettingsForLevel(
-      menuSettings.levelId,
-      menuSettings
-    );
-    const nextSettings =
-      levelDraftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId);
-    setMenuSettings(nextSettings);
-  };
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -271,15 +248,29 @@ export function GameMenu({
 
   if (!isOpen) return null;
 
-  const currentSource = activeGameSettings || {
-    levelId: currentLevelId || menuSettings.levelId,
-    steps: menuSettings.steps,
-    diggers: menuSettings.diggers,
-    deepCaveSettings: (puzzle?.settings as Record<string, any> | undefined) || menuSettings.deepCaveSettings || null
-  };
-  const activeLevelId = currentSource.levelId;
+
+  if (menuView === 'settings') {
+    return (
+      <div className="absolute inset-0 z-[300] overflow-y-auto">
+        <SingleLevelMenu
+          dict={dict}
+          lang={lang}
+          setLang={setLang}
+          levelDictionary={levelDictionary}
+          initialSettings={activeGameSettings}
+          onStartLevel={onGenerateNew}
+          onBack={() => setMenuView('main')}
+          backLabel={dict.back}
+          ninjaEyeStyle={ninjaEyeStyle}
+          onToggleNinjaEyeStyle={onToggleNinjaEyeStyle}
+        />
+      </div>
+    );
+  }
+
+  const activeLevelId = activeGameSettings.levelId;
   const activeLevelLabel = dict.levels[activeLevelId] || levelDictionary[activeLevelId]?.name || activeLevelId;
-  const settingsSummary = getLevelSettingsSpec(activeLevelId).summary?.(currentSource, {
+  const settingsSummary = getLevelSettingsSpec(activeLevelId).summary?.(activeGameSettings, {
     dict,
     puzzleSettings: puzzle?.settings ?? null,
     darknessMode: caveDarknessMode ?? null
@@ -288,7 +279,7 @@ export function GameMenu({
   const currentSummaryChips = settingsSummary?.chips ?? [];
 
   const renderLanguageToggle = () => {
-    if (!setLang || (menuView !== 'main' && menuView !== 'settings')) return null;
+    if (!setLang || menuView !== 'main') return null;
     return (
       <div className="flex gap-1.5 items-center justify-self-end">
         <button
@@ -316,21 +307,13 @@ export function GameMenu({
   const headerTitle =
     menuView === 'main'
       ? dict.menu
-      : menuView === 'settings'
-        ? dict.settings
-        : menuView === 'export'
-          ? dict.exportTitle
-          : menuView === 'import'
-            ? dict.importTitle
-            : dict.advancedDebug || '🛠️ Advanced / Debug';
+      : menuView === 'export'
+        ? dict.exportTitle
+        : menuView === 'import'
+          ? dict.importTitle
+          : dict.advancedDebug || '🛠️ Advanced / Debug';
 
-  const isWideView = menuView === 'settings' || menuView === 'lighting';
-
-  const handleGenerateFromSettings = () => {
-    const nextSettings = resolveFinalSettingsForSubmit(menuSettings);
-    saveSettingsForLevel(nextSettings);
-    onGenerateNew(nextSettings);
-  };
+  const isWideView = menuView === 'lighting';
 
   const restartLowerDiff =
     gameMode === 'campaign' && campaignDifficulty && campaignDifficulty !== 'easy'
@@ -421,15 +404,7 @@ export function GameMenu({
               </button>
             ) : (
               <button
-                onClick={() => {
-                  if (activeGameSettings) {
-                    levelDraftsRef.current = { [activeGameSettings.levelId]: activeGameSettings };
-                    setMenuSettings(activeGameSettings);
-                  } else {
-                    levelDraftsRef.current = {};
-                  }
-                  setMenuView('settings');
-                }}
+                onClick={() => setMenuView('settings')}
                 className="w-full bg-amber-600 py-3 rounded-xl font-bold text-lg hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 cursor-pointer"
               >
                 {dict.generateMap}
@@ -479,46 +454,6 @@ export function GameMenu({
               </button>
             </div>
           </div>
-        ) : menuView === 'settings' ? (
-          <>
-            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-6 py-4 space-y-3.5 custom-scrollbar">
-              <label className="flex flex-col gap-1.5 font-bold text-base">
-                <span>{dict.level}</span>
-                <select
-                  className="w-full bg-stone-900 border-2 border-stone-600 rounded-xl p-2.5 outline-none focus:border-amber-500 text-amber-400 cursor-pointer"
-                  value={menuSettings.levelId}
-                  onChange={(e) => handleSelectLevel(e.target.value)}
-                >
-                  {Object.values(levelDictionary).map((lvl) => (
-                    <option key={lvl.id} value={lvl.id}>{dict.levels[lvl.id] || lvl.name}</option>
-                  ))}
-                </select>
-              </label>
-
-              <LevelDifficultyEditor
-                settings={menuSettings}
-                onChange={setMenuSettings}
-                dict={dict}
-                ninjaEyeStyle={ninjaEyeStyle}
-                onToggleNinjaEyeStyle={onToggleNinjaEyeStyle}
-              />
-            </div>
-
-            <div className="px-5 sm:px-6 pb-4 pt-3 border-t border-stone-700/70 shrink-0 flex flex-col gap-2">
-              <button
-                onClick={handleGenerateFromSettings}
-                className="w-full bg-amber-600 py-3.5 rounded-xl font-bold text-xl hover:bg-amber-500 shadow-lg border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 cursor-pointer"
-              >
-                {dict.genMap}
-              </button>
-              <button
-                onClick={() => setMenuView('main')}
-                className="text-stone-400 hover:text-white font-bold tracking-widest uppercase transition-colors py-1 cursor-pointer"
-              >
-                {dict.back}
-              </button>
-            </div>
-          </>
         ) : menuView === 'export' ? (
           <>
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-6 py-4 flex flex-col gap-3 custom-scrollbar">
@@ -620,7 +555,7 @@ export function GameMenu({
                 />
               </label>
 
-              {getLevelRules(currentLevelId || menuSettings.levelId).cave?.torchRadiusFixedBySettings && dict.debugLightOverrideNote && (
+              {getLevelRules(currentLevelId || activeGameSettings.levelId).cave?.torchRadiusFixedBySettings && dict.debugLightOverrideNote && (
                 <div
                   data-testid="deep-cave-lighting-note"
                   className="bg-amber-950/60 border border-amber-600/70 text-amber-200 px-3 py-2 rounded-lg text-xs font-sans"

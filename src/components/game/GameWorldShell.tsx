@@ -81,8 +81,6 @@ export interface GameWorldShellProps {
   numDiggers: number;
   resolvedLevelSettings: Record<string, unknown> | null;
   activeGameSettings: ActiveGameSettings;
-  menuSettings: ActiveGameSettings;
-  setMenuSettings: Dispatch<SetStateAction<ActiveGameSettings>>;
   isMenuOpen: boolean;
   setIsMenuOpen: Dispatch<SetStateAction<boolean>>;
   menuView: MenuView;
@@ -249,7 +247,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
   const {
     level, levelRules, sea, seaHull, seaView, garden, chestConfig, puzzle,
     generationFailed, generationFailureHint, dict, lang, setLang, targetSteps, numDiggers,
-    resolvedLevelSettings, activeGameSettings, menuSettings, setMenuSettings, isMenuOpen,
+    resolvedLevelSettings, activeGameSettings, isMenuOpen,
     setIsMenuOpen, menuView, setMenuView, gameMode, campaignDifficulty, campaignBanner,
     onDismissCampaignBanner, saveVersionWarning, onDismissSaveVersionWarning, victoryActions,
     onGenerateNew, onReturnToMap, onReturnToMainMenu, isLevelEditor, editorScrollY,
@@ -300,9 +298,8 @@ export function GameWorldShell(p: GameWorldShellProps) {
           setMenuView={setMenuView}
           dict={dict}
           lang={lang}
+          setLang={setLang}
           levelDictionary={LEVEL_REGISTRY}
-          menuSettings={menuSettings}
-          setMenuSettings={setMenuSettings}
           onReplay={handleReplay}
           onShowSolution={handleShowSolution}
           onGenerateNew={(newSettings) => { setIsMenuOpen(false); onGenerateNew(newSettings); }}
@@ -702,7 +699,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
           )}
 
           <TopBar
-            onOpenMenu={() => { setMenuSettings(activeGameSettings); setMenuView('main'); setIsMenuOpen(true); }}
+            onOpenMenu={() => { setMenuView('main'); setIsMenuOpen(true); }}
           />
 
           {Boolean(levelRules.hasIntroRapids) && waterfallRapidsActive && !isLevelEditor && (
@@ -892,8 +889,6 @@ export function GameWorldShell(p: GameWorldShellProps) {
         lang={lang}
         setLang={setLang}
         levelDictionary={LEVEL_REGISTRY}
-        menuSettings={menuSettings}
-        setMenuSettings={setMenuSettings}
         onReplay={handleReplay}
         onShowSolution={handleShowSolution}
         onGenerateNew={(newSettings) => { setIsMenuOpen(false); onGenerateNew(newSettings); }}

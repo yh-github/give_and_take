@@ -21,6 +21,7 @@ import {
   resetPwaUpdateMonitorForTests,
   setPwaReloadHandlerForTests
 } from '../src/logic/pwaUpdates.ts';
+import { chooseLevel } from './helpers/levelMenu.js';
 
 describe('GUI Component & Integration Tests', () => {
   beforeEach(() => {
@@ -116,7 +117,7 @@ describe('GUI Component & Integration Tests', () => {
     await act(async () => {
       fireEvent.click(genMapMenuBtn);
     });
-    expect(screen.getByText(STRINGS.en.settings)).toBeDefined();
+    expect(screen.getByTestId('single-level-menu')).toBeDefined();
     expect(screen.queryByText(STRINGS.en.language)).toBeNull();
     // Underground difficulty uses 1-4 star rating; other options are collapsed under Advanced Settings
     expect(screen.getByTestId('underground-preset-easy').getAttribute('data-filled')).toBe('true');
@@ -144,10 +145,7 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.getByText('🇮🇱')).toBeDefined();
 
     // River Crossing also uses 1-4 star presets with other options under Advanced Settings
-    const levelSelect = screen.getByRole('combobox');
-    await act(async () => {
-      fireEvent.change(levelSelect, { target: { value: 'home_village' } });
-    });
+    await chooseLevel('home_village');
     expect(screen.getByTestId('river-preset-easy')).toBeDefined();
     expect(screen.getByTestId('river-preset-expert')).toBeDefined();
     expect(screen.queryByTestId('river-knob-targetSteps')).toBeNull();
@@ -161,9 +159,9 @@ describe('GUI Component & Integration Tests', () => {
     await act(async () => {
       fireEvent.click(screen.getByText('🇮🇱'));
     });
-    expect(screen.getByText(STRINGS.he.settings)).toBeDefined();
+    expect(screen.getByText(STRINGS.he.singleMode)).toBeDefined();
 
-    const backBtn = screen.getByText(STRINGS.he.back);
+    const backBtn = screen.getByTestId('single-back-to-menu');
     await act(async () => {
       fireEvent.click(backBtn);
     });
@@ -174,11 +172,11 @@ describe('GUI Component & Integration Tests', () => {
     await act(async () => {
       fireEvent.click(screen.getByText(STRINGS.he.generateMap));
     });
-    expect(screen.getByText(STRINGS.he.settings)).toBeDefined();
+    expect(screen.getByText(STRINGS.he.singleMode)).toBeDefined();
     await act(async () => {
       fireEvent.keyDown(window, { key: 'Escape' });
     });
-    expect(screen.queryByText(STRINGS.he.settings)).toBeNull();
+    expect(screen.queryByTestId('single-level-menu')).toBeNull();
     expect(screen.queryByText(STRINGS.he.menu)).toBeNull();
   });
 
@@ -628,7 +626,6 @@ describe('GUI Component & Integration Tests', () => {
 
     function MenuHarness() {
       const [menuView, setMenuView] = React.useState('settings');
-      const [menuSettings, setMenuSettings] = React.useState(initialSettings);
       const [debugMode, setDebugMode] = React.useState(false);
       const [lightingSettings, setLightingSettings] = React.useState({
         radius: 50,
@@ -648,8 +645,6 @@ describe('GUI Component & Integration Tests', () => {
           dict={STRINGS.en}
           lang="en"
           levelDictionary={LEVEL_REGISTRY}
-          menuSettings={menuSettings}
-          setMenuSettings={setMenuSettings}
           onReplay={() => {}}
           onShowSolution={() => {}}
           onGenerateNew={onGenerateNew}
@@ -667,7 +662,6 @@ describe('GUI Component & Integration Tests', () => {
     }
 
     const { unmount } = render(<MenuHarness />);
-    const levelSelect = screen.getByRole('combobox');
 
     // Switching from underground to every other level defaults to Normal (never Custom)
     const checks = [
@@ -680,9 +674,7 @@ describe('GUI Component & Integration Tests', () => {
     ];
 
     for (const chk of checks) {
-      await act(async () => {
-        fireEvent.change(levelSelect, { target: { value: chk.id } });
-      });
+      await chooseLevel(chk.id);
       expect(screen.getByTestId(`${chk.prefix}-easy`).getAttribute('data-filled')).toBe('true');
       expect(screen.getByTestId(`${chk.prefix}-normal`).getAttribute('data-filled')).toBe('true');
       expect(screen.getByTestId(`${chk.prefix}-hard`).getAttribute('data-filled')).toBe('false');
@@ -692,14 +684,12 @@ describe('GUI Component & Integration Tests', () => {
     }
 
     // Select Hard on deep_cave and click Generate Map -> persisted per-level
-    await act(async () => {
-      fireEvent.change(levelSelect, { target: { value: 'deep_cave' } });
-    });
+    await chooseLevel('deep_cave');
     await act(async () => {
       fireEvent.click(screen.getByTestId('preset-btn-hard'));
     });
     await act(async () => {
-      fireEvent.click(screen.getByText(STRINGS.en.genMap));
+      fireEvent.click(screen.getByTestId('single-level-play-btn'));
     });
     expect(onGenerateNew).toHaveBeenCalledTimes(1);
     expect(getSavedSettingsForLevel('deep_cave').steps).toBe(12);
@@ -709,9 +699,7 @@ describe('GUI Component & Integration Tests', () => {
     // Remount fresh MenuHarness and switch to deep_cave -> recalls Hard (3 stars)
     unmount();
     render(<MenuHarness />);
-    await act(async () => {
-      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'deep_cave' } });
-    });
+    await chooseLevel('deep_cave');
     expect(screen.getByTestId('preset-btn-hard').getAttribute('data-filled')).toBe('true');
     expect(screen.getByTestId('preset-btn-expert').getAttribute('data-filled')).toBe('false');
     expect(screen.queryByTestId('deep-cave-custom-badge')).toBeNull();
@@ -750,8 +738,7 @@ describe('GUI Component & Integration Tests', () => {
         dict={STRINGS.he}
         lang="he"
         levelDictionary={LEVEL_REGISTRY}
-        menuSettings={getDefaultSettingsForLevel('underground')}
-        setMenuSettings={noop}
+        activeGameSettings={getDefaultSettingsForLevel('underground')}
         onReplay={noop}
         onShowSolution={noop}
         onGenerateNew={noop}

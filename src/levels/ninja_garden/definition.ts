@@ -15,6 +15,7 @@ import type { LevelDefinition } from '../../types/index.ts';
 const ninjaGardenDefinition: LevelDefinition = {
   id: 'ninja_garden',
   name: 'Ninja Stone Garden',
+  icon: '🥷',
   items,
   entities,
   mapNodes,

@@ -191,7 +191,7 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     expect(localStorage.getItem('give_and_take_ninja_eye_style')).toBe('glint');
     expect(`${heroToken.style.left},${heroToken.style.top}`).toBe(heroPosBeforeToggle);
     await act(async () => {
-      fireEvent.click(screen.getByText(STRINGS.en.back));
+      fireEvent.click(screen.getByTestId('single-back-to-menu'));
     });
     await act(async () => {
       fireEvent.click(screen.getByText(STRINGS.en.resume));

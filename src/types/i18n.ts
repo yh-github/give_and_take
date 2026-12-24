@@ -79,11 +79,9 @@ export interface TranslationDictionary {
   fishingCaught: string;
   fishingEscaped: string;
   airPocketBlocked: string;
-  settings: string;
   level: string;
   minQuestChain: string;
   diggersMemory: string;
-  genMap: string;
   back: string;
   genFailedTitle: string;
   genFailedDesc: string;
@@ -172,6 +170,7 @@ export interface TranslationDictionary {
   campaignMode: string;
   campaignModeDesc: string;
   singleMode: string;
+  legacyLevels: string;
   singleModeDesc: string;
   mainMenu: string;
   worldMap: string;

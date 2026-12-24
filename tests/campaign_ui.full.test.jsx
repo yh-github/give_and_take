@@ -8,6 +8,7 @@ import LEVEL_REGISTRY from '../src/levels/index.ts';
 import { generateLevelPuzzle } from '../src/logic/generator.ts';
 import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
 import { CAMPAIGN_STORAGE_KEY } from '../src/logic/campaign.ts';
+import { chooseLevel, shownLevels } from './helpers/levelMenu.js';
 
 describe('Campaign & Main Menu UI Integration Tests', () => {
   beforeEach(() => {
@@ -282,9 +283,7 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     });
 
     expect(screen.getByTestId('single-level-menu')).toBeDefined();
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('single-level-card-home_village'));
-    });
+    await chooseLevel('home_village');
     await act(async () => {
       fireEvent.click(screen.getByTestId('single-level-play-btn'));
       vi.advanceTimersByTime(500);
@@ -302,6 +301,30 @@ describe('Campaign & Main Menu UI Integration Tests', () => {
     });
 
     expect(screen.getByTestId('main-menu-screen')).toBeDefined();
+  });
+
+  it('has one level menu: over a running game it offers exactly what the title screen does', async () => {
+    const press = async (el) => { await act(async () => { fireEvent.click(el); vi.advanceTimersByTime(500); }); };
+    const offered = async () => {
+      const current = shownLevels();
+      await press(screen.getByTestId('single-level-legacy-toggle'));
+      const legacy = shownLevels();
+      await press(screen.getByTestId('single-level-legacy-toggle'));
+      return { current, legacy };
+    };
+    render(<App startAtMainMenu autoResumePrompt={false} />);
+    await press(screen.getByTestId('main-menu-single-btn'));
+    const atTitle = await offered();
+    const isLegacy = (id) => Boolean(LEVEL_REGISTRY[id].isLegacy);
+    expect(atTitle.current).toEqual(Object.keys(LEVEL_REGISTRY).filter((id) => !isLegacy(id)));
+    expect(atTitle.legacy).toEqual(Object.keys(LEVEL_REGISTRY).filter(isLegacy));
+    expect(atTitle.current).toContain('home_island');
+
+    await chooseLevel('underground');
+    await press(screen.getByTestId('single-level-play-btn'));
+    await press(screen.getByText('⚙️'));
+    await press(screen.getByText(STRINGS.he.generateMap));
+    expect(await offered()).toEqual(atTitle);
   });
 
   it('launches a fresh Ship Wreck v2 game from Single Level without hook-order errors', async () => {

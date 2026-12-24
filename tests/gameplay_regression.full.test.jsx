@@ -149,6 +149,6 @@ describe('Gameplay Actions & State Regression Suite', () => {
     });
 
     // Menu should close
-    expect(screen.queryByText(STRINGS.he.settings)).toBeNull();
+    expect(screen.queryByTestId('single-level-menu')).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import type {
 const deepCaveDefinition: LevelDefinition = {
   id: 'deep_cave',
   name: 'The Abyssal Descent',
+  icon: '🔦',
   items,
   entities,
   mapNodes: [],

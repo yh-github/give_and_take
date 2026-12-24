@@ -8,6 +8,7 @@ import type { LevelDefinition, MapNode, PuzzleEntity } from '../../types/index.t
 const undergroundDefinition: LevelDefinition = {
   id: 'underground',
   name: 'Underground',
+  icon: '🕳️',
   items,
   entities,
   mapNodes,

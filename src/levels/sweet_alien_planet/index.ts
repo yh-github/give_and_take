@@ -1,3 +1,5 @@
+import { BucketShuffleGame } from './BucketShuffleGame.tsx';
+import { IceCreamPlaytestSandbox } from './IceCreamPlaytestSandbox.tsx';
 import { CampIcon, SweetAlienPlanetBackground } from './components.tsx';
 import { withConeSprite } from './coneSprite.tsx';
 import { renderSweetAlienBubble, renderSweetAlienEntity, renderSweetAlienEntityOverlay } from './renderEntity.tsx';
@@ -13,7 +15,11 @@ const sweetAlienPlanet: LevelDefinition = {
   renderEntitySprite: renderSweetAlienEntity,
   renderEntityOverlay: renderSweetAlienEntityOverlay,
   renderEntityBubble: renderSweetAlienBubble,
-  LevelOverlayComponent: ScoopShuffleGame
+  LevelOverlayComponent: ScoopShuffleGame,
+  prototypes: [
+    { id: 'ice_cream_shop', icon: '🍦', label: { he: 'חנות הגלידה', en: 'Ice Cream Shop' }, Game: IceCreamPlaytestSandbox },
+    { id: 'bucket_shuffle', icon: '🪣', label: { he: 'ערבוב הדליים', en: 'Bucket Shuffle' }, Game: BucketShuffleGame }
+  ]
 };
 
 export default sweetAlienPlanet;

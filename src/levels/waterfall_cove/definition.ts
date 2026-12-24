@@ -15,6 +15,8 @@ import type { LevelDefinition } from '../../types/index.ts';
 const waterfallCoveDefinition: LevelDefinition = {
   id: 'waterfall_cove',
   name: 'Waterfall Rapids',
+  icon: '🌊',
+  isLegacy: true,
   items,
   entities,
   mapNodes,

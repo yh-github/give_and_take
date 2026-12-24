@@ -6,6 +6,7 @@ import type { LevelDefinition } from '../../types/index.ts';
 const underwaterDefinition: LevelDefinition = {
   id: 'underwater',
   name: 'Under the Sea',
+  icon: '🤿',
   items,
   entities,
   mapNodes,

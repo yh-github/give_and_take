@@ -6,6 +6,7 @@ import type { LevelDefinition } from '../../types/index.ts';
 const homeIslandDefinition: LevelDefinition = {
   id: 'home_island',
   name: 'Home Island',
+  icon: '🏝️',
   items,
   entities,
   mapNodes,

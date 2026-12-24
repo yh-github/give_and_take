@@ -6,6 +6,7 @@ import App from '../index.jsx';
 import LEVEL_REGISTRY from '../src/levels/index.js';
 import STRINGS from '../src/strings.js';
 import { makeFrozenSavePayload } from './fixtures/puzzleFixtures.ts';
+import { chooseLevel } from './helpers/levelMenu.js';
 
 describe('Gameplay Integration & Mechanics Tests', () => {
   afterEach(() => {
@@ -53,12 +54,9 @@ describe('Gameplay Integration & Mechanics Tests', () => {
         fireEvent.click(genMapBtn);
       });
 
-      const select = screen.getByRole('combobox');
-      await act(async () => {
-        fireEvent.change(select, { target: { value: 'home_village' } });
-      });
+      await chooseLevel('home_village');
 
-      const submitGen = screen.getByText(STRINGS.he.genMap);
+      const submitGen = screen.getByTestId('single-level-play-btn');
       await act(async () => {
         fireEvent.click(submitGen);
         vi.advanceTimersByTime(500);

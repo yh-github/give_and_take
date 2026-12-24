@@ -15,6 +15,8 @@ import type { LevelDefinition } from '../../types/index.ts';
 const homeVillageDefinition: LevelDefinition = {
   id: 'home_village',
   name: 'Home Village',
+  icon: '🏡',
+  isLegacy: true,
   items,
   entities,
   mapNodes,

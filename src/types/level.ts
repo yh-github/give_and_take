@@ -205,9 +205,22 @@ export interface PuzzleData {
   diagnostics?: PuzzleDiagnostics;
 }
 
+export interface LevelPrototype {
+  id: string;
+  icon: string;
+  label: { he: string; en: string };
+  Game: any;
+}
+
 export interface LevelDefinition {
   id: LevelId;
   name: string;
+  /** Its picture in the level menu. */
+  icon: string;
+  /** Replaced by a newer level: still playable, from the menu's sub-menu for older levels. */
+  isLegacy?: boolean;
+  /** Small games that were tried out before they became part of this level. The legacy sub-menu offers them. */
+  prototypes?: readonly LevelPrototype[];
   items: ItemDefinition[];
   entities: EntityTemplate[];
   mapNodes: MapNode[];

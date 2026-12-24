@@ -49,6 +49,7 @@ function buildNormalizedLevel(
   return {
     id: fallbackId,
     name: fallbackId,
+    icon: '',
     items: [],
     entities: [],
     mapNodes: [],

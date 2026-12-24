@@ -33,7 +33,7 @@ describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
         initialSettings={{ levelId: 'home_village', steps: 5, diggers: 1, deepCaveSettings: null }}
         onStartLevel={onStartLevel}
         onLaunchClassic={onLaunchClassic}
-        onBackToMainMenu={() => {}}
+        onBack={() => {}}
       />
     );
 
@@ -78,8 +78,7 @@ describe('Classic Edition Placement & Multi-Item Loot Burst', () => {
         lang="en"
         setLang={() => {}}
         levelDictionary={LEVEL_REGISTRY}
-        menuSettings={{ levelId: 'home_village', steps: 5, diggers: 1, deepCaveSettings: null }}
-        setMenuSettings={() => {}}
+        activeGameSettings={{ levelId: 'home_village', steps: 5, diggers: 1, deepCaveSettings: null }}
         onReplay={() => {}}
         onShowSolution={() => {}}
         onGenerateNew={() => {}}

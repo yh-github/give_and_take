@@ -12,6 +12,8 @@ import type { LevelDefinition } from '../../types/index.ts';
 const shipwreckDefinition: LevelDefinition = {
   id: 'shipwreck',
   name: 'Ship Wreck',
+  icon: '🚢',
+  isLegacy: true,
   items,
   entities,
   mapNodes,

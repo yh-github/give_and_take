@@ -277,7 +277,6 @@ export function GameInstance({
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [menuView, setMenuView] = useState<MenuView>('main');
-  const [menuSettings, setMenuSettings] = useState<ActiveGameSettings>(() => activeGameSettings);
 
   const [animatingEntities, setAnimatingEntities] = useState<string[]>([]);
   const [buriedEntities, setBuriedEntities] = useState<string[]>(() => savedState?.buriedEntities || []);
@@ -785,8 +784,6 @@ export function GameInstance({
       numDiggers={numDiggers}
       resolvedLevelSettings={resolvedLevelSettings}
       activeGameSettings={activeGameSettings}
-      menuSettings={menuSettings}
-      setMenuSettings={setMenuSettings}
       isMenuOpen={isMenuOpen}
       setIsMenuOpen={setIsMenuOpen}
       menuView={menuView}

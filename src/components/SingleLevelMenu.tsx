@@ -1,4 +1,4 @@
-import React, { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import React, { useRef, useState, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
 import {
   LevelDifficultyEditor,
   resolveFinalSettingsForSubmit
@@ -15,37 +15,53 @@ import type {
   TranslationDictionary
 } from '../types/index.ts';
 
-const LEVEL_ICONS: Record<string, string> = {
-  home_village: '🏡',
-  home_island: '🏝️',
-  waterfall_cove: '🌊',
-  underground: '🕳️',
-  deep_cave: '🔦',
-  underwater: '🤿',
-  shipwreck: '🚢',
-  shipwreck_v2: '⚓',
-  ninja_garden: '🥷',
-  sweet_alien_planet: '🍬'
-};
-
-const CLASSIC_LEVEL_ID = 'classic_river';
-const ICE_CREAM_SHOP_ID = 'ice_cream_shop';
-const BUCKET_SHUFFLE_ID = 'bucket_shuffle';
+/** The first version of the game, frozen: a page of its own. */
+const CLASSIC_ID = 'classic_river';
 export const CLASSIC_EDITION_URL = './classic/index.html';
 
-export interface SingleLevelMenuProps {
+export interface SingleLevelMenuProps
+  extends Pick<ComponentProps<typeof LevelDifficultyEditor>, 'ninjaEyeStyle' | 'onToggleNinjaEyeStyle'> {
   dict: TranslationDictionary;
   lang: LanguageCode;
-  setLang: Dispatch<SetStateAction<LanguageCode>>;
+  setLang?: Dispatch<SetStateAction<LanguageCode>>;
   levelDictionary: LevelRegistry;
   initialSettings: ActiveGameSettings;
   onStartLevel: (settings: ActiveGameSettings) => void;
   onLaunchClassic?: () => void;
-  onLaunchIceCreamShop?: () => void;
-  onLaunchBucketShuffle?: () => void;
-  onBackToMainMenu: () => void;
+  onBack: () => void;
+  /** Where `onBack` leads (default: the main menu). */
+  backLabel?: string;
 }
 
+interface CardProps {
+  id: string;
+  icon: string;
+  label: string;
+  isSelected?: boolean;
+  onClick: () => void;
+}
+
+const Card = ({ id, icon, label, isSelected = false, onClick }: CardProps) => (
+  <button
+    type="button"
+    data-testid={`single-level-card-${id}`}
+    aria-pressed={isSelected}
+    onClick={onClick}
+    className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer ${
+      isSelected
+        ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)] scale-[1.02]'
+        : 'bg-stone-900/75 border-stone-700 text-stone-300 hover:border-stone-500 hover:bg-stone-900'
+    }`}
+  >
+    <span className="text-2xl leading-none">{icon}</span>
+    <span className="text-xs font-sans font-bold leading-snug line-clamp-2">{label}</span>
+  </button>
+);
+
+/**
+ * The one menu for choosing a level and its difficulty: from the title screen, and over a running game. It lists what
+ * is in the level registry; a level's icon and whether it is a legacy one are in its definition.
+ */
 export function SingleLevelMenu({
   dict,
   lang,
@@ -54,30 +70,33 @@ export function SingleLevelMenu({
   initialSettings,
   onStartLevel,
   onLaunchClassic,
-  onLaunchIceCreamShop,
-  onLaunchBucketShuffle,
-  onBackToMainMenu
+  onBack,
+  backLabel = dict.mainMenu,
+  ninjaEyeStyle,
+  onToggleNinjaEyeStyle
 }: SingleLevelMenuProps) {
   const [settings, setSettings] = useState<ActiveGameSettings>(() =>
     normalizeSettingsForLevel(initialSettings.levelId, initialSettings)
   );
+  const [isLegacyOpen, setIsLegacyOpen] = useState(() => Boolean(levelDictionary[initialSettings.levelId]?.isLegacy));
   const [isClassicSelected, setIsClassicSelected] = useState(false);
+  const [prototypeId, setPrototypeId] = useState<string | null>(null);
   const draftsRef = useRef<Record<string, ActiveGameSettings>>({});
 
+  const prototypes = Object.values(levelDictionary).flatMap((lvl) => lvl.prototypes ?? []);
+  const levels = Object.values(levelDictionary).filter((lvl) => Boolean(lvl.isLegacy) === isLegacyOpen);
+
   const handleSelectLevel = (newLevelId: string) => {
-    if (!isClassicSelected) {
-      draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
-    }
+    draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
     setIsClassicSelected(false);
-    const nextSettings = draftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId);
-    setSettings(nextSettings);
+    setSettings(draftsRef.current[newLevelId] || getSavedSettingsForLevel(newLevelId));
   };
 
-  const handleSelectClassic = () => {
-    if (!isClassicSelected) {
-      draftsRef.current[settings.levelId] = normalizeSettingsForLevel(settings.levelId, settings);
-    }
-    setIsClassicSelected(true);
+  /** The chosen level is always one of those shown. */
+  const openLegacy = (open: boolean) => {
+    setIsLegacyOpen(open);
+    const first = Object.values(levelDictionary).find((lvl) => Boolean(lvl.isLegacy) === open);
+    if (first) handleSelectLevel(first.id);
   };
 
   const handleStart = () => {
@@ -94,7 +113,8 @@ export function SingleLevelMenu({
     onStartLevel(finalSettings);
   };
 
-  const levels = Object.values(levelDictionary);
+  const prototype = prototypes.find(({ id }) => id === prototypeId);
+  if (prototype) return <prototype.Game onBack={() => setPrototypeId(null)} />;
 
   return (
     <div
@@ -108,114 +128,81 @@ export function SingleLevelMenu({
           <button
             type="button"
             data-testid="single-back-to-menu"
-            onClick={onBackToMainMenu}
+            onClick={onBack}
             className="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-xs sm:text-sm font-sans font-bold transition-colors cursor-pointer"
           >
             {lang === 'he' ? '→ ' : '← '}
-            {dict.mainMenu}
+            {backLabel}
           </button>
 
           <h1 className="text-2xl sm:text-3xl font-black text-amber-400 text-center">
             {dict.singleMode}
           </h1>
 
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              onClick={() => setLang('he')}
-              className={`w-8 h-8 rounded-full border-2 ${lang === 'he' ? 'border-amber-400 scale-105' : 'border-stone-600 opacity-60 hover:opacity-90'} flex items-center justify-center bg-stone-900 transition-all cursor-pointer`}
-              title="עברית"
-              aria-label="עברית"
-            >
-              🇮🇱
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang('en')}
-              className={`w-8 h-8 rounded-full border-2 ${lang === 'en' ? 'border-amber-400 scale-105' : 'border-stone-600 opacity-60 hover:opacity-90'} flex items-center justify-center bg-stone-900 transition-all cursor-pointer`}
-              title="English"
-              aria-label="English"
-            >
-              🇺🇸
-            </button>
-          </div>
+          {setLang ? (
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setLang('he')}
+                className={`w-8 h-8 rounded-full border-2 ${lang === 'he' ? 'border-amber-400 scale-105' : 'border-stone-600 opacity-60 hover:opacity-90'} flex items-center justify-center bg-stone-900 transition-all cursor-pointer`}
+                title="עברית"
+                aria-label="עברית"
+              >
+                🇮🇱
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`w-8 h-8 rounded-full border-2 ${lang === 'en' ? 'border-amber-400 scale-105' : 'border-stone-600 opacity-60 hover:opacity-90'} flex items-center justify-center bg-stone-900 transition-all cursor-pointer`}
+                title="English"
+                aria-label="English"
+              >
+                🇺🇸
+              </button>
+            </div>
+          ) : <div />}
         </div>
 
         {/* Main Card */}
         <div className="bg-stone-800/95 border-4 border-stone-600 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col gap-5">
           <div>
             <div className="text-xs font-sans font-bold uppercase tracking-wider text-stone-400 mb-2.5">
-              {dict.level}
+              {isLegacyOpen ? dict.legacyLevels : dict.level}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {levels.map((lvl) => {
-                const isSelected = !isClassicSelected && settings.levelId === lvl.id;
-                const icon = LEVEL_ICONS[lvl.id] || '🗺️';
-                const label = dict.levels[lvl.id] || lvl.name;
-                return (
-                  <button
-                    key={lvl.id}
-                    type="button"
-                    data-testid={`single-level-card-${lvl.id}`}
-                    onClick={() => handleSelectLevel(lvl.id)}
-                    className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)] scale-[1.02]'
-                        : 'bg-stone-900/75 border-stone-700 text-stone-300 hover:border-stone-500 hover:bg-stone-900'
-                    }`}
-                  >
-                    <span className="text-2xl leading-none">{icon}</span>
-                    <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
-                      {label}
-                    </span>
-                  </button>
-                );
-              })}
-              <button
-                key={CLASSIC_LEVEL_ID}
-                type="button"
-                data-testid={`single-level-card-${CLASSIC_LEVEL_ID}`}
-                onClick={handleSelectClassic}
-                className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer ${
-                  isClassicSelected
-                    ? 'bg-amber-950/80 border-amber-400 text-amber-200 shadow-[0_0_16px_rgba(251,191,36,0.25)] scale-[1.02]'
-                    : 'bg-stone-900/75 border-stone-700/80 text-stone-300 hover:border-stone-500 hover:bg-stone-900'
-                }`}
-              >
-                <span className="text-2xl leading-none">📜</span>
-                <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
-                  {dict.classicLevelName || dict.classicEdition}
-                </span>
-              </button>
-              {onLaunchIceCreamShop && (
-                <button
-                  key={ICE_CREAM_SHOP_ID}
-                  type="button"
-                  data-testid={`single-level-card-${ICE_CREAM_SHOP_ID}`}
-                  onClick={onLaunchIceCreamShop}
-                  className="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer bg-pink-950/55 border-pink-500/60 text-pink-100 hover:border-pink-400 hover:bg-pink-900/70"
-                >
-                  <span className="text-2xl leading-none">🍦</span>
-                  <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
-                    {lang === 'he' ? 'חנות הגלידה' : 'Ice Cream Shop'}
-                  </span>
-                </button>
-              )}
-              {onLaunchBucketShuffle && (
-                <button
-                  key={BUCKET_SHUFFLE_ID}
-                  type="button"
-                  data-testid={`single-level-card-${BUCKET_SHUFFLE_ID}`}
-                  onClick={onLaunchBucketShuffle}
-                  className="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border-2 text-center transition-all cursor-pointer bg-purple-950/60 border-purple-500/60 text-purple-100 hover:border-purple-400 hover:bg-purple-900/70"
-                >
-                  <span className="text-2xl leading-none">🪣</span>
-                  <span className="text-xs font-sans font-bold leading-snug line-clamp-2">
-                    {lang === 'he' ? 'ערבוב הדליים' : 'Bucket Shuffle'}
-                  </span>
-                </button>
+              {levels.map((lvl) => (
+                <Card
+                  key={lvl.id}
+                  id={lvl.id}
+                  icon={lvl.icon}
+                  label={dict.levels[lvl.id] || lvl.name}
+                  isSelected={!isClassicSelected && settings.levelId === lvl.id}
+                  onClick={() => handleSelectLevel(lvl.id)}
+                />
+              ))}
+              {isLegacyOpen && (
+                <>
+                  <Card
+                    id={CLASSIC_ID}
+                    icon="📜"
+                    label={dict.classicLevelName || dict.classicEdition}
+                    isSelected={isClassicSelected}
+                    onClick={() => setIsClassicSelected(true)}
+                  />
+                  {prototypes.map(({ id, icon, label }) => (
+                    <Card key={id} id={id} icon={icon} label={label[lang]} onClick={() => setPrototypeId(id)} />
+                  ))}
+                </>
               )}
             </div>
+            <button
+              type="button"
+              data-testid="single-level-legacy-toggle"
+              onClick={() => openLegacy(!isLegacyOpen)}
+              className="mt-2.5 w-full py-2 rounded-xl bg-stone-900/50 border border-stone-700 text-stone-400 hover:text-stone-200 hover:border-stone-500 text-xs font-sans font-bold transition-colors cursor-pointer"
+            >
+              {isLegacyOpen ? `${lang === 'he' ? '→' : '←'} ${dict.back}` : `🗄️ ${dict.legacyLevels}`}
+            </button>
           </div>
 
           {isClassicSelected ? (
@@ -241,6 +228,8 @@ export function SingleLevelMenu({
               settings={settings}
               onChange={setSettings}
               dict={dict}
+              ninjaEyeStyle={ninjaEyeStyle}
+              onToggleNinjaEyeStyle={onToggleNinjaEyeStyle}
             />
           )}
 

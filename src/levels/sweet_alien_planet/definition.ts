@@ -14,6 +14,7 @@ import type { LevelDefinition } from '../../types/index.ts';
 const sweetAlienPlanetDefinition: LevelDefinition = {
   id: 'sweet_alien_planet',
   name: 'Sweet Alien Planet',
+  icon: '🍬',
   items,
   entities,
   mapNodes,
