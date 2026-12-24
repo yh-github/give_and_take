@@ -1,28 +1,55 @@
 # River Island: from map to playable level
 
-Status, December 2026: step 1 (the raft ride) can be played at `?preview=island&start=yard` (or `pool`, `village`, `bend`,
-`delta`). The rest is a plan. The map itself is described in `RIVER_ISLAND_WORLD_BIBLE.md`.
+Status, December 2026: the raft ride can be tried at `?preview=island&start=yard` (or `pool`, `village`, `bend`, `delta`).
+The user's verdict: far too easy, too many words, and it does not use the game's own parts. So the level comes first, the ride later.
+The map itself is described in `RIVER_ISLAND_WORLD_BIBLE.md`.
 
-## 1. One island, several small levels
+## 1. The level: Home Island
 
-The island is one map, but not one long level. **The great falls are the seam.** Everyone crashes there and is washed
-ashore with nothing but the axe, so what comes after starts the same way for everybody, however the first part went.
+It takes the place of `home_village`. Same heart: **start with nothing, trade up to what the troll wants, then to what the
+mine wants.** The map gives it more than one way out.
 
-| Level | Starts | Goal |
+```text
+ TENT, nothing
+   |  apple, flower, fish
+   v
+ villagers: 1-3 trades  (the shared start)
+   |
+   +--> TROLL (two things) --> mine ledge --+--> DWARF at the gate --> the mine       (underground)
+   |                                        +--> behind the falls, with a light -->   (deep_cave)
+   |
+   +--> AXE + ROPE --> cold woods, 4 logs --> raft --> over the falls --> next level  (sea)
+```
+
+- **The raft branches off before the troll, the secret way after it.** The map already says so: the mountain trail does not
+  cross the Troll Bridge, and the path behind the falls starts at the mine.
+- **The shared start ends in a choice.** Its last good is wanted both by the troll and by whoever has the axe. Paying one does not
+  block the level, it picks the way out.
+- **Each ending is solved by itself from the start**, as `waterfall_cove` does for its two. "Show Solution" shows the shortest
+  one that is still possible.
+- **The raft ends this level at the falls.** The ride down to the sea is a second, short level in the place of
+  `waterfall_cove`: everyone lands in the pool with only the axe, so it can be generated, saved and tested by itself.
+
+### What we take from `home_village`
+
+| | Now | On the island |
 | :--- | :--- | :--- |
-| **Build the raft** | At the tent, with nothing | Axe and rope in the lowland, timber in the cold woods, launch. Ends going over the falls |
-| **Down the river** | At the pool, with the axe | Mend the raft, get past the ledges, out to sea |
-| Later: **The mine** | At the Troll Bridge | Pay the troll; into the mine, or behind the falls |
+| **Keep** | Start with nothing; endless apple tree, a flower, fish from the river | Same, near the tent and the village bridge |
+| | Troll wants two things, one of them from a chain | Same |
+| | Raft: 4 logs + rope, the axe is kept | Same (the preview's 1 log + 1 rope goes; that is the price of a repair) |
+| | Backpack of 4, chest, undo, bubbles, Show Solution | Same code |
+| | Painted baker, farmer, fisherman, toolmaker, prospector; what each may ask for | Same, at home: farm, harbour, lumberjack village. The prospector is the dwarf at the mine |
+| | Hounds, decoys, traps on Hard and Expert, step targets | Same generator ideas |
+| **Change** | The troll guards the woods, so everyone meets it | It guards the mine; the raft goes without it |
+| | Woodcutter, bear, fairy north of the river | Lumberjack village, cold woods, feys' woods |
+| | Cottage | The tent |
+| | Trees may be cut anywhere north | Only in the cold woods; a fey stops you elsewhere |
+| **Drop** | Stacked screens, canvas gorge, SVG bridge and raft, nomad, knight, wizard | |
 
-- Each is generated, solved, saved, given a difficulty and tested **on its own**, at the length of today's levels. Nothing a
-  player carries over can change the next one, so none has to be tested through another.
-- People have new wishes in each level. The map is shared, and so is what one has learned about it.
-- This is also how the campaign works today (`home_village`, then `waterfall_cove`), so no new structure is needed.
-- Any part can be opened directly: from the level menu, and in the preview with `&start=`.
-- Whether to grow into one large connected game stays open. Seams like this one can be removed later; splitting a mega-level
-  afterwards would be much harder.
-
-The mountain stays open. The troll guards only the mine.
+### Part of the game, not a preview
+- **No words.** Everything the preview's hero says goes. What is wanted shows as the item in a bubble, as everywhere else; what is
+  refused is a shake and a gesture; what to do on the raft is shown by the water.
+- **The game's items**, such as `rope.png`, its backpack, chest, flying items, sounds and trade bubbles. No bar or button of the ride's own.
 
 ## 2. The raft ride
 
@@ -78,33 +105,21 @@ Goods float in the calm stretches.
 The smooth water is wider on Easy. After the first completed ride a **skip** is offered: the raft rides itself and crashes
 at every ledge, so skipping costs repairs and is never the better choice. "Show Solution" uses the same.
 
-## 3. The trading puzzle
+### After the first try
+The ride waits for its level (step 4 below). What the rules say today: without steering one crashes at all three ledges below the
+falls, but holding right all the way passes two of them, and the smooth water covers 45% of where the raft can be. To change:
+- Smooth water about half as wide, never on the same side twice running, and no slowing down before a ledge on Hard and Expert.
+- Rocks between the ledges, so that there is something to steer around all the way.
+- A crash one cannot overlook: the raft breaks up, the goods scatter, and one has to trade for the repair with real traders.
 
-```text
- LOWLAND (no felling)                    MOUNTAIN              RIVER                     HARBOUR
- forage, fish -> villagers -> AXE  --->  chop timber --\
- forage, fish -> villagers -> ROPE ----------------->  raft --> falls --> ledges --> out to sea
-                      \--> spare rope, spare log ............... repairs ...../
- forage, fish -> villagers -> toll --> TROLL --> mine --> caves
-                                               \--> behind the falls --> deeper caves (skips the first)
-```
+## 3. The puzzle's numbers
 
-- **Who trades where:** lumberjacks have axes, fishermen have rope, the farm has food, the feys want favours. Fixed roles make
-  a big map learnable; what each one *asks* for changes with every game.
-- **Endings:** `sea` (raft), `mine` (first cave), `falls` (behind the water, straight to the deep cave).
-- **Difficulty** comes from chain length, decoy traders, how many ropes a repair needs and how scarce rope is, and only a
-  little from narrower tongues.
-
-| | Easy | Normal | Hard | Expert |
-| :--- | :--- | :--- | :--- | :--- |
-| Trades for axe and rope | 1 each | 2 each | longer, sharing an item | longer, with traps |
-| Repair | wood | wood + rope | wood + rope | wood + rope |
-| Tongue | wide | normal | normal | narrow |
-| Decoys | 0 | 2 | 3 | 4 |
-
-- **Walking:** at the preview's pace, tent to village or harbour takes 11-12 s, and tent to the raft yard 25 s. Fine once, tiring
-  when repeated. Errands should stay within one region, only the climb should be long, and a chest at the raft yard saves
-  going back for a forgotten rope. Check this in play before adding any fast travel.
+- **Who trades where:** lumberjacks have axes, fishermen have rope, the farm has food. Fixed roles make a big map learnable; what
+  each one *asks* for changes with every game.
+- **Difficulty** as now: `targetSteps` 7, 10, 12, 14 for the way through the troll, 0-3 hounds, traps from Hard on. The raft
+  way costs at least 7 steps for its axe, rope, four logs and launch.
+- **Walking:** tent to village or harbour takes 11-12 s, tent to the raft yard 25 s. Errands stay within one region, and only the
+  climb is long. Check in play before adding any fast travel.
 
 ### Never stuck
 - Wood is always to be had: free in the cold woods, as driftwood by the river. Rope can always be had for something
@@ -116,33 +131,61 @@ at every ledge, so skipping costs repairs and is never the better choice. "Show 
 
 - **`raftRideEngine.ts`** (built) owns the ride: position, steering, ledges, crashes, what floats away, mending. Plain state, advanced by `tick`,
   randomness from the state. React only draws it. `bucketShuffleEngine.ts` is the pattern.
-- **Level rules** (`rules.ts`): `launchRaft`, `steerRaft`, `repairRaft`; ride state in `levelState`, so a save in mid-river works.
-  In the solver's abstract mode a ride is a single action that ends at the next landing.
-- **New level id, `river_island`,** next to `home_village` until it is better than it. Replacing it is the last step.
+- **New level id, `river_island`,** next to `home_village` until it is better. The campaign node `home_village` then points to it
+  (`levelId`), so nobody loses progress.
 - **Places for people** are named spots in `plan.ts`. The generator only picks among them and never builds the
   island (about 2 s). One test builds it once and checks that every spot can be walked to, on the right side of the troll.
 - **The island builds in a worker** in the game, as `deep_cave` does, behind a loading picture.
-- **The largest unknown is the view.** The current game screen thinks in percentages of a stack of screens, with its own
-  walking and zoom; the island has world units, a terrain grid and its own camera. Proposal: a `LevelDefinition` may bring its own
-  world view, and the island's is `IslandPreview` turned into a component that gets the game state and sends actions.
-  The backpack, bubbles, menus, saves and undo stay shared. Step 2 must prove this before content is made.
+- **The view, the largest unknown.** `deep_cave` already places people in a world of any size (`useIsotropicCoords`, `worldWidth`,
+  `worldHeight`), so the traders, bubbles, backpack and flying items can stay the game's own components. The island replaces three things:
+  the background (its canvas, as large as the screen), the camera (`worldCamera.ts`), and finding a path (its terrain grid). To watch: sizes
+  in `cqw`, which would follow the width of the island instead of the screen, and scenery in front of people.
 
-## 5. Steps
+## 5. The troll
+
+`bridge_troll_guarding.png` is out: the troll is painted into a bridge of its own, which is neither the shape nor the angle of the
+island's, and it cannot move without its bridge.
+
+**The troll alone, in five poses,** the way the frog, the owl and the ninjas work: each pose is one picture, and code adds the
+life in between (breathing, blinking, a squash on each change, a shake when angry).
+
+| Pose | When |
+| :--- | :--- |
+| Dozing, sitting across the bridge | Nobody near |
+| Up, arms spread, looking down at the hero | The hero comes close; what it wants shows in the bubble |
+| Angry, stamping | Someone tries to pass |
+| Eating what it got | Paid |
+| Sitting on the wall, feet dangling, waving | From then on; the bridge is free |
+
+- Paint the second pose first and settle the character there. Then ask for the others one at a time, with it as the reference picture.
+- Each on a plain background, whole body, same size, same light from the upper left, seen from slightly above like the villagers.
+- Until then the game's 🧌 stands on the bridge, so art never holds up the level.
+
+Prompt for the first picture:
+
+> Storybook game sprite, warm ink outlines, soft painted shading, matching the attached villagers. A big, round, mossy river troll standing
+> alone, whole body visible, arms spread wide to block the way, looking down at someone small. Grumpy but likeable, not scary: heavy brow, big nose,
+> two small lower tusks, tiny eyes, ferns and moss on its shoulders, a frayed rope for a belt. Seen three-quarters from slightly above,
+> light from the upper left. No bridge, no ground, no shadow, no text. Plain flat magenta background. Square.
+
+## 6. Steps
 
 Each one ends with something to play on the phone.
 
-1. **Ride prototype** in the preview. *Done; is it fun?* If not: a cutscene with skip, and the rest of the plan stands.
-2. **A tiny real level**, "Down the river": one fixed puzzle from the pool to the sea. Real backpack, bubbles, saves and undo on the
-   island. Proves the view. It goes first because it is the shorter one and has the ride in it.
-3. **The ride in the level:** crashes, repairs by trading, solver in worst-case mode.
-4. **Generated puzzles:** roles, chains, decoys, four difficulties, the never-stuck tests, Level Checker baseline.
-5. **The other endings:** troll, mine, the way behind the falls.
-6. **Life and polish:** people moving about, sounds, the raft visibly coming apart, texts in Hebrew and English.
-7. **Switch over:** the campaign starts here, old progress in `home_village` and `waterfall_cove` is carried over, and both old levels and
-   `WaterfallRapidsMiniGame.tsx` are removed.
+1. **Tent to mine, one fixed puzzle.** On the real map with the real game: villagers, troll, dwarf, backpack, bubbles, chest, undo, saves. Proves the
+   view, and shows whether it feels like the game.
+2. **Generated puzzles** for that way, with the four difficulties, hounds and traps.
+3. **The raft way:** axe, timber in the cold woods, rope, 4 logs, over the falls as the ending. The shared start and its choice.
+4. **Down the river,** the second level: pool to sea, with the harder ride, repaired by ordinary trading. The solver assumes a crash at every ledge.
+5. **The secret way** behind the falls.
+6. **Life and polish:** people moving about, sounds, the painted troll in all poses.
+7. **Switch over:** the campaign points here, `home_village`, `waterfall_cove` and `WaterfallRapidsMiniGame.tsx` are removed, and the
+   preview's camps with them.
 
-## 6. Decided
+## 7. Decided
 
 - The falls always break the raft.
 - A crash throws everything but the axe into the water. The level must be solvable all the same.
 - The way behind the falls opens the deep cave directly.
+- Home Island replaces `home_village`. It starts from nothing and uses the standard trading, items and backpack.
+- No words, in the ride either.
