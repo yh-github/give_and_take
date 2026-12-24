@@ -193,6 +193,19 @@ describe('Ninja Stone Garden V4 UI Flow', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('single-back-to-menu'));
     });
+    // Phosphenes live debug panel is exposed right from the in-game menu footer
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('open-visual-debug-btn'));
+    });
+    expect(screen.getByTestId('phosphene-settings-panel')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('phosphene-preset-pronounced'));
+    });
+    expect(screen.getByTestId('ninja-phosphene-layer').style.mixBlendMode).toBe('screen');
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('phosphene-reset'));
+    });
+    expect(screen.getByTestId('ninja-phosphene-layer').style.mixBlendMode).toBe('');
     await act(async () => {
       fireEvent.click(screen.getByText(STRINGS.en.resume));
     });
