@@ -5,6 +5,7 @@
  */
 import { nextRandom } from '../../engine/rng.ts';
 import type { GameState, RngState } from '../../engine/types.ts';
+import { HOUSE_FLAVOR } from './cones.ts';
 import type { FlavorId } from './iceCreamLogic.ts';
 
 /** How hard the shuffle is (stored on the Girl's entity in the puzzle). */
@@ -36,6 +37,8 @@ export interface ScoopShuffle {
 
 /** The bucket with the ingredient the player paid. */
 export const PAID_BUCKET = 'paid';
+/** The bucket with the house flavor. */
+export const HOUSE_BUCKET = 'house';
 /** The lids close before the first swap. */
 export const LIDS_CLOSE_MS = 450;
 
@@ -44,10 +47,8 @@ export const shuffleOf = (state: Pick<GameState, 'levelState'>): ScoopShuffle | 
 
 export function createScoopShuffle(
   startRng: RngState,
-  { paid, flavors, settings, coneId }: {
+  { paid, settings, coneId }: {
     paid: FlavorId;
-    /** The open flavors. */
-    flavors: readonly FlavorId[];
     settings: ShuffleSettings;
     coneId: string | null;
   }
@@ -59,10 +60,11 @@ export function createScoopShuffle(
     return Math.floor(value * n);
   };
 
-  const others = flavors.filter(f => f !== paid);
-  const buckets: ScoopShuffle['buckets'] = [{ id: PAID_BUCKET, flavor: paid }];
-  // One other flavor and the rest empty: no flavor is in two buckets, and only paying for a flavor makes sure of it.
-  if (others.length > 0) buckets.push({ id: 'b1', flavor: others[below(others.length)] });
+  // The rest are empty: the only way to a flavor is to pay for it.
+  const buckets: ScoopShuffle['buckets'] = [
+    { id: PAID_BUCKET, flavor: paid },
+    { id: HOUSE_BUCKET, flavor: HOUSE_FLAVOR }
+  ];
   while (buckets.length < settings.buckets) buckets.push({ id: `b${buckets.length}`, flavor: null });
 
   const slotOrder = buckets.map(b => b.id);

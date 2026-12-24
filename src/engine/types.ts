@@ -340,9 +340,12 @@ export interface LevelRules {
    * What `entity` accepts right now, when that is not a fixed list in the puzzle (an order that several cones fill, a
    * trash can that takes anything). Everything after that is the ordinary trade. `null`: the entity's own `requires`.
    * An entity without `requires` in the puzzle cannot be read by the generic checks, so name something even when
-   * nothing in the backpack will do.
+   * nothing in the backpack will do. `selection` is what the player holds out (empty when only looking); an offer that
+   * is taken for nothing also sets `reward: null`.
    */
-  tradeTerms?(state: GameState, entity: PuzzleEntity): Pick<PuzzleEntity, 'requires' | 'reqType'> | null;
+  tradeTerms?(
+    state: GameState, entity: PuzzleEntity, selection: readonly string[]
+  ): Pick<PuzzleEntity, 'requires' | 'reqType' | 'reward'> | null;
   /** Extra inputs for `evaluateEntityTrade` (sea witch: transformed / merman unlocked / deep treasure). */
   tradeState?(state: GameState): Partial<TradeEvaluationState>;
   /**

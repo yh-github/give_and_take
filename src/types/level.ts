@@ -109,6 +109,8 @@ export interface SolutionStep {
   isEnvironmentAction?: boolean;
   isBoatTrade?: boolean;
   reqItem?: string;
+  /** What to pick in the mini-game this step opens (Sweet Alien Planet: the buckets, in order). */
+  picks?: string[];
 }
 
 export interface SolverResult {

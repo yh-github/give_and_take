@@ -1,31 +1,32 @@
 # Sweet Alien Planet — Design Notes
 
-> **Status:** Candy Meadow prototype (one playable screen with static art, for playtesting; not yet part of the main campaign)
+> **Status:** Step 1 of the plan below is built: a trade puzzle on two screens with static art, for playtesting. Not yet part of the main campaign
 > **Level ID:** `sweet_alien_planet`
 > **Tentative Story Connection:** The Moon-Gate Portal from **Ninja Stone Garden** (`ninja_garden`) may eventually lead here.
 
 ## World Theme
 A wacky, friendly **candy land** planet inhabited by sweet, welcoming aliens.
 - Background art is currently TBD — the first pass uses a playful procedural SVG backdrop (pastel candy sky, cotton-candy clouds, frosted hills, licorice/lollipop accents, and a sweet berry-tinted alien pond for `water_alien`).
-- Items are ice cream ingredients (**strawberry**, **vanilla**, **chocolate**, **mint**) and the cones built from them.
+- Items are ice cream ingredients (**strawberry**, **chocolate**, **mint**, **blueberry**), toppings (**cherry**, **sprinkles**) and the cones built from them. **Vanilla** is the house flavor and never an item.
 
-## Candy Meadow: How It Plays
-1. Pick an ingredient from an open patch. Patches regrow.
-2. Pay the Ice Cream Girl with it. She shows her buckets, closes them and mixes them. One bucket holds the paid flavor, one holds another open flavor picked at random, and the rest are empty, so no flavor is in two buckets and paying for a flavor is the only sure way to get it.
-3. Open up to **two** buckets, one at a time, and stop whenever you like (an empty one wastes the pick). An unfinished cone goes in the backpack and is continued on a later visit. Each scoop goes on top of the chosen cone and cannot be moved.
-4. Give an alien a three-scoop cone that keeps its rules. It stops guarding its patch, which opens a new flavor.
-5. The next alien's order always needs that new flavor. The Spirits Alien is last, and is the exit.
+## How It Plays
+1. A few ingredients lie around at the start. The rest are payments: some aliens want plain items, others a cone. Everything is there once, so it can be spent on the wrong alien, and a game can be lost (undo or start again).
+2. Pay the Ice Cream Girl with an ingredient. She shows her buckets, closes them and mixes them. One bucket holds the paid flavor, one holds vanilla, and the rest are empty.
+3. Open up to **two** buckets, one at a time, and stop whenever you like (an empty one wastes the pick). Each scoop goes on top of the chosen cone and cannot be moved. An unfinished cone goes in the backpack and is continued on a later visit. So a cone costs two ingredients with vanilla in it, and three without.
+4. Give her a topping to put it on a finished cone (the one held out, else the first).
+5. The Spirits Alien at the top is the exit. From Normal up it always wants a topping, and toppings are only won in trades.
 
-- Cones take backpack slots like any item (the item id lists the scoops, `cone:strawberry+mint`). The Splitter eats anything.
-- There are no dead ends: nothing runs out, and any mistake can be thrown away.
+- **Easy** has no trade puzzle: strawberries grow on a patch that never runs out, and two aliens guard a chocolate and a mint patch. Each order needs the flavor opened just before it.
+- **Normal and up** (`generator.ts`): random traders, kept when the shortest way to win needs enough of them and careless play runs out often enough, but not always (`presets.ts`). `recipes.ts` lists what each order can cost; `tradePlan.ts` searches the trades with the shuffles left out.
+- Cones take backpack slots like any item (`cone:strawberry+mint^cherry`). The Ice Cream Girl eats finished cones nobody wants.
 - Undo during or after a shuffle gives the ingredient back, but the next shuffle has new buckets.
 - Unfinished cones show their free places as dashed outlines, and `2/3` in an alien's bubble.
 - Difficulty (`presets.ts`): number of buckets (more means more empty ones), swaps and their speed, and rules per order. Easy marks the paid bucket while it moves.
 - Order pictures (`IceCreamOrderCard.tsx`): what is **not crossed out must be on the cone**; what is **crossed out must never be there**, and asks for nothing else. So a crossed-out touching pair is also kept by a cone with neither flavor; an alien that wants both, but apart, also shows both scoops.
 - Judging (`presets.ts`): Easy refuses a wrong finished cone. From Normal up it is eaten for nothing, and the alien stays unhappy (its bubble keeps the last wrong cone) until it gets a right one. Hard and Expert do not say which finished cones fit. Unfinished cones are always refused.
-- Rules: `rules.ts` and `scoopShuffleEngine.ts`; puzzles: `generator.ts` (built together with their solution, no solver search); drawing: `ScoopShuffleGame.tsx`, `renderEntity.tsx`.
+- Rules: `rules.ts` and `scoopShuffleEngine.ts`; puzzles: `generator.ts` (built together with their solution); drawing: `ScoopShuffleGame.tsx`, `renderEntity.tsx`.
 
-## Plan: From Prototype to a Real Level (proposal, December 2026, not built)
+## Plan: From Prototype to a Real Level (December 2026; step 1 is built)
 The cones are the *crafting*; the level around them is an ordinary Give & Take trade puzzle.
 
 **Economy**
@@ -55,7 +56,7 @@ The cones are the *crafting*; the level around them is an ordinary Give & Take t
 
 **Needed for it:** cone pictures drawn on demand (every 5-scoop cone with toppings is too many items to list), toppings on cone items, and a generator that searches trades.
 
-**Order of work:** (1) finite economy, vanilla, toppings and mixed trades on two land screens; (2) the Splitter; (3) the Common Alien; (4) the lake; (5) the towers and the saucer. Playtest after each.
+**Order of work:** (1, done; Normal is the tuned one, a full Expert chain needs the lake's traders) finite economy, vanilla, toppings and mixed trades on two land screens; (2) the Splitter; (3) the Common Alien; (4) the lake; (5) the towers and the saucer. Playtest after each.
 
 ## Creatures & Future Behavior Notes
 Sprites live in `public/sprites/alien_planet/` (trimmed from `/home/yoavh/Pictures/aliens/ora/output_sprites`).
@@ -70,12 +71,7 @@ In the first pass, all aliens are **stationary and unanimated**, rendered genero
 | `ice_cream_girl` | `icecream_girl.png` | `702 × 900` | Funny, high-energy, dancing, twitching, super-fast ADHD ice-cream-loving alien. Loves to eat and serve ice cream, and can turn herself into ice cream (partially or in whole), allowing her to **"ooze" on walls and even ceilings** and **squeeze through any hole the size of an ice cream ball or bigger**. |
 | `splitter` | `splitter.png` | `166 × 354` | Gelatinous alien that can split off smaller versions of itself to go scout and fetch items. |
 
-## First-Pass Level Layout
-- Single screen (`screens: 1`, `hasWalls: false`, `hasCampChest: false`).
-- All 5 alien sprites placed with generous breathing room across the screen:
-  - `spirits_alien` (tallest totem-pole sprite) prominently featured in the upper-right/center-right.
-  - `ice_cream_girl` on the left side near the candy meadow.
-  - `common_alien` near the center-left.
-  - `splitter` in the lower-right meadow.
-  - `water_alien` resting in the sweet alien pond in the lower-left.
+## Level Layout
+- Two screens, one above the other (`SWEET_ALIEN_SCREENS` and the places in `data.ts`). The hero starts at the bottom, the Ice Cream Girl stands halfway up, and the exit is at the top.
+- Normal has five traders and Hard and Expert six. The Water Aliens differ in color, and each has its own pond.
 - Accessible directly from the **Single Level** menu (`SingleLevelMenu`). Not wired into `campaign.ts`.

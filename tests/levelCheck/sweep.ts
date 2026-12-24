@@ -111,8 +111,8 @@ export const isMapDataContradiction = (group: CoordinateGroup, seeds: number): b
   group.seeds >= RECURRING_MIN_SEEDS && group.seeds / seeds >= RECURRING_MIN_SHARE;
 
 /**
- * Levels the difficulty metrics say nothing about. They search the trades for dead ends, and on Sweet Alien Planet
- * nothing runs out and the scoops come from a mini-game: the difficulty is in the shuffle and the orders (`presets.ts`).
+ * Levels the difficulty metrics say nothing about. They try every trade, and on Sweet Alien Planet a cone takes several
+ * steps of a mini-game. It measures its own dead ends while generating (`countLostPlays` in its `tradePlan.ts`).
  */
 const WITHOUT_DIFFICULTY_METRICS: ReadonlySet<string> = new Set(['sweet_alien_planet']);
 

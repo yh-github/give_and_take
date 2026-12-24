@@ -24,6 +24,7 @@ const sweetAlienPlanetDefinition: LevelDefinition = {
     hasWalls: false,
     allowFreeMovement: true,
     hasCampChest: false,
+    isVertical: true,
     screens: SWEET_ALIEN_SCREENS
   },
   getObstaclePolygons: () => getSweetAlienObstaclePolygons(),

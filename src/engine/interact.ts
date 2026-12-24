@@ -34,8 +34,10 @@ import type {
 } from './types.ts';
 
 /** `entity` with what it accepts right now (`LevelRules.tradeTerms`). */
-export function withTradeTerms(state: GameState, entity: PuzzleEntity, rules: LevelRules): PuzzleEntity {
-  const terms = rules.tradeTerms?.(state, entity);
+export function withTradeTerms(
+  state: GameState, entity: PuzzleEntity, rules: LevelRules, selection: readonly string[] = []
+): PuzzleEntity {
+  const terms = rules.tradeTerms?.(state, entity, selection);
   return terms ? { ...entity, ...terms } : entity;
 }
 
@@ -164,8 +166,8 @@ export function interact(
   const maxUnique = options?.maxUnique;
   const listed = options?.entityById?.get(action.entityId) ?? puzzle.puzzleEntities.find(e => e.id === action.entityId);
   if (!listed) return rejectWith(state, 'unknown_entity');
-  const entity = withTradeTerms(state, listed, rules);
   const selection = action.offer ? (isAbstract ? action.offer : [...action.offer]) : [];
+  const entity = withTradeTerms(state, listed, rules, selection);
   if (selection.some(id => !state.inventory.includes(id))) return rejectWith(state, 'not_in_inventory', entity.id);
 
   const levelRejection = rules.canInteract?.(state, entity, level, options);

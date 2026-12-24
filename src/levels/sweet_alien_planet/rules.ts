@@ -1,8 +1,9 @@
 /**
- * Sweet Alien Planet, Candy Meadow: pay the Ice Cream Girl with an ingredient, pick scoops from her shuffled buckets,
- * and feed the aliens the cones they ask for. A fed alien stops guarding its patch, which opens a new flavor.
+ * Sweet Alien Planet: a trade puzzle where some aliens want a cone. The Ice Cream Girl takes an ingredient for a pick
+ * from her shuffled buckets, puts a topping on a finished cone, and eats finished cones nobody wants.
  *
- * Nothing runs out (patches regrow, the Splitter eats any mistake), so there are no dead ends.
+ * Ingredients run out, so they can be spent on the wrong alien. On Easy they grow on patches that never run out, and a
+ * fed alien stops guarding its patch.
  */
 import { MAX_UNIQUE_ITEMS } from '../../constants.ts';
 import { copyState, rejectWith, unchanged } from '../../engine/results.ts';
@@ -13,16 +14,18 @@ import {
   coneId,
   isFinishedCone,
   isIngredient,
+  isTopping,
+  plainCones,
   scoopsOf,
   unfinishedCones,
   type IceCreamOrder
 } from './cones.ts';
-import type { FlavorId } from './iceCreamLogic.ts';
+import { CUSTOMER_IDS, lookOf, TRADERS } from './data.ts';
+import type { ToppingId } from './iceCreamLogic.ts';
 import {
   advanceMixing,
   createScoopShuffle,
   finishMixing,
-  PAID_BUCKET,
   shuffleOf,
   startMixing,
   type ScoopShuffle,
@@ -30,7 +33,7 @@ import {
 } from './scoopShuffleEngine.ts';
 
 /** What an entity does on this planet (its `role` in the puzzle; aliens with an `order` have none). */
-export type SweetAlienRole = 'patch' | 'girl' | 'trash';
+export type SweetAlienRole = 'patch' | 'girl';
 
 const roleOf = (entity: PuzzleEntity) => entity.role as SweetAlienRole | undefined;
 const orderOf = (entity: PuzzleEntity) => entity.order as IceCreamOrder | undefined;
@@ -48,18 +51,17 @@ export const guardOf = (entity: PuzzleEntity, defeated: readonly string[]): stri
   return guard && !defeated.includes(guard) ? guard : null;
 };
 
-/** The flavors whose patches are open. */
-function openFlavors(state: GameState): FlavorId[] {
-  return state.puzzle.puzzleEntities
-    .filter(e => roleOf(e) === 'patch' && !guardOf(e, state.defeated))
-    .map(e => e.reward as FlavorId);
-}
-
 const hasRoomForNewCone = (inventory: readonly string[]) => new Set(inventory).size < MAX_UNIQUE_ITEMS;
 
 const without = (inventory: readonly string[], itemId: string): string[] => {
   const at = inventory.indexOf(itemId);
   return at < 0 ? [...inventory] : [...inventory.slice(0, at), ...inventory.slice(at + 1)];
+};
+
+/** The cone a topping goes on: the one held out, else the first plain one. */
+const coneToTop = (inventory: readonly string[], selection: readonly string[]): string | null => {
+  const plain = plainCones(inventory);
+  return plain.find(id => selection.includes(id)) ?? plain[0] ?? null;
 };
 
 /** A cone the next scoop can go on: one of the unfinished ones, or a new one if there is a slot for it. */
@@ -115,7 +117,7 @@ const pickScoop = onShuffle((state, shuffle, action) => {
 
 export const sweetAlienPlanetRules: LevelRules = {
   id: 'sweet_alien_planet',
-  minSaveVersion: 4,
+  minSaveVersion: 5,
 
   initLevelState: (_puzzle, _level, init) => ({
     shuffle: init.shuffle ?? null,
@@ -128,19 +130,26 @@ export const sweetAlienPlanetRules: LevelRules = {
     return guard ? { reason: 'zone_locked', entityId: guard } : null;
   },
 
-  tradeTerms(state, entity) {
+  tradeTerms(state, entity, selection) {
     const held = [...new Set(state.inventory)];
     const order = orderOf(entity);
-    let accepted: string[];
+    const terms = (accepted: string[]) =>
+      ({ requires: accepted.length > 0 ? accepted : NOTHING_FITS, reqType: 'OR' as const });
+    // The first item on the list that is offered is the one taken.
     if (order) {
-      // The first one offered is taken, so a cone that fits goes before one that is only eaten.
       const fits = held.filter(id => coneFitsOrder(id, order));
       const wrong = order.eatsWrongCones ? held.filter(id => isFinishedCone(id) && !fits.includes(id)) : [];
-      accepted = [...fits, ...wrong];
-    } else if (roleOf(entity) === 'girl') accepted = held.filter(isIngredient);
-    else if (roleOf(entity) === 'trash') accepted = held;
-    else return null;
-    return { requires: accepted.length > 0 ? accepted : NOTHING_FITS, reqType: 'OR' };
+      const isWasted = !fits.some(id => selection.includes(id)) && wrong.some(id => selection.includes(id));
+      return { ...terms([...fits, ...wrong]), ...(isWasted ? { reward: null } : {}) };
+    }
+    if (roleOf(entity) === 'girl') {
+      return terms([
+        ...held.filter(isIngredient),
+        ...(plainCones(state.inventory).length > 0 ? held.filter(isTopping) : []),
+        ...held.filter(isFinishedCone)
+      ]);
+    }
+    return null;
   },
 
   // Orders can be read from anywhere.
@@ -148,12 +157,14 @@ export const sweetAlienPlanetRules: LevelRules = {
 
   beforeTrade({ state, entity, selection }) {
     if (roleOf(entity) !== 'girl') return null;
-    // The trade takes the first item held that was offered.
-    const paid = state.inventory.find(id => isIngredient(id) && selection.includes(id));
-    const left = paid ? without(state.inventory, paid) : state.inventory;
-    return unfinishedCones(left).length > 0 || hasRoomForNewCone(left)
-      ? null
-      : { reason: 'inventory_full', entityId: entity.id };
+    const taken = (entity.requires ?? []).find(id => selection.includes(id));
+    if (!taken) return null;
+    const left = without(state.inventory, taken);
+    const target = isTopping(taken) ? coneToTop(left, selection) : null;
+    const fits = target
+      ? new Set([...without(left, target), coneId(scoopsOf(target)!, taken as ToppingId)]).size <= MAX_UNIQUE_ITEMS
+      : !isIngredient(taken) || unfinishedCones(left).length > 0 || hasRoomForNewCone(left);
+    return fits ? null : { reason: 'inventory_full', entityId: entity.id };
   },
 
   onTradeAccepted({ state, entity, selection, events }) {
@@ -168,11 +179,19 @@ export const sweetAlienPlanetRules: LevelRules = {
       return;
     }
     if (roleOf(entity) !== 'girl') return;
-    const paid = taken as FlavorId;
+    if (isTopping(taken)) {
+      const plain = coneToTop(state.inventory, selection)!;
+      const topped = coneId(scoopsOf(plain)!, taken);
+      state.inventory = [...without(state.inventory, plain), topped];
+      events.push({ type: 'ItemsConsumed', entityId: entity.id, items: [plain] });
+      events.push({ type: 'ItemsGranted', entityId: entity.id, item: topped, count: 1 });
+      return;
+    }
+    // Any finished cone nobody wants.
+    if (!isIngredient(taken)) return;
     const unfinished = unfinishedCones(state.inventory);
     const { shuffle, rng } = createScoopShuffle(state.rng, {
-      paid,
-      flavors: openFlavors(state),
+      paid: taken,
       settings: entity.shuffle as unknown as ShuffleSettings,
       // The cone the player held out, else the one being built.
       coneId: selection.find(id => unfinished.includes(id)) ?? unfinished[0] ?? null
@@ -227,16 +246,25 @@ export const sweetAlienPlanetRules: LevelRules = {
   // Undo gives the ingredient back, but the dice stay rolled: the same buckets would no longer be a secret.
   resumeUndone: (restored, current) => ({ ...restored, rng: current.rng }),
 
-  /** The certified solution pays for each scoop and opens the bucket it paid for. */
-  expandSolutionStep: (actions, entity) =>
-    roleOf(entity) === 'girl'
-      ? [...actions, { type: 'skipMix' }, { type: 'pickScoop', bucketId: PAID_BUCKET }, { type: 'leaveShuffle' }]
+  /** A visit to the Ice Cream Girl goes on until she has given the scoops. */
+  expandSolutionStep: (actions, _entity, { picks }) =>
+    picks
+      ? [
+          ...actions,
+          { type: 'skipMix' },
+          ...picks.map(bucketId => ({ type: 'pickScoop', bucketId })),
+          { type: 'leaveShuffle' }
+        ]
       : actions,
 
   entityView: {
     // Fed aliens stay in full color.
-    persistentPresetIds: ['common_alien', 'water_alien', 'spirits_alien'],
-    fullBagTip: { icon: '🗑️', dictKey: 'inventoryFullTipTrash' }
+    persistentPresetIds: CUSTOMER_IDS,
+    // Beside the big sprites, not behind them, and out of the water.
+    guardedRewardOffsetIds: Object.fromEntries(TRADERS.map(({ id, at }) => [
+      id, `relative ${lookOf(id) === 'water_alien' ? '-top-[34px]' : 'top-[26px]'} ${at.x > 50 ? 'right-[24px]' : 'left-[24px]'}`
+    ])),
+    fullBagTip: { icon: '😋', dictKey: 'inventoryFullTipTrash' }
   }
 };
 

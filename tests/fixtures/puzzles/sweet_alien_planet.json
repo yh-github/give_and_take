@@ -12,8 +12,8 @@
         "name": "Ice Cream Girl",
         "emoji": "🍦",
         "spriteSrc": "./sprites/alien_planet/icecream_girl.png",
-        "x": 19,
-        "y": 33,
+        "x": 22,
+        "y": 54,
         "zone": 1,
         "role": "girl",
         "shuffle": {
@@ -23,23 +23,13 @@
           "picks": 2,
           "marksPaid": true
         },
-        "isRepeatable": true
-      },
-      {
-        "id": "splitter",
-        "name": "Splitter Alien",
-        "emoji": "🫠",
-        "spriteSrc": "./sprites/alien_planet/splitter.png",
-        "x": 63,
-        "y": 77,
-        "zone": 1,
-        "role": "trash",
-        "isRepeatable": true
+        "isRepeatable": true,
+        "offersToppings": false
       },
       {
         "id": "patch_strawberry",
-        "x": 36,
-        "y": 54,
+        "x": 40,
+        "y": 84,
         "zone": 1,
         "role": "patch",
         "isPreset": "strawberry",
@@ -49,24 +39,12 @@
         "name": "Strawberry"
       },
       {
-        "id": "patch_vanilla",
-        "x": 80,
-        "y": 84,
-        "zone": 1,
-        "role": "patch",
-        "isPreset": "vanilla",
-        "isRepeatable": true,
-        "reward": "vanilla",
-        "emoji": "🌼",
-        "name": "Vanilla"
-      },
-      {
         "id": "common_alien",
         "name": "Common Alien",
         "emoji": "👽",
         "spriteSrc": "./sprites/alien_planet/common.png",
-        "x": 46,
-        "y": 34,
+        "x": 76,
+        "y": 75,
         "zone": 1,
         "order": {
           "slots": 3,
@@ -75,18 +53,20 @@
               "type": "exact_slot",
               "slot": "bottom",
               "flavors": [
-                "vanilla"
+                "strawberry"
               ]
             }
-          ]
+          ],
+          "eatsWrongCones": false,
+          "hidesVerdict": false
         },
         "reqType": "OR",
         "isGoal": false
       },
       {
         "id": "patch_chocolate",
-        "x": 62,
-        "y": 47,
+        "x": 84,
+        "y": 64,
         "zone": 1,
         "role": "patch",
         "isPreset": "chocolate",
@@ -97,36 +77,40 @@
         "name": "Chocolate"
       },
       {
-        "id": "water_alien",
+        "id": "water_alien_2",
         "name": "Water Alien",
         "emoji": "💧",
         "spriteSrc": "./sprites/alien_planet/water_alien.png",
-        "x": 23,
-        "y": 71,
+        "x": 76,
+        "y": 48,
         "zone": 1,
         "order": {
           "slots": 3,
           "rules": [
             {
-              "type": "count_min",
-              "flavor": "chocolate",
-              "count": 1
+              "type": "exact_slot",
+              "slot": 1,
+              "flavors": [
+                "chocolate"
+              ]
             }
-          ]
+          ],
+          "eatsWrongCones": false,
+          "hidesVerdict": false
         },
         "reqType": "OR",
         "isGoal": false
       },
       {
         "id": "patch_mint",
-        "x": 26,
-        "y": 89,
+        "x": 48,
+        "y": 38,
         "zone": 1,
         "role": "patch",
         "isPreset": "mint",
         "isRepeatable": true,
         "reward": "mint",
-        "guardedBy": "water_alien",
+        "guardedBy": "water_alien_2",
         "emoji": "🌿",
         "name": "Mint"
       },
@@ -135,105 +119,109 @@
         "name": "Spirits Alien",
         "emoji": "🐉",
         "spriteSrc": "./sprites/alien_planet/spirits_alien.png",
-        "x": 84,
-        "y": 43,
+        "x": 50,
+        "y": 14,
         "zone": 1,
         "order": {
           "slots": 3,
           "rules": [
             {
-              "type": "count_min",
-              "flavor": "mint",
-              "count": 2
+              "type": "exact_slot",
+              "slot": "bottom",
+              "flavors": [
+                "mint"
+              ]
             }
-          ]
+          ],
+          "eatsWrongCones": false,
+          "hidesVerdict": false
         },
         "reqType": "OR",
         "isGoal": true
       }
     ],
-    "goalEntityId": "spirits_alien",
     "solution": [
       {
-        "entityId": "patch_vanilla"
-      },
-      {
-        "entityId": "ice_cream_girl",
-        "itemId": "vanilla"
+        "entityId": "patch_strawberry"
       },
       {
         "entityId": "patch_strawberry"
       },
       {
         "entityId": "ice_cream_girl",
-        "itemId": "strawberry"
-      },
-      {
-        "entityId": "patch_strawberry"
+        "itemId": "strawberry",
+        "picks": [
+          "paid",
+          "house"
+        ]
       },
       {
         "entityId": "ice_cream_girl",
-        "itemId": "strawberry"
+        "itemId": "strawberry",
+        "picks": [
+          "house"
+        ]
       },
       {
         "entityId": "common_alien",
-        "itemId": "cone:vanilla+strawberry+strawberry"
-      },
-      {
-        "entityId": "patch_strawberry"
-      },
-      {
-        "entityId": "ice_cream_girl",
-        "itemId": "strawberry"
-      },
-      {
-        "entityId": "patch_strawberry"
-      },
-      {
-        "entityId": "ice_cream_girl",
-        "itemId": "strawberry"
+        "itemId": "cone:strawberry+vanilla+vanilla"
       },
       {
         "entityId": "patch_chocolate"
       },
       {
-        "entityId": "ice_cream_girl",
-        "itemId": "chocolate"
+        "entityId": "patch_strawberry"
       },
       {
-        "entityId": "water_alien",
-        "itemId": "cone:strawberry+strawberry+chocolate"
+        "entityId": "ice_cream_girl",
+        "itemId": "strawberry",
+        "picks": [
+          "house"
+        ]
+      },
+      {
+        "entityId": "ice_cream_girl",
+        "itemId": "chocolate",
+        "picks": [
+          "paid",
+          "house"
+        ]
+      },
+      {
+        "entityId": "water_alien_2",
+        "itemId": "cone:vanilla+chocolate+vanilla"
+      },
+      {
+        "entityId": "patch_mint"
       },
       {
         "entityId": "patch_strawberry"
       },
       {
         "entityId": "ice_cream_girl",
-        "itemId": "strawberry"
-      },
-      {
-        "entityId": "patch_mint"
-      },
-      {
-        "entityId": "ice_cream_girl",
-        "itemId": "mint"
-      },
-      {
-        "entityId": "patch_mint"
+        "itemId": "mint",
+        "picks": [
+          "paid",
+          "house"
+        ]
       },
       {
         "entityId": "ice_cream_girl",
-        "itemId": "mint"
+        "itemId": "strawberry",
+        "picks": [
+          "house"
+        ]
       },
       {
         "entityId": "spirits_alien",
-        "itemId": "cone:strawberry+mint+mint"
+        "itemId": "cone:mint+vanilla+vanilla"
       }
     ],
-    "steps": 21,
+    "goalEntityId": "spirits_alien",
+    "steps": 15,
     "levelId": "sweet_alien_planet",
     "seed": "fixture-sweet-alien-planet-v1",
-    "generatorVersion": 4,
+    "generatorVersion": 5,
     "diagnostics": {
       "generation": {
         "attempts": 1,
