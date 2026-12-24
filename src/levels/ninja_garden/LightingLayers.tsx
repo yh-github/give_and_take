@@ -6,6 +6,7 @@ import { drawnBrazier, usePropGlowTiles, usePropShadeTiles, type PropTile, type 
 import {
   computeEffectivePhospheneOpacity,
   computePhospheneDrift,
+  getPhospheneLayerSpecs,
   getPhospheneTileUrl,
   usePhospheneSettings
 } from './phospheneControls.tsx';
@@ -703,12 +704,19 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
     lStrength,
     mysticalAwakening
   );
-  const phospheneUrl = useMemo(() => getPhospheneTileUrl(phospheneSettings), [phospheneSettings]);
-  const drift = useMemo(() => computePhospheneDrift(phospheneSettings), [phospheneSettings]);
+  const layerSpecs = useMemo(() => getPhospheneLayerSpecs(phospheneSettings), [phospheneSettings]);
+  const layerRenderData = useMemo(
+    () =>
+      layerSpecs.map((spec) => ({
+        spec,
+        url: getPhospheneTileUrl(phospheneSettings, spec.index, layerSpecs.length),
+        drift: computePhospheneDrift(phospheneSettings, spec.angleDeg, spec.speedMult)
+      })),
+    [phospheneSettings, layerSpecs]
+  );
   const hasPulse = phospheneSettings.pulseAmount > 0 && phospheneOpacity > 0.01;
+  const hasAnyDrift = layerRenderData.some((l) => l.drift !== null);
   const tilePx = phospheneSettings.tileSize;
-  const padPx = drift ? Math.max(Math.abs(drift.dx), Math.abs(drift.dy)) : 0;
-  const driftAnimName = drift ? `ng-phosphene-drift-${drift.dx}-${drift.dy}`.replace(/-/g, 'm') : '';
   const pulseAnimName = hasPulse ? `ng-phosphene-pulse-${Math.round(phospheneSettings.pulseAmount * 100)}` : '';
   const pulseMin = Math.max(0.05, 1 - phospheneSettings.pulseAmount);
 
@@ -721,7 +729,7 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
       : {})
   };
 
-  if (!drift && !hasPulse) {
+  if (layerRenderData.length === 1 && !hasAnyDrift && !hasPulse) {
     return (
       <div
         data-testid="ninja-phosphene-layer"
@@ -729,7 +737,7 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
         className="absolute inset-0 pointer-events-none overflow-hidden"
         style={{
           ...outerStyle,
-          backgroundImage: `url("${phospheneUrl}")`,
+          backgroundImage: `url("${layerRenderData[0].url}")`,
           backgroundRepeat: 'repeat',
           backgroundSize: `${tilePx}px ${tilePx}px`
         }}
@@ -737,13 +745,18 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
     );
   }
 
-  const keyframeCss =
-    (drift
-      ? `@keyframes ${driftAnimName} { from { transform: translate3d(0px, 0px, 0); } to { transform: translate3d(${drift.dx}px, ${drift.dy}px, 0); } }`
-      : '') +
-    (hasPulse
+  const keyframeCss = [
+    ...layerRenderData.map(({ spec, drift }) => {
+      if (!drift) return '';
+      const name = `ng-phosphene-drift-${spec.index}-${drift.dx}-${drift.dy}`.replace(/-/g, 'm');
+      return `@keyframes ${name} { from { transform: translate3d(0px, 0px, 0); } to { transform: translate3d(${drift.dx}px, ${drift.dy}px, 0); } }`;
+    }),
+    hasPulse
       ? `@keyframes ${pulseAnimName} { 0%, 100% { opacity: 1; } 50% { opacity: ${pulseMin.toFixed(2)}; } }`
-      : '');
+      : ''
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return (
     <div
@@ -752,23 +765,33 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
       className="absolute inset-0 pointer-events-none overflow-hidden"
       style={outerStyle}
     >
-      <style>{keyframeCss}</style>
-      <div
-        style={{
-          position: 'absolute',
-          inset: `-${padPx}px`,
-          backgroundImage: `url("${phospheneUrl}")`,
-          backgroundRepeat: 'repeat',
-          backgroundSize: `${tilePx}px ${tilePx}px`,
-          willChange: drift ? 'transform' : undefined,
-          animation: [
-            drift ? `${driftAnimName} ${drift.durationSec.toFixed(2)}s linear infinite` : '',
-            hasPulse ? `${pulseAnimName} ${phospheneSettings.pulseSpeedSec.toFixed(2)}s ease-in-out infinite` : ''
-          ]
-            .filter(Boolean)
-            .join(', ')
-        }}
-      />
+      {keyframeCss && <style>{keyframeCss}</style>}
+      {layerRenderData.map(({ spec, url, drift }) => {
+        const padPx = drift ? Math.max(Math.abs(drift.dx), Math.abs(drift.dy)) : 0;
+        const driftAnimName = drift
+          ? `ng-phosphene-drift-${spec.index}-${drift.dx}-${drift.dy}`.replace(/-/g, 'm')
+          : '';
+        const animations = [
+          drift ? `${driftAnimName} ${drift.durationSec.toFixed(2)}s linear infinite` : '',
+          hasPulse
+            ? `${pulseAnimName} ${phospheneSettings.pulseSpeedSec.toFixed(2)}s ease-in-out ${spec.pulseDelaySec.toFixed(2)}s infinite`
+            : ''
+        ].filter(Boolean);
+        return (
+          <div
+            key={spec.index}
+            style={{
+              position: 'absolute',
+              inset: `-${padPx}px`,
+              backgroundImage: `url("${url}")`,
+              backgroundRepeat: 'repeat',
+              backgroundSize: `${tilePx}px ${tilePx}px`,
+              willChange: drift ? 'transform' : undefined,
+              animation: animations.length > 0 ? animations.join(', ') : undefined
+            }}
+          />
+        );
+      })}
     </div>
   );
 });

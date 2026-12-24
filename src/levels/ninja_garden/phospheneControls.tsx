@@ -22,6 +22,12 @@ export interface PhospheneSettings {
   tileSize: number;
   /** Gradient falloff softness (0.1 = crisp, 1.0 = ultra-soft cloud). */
   softness: number;
+  /** Widens size distribution from uniform (0) to tiny motes + large clouds (1). */
+  sizeVariety: number;
+  /** Fraction of shapes forced to render as hollow rings (0 = none, 1 = all rings). */
+  ringRatio: number;
+  /** Size multiplier applied specifically to rings relative to orbs. */
+  ringSizeScale: number;
   /** Deterministic layout seed for shape positions/rotations. */
   seed: number;
   colors: [string, string, string, string];
@@ -29,6 +35,10 @@ export interface PhospheneSettings {
   driftSpeed: number;
   /** Drift direction in degrees (0 = right, 90 = down). */
   driftAngleDeg: number;
+  /** Number of independent counter-drifting parallax layers (1–3). */
+  layers: number;
+  /** Angular spread (degrees) separating extra drift layers from `driftAngleDeg`. */
+  directionSpreadDeg: number;
   /** Opacity breathing oscillation amount (0 = static, up to 0.8). */
   pulseAmount: number;
   /** Full breathing cycle length in seconds. */
@@ -48,12 +58,41 @@ export const DEFAULT_PHOSPHENE_SETTINGS: PhospheneSettings = {
   sizeScale: 1,
   tileSize: 256,
   softness: 0.55,
+  sizeVariety: 0,
+  ringRatio: 0,
+  ringSizeScale: 0.6,
   seed: 1,
   colors: ['#6366f1', '#2dd4bf', '#4f46e5', '#818cf8'],
   driftSpeed: 0,
   driftAngleDeg: 35,
+  layers: 1,
+  directionSpreadDeg: 125,
   pulseAmount: 0,
   pulseSpeedSec: 5
+};
+
+const USER_PICK_BASE: Partial<PhospheneSettings> = {
+  intensity: 3.45,
+  maxOpacity: 0.68,
+  minOpacity: 0.14,
+  lightOpacity: 0.32,
+  blendMode: 'normal',
+  shape: 'orbs',
+  count: 16,
+  sizeScale: 1.15,
+  tileSize: 384,
+  softness: 0.5,
+  sizeVariety: 0,
+  ringRatio: 0,
+  ringSizeScale: 0.55,
+  seed: 1,
+  colors: ['#6366f1', '#2dd4bf', '#4f46e5', '#818cf8'],
+  driftSpeed: 31,
+  driftAngleDeg: 65,
+  layers: 1,
+  directionSpreadDeg: 130,
+  pulseAmount: 0,
+  pulseSpeedSec: 1.5
 };
 
 export interface PhosphenePreset {
@@ -69,28 +108,48 @@ export const PHOSPHENE_PRESETS: readonly PhosphenePreset[] = [
     settings: { ...DEFAULT_PHOSPHENE_SETTINGS }
   },
   {
-    id: 'subtle_drift',
-    label: 'Subtle Drift',
+    id: 'your_pick',
+    label: 'Your Pick',
+    settings: { ...USER_PICK_BASE }
+  },
+  {
+    id: 'orbs_rings',
+    label: 'Orbs + Rings',
     settings: {
-      intensity: 1.8,
-      maxOpacity: 0.85,
-      minOpacity: 0.26,
-      lightOpacity: 0.22,
-      blendMode: 'normal',
-      shape: 'orbs',
-      count: 6,
-      sizeScale: 1.15,
-      tileSize: 288,
-      softness: 0.6,
-      driftSpeed: 8,
-      driftAngleDeg: 30,
-      pulseAmount: 0.2,
-      pulseSpeedSec: 6
+      ...USER_PICK_BASE,
+      count: 18,
+      sizeVariety: 0.75,
+      ringRatio: 0.3,
+      ringSizeScale: 0.5
+    }
+  },
+  {
+    id: 'swirl',
+    label: 'Swirl (3L)',
+    settings: {
+      ...USER_PICK_BASE,
+      count: 18,
+      sizeVariety: 0.75,
+      layers: 3,
+      directionSpreadDeg: 130
+    }
+  },
+  {
+    id: 'distraction',
+    label: 'Distraction',
+    settings: {
+      ...USER_PICK_BASE,
+      count: 20,
+      sizeVariety: 0.85,
+      ringRatio: 0.25,
+      ringSizeScale: 0.45,
+      layers: 3,
+      directionSpreadDeg: 135
     }
   },
   {
     id: 'pronounced',
-    label: 'Pronounced',
+    label: 'Vivid Mix',
     settings: {
       intensity: 2.6,
       maxOpacity: 0.92,
@@ -98,54 +157,19 @@ export const PHOSPHENE_PRESETS: readonly PhosphenePreset[] = [
       lightOpacity: 0.28,
       blendMode: 'screen',
       shape: 'mixed',
-      count: 8,
+      count: 12,
       sizeScale: 1.25,
       tileSize: 320,
       softness: 0.5,
-      driftSpeed: 12,
+      sizeVariety: 0.7,
+      ringRatio: 0.25,
+      ringSizeScale: 0.55,
+      driftSpeed: 18,
       driftAngleDeg: 45,
-      pulseAmount: 0.28,
+      layers: 2,
+      directionSpreadDeg: 125,
+      pulseAmount: 0.24,
       pulseSpeedSec: 4.5
-    }
-  },
-  {
-    id: 'vivid_rings',
-    label: 'Rings',
-    settings: {
-      intensity: 2.4,
-      maxOpacity: 0.9,
-      minOpacity: 0.32,
-      lightOpacity: 0.24,
-      blendMode: 'screen',
-      shape: 'rings',
-      count: 6,
-      sizeScale: 1.3,
-      tileSize: 288,
-      softness: 0.35,
-      driftSpeed: 10,
-      driftAngleDeg: 20,
-      pulseAmount: 0.3,
-      pulseSpeedSec: 5
-    }
-  },
-  {
-    id: 'dreamy_blobs',
-    label: 'Blobs',
-    settings: {
-      intensity: 2.2,
-      maxOpacity: 0.88,
-      minOpacity: 0.3,
-      lightOpacity: 0.24,
-      blendMode: 'screen',
-      shape: 'blobs',
-      count: 7,
-      sizeScale: 1.45,
-      tileSize: 336,
-      softness: 0.72,
-      driftSpeed: 6,
-      driftAngleDeg: 135,
-      pulseAmount: 0.25,
-      pulseSpeedSec: 7
     }
   }
 ];
@@ -190,14 +214,19 @@ export function normalizePhospheneSettings(raw: Partial<PhospheneSettings> | nul
       ? (raw.blendMode as PhospheneBlendMode)
       : d.blendMode,
     shape: VALID_SHAPES.includes(raw.shape as PhospheneShape) ? (raw.shape as PhospheneShape) : d.shape,
-    count: Math.round(clampNum(raw.count, 1, 16, d.count)),
+    count: Math.round(clampNum(raw.count, 1, 32, d.count)),
     sizeScale: clampNum(raw.sizeScale, 0.4, 2.5, d.sizeScale),
     tileSize: Math.round(clampNum(raw.tileSize, 128, 512, d.tileSize)),
     softness: clampNum(raw.softness, 0.1, 1, d.softness),
+    sizeVariety: clampNum(raw.sizeVariety, 0, 1, d.sizeVariety),
+    ringRatio: clampNum(raw.ringRatio, 0, 1, d.ringRatio),
+    ringSizeScale: clampNum(raw.ringSizeScale, 0.25, 1.5, d.ringSizeScale),
     seed: Math.round(clampNum(raw.seed, 1, 99, d.seed)),
     colors,
     driftSpeed: Math.round(clampNum(raw.driftSpeed, 0, 40, d.driftSpeed)),
     driftAngleDeg: Math.round(clampNum(raw.driftAngleDeg, 0, 360, d.driftAngleDeg)),
+    layers: Math.round(clampNum(raw.layers, 1, 3, d.layers)),
+    directionSpreadDeg: Math.round(clampNum(raw.directionSpreadDeg, 0, 180, d.directionSpreadDeg)),
     pulseAmount: clampNum(raw.pulseAmount, 0, 0.8, d.pulseAmount),
     pulseSpeedSec: clampNum(raw.pulseSpeedSec, 1.5, 12, d.pulseSpeedSec)
   };
@@ -216,9 +245,14 @@ export function isDefaultPhospheneSettings(s: PhospheneSettings): boolean {
     s.sizeScale === d.sizeScale &&
     s.tileSize === d.tileSize &&
     s.softness === d.softness &&
+    s.sizeVariety === d.sizeVariety &&
+    s.ringRatio === d.ringRatio &&
+    s.ringSizeScale === d.ringSizeScale &&
     s.seed === d.seed &&
     s.driftSpeed === d.driftSpeed &&
     s.driftAngleDeg === d.driftAngleDeg &&
+    s.layers === d.layers &&
+    s.directionSpreadDeg === d.directionSpreadDeg &&
     s.pulseAmount === d.pulseAmount &&
     s.pulseSpeedSec === d.pulseSpeedSec &&
     s.colors.every((c, i) => c.toLowerCase() === d.colors[i].toLowerCase())
@@ -320,14 +354,15 @@ const DEFAULT_ORBS: readonly [number, number, number, number, number, number][] 
 ];
 
 function buildGlyphs(settings: PhospheneSettings, tileSize: number): PhospheneGlyph[] {
-  const { shape, count, sizeScale, intensity, seed, colors } = settings;
+  const { shape, count, sizeScale, intensity, seed, colors, sizeVariety, ringRatio, ringSizeScale } = settings;
   const kindFor = (idx: number, rand: () => number): Exclude<PhospheneShape, 'mixed'> => {
+    if (ringRatio > 0 && rand() < ringRatio) return 'rings';
     if (shape !== 'mixed') return shape;
     const pick = idx < 3 ? idx : Math.floor(rand() * 4);
     return pick === 0 ? 'orbs' : pick === 1 ? 'rings' : pick === 2 ? 'blobs' : 'streaks';
   };
 
-  if (count === 4 && seed === 1 && shape === 'orbs') {
+  if (count === 4 && seed === 1 && shape === 'orbs' && sizeVariety === 0 && ringRatio === 0) {
     return DEFAULT_ORBS.map(([x, y, r, a0, a1, cIdx]) => ({
       cx: (x / 256) * tileSize,
       cy: (y / 256) * tileSize,
@@ -349,18 +384,26 @@ function buildGlyphs(settings: PhospheneSettings, tileSize: number): PhospheneGl
     const cx = usePresetPos ? (base[0] / 256) * tileSize : rand() * tileSize;
     const cy = usePresetPos ? (base[1] / 256) * tileSize : rand() * tileSize;
     const baseR = usePresetPos ? base[2] : 32 + rand() * 34;
+    const kind = kindFor(i, rand);
+    // Power-curved size variety creates many small distracting motes alongside occasional broad clouds.
+    const rawVar = rand();
+    const varietyFactor =
+      sizeVariety > 0
+        ? (1 - sizeVariety) + sizeVariety * (0.3 + Math.pow(rawVar, 1.5) * 1.45)
+        : 1;
+    const ringFactor = kind === 'rings' && shape !== 'rings' ? ringSizeScale : 1;
     const peakBase = usePresetPos ? base[3] : 0.11 + rand() * 0.07;
     const midBase = usePresetPos ? base[4] : peakBase * 0.38;
     out.push({
       cx,
       cy,
-      r: (baseR / 256) * tileSize * sizeScale,
+      r: (baseR / 256) * tileSize * sizeScale * varietyFactor * ringFactor,
       peakAlpha: Math.min(1, peakBase * intensity),
       midAlpha: Math.min(1, midBase * intensity),
       color: colors[i % colors.length],
       rotation: rand() * Math.PI * 2,
       aspect: 1.45 + rand() * 0.9,
-      kind: kindFor(i, rand)
+      kind
     });
   }
   return out;
@@ -436,7 +479,11 @@ function drawGlyph(ctx: CanvasRenderingContext2D, g: PhospheneGlyph, gx: number,
   ctx.restore();
 }
 
-export function getPhospheneTileUrl(settings: PhospheneSettings): string {
+export function getPhospheneTileUrl(
+  settings: PhospheneSettings,
+  layerIndex = 0,
+  layerCount = 1
+): string {
   const key = [
     settings.intensity.toFixed(2),
     settings.shape,
@@ -444,15 +491,24 @@ export function getPhospheneTileUrl(settings: PhospheneSettings): string {
     settings.sizeScale.toFixed(2),
     settings.tileSize,
     settings.softness.toFixed(2),
+    settings.sizeVariety.toFixed(2),
+    settings.ringRatio.toFixed(2),
+    settings.ringSizeScale.toFixed(2),
     settings.seed,
-    settings.colors.join(',')
+    settings.colors.join(','),
+    layerIndex,
+    layerCount
   ].join('|');
 
   const hit = tileCache.get(key);
   if (hit) return hit;
 
   const size = Math.max(128, Math.min(512, Math.round(settings.tileSize)));
-  const glyphs = buildGlyphs(settings, size);
+  const allGlyphs = buildGlyphs(settings, size);
+  const glyphs =
+    layerCount > 1
+      ? allGlyphs.filter((_, idx) => idx % layerCount === layerIndex)
+      : allGlyphs;
   let url = '';
 
   if (typeof document !== 'undefined') {
@@ -513,13 +569,19 @@ export function getPhospheneTileUrl(settings: PhospheneSettings): string {
  * Computes a seamless periodic drift offset in multiples of `tileSize` along the nearest of 16 directions,
  * so CSS `translate3d` loops infinitely without a seam jump.
  */
-export function computePhospheneDrift(settings: PhospheneSettings): {
+export function computePhospheneDrift(
+  settings: PhospheneSettings,
+  angleOverrideDeg?: number,
+  speedMultiplier = 1
+): {
   dx: number;
   dy: number;
   durationSec: number;
 } | null {
-  if (settings.driftSpeed <= 0) return null;
-  const rad = (settings.driftAngleDeg * Math.PI) / 180;
+  const speed = settings.driftSpeed * speedMultiplier;
+  if (speed <= 0) return null;
+  const angleDeg = angleOverrideDeg ?? settings.driftAngleDeg;
+  const rad = (angleDeg * Math.PI) / 180;
   let kx = Math.round(Math.cos(rad) * 2);
   let ky = Math.round(Math.sin(rad) * 2);
   if (kx === 0 && ky === 0) kx = 1;
@@ -531,8 +593,49 @@ export function computePhospheneDrift(settings: PhospheneSettings): {
   const dx = kx * settings.tileSize;
   const dy = ky * settings.tileSize;
   const dist = Math.hypot(dx, dy);
-  const durationSec = Math.max(2, dist / Math.max(1, settings.driftSpeed));
+  const durationSec = Math.max(1.8, dist / Math.max(1, speed));
   return { dx, dy, durationSec };
+}
+
+export interface PhospheneLayerSpec {
+  index: number;
+  angleDeg: number;
+  speedMult: number;
+  pulseDelaySec: number;
+}
+
+export function getPhospheneLayerSpecs(settings: PhospheneSettings): PhospheneLayerSpec[] {
+  const count = Math.max(1, Math.min(3, Math.round(settings.layers)));
+  const spread = settings.directionSpreadDeg;
+  if (count === 1) {
+    return [{ index: 0, angleDeg: settings.driftAngleDeg, speedMult: 1, pulseDelaySec: 0 }];
+  }
+  if (count === 2) {
+    return [
+      { index: 0, angleDeg: settings.driftAngleDeg, speedMult: 1, pulseDelaySec: 0 },
+      {
+        index: 1,
+        angleDeg: (settings.driftAngleDeg + spread) % 360,
+        speedMult: 0.72,
+        pulseDelaySec: -(settings.pulseSpeedSec * 0.45)
+      }
+    ];
+  }
+  return [
+    { index: 0, angleDeg: settings.driftAngleDeg, speedMult: 1, pulseDelaySec: 0 },
+    {
+      index: 1,
+      angleDeg: (settings.driftAngleDeg + spread) % 360,
+      speedMult: 0.72,
+      pulseDelaySec: -(settings.pulseSpeedSec * 0.33)
+    },
+    {
+      index: 2,
+      angleDeg: (settings.driftAngleDeg - spread * 0.92 + 360) % 360,
+      speedMult: 1.28,
+      pulseDelaySec: -(settings.pulseSpeedSec * 0.67)
+    }
+  ];
 }
 
 /**
@@ -729,7 +832,7 @@ export function PhospheneSettingsPanel() {
             label="Count / tile"
             value={settings.count}
             min={1}
-            max={16}
+            max={32}
             step={1}
             testId="phosphene-count"
             onChange={(v) => update({ count: v })}
@@ -743,6 +846,36 @@ export function PhospheneSettingsPanel() {
             step={0.05}
             testId="phosphene-size-scale"
             onChange={(v) => update({ sizeScale: v })}
+          />
+          <SliderRow
+            label="Size variety"
+            value={settings.sizeVariety}
+            display={`${Math.round(settings.sizeVariety * 100)}%`}
+            min={0}
+            max={1}
+            step={0.05}
+            testId="phosphene-size-variety"
+            onChange={(v) => update({ sizeVariety: v })}
+          />
+          <SliderRow
+            label="Mix in rings"
+            value={settings.ringRatio}
+            display={`${Math.round(settings.ringRatio * 100)}%`}
+            min={0}
+            max={1}
+            step={0.05}
+            testId="phosphene-ring-ratio"
+            onChange={(v) => update({ ringRatio: v })}
+          />
+          <SliderRow
+            label="Ring size"
+            value={settings.ringSizeScale}
+            display={`${settings.ringSizeScale.toFixed(2)}×`}
+            min={0.25}
+            max={1.5}
+            step={0.05}
+            testId="phosphene-ring-size"
+            onChange={(v) => update({ ringSizeScale: v })}
           />
           <SliderRow
             label="Tile size"
@@ -764,17 +897,15 @@ export function PhospheneSettingsPanel() {
             testId="phosphene-softness"
             onChange={(v) => update({ softness: v })}
           />
-          <div className="col-span-2">
-            <SliderRow
-              label="Layout seed"
-              value={settings.seed}
-              min={1}
-              max={99}
-              step={1}
-              testId="phosphene-seed"
-              onChange={(v) => update({ seed: v })}
-            />
-          </div>
+          <SliderRow
+            label="Layout seed"
+            value={settings.seed}
+            min={1}
+            max={99}
+            step={1}
+            testId="phosphene-seed"
+            onChange={(v) => update({ seed: v })}
+          />
         </div>
       </div>
 
@@ -842,6 +973,26 @@ export function PhospheneSettingsPanel() {
             step={5}
             testId="phosphene-drift-angle"
             onChange={(v) => update({ driftAngleDeg: v })}
+          />
+          <SliderRow
+            label="Drift layers"
+            value={settings.layers}
+            display={`${settings.layers}×`}
+            min={1}
+            max={3}
+            step={1}
+            testId="phosphene-layers"
+            onChange={(v) => update({ layers: v })}
+          />
+          <SliderRow
+            label="Dir spread"
+            value={settings.directionSpreadDeg}
+            display={`${settings.directionSpreadDeg}°`}
+            min={0}
+            max={180}
+            step={5}
+            testId="phosphene-direction-spread"
+            onChange={(v) => update({ directionSpreadDeg: v })}
           />
           <SliderRow
             label="Pulse amount"
