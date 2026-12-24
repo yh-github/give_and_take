@@ -155,6 +155,7 @@ export function GameMenu({
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
   const [pwaUpdateState, setPwaUpdateState] = useState<PwaUpdateState>(() => getPwaUpdateState());
+  const [visualPreviewDock, setVisualPreviewDock] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => subscribePwaUpdateState(setPwaUpdateState), []);
@@ -270,6 +271,7 @@ export function GameMenu({
 
   const activeLevelId = activeGameSettings.levelId;
   const activeLevelLabel = dict.levels[activeLevelId] || levelDictionary[activeLevelId]?.name || activeLevelId;
+  const levelDebugPanel = levelDictionary[currentLevelId || activeLevelId]?.DebugVisualPanel || null;
   const settingsSummary = getLevelSettingsSpec(activeLevelId).summary?.(activeGameSettings, {
     dict,
     puzzleSettings: puzzle?.settings ?? null,
@@ -311,9 +313,12 @@ export function GameMenu({
         ? dict.exportTitle
         : menuView === 'import'
           ? dict.importTitle
-          : dict.advancedDebug || '🛠️ Advanced / Debug';
+          : menuView === 'visualDebug' && levelDebugPanel
+            ? levelDebugPanel.label
+            : dict.advancedDebug || '🛠️ Advanced / Debug';
 
-  const isWideView = menuView === 'lighting';
+  const isWideView = menuView === 'lighting' || menuView === 'visualDebug';
+  const isDockedPreview = menuView === 'visualDebug' && visualPreviewDock;
 
   const restartLowerDiff =
     gameMode === 'campaign' && campaignDifficulty && campaignDifficulty !== 'easy'
@@ -322,19 +327,42 @@ export function GameMenu({
 
   return (
     <div
-      className="absolute inset-0 z-[300] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 font-serif"
+      className={`absolute inset-0 z-[300] font-serif flex ${
+        isDockedPreview
+          ? 'bg-transparent items-end justify-center p-2 pointer-events-none'
+          : 'bg-black/80 backdrop-blur-sm items-center justify-center p-3 sm:p-4'
+      }`}
       dir={lang === 'he' ? 'rtl' : 'ltr'}
     >
       <div
-        className={`bg-stone-800 border-4 border-stone-600 rounded-3xl ${
+        className={`pointer-events-auto border-stone-600 rounded-3xl ${
           isWideView ? 'max-w-lg' : 'max-w-md'
-        } w-full max-h-[92vh] shadow-2xl flex flex-col overflow-hidden text-stone-200`}
+        } w-full ${
+          isDockedPreview
+            ? 'max-h-[46vh] bg-stone-900/90 border-2 backdrop-blur-md'
+            : 'max-h-[92vh] bg-stone-800 border-4'
+        } shadow-2xl flex flex-col overflow-hidden text-stone-200`}
       >
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-5 sm:px-6 pt-4 pb-3 border-b-2 border-stone-600 shrink-0">
-          <div aria-hidden="true" />
+        <div
+          className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 ${
+            isDockedPreview ? 'px-4 pt-2.5 pb-2' : 'px-5 sm:px-6 pt-4 pb-3'
+          } border-b-2 border-stone-600 shrink-0`}
+        >
+          <div>
+            {menuView === 'visualDebug' && (
+              <button
+                type="button"
+                data-testid="toggle-visual-preview-dock"
+                onClick={() => setVisualPreviewDock((prev) => !prev)}
+                className="text-[11px] font-sans font-bold px-2 py-1 rounded-lg bg-stone-700 hover:bg-stone-600 text-amber-300 border border-stone-500 cursor-pointer"
+              >
+                {visualPreviewDock ? 'Expand' : '👁 See Map'}
+              </button>
+            )}
+          </div>
           <h2
             className={`${
-              menuView === 'lighting' ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+              menuView === 'lighting' || menuView === 'visualDebug' ? 'text-lg sm:text-xl' : 'text-2xl sm:text-3xl'
             } font-black text-amber-500 text-center leading-tight`}
           >
             {headerTitle}
@@ -443,7 +471,22 @@ export function GameMenu({
             >
               {dict.resume}
             </button>
-            <div className="pt-2 border-t border-stone-700/70 flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-stone-700/70 flex items-center justify-between gap-2">
+              {levelDebugPanel ? (
+                <button
+                  type="button"
+                  data-testid="open-visual-debug-btn"
+                  onClick={() => {
+                    setVisualPreviewDock(true);
+                    setMenuView('visualDebug');
+                  }}
+                  className="text-xs font-sans font-bold text-amber-300 hover:text-amber-200 underline decoration-amber-600/60 hover:decoration-amber-300 transition-colors cursor-pointer"
+                >
+                  {levelDebugPanel.label}
+                </button>
+              ) : (
+                <span aria-hidden="true" />
+              )}
               <button
                 type="button"
                 data-testid="open-advanced-debug-btn"
@@ -541,9 +584,43 @@ export function GameMenu({
               </button>
             </div>
           </>
+        ) : menuView === 'visualDebug' && levelDebugPanel ? (
+          <>
+            <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-3 custom-scrollbar">
+              <levelDebugPanel.Component />
+            </div>
+            <div className="px-4 pb-2.5 pt-2 border-t border-stone-700/70 shrink-0 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setMenuView('main')}
+                className="text-stone-400 hover:text-white font-bold tracking-widest uppercase text-xs transition-colors py-1 cursor-pointer"
+              >
+                {dict.back}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="text-amber-300 hover:text-amber-200 font-bold tracking-widest uppercase text-xs transition-colors py-1 cursor-pointer"
+              >
+                {dict.resume}
+              </button>
+            </div>
+          </>
         ) : (
           <>
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-6 py-4 space-y-3.5 custom-scrollbar">
+              {levelDebugPanel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVisualPreviewDock(true);
+                    setMenuView('visualDebug');
+                  }}
+                  className="w-full bg-indigo-900/70 hover:bg-indigo-800/80 border border-indigo-400/60 text-indigo-100 py-2.5 rounded-xl font-bold text-sm transition-colors cursor-pointer"
+                >
+                  {levelDebugPanel.label}
+                </button>
+              )}
               <div className="text-xs font-sans font-bold uppercase tracking-wider text-stone-400">{dict.lighting}</div>
               <label className="flex items-center justify-between font-bold text-base cursor-pointer bg-stone-900/60 border border-stone-700/80 rounded-xl px-3.5 py-2.5">
                 <span>{dict.specialVision}</span>

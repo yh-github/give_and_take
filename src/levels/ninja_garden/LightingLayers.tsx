@@ -3,6 +3,12 @@ import type { Point2D } from '../../types/index.ts';
 import { GARDEN_PROPS, GARDEN_SCREENS, LOW_COVER_PROPS, MOONLIGHT_ORIGIN, MOONLIGHT_RADIUS } from './data.ts';
 import { SWEEP_RADIUS, type BrazierLightPolygon } from './logic.ts';
 import { drawnBrazier, usePropGlowTiles, usePropShadeTiles, type PropTile, type SheetFalloff } from './propLight.ts';
+import {
+  computeEffectivePhospheneOpacity,
+  computePhospheneDrift,
+  getPhospheneTileUrl,
+  usePhospheneSettings
+} from './phospheneControls.tsx';
 
 export const GARDEN_WORLD_H = Math.round(GARDEN_SCREENS * 100);
 
@@ -660,66 +666,10 @@ export const ScotopicDesaturateLayer = React.memo(function ScotopicDesaturateLay
   );
 });
 
-let cachedPhospheneTileUrl: string | null = null;
-
-function getPrebakedPhospheneTileUrl(): string {
-  if (cachedPhospheneTileUrl) return cachedPhospheneTileUrl;
-  if (typeof document !== 'undefined') {
-    try {
-      const size = 256;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        const orbs: readonly [number, number, number, string, string][] = [
-          [56, 64, 54, 'rgba(99,102,241,0.16)', 'rgba(55,48,163,0.06)'],
-          [188, 108, 62, 'rgba(45,212,191,0.12)', 'rgba(56,189,248,0.05)'],
-          [116, 204, 58, 'rgba(79,70,229,0.14)', 'rgba(30,27,75,0.05)'],
-          [224, 218, 44, 'rgba(129,140,248,0.13)', 'rgba(49,46,129,0.04)']
-        ];
-        for (const [cx, cy, r, c0, c1] of orbs) {
-          for (const ox of [-size, 0, size]) {
-            for (const oy of [-size, 0, size]) {
-              const gx = cx + ox;
-              const gy = cy + oy;
-              if (gx + r < 0 || gx - r > size || gy + r < 0 || gy - r > size) continue;
-              const grad = ctx.createRadialGradient(gx, gy, r * 0.08, gx, gy, r);
-              grad.addColorStop(0, c0);
-              grad.addColorStop(0.55, c1);
-              grad.addColorStop(1, 'rgba(15,23,42,0)');
-              ctx.fillStyle = grad;
-              ctx.beginPath();
-              ctx.arc(gx, gy, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          }
-        }
-        cachedPhospheneTileUrl = canvas.toDataURL('image/png');
-        return cachedPhospheneTileUrl;
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-  cachedPhospheneTileUrl =
-    'data:image/svg+xml;utf8,' +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">' +
-        '<defs>' +
-          '<radialGradient id="p1"><stop offset="0%" stop-color="#6366f1" stop-opacity="0.16"/><stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/></radialGradient>' +
-          '<radialGradient id="p2"><stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.12"/><stop offset="100%" stop-color="#0f172a" stop-opacity="0"/></radialGradient>' +
-        '</defs>' +
-        '<circle cx="68" cy="76" r="56" fill="url(#p1)"/>' +
-        '<circle cx="192" cy="184" r="62" fill="url(#p2)"/>' +
-      '</svg>'
-    );
-  return cachedPhospheneTileUrl;
-}
-
 /**
- * Lightweight phosphene veil (`zIndex: 185`) using normal alpha compositing (zero `mix-blend-mode`
- * readback and zero 30fps canvas uploads so mobile GPUs never flicker).
+ * Lightweight phosphene veil (`zIndex: 185`) driven by live Phosphene Settings.
+ * Defaults use normal alpha compositing (zero `mix-blend-mode` readback and zero
+ * 30fps canvas uploads so mobile GPUs never flicker).
  */
 export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer({
   adaptRatio,
@@ -736,30 +686,90 @@ export const DriftingPhospheneLayer = React.memo(function DriftingPhospheneLayer
   lightningIntensity?: number;
   mysticalAwakening?: boolean;
 }) {
+  const [phospheneSettings] = usePhospheneSettings();
   const lStrength = lightningActive ? Math.max(0.18, lightningIntensity) : 0;
-  const { phospheneOpacity } = computeDarkAdaptationVisuals({
+  const { phospheneOpacity: baseOpacity, effectiveAdapt } = computeDarkAdaptationVisuals({
     adaptRatio,
     heroInLight,
     restorationProgress,
     lightningIntensity: lStrength,
     mysticalAwakening
   });
-  const phospheneUrl = getPrebakedPhospheneTileUrl();
+  const phospheneOpacity = computeEffectivePhospheneOpacity(
+    baseOpacity,
+    phospheneSettings,
+    effectiveAdapt,
+    heroInLight,
+    lStrength,
+    mysticalAwakening
+  );
+  const phospheneUrl = useMemo(() => getPhospheneTileUrl(phospheneSettings), [phospheneSettings]);
+  const drift = useMemo(() => computePhospheneDrift(phospheneSettings), [phospheneSettings]);
+  const hasPulse = phospheneSettings.pulseAmount > 0 && phospheneOpacity > 0.01;
+  const tilePx = phospheneSettings.tileSize;
+  const padPx = drift ? Math.max(Math.abs(drift.dx), Math.abs(drift.dy)) : 0;
+  const driftAnimName = drift ? `ng-phosphene-drift-${drift.dx}-${drift.dy}`.replace(/-/g, 'm') : '';
+  const pulseAnimName = hasPulse ? `ng-phosphene-pulse-${Math.round(phospheneSettings.pulseAmount * 100)}` : '';
+  const pulseMin = Math.max(0.05, 1 - phospheneSettings.pulseAmount);
+
+  const outerStyle: React.CSSProperties = {
+    zIndex: 185,
+    opacity: phospheneOpacity,
+    transition: lightningActive ? 'none' : 'opacity 1100ms ease-out',
+    ...(phospheneSettings.blendMode !== 'normal'
+      ? { mixBlendMode: phospheneSettings.blendMode as React.CSSProperties['mixBlendMode'] }
+      : {})
+  };
+
+  if (!drift && !hasPulse) {
+    return (
+      <div
+        data-testid="ninja-phosphene-layer"
+        data-opacity={phospheneOpacity.toFixed(2)}
+        className="absolute inset-0 pointer-events-none overflow-hidden"
+        style={{
+          ...outerStyle,
+          backgroundImage: `url("${phospheneUrl}")`,
+          backgroundRepeat: 'repeat',
+          backgroundSize: `${tilePx}px ${tilePx}px`
+        }}
+      />
+    );
+  }
+
+  const keyframeCss =
+    (drift
+      ? `@keyframes ${driftAnimName} { from { transform: translate3d(0px, 0px, 0); } to { transform: translate3d(${drift.dx}px, ${drift.dy}px, 0); } }`
+      : '') +
+    (hasPulse
+      ? `@keyframes ${pulseAnimName} { 0%, 100% { opacity: 1; } 50% { opacity: ${pulseMin.toFixed(2)}; } }`
+      : '');
 
   return (
     <div
       data-testid="ninja-phosphene-layer"
       data-opacity={phospheneOpacity.toFixed(2)}
       className="absolute inset-0 pointer-events-none overflow-hidden"
-      style={{
-        zIndex: 185,
-        opacity: phospheneOpacity,
-        backgroundImage: `url("${phospheneUrl}")`,
-        backgroundRepeat: 'repeat',
-        backgroundSize: '256px 256px',
-        transition: lightningActive ? 'none' : 'opacity 1100ms ease-out'
-      }}
-    />
+      style={outerStyle}
+    >
+      <style>{keyframeCss}</style>
+      <div
+        style={{
+          position: 'absolute',
+          inset: `-${padPx}px`,
+          backgroundImage: `url("${phospheneUrl}")`,
+          backgroundRepeat: 'repeat',
+          backgroundSize: `${tilePx}px ${tilePx}px`,
+          willChange: drift ? 'transform' : undefined,
+          animation: [
+            drift ? `${driftAnimName} ${drift.durationSec.toFixed(2)}s linear infinite` : '',
+            hasPulse ? `${pulseAnimName} ${phospheneSettings.pulseSpeedSec.toFixed(2)}s ease-in-out infinite` : ''
+          ]
+            .filter(Boolean)
+            .join(', ')
+        }}
+      />
+    </div>
   );
 });
 

@@ -46,7 +46,7 @@ export interface GameInstanceProps {
   victoryActions?: VictoryActionConfig | null;
 }
 
-export type MenuView = 'main' | 'settings' | 'lighting' | 'export' | 'import' | 'genFailed';
+export type MenuView = 'main' | 'settings' | 'lighting' | 'visualDebug' | 'export' | 'import' | 'genFailed';
 
 export type AlertReason = 'inventory_full' | (string & {}) | null;
 

@@ -267,6 +267,8 @@ export interface LevelDefinition {
   WorldStageComponent?: any;
   /** Drawn over the map (not over the backpack) with the engine's state: a mini-game played inside the level. */
   LevelOverlayComponent?: any;
+  /** Optional level-specific live visual tuning panel opened from the menu / Advanced Debug. */
+  DebugVisualPanel?: { label: string; Component: any };
   [key: string]: unknown;
 }
 
