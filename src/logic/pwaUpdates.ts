@@ -42,6 +42,11 @@ let listenersBound = false;
 let controllerChangeBound = false;
 let hadControllerOnInit = false;
 let isReloadingForUpdate = false;
+/** While a level is played the page must not reload under the player's hands. */
+let isReloadHeld = false;
+let heldReload: (() => void) | null = null;
+/** The player asked for the update: it does not wait. */
+let isManualUpdate = false;
 let periodicTimerId: ReturnType<typeof setInterval> | null = null;
 let reloadPageFn: () => void = () => {
   if (typeof window !== 'undefined' && window.location?.reload) {
@@ -75,11 +80,31 @@ export function markPwaUpdating() {
   setState({ status: 'updating' });
 }
 
+/** Runs `reload` now, or when the level that is being played is left. */
+function whenReloadIsWelcome(reload: () => void): void {
+  if (isReloadHeld && !isManualUpdate) heldReload ??= reload;
+  else reload();
+}
+
+/** `true` while a level is played: updates that arrive wait. `false` lets a waiting one through. */
+export function holdAppUpdateReload(hold: boolean): void {
+  isReloadHeld = hold;
+  if (!hold) releaseHeldReload();
+}
+
+function releaseHeldReload(): void {
+  const reload = heldReload;
+  heldReload = null;
+  reload?.();
+}
+
 export function triggerAppUpdateReload(): void {
-  if (isReloadingForUpdate) return;
-  isReloadingForUpdate = true;
-  setState({ status: 'updating' });
-  reloadPageFn();
+  whenReloadIsWelcome(() => {
+    if (isReloadingForUpdate) return;
+    isReloadingForUpdate = true;
+    setState({ status: 'updating' });
+    reloadPageFn();
+  });
 }
 
 function nudgeWaitingWorker(reg: SwRegistrationLike | null | undefined): boolean {
@@ -199,6 +224,19 @@ async function recoverFromStaleCache(
 export async function checkForAppUpdate(
   options: { manual?: boolean; bypassThrottle?: boolean } = {}
 ): Promise<PwaUpdateStatus> {
+  if (!options.manual) return runUpdateCheck(options);
+  isManualUpdate = true;
+  if (heldReload) {
+    releaseHeldReload();
+    return 'updating';
+  }
+  const status = await runUpdateCheck(options);
+  // Nothing to install after all: the next update waits for the end of the level again.
+  if (status !== 'updating') isManualUpdate = false;
+  return status;
+}
+
+async function runUpdateCheck(options: { manual?: boolean; bypassThrottle?: boolean }): Promise<PwaUpdateStatus> {
   const { manual = false, bypassThrottle = false } = options;
   const now = Date.now();
 
@@ -248,7 +286,9 @@ export async function checkForAppUpdate(
     const remoteVersion = await fetchRemoteAppVersion();
     if (remoteVersion && remoteVersion !== CURRENT_APP_VERSION) {
       setState({ status: 'updating', lastCheckedAt: Date.now() });
-      await recoverFromStaleCache(reg, remoteVersion);
+      // Recovery empties the caches the running level still draws from, so it waits together with the reload.
+      if (isReloadHeld && !manual) whenReloadIsWelcome(() => void recoverFromStaleCache(reg, remoteVersion));
+      else await recoverFromStaleCache(reg, remoteVersion);
       return 'updating';
     }
 
@@ -339,6 +379,9 @@ export function resetPwaUpdateMonitorForTests(): void {
   controllerChangeBound = false;
   hadControllerOnInit = false;
   isReloadingForUpdate = false;
+  isReloadHeld = false;
+  heldReload = null;
+  isManualUpdate = false;
   reloadPageFn = () => {
     if (typeof window !== 'undefined' && window.location?.reload) {
       window.location.reload();

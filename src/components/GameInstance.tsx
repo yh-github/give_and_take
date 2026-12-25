@@ -198,7 +198,10 @@ export function GameInstance({
     : (gameEngine.state?.levelState.litBraziers as string[] | undefined) ??
       savedState?.litBraziers ??
       (defaultLitBraziers as string[]);
-  const [selectedItemTypes, setSelectedItemTypes] = useState<string[]>([]);
+  const [chosenItemTypes, setSelectedItemTypes] = useState<string[]>([]);
+  // An item that left the backpack is no longer selected, whoever took it: the player could not unselect it, and
+  // the engine refuses every tap that offers it.
+  const selectedItemTypes = useMemo(() => chosenItemTypes.filter(id => inventory.includes(id)), [chosenItemTypes, inventory]);
   const [pathHistory, setPathHistory] = useState<PathHistoryPoint[]>(() => savedState?.pathHistory || [{ ...level.campPos, zone: 1 }]);
   /** The air gauge. The engine's air (`airOf`) changes at once; the gauge follows when the swim is over. */
   const [air, setAir] = useState<number>(() =>
@@ -876,7 +879,6 @@ export function GameInstance({
       debugSegments={debugSegments}
       obstacleSegments={obstacleSegments}
       wallSegments={wallSegments}
-      gameTime={gameTime}
       clickIndicator={clickIndicator}
       heroBubbleBursts={heroBubbleBursts}
       waterSplashes={waterSplashes}

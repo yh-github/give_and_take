@@ -566,7 +566,9 @@ export function useSeaActions({
       return;
     }
 
-    if (refusal || isDemonstrating || isAnimatingLoot || isRefillingAir) {
+    const engineState = getEngineState();
+    const sailing = engineState && findBoat(engineState, boat.id);
+    if (refusal || !sailing || isDemonstrating || isAnimatingLoot || isRefillingAir) {
       setAlertEntityId(boat.id);
       scheduleTimeout(() => clearAlertIfStill(boat.id), ALERT_DURATION_MS);
       return;
@@ -580,9 +582,6 @@ export function useSeaActions({
     saveHistory(); setIsAnimatingLoot(true);
     const startPos = pathHistory[pathHistory.length - 1];
     triggerAirLossBubbles(startPos.x, startPos.y, wasFullBeforeMove);
-    const engineState = getEngineState();
-    const sailing = engineState && findBoat(engineState, boat.id);
-    if (!sailing) return;
     const clampedBoatX = Math.max(10, Math.min(90, boatXAt(sailing, engineState.clockMs - sailing.spawnedAtMs)));
     maybeTriggerWaterSplash(startPos, { x: clampedBoatX, y: 19 });
     setPathHistory(prev => [...prev, { x: clampedBoatX, y: 19, depth: 3, zone: 1 }]);
@@ -595,6 +594,7 @@ export function useSeaActions({
         ? { boatId: boat.id }
         : { itemId: boat.offeredItem, reqItem: tradeReq, x: clampedBoatX };
       dispatch({ type: 'boatTrade', ...deal }, undefined, { undo: false });
+      setSelectedItemTypes([]);
       const offeredDef = level.items.find(i => i.id === boat.offeredItem);
       setFlyingItem({ itemId: offeredDef?.spriteId || boat.offeredItem, spriteSrc: offeredDef?.spriteSrc, emoji: offeredDef?.emoji || '', x: clampedBoatX, y: 19 });
       scheduleTimeout(() => {

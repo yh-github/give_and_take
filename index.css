@@ -5,6 +5,8 @@ html, body, #root {
   margin: 0;
   background-color: #1a1512;
   color-scheme: dark;
+  /* A downward swipe must not pull the page to refresh (or bounce it) in the middle of a game. */
+  overscroll-behavior: none;
 }
 
 .custom-scrollbar {

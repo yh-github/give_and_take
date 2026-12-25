@@ -103,6 +103,16 @@ export interface CaveBrazier {
   radius?: number;
 }
 
+/** A sunken ship: full darkness and moving light only inside its outline, a faint veil over the water around it. */
+export interface DarkHull {
+  /** `x,y x,y …`, in the units of the obstacle segments. */
+  polygon: string;
+  /** Share of the darkness that lies over everything outside the outline. */
+  outsideDarkness: number;
+  /** Parts of the hull that daylight always reaches, and the share of the darkness left there. */
+  litAreas: ReadonlyArray<{ points: string; darkness: number }>;
+}
+
 export interface ExtraLightPolygon {
   id: string;
   x: number;

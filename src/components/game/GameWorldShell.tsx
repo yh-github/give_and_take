@@ -159,7 +159,6 @@ export interface GameWorldShellProps {
   debugSegments: ObstacleSegment[];
   obstacleSegments: ObstacleSegment[];
   wallSegments: ObstacleSegment[];
-  gameTime: number;
   clickIndicator: ClickIndicatorState | null;
   heroBubbleBursts: HeroBubbleBurst[];
   waterSplashes: WaterSplashState[];
@@ -262,7 +261,7 @@ export function GameWorldShell(p: GameWorldShellProps) {
     lightingSettings, setLightingSettings, effectiveLighting, polyPoints, extraLightPolygons,
     exploredPolygons, caveDarknessMode, litBraziers, effectiveVisibleBraziersSet,
     effectiveVisibleCampItemsSet, effectiveVisibleEntitiesSet, debugSegments, obstacleSegments, wallSegments,
-    gameTime, clickIndicator, heroBubbleBursts, waterSplashes, envItemState, envItemCaughtPos,
+    clickIndicator, heroBubbleBursts, waterSplashes, envItemState, envItemCaughtPos,
     schoolsOfFish, roamingBoats, witchCameoActive, witchCameoPhase, transformCinematic,
     flyingItem, massFlyingTreasures, animatingEntities, buriedEntities, inkFogEntities,
     breakingRockIds, crackingRockIds, breakingRockSegment, openingCrateIds, bridgingChasmIds,
@@ -459,7 +458,6 @@ export function GameWorldShell(p: GameWorldShellProps) {
       debugSegments={debugSegments}
       obstacleSegments={obstacleSegments}
       lightingSettings={effectiveLighting}
-      gameTime={gameTime}
       isLevelEditor={isLevelEditor}
       clickIndicator={clickIndicator}
       heroBubbleBursts={heroBubbleBursts}

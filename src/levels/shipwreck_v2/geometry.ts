@@ -78,7 +78,7 @@ export const SHIPWRECK_V2_AIR_BOUNCE_POS: Readonly<Point2D & { zone: number }> =
 
 /**
  * Closed outer hull silhouette polygon (in upright PNG-%): used for `isInsideShipwreckV2Hull`
- * and `hullDarknessPolygon` inside `CaveVisibility`.
+ * and the ship's `darkHull` (`sea_shared/config.ts`).
  */
 export const UPRIGHT_HULL_OPEN_PCT: readonly Point2D[] = [
   { x: 20.5, y: 56.0 }, // Top lip of shattered stern breach
@@ -214,7 +214,7 @@ export const SHIPWRECK_V2_INTERIOR_CLIP_POLYGON: readonly Point2D[] =
 
 /**
  * Whether a light (plus `margin` for its blur) can touch the hull interior, the only area where
- * `CaveVisibility` draws extra lights. Lights that cannot reach it have no visible effect.
+ * `CaveDarkness` draws extra lights. Lights that cannot reach it have no visible effect.
  */
 export function canLightReachShipwreckV2Hull(
   light: Point2D & { radius: number },

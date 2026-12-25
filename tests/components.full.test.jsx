@@ -8,7 +8,6 @@ import LEVEL_REGISTRY from '../src/levels/index.js';
 import InventoryBar from '../src/components/InventoryBar.jsx';
 import GameEntity from '../src/components/GameEntity.jsx';
 import { GAME_VERSION, GameMenu } from '../src/components/GameMenu.tsx';
-import CaveVisibility from '../src/levels/underground/CaveVisibility.tsx';
 import { SpriteIcon, SvgEmbeddedSprite } from '../src/components/sprites/SpriteIcon.tsx';
 import { AUTOSAVE_STORAGE_KEY, createSavePayload, exportStateToString } from '../src/logic/saveState.ts';
 import { UNDERGROUND_PRESETS } from '../src/levels/cave_shared/presets.ts';
@@ -596,28 +595,6 @@ describe('GUI Component & Integration Tests', () => {
     expect(screen.queryByText('🪙')).toBeNull();
 
     localStorage.clear();
-  });
-
-  it('CaveVisibility renders explored mask polygons differently for Easy (revealed), Normal/Hard (fog), and Expert (darkness)', () => {
-    const explored = ['10,10 30,10 30,30 10,30'];
-    const baseProps = {
-      heroPos: { x: 50, y: 50 },
-      polygon: [{ x: 40, y: 40 }, { x: 60, y: 40 }, { x: 60, y: 60 }],
-      exploredPolygons: explored,
-      gameTime: 0
-    };
-
-    const { rerender } = render(<CaveVisibility {...baseProps} darknessMode="revealed" />);
-    expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('revealed');
-    expect(screen.getByTestId('explored-mask-0').getAttribute('fill')).toBe('black');
-
-    rerender(<CaveVisibility {...baseProps} darknessMode="fog" />);
-    expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('fog');
-    expect(screen.getByTestId('explored-mask-0').getAttribute('fill')).toBe('#8f8f8f');
-
-    rerender(<CaveVisibility {...baseProps} darknessMode="darkness" />);
-    expect(screen.getByTestId('cave-darkness-overlay').getAttribute('data-darkness-mode')).toBe('darkness');
-    expect(screen.queryByTestId('explored-mask-0')).toBeNull();
   });
 
   it('defaults every level to Normal when switching in Settings and remembers last-used settings per level', async () => {

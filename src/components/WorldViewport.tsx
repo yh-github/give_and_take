@@ -42,7 +42,6 @@ import { CaveBrazierProp } from '../levels/deep_cave/components.tsx';
 import { walkEaseCss, type WalkEase } from '../logic/walkPace.ts';
 import CaveDarkness from '../levels/cave_shared/CaveDarkness.tsx';
 import { getCaveRockSilhouettes } from '../levels/cave_shared/components.tsx';
-import CaveVisibility from '../levels/underground/CaveVisibility.tsx';
 import type { CaveDarknessMode } from '../levels/cave_shared/presets.ts';
 import Hero from './Hero.tsx';
 import GameEntity from './GameEntity.tsx';
@@ -105,7 +104,6 @@ export interface WorldViewportProps {
   debugSegments: readonly ObstacleSegment[];
   obstacleSegments: readonly ObstacleSegment[];
   lightingSettings: LightingSettings;
-  gameTime: number;
   isLevelEditor: boolean;
   clickIndicator: ClickIndicatorState | null;
   heroBubbleBursts: HeroBubbleBurst[];
@@ -220,6 +218,8 @@ const HERO_TRANSFORM_PARTICLES = [
   { icon: '🫧', dx: 4, dy: -28, rot: 12, delay: 0.34 }
 ] as const;
 
+/** The pace of a sea walk between two corners of its path (the sprite's `ease-linear`). */
+const STEADY_WALK: WalkEase = { startSlope: 1, endSlope: 1 };
 /** White glow around a camp that can be clicked. */
 /** Stands in for missing garden state; a fresh `[]` per render would defeat the entities' `memo`. */
 const NO_BRAZIERS: string[] = [];
@@ -565,7 +565,6 @@ export function WorldViewport({
   debugSegments,
   obstacleSegments,
   lightingSettings,
-  gameTime,
   isLevelEditor,
   clickIndicator,
   heroBubbleBursts,
@@ -703,7 +702,7 @@ export function WorldViewport({
 
   // A lanternfish roaming outside the hull moves its light several times a second, but that light is
   // only drawn inside the hull. Dropping lights that cannot reach it (and keeping the array identity
-  // when nothing visible changed) avoids re-rasterizing the map-sized darkness mask for no effect.
+  // when nothing visible changed) avoids redrawing the darkness for no effect.
   const shownExtraLightsRef = useRef<readonly ExtraLightPolygon[]>([]);
   const shownExtraLightPolygons = useMemo(() => {
     if (debugMode || !seaView?.filterExtraLights) return extraLightPolygons;
@@ -713,14 +712,6 @@ export function WorldViewport({
     shownExtraLightsRef.current = next;
     return next;
   }, [debugMode, seaView, extraLightPolygons, effectiveCaveLighting.blur]);
-
-  const hullDarknessPolygon = useMemo(() => (
-    !debugMode && seaView?.hullDarknessPolygon ? seaView.hullDarknessPolygon : null
-  ), [debugMode, seaView]);
-
-  const shipwreckV2AlwaysLitPolygons = useMemo(() => (
-    !debugMode && seaView?.alwaysLitPolygons ? seaView.alwaysLitPolygons : []
-  ), [debugMode, seaView]);
 
   const caveVisibilityWorldWidth = useIsotropic ? worldWidth : null;
   const caveVisibilityWorldHeight = useIsotropic
@@ -876,11 +867,12 @@ export function WorldViewport({
         yScale={yScale}
       />
 
-      {!isLevelEditor && hasCaveDarkness && (
+      {!isLevelEditor && isRadialDark && (
         <CaveDarkness
           heroPos={displayPlayerPos}
+          hull={debugMode ? null : seaView?.darkHull}
           heroGlideMs={playerTransition === 'transition-none' ? 0 : (parseFloat(playerTransitionDuration ?? '') || 0)}
-          heroGlideEase={walkEase}
+          heroGlideEase={walkEase ?? (playerTransition === 'ease-linear' ? STEADY_WALK : null)}
           segments={obstacleSegments}
           extraLightPolygons={shownExtraLightPolygons}
           exploredPolygons={exploredPolygons}
@@ -891,25 +883,6 @@ export function WorldViewport({
           yScale={yScale}
           bottomExtensionUnits={levelRules.cave?.visibilityBottomExtension ?? 0}
           lighting={effectiveCaveLighting}
-        />
-      )}
-
-      {!isLevelEditor && isRadialDark && !hasCaveDarkness && (
-        <CaveVisibility
-          heroPos={displayPlayerPos}
-          polygon={polyPoints}
-          extraLightPolygons={shownExtraLightPolygons}
-          exploredPolygons={exploredPolygons}
-          darknessMode={caveDarknessMode}
-          gameTime={gameTime}
-          screens={activeScreens}
-          worldWidth={caveVisibilityWorldWidth}
-          worldHeight={caveVisibilityWorldHeight}
-          yScale={yScale}
-          bottomExtensionUnits={levelRules.cave?.visibilityBottomExtension ?? 0}
-          lighting={effectiveCaveLighting}
-          hullDarknessPolygon={hullDarknessPolygon}
-          alwaysLitPolygons={shipwreckV2AlwaysLitPolygons}
         />
       )}
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { getVisibilityPolygon } from '../../logic/visibility.ts';
 import type { WalkEase } from '../../logic/walkPace.ts';
-import type { ExtraLightPolygon, LightingSettings, ObstacleSegment, Point2D } from '../../types/index.ts';
+import type { DarkHull, ExtraLightPolygon, LightingSettings, ObstacleSegment, Point2D } from '../../types/index.ts';
 import {
   BOULDER_SHADE,
   LIGHT_FALLOFF,
@@ -19,6 +19,8 @@ import type { CaveDarknessMode } from './presets.ts';
 
 export interface CaveDarknessProps {
   heroPos: Point2D;
+  /** Ship Wreck: where the darkness is. Without it the whole map is dark. */
+  hull?: DarkHull | null;
   /** The hero sprite's transition, so the torch glides with it. */
   heroGlideMs: number;
   heroGlideEase: WalkEase | null;
@@ -45,11 +47,24 @@ const TINT_PIXELS_PER_UNIT = 0.8;
 const FLICKER_FRAME_MS = 66;
 /** Where a frame costs more than this, the gliding torch skips some so that the walk itself stays smooth. */
 const FRAME_BUDGET_MS = 5;
+/** The light in a wreck is so soft that every other frame looks the same as every frame. */
+const HULL_GLIDE_PAUSE_MS = 16;
 /** Darkness left over ground that was seen before (fog-of-war modes). */
 const EXPLORED_DARKNESS = 0.56;
 
 type Tint = { color: string; stops: ReadonlyArray<readonly [number, number]> };
-type DrawnLight = PlacedLight & { gradientRadius: number; tint: Tint | null };
+type DrawnLight = PlacedLight & {
+  gradientRadius: number;
+  tint: Tint | null;
+  /** The tint stops at this outline (`DarkHull`); `null` = nowhere. */
+  tintWithin: readonly Point2D[] | null;
+};
+
+const parsePoints = (points: string): Point2D[] =>
+  points.split(' ').map(pair => {
+    const [x, y] = pair.split(',').map(Number);
+    return { x, y };
+  });
 
 const createLayer = () => {
   const canvas = document.createElement('canvas');
@@ -85,9 +100,16 @@ function paintLights(
     if (light.polygon.length < 3) continue;
     const gradient = ctx.createRadialGradient(light.x, light.y, 0, light.x, light.y, light.gradientRadius);
     for (const [t, a] of stopsOf(light)) gradient.addColorStop(t, rgba(colorOf(light), a));
+    const within = tinted ? light.tintWithin : null;
+    if (within) {
+      ctx.save();
+      tracePolygon(ctx, within);
+      ctx.clip();
+    }
     ctx.fillStyle = gradient;
     tracePolygon(ctx, light.polygon);
     ctx.fill();
+    if (within) ctx.restore();
   }
   for (const boulder of boulders) {
     const falls = shown.flatMap(light => {
@@ -118,7 +140,9 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
   const tint = createLayer();
   const explored = createLayer();
   const softened = createLayer();
-  if (!ctx || !light.ctx || !tint.ctx || !explored.ctx || !softened.ctx) return null;
+  const still = createLayer();
+  if (!ctx || !light.ctx || !tint.ctx || !explored.ctx || !softened.ctx || !still.ctx) return null;
+  const stillCtx = still.ctx;
   const lightCtx = light.ctx;
   const tintCtx = tint.ctx;
   const exploredCtx = explored.ctx;
@@ -129,7 +153,8 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
   let glide: Glide = { from: scene.current.heroPos, to: scene.current.heroPos, startMs: 0, durationMs: 0, ease: null };
   let torch: { x: number; y: number; radius: number; segments: unknown; yScale: number; polygon: readonly Point2D[] } | null = null;
   let placed: { source: unknown; yScale: number; aspect: number; boulders: PlacedBoulder[] } | null = null;
-  let exploredFor: unknown[] = [];
+  let stillFor: unknown[] = [];
+  let hull: { source: DarkHull; outline: Point2D[]; litAreas: Array<{ points: Point2D[]; darkness: number }> } | null = null;
   const reducedMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
   const resize = (c: HTMLCanvasElement, w: number, h: number) => {
@@ -137,6 +162,65 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
     c.width = w;
     c.height = h;
     return true;
+  };
+
+  /** Everything that does not move with a light: the darkness itself, the hull, its daylight and the seen ground. */
+  const paintStill = (
+    s: CaveDarknessProps, boulders: readonly PlacedBoulder[], blur: number, w: number, h: number, totalHeight: number
+  ) => {
+    const { darknessColor, darknessOpacity } = s.lighting;
+    const toCanvas = (c: CanvasRenderingContext2D, dx = 0, dy = 0) =>
+      c.setTransform(w / s.worldWidth, 0, 0, h / totalHeight, (dx * w) / s.worldWidth, (dy * h) / totalHeight);
+    // Setting the size also clears the canvas and resets its state.
+    still.canvas.width = w;
+    still.canvas.height = h;
+    stillCtx.fillStyle = rgba(darknessColor, darknessOpacity * (hull?.source.outsideDarkness ?? 1));
+    stillCtx.fillRect(0, 0, w, h);
+    stillCtx.save();
+    if (hull) {
+      toCanvas(stillCtx);
+      tracePolygon(stillCtx, hull.outline);
+      stillCtx.clip();
+      stillCtx.setTransform(1, 0, 0, 1, 0, 0);
+      stillCtx.clearRect(0, 0, w, h);
+      stillCtx.fillStyle = rgba(darknessColor, darknessOpacity);
+      stillCtx.fillRect(0, 0, w, h);
+      stillCtx.globalCompositeOperation = 'destination-out';
+      for (const area of hull.litAreas) {
+        // Four shifted copies that together leave `area.darkness`: a soft edge, as in `layLight`.
+        stillCtx.fillStyle = rgba('#000000', 1 - Math.pow(area.darkness, 1 / 4));
+        for (const [ox, oy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          toCanvas(stillCtx, ox * blur, oy * blur);
+          tracePolygon(stillCtx, area.points);
+          stillCtx.fill();
+        }
+      }
+      stillCtx.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    if (s.darknessMode !== 'darkness') {
+      explored.canvas.width = w;
+      explored.canvas.height = h;
+      toCanvas(exploredCtx);
+      exploredCtx.fillStyle = darknessColor;
+      for (const pts of s.exploredPolygons ?? []) {
+        tracePolygon(exploredCtx, parsePoints(pts));
+        exploredCtx.fill();
+      }
+      // Seen ground stops at a boulder's hull too, but the boulder itself was seen.
+      for (const boulder of boulders) {
+        tracePolygon(exploredCtx, boulder.points);
+        exploredCtx.fill();
+      }
+      // Seen ground is equally dim everywhere, whatever lay there before.
+      stillCtx.globalCompositeOperation = 'destination-out';
+      stillCtx.drawImage(explored.canvas, 0, 0);
+      if (s.darknessMode !== 'revealed') {
+        stillCtx.globalCompositeOperation = 'source-over';
+        stillCtx.globalAlpha = darknessOpacity * EXPLORED_DARKNESS;
+        stillCtx.drawImage(explored.canvas, 0, 0);
+      }
+    }
+    stillCtx.restore();
   };
 
   const draw = (now: number) => {
@@ -161,6 +245,15 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
       };
     }
     const boulders = placed.boulders;
+    if (!s.hull) hull = null;
+    else if (hull?.source !== s.hull) {
+      hull = {
+        source: s.hull,
+        outline: parsePoints(s.hull.polygon),
+        litAreas: s.hull.litAreas.map(area => ({ points: parsePoints(area.points), darkness: area.darkness }))
+      };
+    }
+    const outline = hull?.outline ?? null;
 
     const flicker = reducedMotion ? 0 : flickerOffset(now, lighting.flickerIntensity ?? 1);
     const { ambientColor, ambientOpacity, radius } = lighting;
@@ -174,7 +267,8 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
         polygon: src.polygon,
         tint: strength > 0
           ? { color: src.ambientColor || ambientColor, stops: [[0, strength], [0.52, strength * 0.45], [1, 0]] }
-          : null
+          : null,
+        tintWithin: outline
       };
     });
     if (radius > 0) {
@@ -204,7 +298,9 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
                 [1, 0]
               ]
             }
-          : null
+          : null,
+        // What the hero carries glows in the open water too.
+        tintWithin: null
       });
     }
 
@@ -251,42 +347,31 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
       ctx.drawImage(softened.canvas, 0, destY, w, destH);
     };
 
+    const stillKey = [
+      s.exploredPolygons, s.darknessMode, boulders, hull, blur, lighting.darknessColor, lighting.darknessOpacity, w, h
+    ];
+    if (stillKey.some((k, i) => k !== stillFor[i])) {
+      stillFor = stillKey;
+      paintStill(s, boulders, blur, w, h, totalHeight);
+    }
+
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = rgba(lighting.darknessColor, lighting.darknessOpacity);
-    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(still.canvas, 0, 0);
 
-    if (s.darknessMode !== 'darkness') {
-      const key = [s.exploredPolygons, boulders, w, h];
-      if (key.some((k, i) => k !== exploredFor[i])) {
-        exploredFor = key;
-        explored.canvas.width = w;
-        explored.canvas.height = h;
-        exploredCtx.setTransform(w / worldWidth, 0, 0, h / totalHeight, 0, 0);
-        exploredCtx.fillStyle = '#000';
-        for (const pts of s.exploredPolygons ?? []) {
-          tracePolygon(exploredCtx, pts.split(' ').map(pair => {
-            const [x, y] = pair.split(',').map(Number);
-            return { x, y };
-          }));
-          exploredCtx.fill();
-        }
-        // Seen ground stops at a boulder's hull too, but the boulder itself was seen.
-        for (const boulder of boulders) {
-          tracePolygon(exploredCtx, boulder.points);
-          exploredCtx.fill();
-        }
-      }
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.globalAlpha = s.darknessMode === 'revealed' ? 1 : 1 - EXPLORED_DARKNESS;
-      ctx.drawImage(explored.canvas, 0, 0);
-      ctx.globalAlpha = 1;
+    ctx.save();
+    if (outline) {
+      ctx.setTransform(w / worldWidth, 0, 0, h / totalHeight, 0, 0);
+      tracePolygon(ctx, outline);
+      ctx.clip();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
-
     ctx.globalCompositeOperation = 'destination-out';
     layLight(lightCtx, lightScale, false);
+    // The tints know their own bounds (`tintWithin`).
+    ctx.restore();
     if (tintAlpha > 0) {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = tintAlpha;
@@ -305,7 +390,9 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
     const now = performance.now();
     draw(now);
     const cost = performance.now() - now;
-    if (now < glide.startMs + glide.durationMs) schedule(cost > FRAME_BUDGET_MS ? Math.min(50, cost * 2) : 0);
+    if (now < glide.startMs + glide.durationMs) {
+      schedule(cost > FRAME_BUDGET_MS ? Math.min(50, cost * 2) : scene.current.hull ? HULL_GLIDE_PAUSE_MS : 0);
+    }
     else if (!reducedMotion && (scene.current.lighting.flickerIntensity ?? 1) > 0) schedule(FLICKER_FRAME_MS);
   };
 
@@ -327,7 +414,8 @@ function startDarkness(canvas: HTMLCanvasElement, scene: { readonly current: Cav
 }
 
 /**
- * The darkness of the caves, with the light of the torch, camp fire and braziers cut out of it.
+ * The darkness of the caves and the Ship Wrecks, with the light of the torch, camp fire, braziers and lanternfish
+ * cut out of it.
  *
  * Drawn above the cave on a small canvas stretched over the map, so moving the torch costs a few small fills
  * instead of re-rasterizing a map-sized SVG mask. The ground behind a boulder stays dark, but the boulder

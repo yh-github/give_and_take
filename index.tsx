@@ -22,6 +22,7 @@ import {
   resetCampaignProgress,
   saveCampaignProgress
 } from './src/logic/campaign.ts';
+import { holdAppUpdateReload } from './src/logic/pwaUpdates.ts';
 import STRINGS from './src/strings.ts';
 import type {
   ActiveGameSettings,
@@ -87,6 +88,8 @@ const MainApp = ({
     () => Boolean(!shouldStartAtMenu && initialAutoSave.state)
   );
   const [screen, setScreen] = useState<AppScreen>(() => (shouldStartAtMenu ? 'title' : 'playing'));
+  // A new version of the app is installed between levels, never in the middle of one.
+  useEffect(() => holdAppUpdateReload(screen === 'playing'), [screen]);
   const [gameMode, setGameMode] = useState<GameMode>(() =>
     initialAutoSave.state?.gameMode === 'campaign' ? 'campaign' : 'single'
   );

@@ -89,7 +89,7 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
         darknessOpacity: 0.54,
         ambientColor: '#22d3ee',
         ambientOpacity: 0.07,
-        flickerIntensity: 0.15
+        flickerIntensity: 0
       })
     }
   },
@@ -140,17 +140,16 @@ export const SEA_CONFIGS: Record<SeaVariant, SeaConfig> = {
         darknessOpacity: 0.86,
         ambientColor: '#22d3ee',
         ambientOpacity: lanternfishLightCount > 0 ? 0.14 : 0,
-        flickerIntensity: lanternfishLightCount > 0 ? 0.12 : 0
+        // A fish is no flame. A steady light also lets the darkness rest while nothing moves.
+        flickerIntensity: 0
       }),
       filterExtraLights: (lights, blur) =>
         lights.filter((light) => canLightReachShipwreckV2Hull(light, blur * 3)),
-      hullDarknessPolygon: SHIPWRECK_V2_INTERIOR_CLIP_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
-      alwaysLitPolygons: [
-        {
-          points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
-          fill: '#4a4a4a'
-        }
-      ]
+      darkHull: {
+        polygon: SHIPWRECK_V2_INTERIOR_CLIP_POLYGON.map((p) => `${p.x},${p.y}`).join(' '),
+        outsideDarkness: 0.14,
+        litAreas: [{ points: SHIPWRECK_V2_STERN_LIGHT_POLYGON.map((p) => `${p.x},${p.y}`).join(' '), darkness: 0.29 }]
+      }
     }
   }
 };

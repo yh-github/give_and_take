@@ -57,7 +57,7 @@ Standard level directories (`home_village`, `underground`, `underwater`) contain
 - `rules.ts`: The level's `LevelRules` for the engine (or a shared module: `cave_shared/`, `sea_shared/`).
 - `settings.ts` and `presets.ts`: Difficulty presets and the menu settings.
 - `index.ts`: Attaches the components to the definition.
-- `data.ts`: Definitions for items, entities (traders, obstacles), and map nodes (plus `mapNodes.json` for `underground`, and `CaveVisibility.tsx` for dynamic SVG darkness masking).
+- `data.ts`: Definitions for items, entities (traders, obstacles), and map nodes (plus `mapNodes.json` for `underground`). The darkness of the caves and the Ship Wrecks is `cave_shared/CaveDarkness.tsx`, a small canvas.
 - `components.tsx`: Custom SVG-based visual components specific to that level's theme.
 - `generator.ts` *(optional)*: Custom level generator override when a level uses specialized quest topology (e.g., `underwater`).
 

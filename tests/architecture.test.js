@@ -170,7 +170,7 @@ describe('React asks the engine instead of deciding', () => {
       'components/GameEntity.tsx': 3,
       'components/GameInstance.tsx': 8,
       'components/GameMenu.tsx': 2,
-      'components/WorldViewport.tsx': 13,
+      'components/WorldViewport.tsx': 12,
       'components/game/GameWorldShell.tsx': 3,
       'components/game/useEntityInteraction.ts': 4,
       'components/game/useGamePersistence.ts': 5,

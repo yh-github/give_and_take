@@ -86,13 +86,13 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     expect(screen.getByTestId('marooned-spirit').textContent).toContain('👻');
     expect(AIR_POCKET_Y_V2).toBe(171);
 
-    // CaveVisibility viewBox must match isotropic world dimensions (224 x 450)
-    // With 0 lanternfish held, Hero must NOT glow or emit a torch spotlight, and exterior water stays clearer than inside hull
-    const darknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
-    expect(darknessSvg.getAttribute('viewBox')).toBe(`0 0 ${SW2_WORLD_WIDTH} ${SW2_WORLD_HEIGHT}`);
+    // The darkness is a small canvas stretched over the map: map-sized SVG masks and blurs lag on phones.
+    const darkness = screen.getByTestId('cave-darkness-overlay');
+    expect(darkness.tagName).toBe('CANVAS');
+    expect(darkness.style.height).toBe('100%');
+    expect(document.querySelector('#caveMask, #visibilityBlur')).toBeNull();
+    // With 0 lanternfish held, Hero must NOT glow
     expect(screen.queryByTestId('hero-lantern-glow')).toBeNull();
-    expect(darknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).toBeNull();
-    expect(darknessSvg.querySelector('mask#caveMask rect[fill="#242424"]')).not.toBeNull();
 
     // Merman cannot enter Air Pocket -> compact icon-only banner with NO verbose text
     await act(async () => {
@@ -221,12 +221,10 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
         setLang={() => {}}
       />
     );
-    // Hero carrying a lanternfish emits an organic, borderless glow alongside wall-raycasted CaveVisibility
+    // Hero carrying a lanternfish emits an organic, borderless glow
     const litHeroGlow = screen.getByTestId('hero-lantern-glow');
     expect(litHeroGlow.className).not.toContain('border');
     expect(litHeroGlow.className).not.toContain('rounded-full');
-    const litDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
-    expect(litDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
 
     // Verify clicking the air bar as Human sends Hero to the Bow Air Pocket (not the underwater anchor) & refills air
     cleanup();
@@ -376,8 +374,6 @@ describe('Ship Wreck v2 Full UI & Win Flow', () => {
     const demoHeroGlow = screen.getByTestId('hero-lantern-glow');
     expect(demoHeroGlow.className).not.toContain('border');
     expect(demoHeroGlow.className).not.toContain('rounded-full');
-    const demoDarknessSvg = screen.getByTestId('cave-darkness-overlay').closest('svg');
-    expect(demoDarknessSvg.querySelector('polygon[fill="url(#torchMaskGrad)"]')).not.toBeNull();
   });
 
   it('strictly enforces the 4-slot limit using the Anchor Chest during Hard Show Solution and blocks solid-wood misclicks', async () => {

@@ -7,6 +7,7 @@
 import type {
   CampItemState,
   CaveWallVertices,
+  DarkHull,
   ExtraLightPolygon,
   LevelDefinition,
   LightingSettings,
@@ -546,10 +547,8 @@ export interface SeaViewConfig {
   hullLighting?(lighting: LightingSettings, lanternfishLightCount: number): LightingSettings;
   /** Filters extra light polygons to only those visible inside the wreck hull. */
   filterExtraLights?(lights: readonly ExtraLightPolygon[], blur: number): ExtraLightPolygon[];
-  /** SVG clip polygon string restricting the darkness overlay to the wreck interior. */
-  hullDarknessPolygon?: string;
-  /** Always-lit polygon cutouts in the wreck's darkness mask. */
-  alwaysLitPolygons?: ReadonlyArray<{ points: string; fill: string }>;
+  /** Restricts the darkness to the wreck's interior. */
+  darkHull?: DarkHull;
   /** Matches the viewport transition duration to the hero's swim duration during loot animations. */
   syncViewportDurationToHero?: boolean;
   /** Shows the guarded reward icon above octopus entities (Ship Wreck v2). */
