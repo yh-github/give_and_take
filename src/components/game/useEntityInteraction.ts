@@ -331,7 +331,8 @@ export function useEntityInteraction(p: UseEntityInteractionParams) {
     }
 
     // Nothing else stops the hero before moving: a rock with no segment left, an unknown entity, an item that
-    // is not in the backpack, a hidden ninja (none of these are reachable from the UI).
+    // is not in the backpack, a hidden ninja. The UI must not let any of these happen: the tap does nothing and says
+    // nothing, so the game looks dead (docs/VIEW_LESSONS.md, "Taps").
     if (rejectedReason && !heroWalks && rejectedReason !== 'requirements_unmet') return;
 
     const segmentedRock = isSegmentedRock(entity);

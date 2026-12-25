@@ -1,5 +1,10 @@
 # Integration Plan: Raycasted Cave Lighting
 
+> [!WARNING]
+> **Outdated: do not build this.** The `CaveVisibility` SVG overlay described here lagged on phones and was deleted.
+> The darkness is now the canvas in `src/levels/cave_shared/CaveDarkness.tsx`; the reasons are in
+> [VIEW_LESSONS.md](VIEW_LESSONS.md).
+
 This plan outlines the steps to integrate the high-fidelity raycasting visibility system into "The Cave" (Underground) level of **Give and Take**. This replaces the current "glass pane" style darkness with dynamic, obstacle-aware light propagation.
 
 ## User Review Required

@@ -211,7 +211,7 @@ Complex organic characters should **not** be hand-drawn or rigged as stiff vecto
 2. **V2 — Multi-Screen Real Shadows, Fixed Lights & Sleight-of-Hand Ninjas (Current Priority):**
    - **Multi-Screen Vertical Terraces (`2.5`–`3` screens):** Expand from `1` cramped screen to spacious ascending terraces (`Bamboo Gate` → `Koi & Terracotta Courtyard` → `Moonlit Obelisk Summit`) so large 2.5D props and `25+` hiding spots breathe cleanly.
    - **Replace Handheld Lantern with Fixed Toggleable Light Points:** Remove the easily forgotten handheld lantern toggle; place **6–9 fixed clickable *Tōrō* Stone Lanterns / Braziers** across the terraces that players toggle `ON/OFF` directly on the map.
-   - **Real Raycast Shadows (`visibility.ts` + `CaveVisibility`):** Give Obelisks, Trees, Boulders, and Statues real `ObstacleSegment` hulls so fixed lights and moonlight cast true dynamic shadow cones.
+   - **Real Raycast Shadows (`visibility.ts`; the `CaveVisibility` overlay once named here lagged and is gone, see `VIEW_LESSONS.md`):** Give Obelisks, Trees, Boulders, and Statues real `ObstacleSegment` hulls so fixed lights and moonlight cast true dynamic shadow cones.
    - **Distinct Light Responses & Shiny Glints:**
      - **Shadow-only ninjas** are **exposed/caught by light** when a fixed light sweeps into their shadow cone.
      - **Cover-hiding ninjas** (behind solid 2.5D props) **duck and stay hidden** when nearby light is `ON`, requiring you to turn nearby light `OFF` to coax them out.

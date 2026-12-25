@@ -83,6 +83,7 @@ Standard level directories (`home_village`, `underground`, `underwater`) contain
 
 ## 📖 `docs/` - Documentation & Backlogs
 
+- [VIEW_LESSONS.md](VIEW_LESSONS.md): What lagged on phones or stopped reacting to taps, why, and the rules that prevent it.
 - [backlog_underwater.md](file:///home/yoavh/code/antigravity/give_and_take/docs/backlog_underwater.md): Notes and planned features for the project.
 - [backlog_caves.md](file:///home/yoavh/code/antigravity/give_and_take/docs/backlog_caves.md): Ideas to brainstorm for the caves (an intentional "hidden passage" feel).
 - [PROJECT_STRUCTURE.md](file:///home/yoavh/code/antigravity/give_and_take/docs/PROJECT_STRUCTURE.md): (This file) Documentation of the codebase.

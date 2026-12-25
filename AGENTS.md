@@ -17,6 +17,15 @@ The game is a headless engine (`src/engine/`, plus each level's rules in `src/le
 - The one known exception is `WaterfallRapidsMiniGame.tsx`, which waits for the `waterfall_cove` rewrite. Add no others.
 - To add a level, follow the recipe at the end of `docs/PROJECT_STRUCTURE.md`.
 
+## Drawing and taps: known mistakes
+The game is played on phones. `docs/VIEW_LESSONS.md` has the reasons, the past cases and how to measure; read it before adding a full-map effect or an idle animation, and before looking into lag or dead taps.
+- No map-sized SVG `<mask>`, blur or CSS `filter` that changes during play. Use a small stretched canvas (`cave_shared/CaveDarkness.tsx`), and draw nothing while nothing moves.
+- Idle animations move plain boxes with `transform` or `opacity`: no SVG children, nothing under a CSS `filter`.
+- Do every check that can `return` before turning on a lock that blocks taps (`isAnimatingLoot` and the like).
+- What the View remembers about game state (a selected item) is checked against the engine state when it is used.
+- Never reload the page during a level: go through `triggerAppUpdateReload()`.
+- When you fix a playtest problem that a test cannot fully guard, add what was seen, the cause and the rule to that file.
+
 ## Testing Before Commits
 - Always run `npm run typecheck` and `npm test` after making code changes and before committing. The pre-push hook (`.githooks/pre-push`, installed by `npm install`) runs both again.
 - `npm test` runs Vitest in single-run mode (`vitest run`) with strict per-test, hook, and teardown timeouts. Treat any hung or timed-out test as a failure and investigate before committing.
